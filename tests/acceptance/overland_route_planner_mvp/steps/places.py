@@ -47,6 +47,11 @@ PLACES = {
         Place("Rochemolles", 45.1180, 6.8870),
         Place("Colle del Sommeiller", 45.1520, 7.0376),
         Place("Rifugio III Alpini", 45.0450, 6.5911),
+        # slice 04 ("Alpi Occidentali giugno 2027", 12 items; the two islands no road reaches, MockProvider script)
+        Place("Lago del Moncenisio", 45.2475, 6.9350),
+        Place("Forte di Fenestrelle", 45.0347, 7.0547),
+        Place("Isola del Giglio", 42.3600, 10.9010),
+        Place("Isola di Capraia", 43.0510, 9.8410),
     )
 }
 
@@ -73,6 +78,8 @@ TRAIL_FILES = {
     # slice 03b (D198: synthetic dead-end trails, recorded uphill)
     "colle-del-sommeiller.gpx": TrailFile("colle-del-sommeiller.gpx", "Colle del Sommeiller", 12.4),
     "valle-stretta.gpx": TrailFile("valle-stretta.gpx", "Valle Stretta", 9.6),
+    # slice 04 (D198: synthetic, Limone Piemonte -> Monesi)
+    "via-del-sale.gpx": TrailFile("via-del-sale.gpx", "Via del Sale", 19.8),
 }
 
 

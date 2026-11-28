@@ -368,3 +368,49 @@ Fixture-theater checks (a scenario that passes before the feature exists is a de
 | the disk the refresh needs grows with the download | 3 | MISSING_FUNCTIONALITY | esh: stopping the routing engine; a plan being calculated now ends with 'Routing engine unreach |
 | a refresh refused because a deploy is running says so and writes no failure | 1 | MISSING_FUNCTIONALITY | 1 |
 | the helper counts as set up while it looked less than five minutes ago | 2 | MISSING_FUNCTIONALITY | the planner has no road map to show: 404 |
+
+## Slice 04 (`slice-04-consideration-list.feature`), DISTILL D335, 2026-11-28
+
+Host: dev-mac (macOS arm64, Python 3.12). Steps: `steps/consideration_steps.py` (new). Small shared edits: `steps/places.py` (places Lago del Moncenisio, Forte di Fenestrelle, Isola del Giglio, Isola di Capraia; the trail file `via-del-sale.gpx`), `steps/planner.py` (`set_included`, `set_included_many`), `steps/world.py` (422 `anchor_always_included`; the anchor line in `REFUSALS`), the acceptance `conftest.py` (registers the module). New data: `fixtures/gpx/via-del-sale.gpx` (Limone Piemonte -> Monesi, 19.8 km, 25 points, synthetic, D198). Binding `test_slice_04.py`; slice 04 left `test_pending_slices.py`. The feature keeps `@slice-04 @pending`. No RED scaffold: the bindings import no production module that does not exist; nothing under `src/`, `migrations/` or `web/src` changed.
+
+```
+uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_04.py
+  -> 24 skipped (pending: slice_04 not enabled yet)
+uv run pytest -q --run-pending=slice-04 tests/acceptance/overland_route_planner_mvp/test_slice_04.py --tb=line
+  -> 24 failed, 0 passed, 0 errors, about 20 s (Hypothesis profile dev); exception class of every failure: AssertionError (24)
+```
+
+Re-run after review 1 (F1-F12): the same, 24 failed, all `AssertionError`; rows #1, #6 and #15 below are the new failure points.
+
+Static binding check (scratch script over pytest-bdd's step registry): every step line of the 24 bound scenarios matches exactly one definition (0 unbound, 0 ambiguous); the other features re-checked: no step of theirs matches a slice 04 definition.
+
+| # | Scenario | Class | Where it fails and why |
+|---|---|---|---|
+| 1 | Excluding a trail marks the plan stale without recalculating | MISSING_FUNCTIONALITY | Then "the plan is marked Stale" (shared step): plan run #3 is not marked Stale (the exclude answered 404: no `PATCH .../items/{item_id}`) |
+| 2 | Excluding Start or End is refused even when asked directly | MISSING_FUNCTIONALITY | Then 'he sees': the anchor line not shown; Marco saw ['Not found'] |
+| 3 | Excluding Start or End among several items is refused and nothing changes | MISSING_FUNCTIONALITY | same (no bulk route) |
+| 4 | Marco excludes three tracks at once | MISSING_FUNCTIONALITY | Then: "could not change [3 tracks]: 404" (no `PATCH .../items`) |
+| 5 | Marco brings two tracks back at once | MISSING_FUNCTIONALITY | Given "... are Excluded": "could not exclude [...]: 404" |
+| 6 | A choice that names an item no longer in the trip changes nothing | MISSING_FUNCTIONALITY | Given "\"Via del Sale\" and \"Colle del Sommeiller\" are Excluded": 404. The Given uses the bulk route itself, so the scenario cannot pass on a planner without it (the missing route also answers 404, as the gone item will; review 1, F1) |
+| 7 | Choosing Exclude with nothing selected changes nothing | MISSING_FUNCTIONALITY | Then: "the choice was not refused" (404, not 422 `validation_error`) |
+| 8 | Excluding an item that is already Excluded changes nothing | MISSING_FUNCTIONALITY | Given "is Excluded": 404 |
+| 9 | Choosing an Excluded place as Start brings it into the plan | MISSING_FUNCTIONALITY | Given "is Excluded": 404 |
+| 10 | Confirming a removal deletes the item and marks the plan stale | MISSING_FUNCTIONALITY | Then (last): "plan run #4 carries no consideration report: None". Removal and Stale pass today (slice 02) |
+| 11 | Every project item is accounted for in the results | MISSING_FUNCTIONALITY | Given "plan run #4 was computed with ... Excluded": 404 |
+| 12 | The report is complete for any project (A-3 property, layer 1-2) | MISSING_FUNCTIONALITY | Then: "the stored plan run carries no consideration report: None" (pinned example first) |
+| 13 | A past report keeps the selection it was computed with | MISSING_FUNCTIONALITY | Given: 404 |
+| 14 | Home in a round trip is listed once | MISSING_FUNCTIONALITY | Given: 404 |
+| 15 | The report states how far a plan was optimised and how many roads are Unconfirmed | MISSING_FUNCTIONALITY | Then "the report header shows": "plan run #1 carries no consideration report" (the header now needs the report with its `considered` rows besides the run's label; review 1, F4) |
+| 16 | The report states why a run failed | MISSING_FUNCTIONALITY | Then "every item is still listed": the run is Failed `timeout` with its reason (slice 03), "the report of plan run #1 lists nothing considered (it holds ['items', 'reason'])" |
+| 17 | A plan made before the planner listed what it considered says so | MISSING_FUNCTIONALITY | Then: "plan run #1 carries no consideration report: None" (the API must answer `considered: null`) |
+| 18 | A plan that reuses an earlier route carries its own report | MISSING_FUNCTIONALITY | Given: 404 |
+| 19 | An unreachable island fails the run and is named | MISSING_FUNCTIONALITY | Then (report row): the run fails and names the island today (07-05); "the report of plan run #6 lists nothing considered" |
+| 20 | Excluding the unreachable item lets the run succeed | MISSING_FUNCTIONALITY | Given "Marco has excluded": 404 |
+| 21 | A failed run never presents a partial plan | MISSING_FUNCTIONALITY | Then (last): no itinerary, no export, #5 the latest ready run pass today; "the report of plan run #6 lists nothing considered" |
+| 22 | One missing connection does not fail the plan | MISSING_FUNCTIONALITY | Then (report): the order avoids Briancon - Lago del Moncenisio today (07-08, D334); "plan run #5 carries no consideration report" |
+| 23 | Confirmed connections are preferred over a shorter compromise | MISSING_FUNCTIONALITY | Then (report): the new run uses no Unconfirmed road and is longer than the shortcut route today (07-08, D148, D334); "plan run #5 carries no consideration report" |
+| 24 | Every unreachable item is named, not only the first | MISSING_FUNCTIONALITY | Then (report rows): both islands named today; "the report of plan run #1 lists nothing considered" |
+
+No case is `IMPORT_ERROR`, `FIXTURE_BROKEN`, `SETUP_FAILURE`, `WRONG_ASSERTION` or `OBSERVABLE_NOT_AT_PORT`; none is ALREADY_GREEN (each of #10, #19, #21-#24, whose first Thens hold today, ends on a report check that cannot pass before DELIVER). The 15 `@ui` scenarios are `test.fixme` in `tests/e2e/consideration-list.spec.ts` (`--list`: 15 per project); not run.
+
+Markers: `solver_child` on the 17 scenarios that plan (real OR-Tools child, or the scripted child of W1 for #15 and #16); #2-#3, #5-#6, #9 and #24 never solve. #12 plans in-process; `heavy_property` recommended once measured green at profile ci, set with the CI pin of job 10 (the slice 03b lesson), not now.

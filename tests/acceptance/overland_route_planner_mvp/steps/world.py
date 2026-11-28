@@ -39,7 +39,7 @@ ERROR_CODES = {  # brief ยง5 "HTTP contract" (D130)
     404: {"not_found"},
     409: {"job_active"},
     413: {"upload_too_large"},
-    422: {"validation_error", "missing_anchor"},
+    422: {"validation_error", "missing_anchor", "anchor_always_included"},  # slice 04 (D330)
     503: {"routing_engine_not_ready", "routing_engine_unreachable", "optimizer_unavailable"},
 }
 BADGE_TO_ANCHOR = {"S/E": "start_end", "Start": "start", "End": "end"}
@@ -53,6 +53,11 @@ REFUSALS = {  # what Marco reads -> the status and code of that refusal (brief ย
     "Set the End before calculating": (422, "missing_anchor"),
     "Only places (POIs) can be the Start or End": (422, "validation_error"),
     "Off-road speed must be more than 0 km/h": (422, "validation_error"),
+    # slice 04 (D329, D330: the anchor line is also the refusal's message)
+    "Start and End are always in the plan. Set another Start or End to exclude this one.": (
+        422,
+        "anchor_always_included",
+    ),
 }
 
 

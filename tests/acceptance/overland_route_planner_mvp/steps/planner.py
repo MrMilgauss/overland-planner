@@ -93,6 +93,15 @@ class PlannerSession:
     def remove_item(self, project_id: str, item_id: str) -> httpx.Response:
         return self._request("DELETE", f"/api/projects/{project_id}/items/{item_id}")
 
+    # --- catalog, slice 04 (D330: the "In plan" switch and the bulk Exclude / Include) ------------------------------
+    def set_included(self, project_id: str, item_id: str, included: bool) -> httpx.Response:
+        return self._request("PATCH", f"/api/projects/{project_id}/items/{item_id}", json={"included": included})
+
+    def set_included_many(self, project_id: str, item_ids: list[str], included: bool) -> httpx.Response:
+        return self._request(
+            "PATCH", f"/api/projects/{project_id}/items", json={"item_ids": item_ids, "included": included}
+        )
+
     # --- planning -------------------------------------------------------------------------------------
     def calculate(self, project_id: str, *, ignore_memo: bool = False) -> httpx.Response:
         """`ignore_memo` is "Re-optimise (ignore previous result)": `?ignore_memo=true`."""
