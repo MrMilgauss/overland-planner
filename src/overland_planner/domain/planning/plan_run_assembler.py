@@ -8,8 +8,8 @@ track stop carries its length and off-road time at the project's off-road speed,
 time to its end (FR-6.1, D11). `Totals.of` the stops are the plan's totals (FR-6.2). Checking the chosen order is the
 guard's job (brief section 8), not this assembler's.
 A Failed run's report keeps its reason in product words, mapped from the stored code (D206); a code with no product
-wording yet shows its words (D220 e). A ready run has no report until slice 04 brings the consideration report; the
-warnings arrive with later slices.
+wording yet shows its words (D220 e); `Consideration` (slice 04, D331) adds what the run considered, and builds a
+ready run's report. The warnings arrive with later slices.
 """
 
 from __future__ import annotations

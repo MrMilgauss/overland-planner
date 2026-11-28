@@ -9,13 +9,16 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
-from typing import Literal, NamedTuple
+from typing import TYPE_CHECKING, Literal, NamedTuple
 
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.item import CatalogItem, TrackItem
 from overland_planner.domain.catalog.project import DEFAULT_OFFROAD_SPEED, OffroadSpeed
 from overland_planner.domain.planning.run_messages import NotFullyOptimised
 from overland_planner.domain.routing.road_leg import RoadLevel
+
+if TYPE_CHECKING:
+    from overland_planner.domain.planning.consideration import ConsideredItem
 
 PlanRunStatus = Literal["ready", "failed"]
 StopKind = Literal["poi", "track", "retrace"]
@@ -178,11 +181,15 @@ class Totals:
 
 @dataclass(frozen=True)
 class PlanReport:
-    """The minimal consideration report (US-07b completes it): why a Failed run has no plan, in product words, and the
-    names of the items an `unreachable` run is about (a report stored before 07-05 has none)."""
+    """The consideration report (US-07b, D331, D336): why a Failed run has no plan, in product words (`None` for a ready
+    run), the names of the items an `unreachable` run is about (a report stored before 07-05 has none), what the run did
+    with every project item (`None` for a report stored before slice 04) and the road legs into a stop that are
+    Unconfirmed (`None` for a failed run)."""
 
-    reason: str
+    reason: str | None = None
     items: tuple[str, ...] = ()
+    considered: tuple[ConsideredItem, ...] | None = None
+    unconfirmed_legs: int | None = None
 
 
 def stored_length_km(track: TrackItem) -> float:

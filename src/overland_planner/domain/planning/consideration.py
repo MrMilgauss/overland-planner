@@ -1,0 +1,63 @@
+"""The consideration report (US-07b, D331, D336): what a plan run did with every item of its project. Pure domain.
+
+One row per project item, in list order. A ready run: an anchor is `included` whatever its stored flag, at its rows (a
+round trip's one place at 1 and the last); an Included item at its 1-based itinerary row (retrace rows count as rows
+and are never a position of their track); any other item `excluded`. A failed run: the unreachable items `failed`
+with reason `unreachable`, the other Included items and the anchors `included` with no positions. `unconfirmed_legs`
+counts the road legs into a stop that are Unconfirmed; a retrace is not a road leg and is not counted.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass, replace
+from typing import Literal
+
+from overland_planner.domain.catalog.item import CatalogItem, ItemType
+from overland_planner.domain.planning.plan_run import PlanReport, PlanStop
+from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
+
+ConsideredStatus = Literal["included", "excluded", "failed"]
+UNREACHABLE_REASON = "unreachable"
+
+
+@dataclass(frozen=True)
+class ConsideredItem:
+    item_id: str
+    name: str
+    type: ItemType
+    status: ConsideredStatus
+    positions: tuple[int, ...] = ()
+    reason: str | None = None
+
+
+class Consideration:
+    def __init__(self, snapshot: ProjectSnapshot) -> None:
+        self._snapshot = snapshot
+
+    def ready(self, stops: Sequence[PlanStop]) -> PlanReport:
+        """The report of a ready run assembled into `stops`."""
+        positions: dict[str, tuple[int, ...]] = {}
+        for row, stop in enumerate(stops, start=1):
+            if stop.kind != "retrace":
+                positions[stop.item_id] = (*positions.get(stop.item_id, ()), row)
+        unconfirmed = sum(1 for stop in stops if stop.leg_confidence == "unconfirmed")
+        return PlanReport(considered=self._rows(positions, frozenset()), unconfirmed_legs=unconfirmed)
+
+    def failed(self, report: PlanReport, unreachable_ids: Collection[str]) -> PlanReport:
+        """`report`, the failed run's words, with what it considered."""
+        return replace(report, considered=self._rows({}, frozenset(unreachable_ids)), unconfirmed_legs=None)
+
+    def _rows(
+        self, positions: Mapping[str, tuple[int, ...]], unreachable: frozenset[str]
+    ) -> tuple[ConsideredItem, ...]:
+        return tuple(self._row(item, positions, unreachable) for item in self._snapshot.items)
+
+    def _row(
+        self, item: CatalogItem, positions: Mapping[str, tuple[int, ...]], unreachable: frozenset[str]
+    ) -> ConsideredItem:
+        if item.id in unreachable:
+            return ConsideredItem(item.id, item.name, item.type, "failed", reason=UNREACHABLE_REASON)
+        if item.included or item.id in (self._snapshot.start_item_id, self._snapshot.end_item_id):
+            return ConsideredItem(item.id, item.name, item.type, "included", positions.get(item.id, ()))
+        return ConsideredItem(item.id, item.name, item.type, "excluded")

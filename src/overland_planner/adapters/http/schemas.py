@@ -480,6 +480,9 @@ class PlanReportResource(BaseModel):
 
     @classmethod
     def of(cls, report: PlanReport) -> PlanReportResource:
+        """Only a Failed run's report is served until slice 04 serves the ready run's (step 14-03, D336)."""
+        if report.reason is None:
+            raise ValueError("a ready run's report is not served yet")
         return cls(reason=report.reason, items=list(report.items))
 
 

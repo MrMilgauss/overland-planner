@@ -5237,6 +5237,41 @@
       "s": "EXECUTED",
       "d": "PASS",
       "t": "2026-11-27T14:34:45Z"
+    },
+    {
+      "sid": "14-01",
+      "p": "PREPARE",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-11-28T12:08:45Z"
+    },
+    {
+      "sid": "14-01",
+      "p": "RED_ACCEPTANCE",
+      "s": "SKIPPED",
+      "d": "NOT_APPLICABLE: inner domain rules; the A-3 scenario turns green in 14-03",
+      "t": "2026-11-28T12:08:45Z"
+    },
+    {
+      "sid": "14-01",
+      "p": "RED_UNIT",
+      "s": "EXECUTED",
+      "d": "FAIL",
+      "t": "2026-11-28T12:10:02Z"
+    },
+    {
+      "sid": "14-01",
+      "p": "GREEN",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-11-28T12:12:23Z"
+    },
+    {
+      "sid": "14-01",
+      "p": "COMMIT",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-11-28T12:12:54Z"
     }
   ]
 }
