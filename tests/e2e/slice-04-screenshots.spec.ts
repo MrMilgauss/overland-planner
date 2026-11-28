@@ -96,7 +96,7 @@ test("Screenshots of the consideration list", async ({ page }, testInfo) => {
 
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(address);
+    await openTrip(page, address);
     await expect(
       page.getByRole("region", {
         name: "What this plan included",
@@ -162,7 +162,7 @@ async function shootCouldntPlan(
 ): Promise<void> {
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(address);
+    await openTrip(page, address);
     await expect(page.locator("[data-plan-state]")).toHaveText(
       /Couldn't plan/,
       { timeout: 60_000 },
@@ -175,6 +175,13 @@ async function shootCouldntPlan(
     }
     await shootBoth(page, testInfo, "couldnt-plan", width);
   }
+}
+
+// The trip read afresh from the planner: the address is a hash route, so a goto to the page already open would only
+// change the hash and keep the answers read before the spec changed the trip through page.request.
+async function openTrip(page: Page, address: string): Promise<void> {
+  await page.goto("about:blank");
+  await page.goto(address);
 }
 
 const rowOf = (page: Page, name: string) =>
