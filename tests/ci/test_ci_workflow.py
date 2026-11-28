@@ -129,11 +129,11 @@ def test_test_python_builds_web_before_pytest_and_passes_pending_flags() -> None
 
     # D170: slice 00b is GREEN (step 02-07), slice 01a (step 03-10), slice 01b (step 04-11), slice 02 (step 05-12),
     # slice 03 (step 06-13), slice 03b (step 07-13), slice 06a (step 09-11), slice 09 (step 10-06),
-    # slice 12 (step 11-08), slice 12b (step 12-07), slice 12c (step 13-30).
+    # slice 12 (step 11-08), slice 12b (step 12-07), slice 12c (step 13-30), slice 04 (step 14-07).
     assert workflow["env"]["PENDING_FLAGS"] == (
         "--run-pending=slice-00b --run-pending=slice-01a --run-pending=slice-01b --run-pending=slice-02"
         " --run-pending=slice-03 --run-pending=slice-03b --run-pending=slice-06a --run-pending=slice-09"
-        " --run-pending=slice-12 --run-pending=slice-12b --run-pending=slice-12c"
+        " --run-pending=slice-12 --run-pending=slice-12b --run-pending=slice-12c --run-pending=slice-04"
     )
     assert _index(job, "vite build") < _index(job, "df -T") < job["steps"].index(pytest_step)
     assert _index(job, "npm ci") <= _index(job, "vite build")
@@ -1219,6 +1219,43 @@ def test_slice_12c_is_enabled_in_ci_and_its_playwright_spec_has_no_fixme_left() 
         "playwright test --project=chromium --project=webkit-iphone14" in run and "--grep" not in run
         for run in e2e_command
     )
+
+
+FEATURE_04 = "tests/acceptance/overland_route_planner_mvp/slice-04-consideration-list.feature"
+
+
+# bypass: tag lines, a flag list and a spec file; no input space to generate over
+def test_slice_04_is_enabled_in_ci_and_its_playwright_spec_has_no_fixme_left() -> None:
+    """Step 14-07: the feature's tag line loses `@pending`, the pending-slices module does not bind it, PENDING_FLAGS
+    enables the slice and every test of consideration-list.spec.ts runs (job 7 runs the whole tests/e2e folder)."""
+    lines = (REPO_ROOT / FEATURE_04).read_text().splitlines()
+    pending_slices = (REPO_ROOT / "tests/acceptance/overland_route_planner_mvp/test_pending_slices.py").read_text()
+    spec = (REPO_ROOT / "tests/e2e/consideration-list.spec.ts").read_text()
+    e2e_command = _runs(_job(_workflow(), "e2e"))
+
+    assert [line for line in lines if line.startswith("@")] == ["@slice-04"]
+    assert "slice-04" not in pending_slices
+    assert "--run-pending=slice-04" in _workflow()["env"]["PENDING_FLAGS"].split()
+    assert "14-07 --run-pending=slice-04" in (REPO_ROOT / ".github/workflows/ci.yml").read_text()
+    assert "test.fixme" not in spec
+    assert any(
+        "playwright test --project=chromium --project=webkit-iphone14" in run and "--grep" not in run
+        for run in e2e_command
+    )
+
+
+# bypass: one spec file and the workflow text; no input space to generate over
+def test_slice_04_screenshots_run_only_when_asked_and_hold_no_address_or_secret() -> None:
+    """Step 14-07: the Pi-gate screenshots spec skips itself unless SLICE_04_SCREENSHOTS is set, which CI never sets;
+    the address comes from PLANNER_URL (playwright config) and the household password from env vars only."""
+    spec = (REPO_ROOT / "tests/e2e/slice-04-screenshots.spec.ts").read_text()
+    workflows = "".join(path.read_text() for path in (REPO_ROOT / ".github/workflows").glob("*.yml"))
+
+    assert "test.skip(!process.env.SLICE_04_SCREENSHOTS" in spec
+    assert "SLICE_04_SCREENSHOTS" not in workflows
+    assert "process.env.PLANNER_BASIC_AUTH_USER" in spec
+    assert "process.env.PLANNER_BASIC_AUTH_PASSWORD" in spec
+    assert not re.search(r"https?://|\b\d{1,3}(\.\d{1,3}){3}\b", spec)
 
 
 def test_job_2_runs_the_slice_06a_scenarios_that_need_no_live_engine_and_leaves_the_live_ones_out() -> None:

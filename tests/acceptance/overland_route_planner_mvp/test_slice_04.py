@@ -1,9 +1,8 @@
 """pytest-bdd binding: the slice 04 scenarios checked at the planner (US-07a, US-07b, US-08; DISTILL D335).
 
-The feature is `@slice-04 @pending`: a default run skips every scenario; `--run-pending=slice-04` runs them RED until
-DELIVER builds the slice (the last DELIVER step adds the flag to PENDING_FLAGS and removes `@pending`).
-The `@ui` scenarios are checked by tests/e2e/consideration-list.spec.ts (Playwright, `test.fixme` until DELIVER) and
-are not bound here.
+The feature is `@slice-04` and blocks in CI: step 14-07 added `--run-pending=slice-04` to PENDING_FLAGS
+(.github/workflows/ci.yml) and removed `@pending`, as slice 12c. The `@ui` scenarios are checked by
+tests/e2e/consideration-list.spec.ts (Playwright, CI job 7) and are not bound here.
 
 Markers (D199 precedent): a scenario that plans in the solver child (real OR-Tools, or the scripted child of waiver
 W1) is `solver_child`, so pre-push leaves it to CI job 2. The A-3 property plans in-process at layer 1-2 (D192); it is

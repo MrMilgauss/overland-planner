@@ -8,7 +8,7 @@
 # Tier B (Mandate 10, D114): not written at DISTILL; DELIVER has a roadmap step for
 # tier_b/test_plan_iteration_state_machine.py, reusing these step-methods (review 1, F3).
 
-@slice-04 @pending
+@slice-04
 Feature: Every item accounted for
   As Marco, I want one list where I choose what counts, and a report on every plan that names every item
   as in the plan, Excluded or not reached, so that nothing I chose is ever silently dropped.

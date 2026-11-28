@@ -7013,6 +7013,7 @@ DoD (slice 04): (1) the 24 pytest scenarios and the 15 Playwright tests GREEN on
 | D334 | 2026-11-28 | Slice 04 DESIGN; US-08 S4, S5; golden order | Both are behaviour of the 07-08 solver. | **Orchestrator decision:** no planning change in slice 04; the two scenarios are bound on the MockProvider. The golden order and its pin are untouched. |
 | D335 | 2026-11-28 | Slice 04 DISTILL; US-07a, US-07b, US-08; DESIGN D329-D334; D290, D292 precedent | The slice needs executable scenarios in the owner's words, the browser checks pending, and the older checks it changes named before DELIVER. | **Acceptance designer decision (DISTILL):** `slice-04-consideration-list.feature` (`@slice-04 @pending`) revised in place: 39 scenarios (US-07a 18, US-07b 13, US-08 8); 24 bound in `test_slice_04.py` through `steps/consideration_steps.py` (23 `@driving_port` at the real app on the MockProvider, 1 `@property` A-3 at layer 1-2 with Hypothesis, 2 `@kpi`), 15 `@ui` as `test.fixme` in `tests/e2e/consideration-list.spec.ts` (30 skipped on the two CI projects); 27 of 39 error or edge (69 %). Reconciliation: 0 contradictions (owner words D329, API D330, report D331, numbering D332, solver D334 applied). All 24 RED with `--run-pending=slice-04` (24 `AssertionError`, every one MISSING_FUNCTIONALITY: 404 on the two PATCH routes, no `considered` in the report); default run skips them. No scaffold (no missing module is imported). Deviations: US-07a S2, S4, S5 are `@ui` (the row, the filter and the confirmation live in the page; their planner twins exist); US-07a S6 and US-08 S4, S5 gain a report line, so a scenario whose first Thens pass today (slice 02, 07-05, 07-08) is still RED; US-08 S5's premise is an Unconfirmed shortcut 20 km shorter than run #4's route; the 12-item trip uses a new synthetic trail `via-del-sale.gpx` (D198). New waiver W5 (a run's stored report set back to an earlier version's, for "made before"), W4 extended to the new spec; policy updated. D290-style list of checks changed on purpose written (TripList "Left out" -> "Excluded", the 12b element lists of Build the trip, Your route and Couldn't plan, the ready-run `report: null` docstrings, unit tests and fixtures, openapi); none edited now. PENDING_FLAGS unchanged. To confirm in DELIVER: `positions` are rows of the itinerary as answered (a retrace row counts). Review 1: F1 (no hidden When; the gone-item scenario starts through the bulk route), F2 (Recalculate dropped at the planner), F3 (Tier B is a DELIVER roadmap step), F4 (header needs the report), F5 (W5 names from the table model), F6-F8 (words, phone, glossary), F9, F10, F12 (cross-reference comments) applied; still 24 RED. |
 | D336 | 2026-11-28 | Slice 04 DESIGN review (nw-solution-architect-reviewer: 1 critical, 2 high, 4 medium, 7 low) | Checked against the code: a ready run's report reason was typed non-null everywhere (a ready run with a report would answer 500); no write path for `included` existed; positions against retrace rows were open; the readers, the pre-slice contract, the Not reached data path, the error-code mechanism and several edge rules were unstated. Verified with no issue: memo hits, readers ignoring new keys, K3, fingerprint and golden order, the write lock. | **Orchestrator decision:** all 14 findings answered in "Revision 1" of the slice 04 DESIGN section (nullable reason; repository `set_included`; a domain inclusion rule with `AnchorAlwaysIncludedError`; refusal order; positions count retrace rows but never give a track a second position; match by id; API open during a job; zero-item plans allowed; Excluded items muted on the trip map). Not re-reviewed: the DELIVER adversarial review covers it. The DISTILL review (conditionally approved: 0 blockers, 3 high) is answered in D335. Tier B (D114) becomes a DELIVER step. |
+| D337 | 2026-11-28 | Slice 04 DELIVER, steps 14-05 and 14-06; D284 (Couldn't plan), D336 (Excluded on the map) | 14-06 changed what a failed run shows: a failed run of a trip that changed since now reads "Out of date", not "Couldn't plan", so "Exclude it" on a Not reached row leads to Out of date; under a failed run with a previous route only the failed run's report shows. 14-05: the trip map draws markers only, so an Excluded item is a grey faint marker and no grey line (D336 said line too). | **Orchestrator decision:** accepted: a failed plan of a trip that changed is out of date like a ready one; the previous route keeps its itinerary and export. The marker-only map is accepted as built (the map has no item lines to grey). |
 
 ## Wave: DELIVER / [REF] Demo Evidence
 
@@ -7305,3 +7306,37 @@ Steps 13-01 to 13-30, one commit each (hash after the step name). Gates not yet 
 | Deploy | `2b1ddce` 16:54Z, then the gate fix `d7249ec` 18:00Z, both `make deploy` exit 0 from a clean worktree; the helper installed by the deploy (one cron line), first heartbeat within a minute. |
 | Pi gate | One real "Refresh map data" from the app, 18:02:56Z to 19:30:43Z (D320): served map known, eight regions, 6.7 GB, map data 27 November 2026; live place search answers; the demo project's coverage is known, one land group. Gate bug D318 fixed under the gate authority. Household projects: 11, items and plan runs byte-identical before and after; `make diag` health ok, K2 all-time still 1. Real-browser screenshots (chromium) of the Road map screen and the demo project during download, during build and after, at 1440, 768 and 390 px, light and dark: no sideways scroll at any width. |
 | Not run | The forced-failure rebuild of D313 Q1 (one rebuild a day; failures are proven by the script scenarios) (D321); the owner's cold-start check. |
+
+## Wave: DELIVER / [REF] Slice 04 (2026-11-28)
+
+Steps 14-01 to 14-07, one commit each (hash after the step name). Gates not yet run are listed at the end.
+
+| Step | What | Commit |
+|---|---|---|
+| 14-01 | The domain builds the consideration report | `ec27a85` |
+| 14-02 | Include and exclude items, one or many, never an anchor | `d557f3c` |
+| 14-03 | Every run stores and serves what it considered | `5843a61` |
+| 14-04 | Marco's plan iterations as a state machine (Tier B) | `394cc37`, pin fix `65c0a5d` |
+| 14-05 | The trip list chooses what counts | `1baaf37` |
+| 14-06 | What this plan included, and Not reached rows | `fd37e8a` |
+| 14-07 | Slice blocking in CI, screenshots spec, docs as built | this commit |
+
+**Deviations.**
+
+| Where | What |
+|---|---|
+| 14-01 | `schemas.py` touched outside the domain (a temporary guard, removed in 14-03). |
+| 14-02 | Added `set_included` to `tests/common/catalog_fakes.py` and the 422 codes to the openapi list. |
+| 14-03 | The binding of "its report says it lists nothing considered" fixed to accept a null report (D336). |
+| 14-04 | Tier B rules use in-memory step methods of the same names (the Tier A Whens are HTTP); `heavy_property`, run in job 10; pin fix `65c0a5d`, including a stale pin left by the 14-03 rename. |
+| 14-05 | The trip map draws markers only, so an Excluded item is a grey faint marker, no grey line (D336 said line too) (D337). |
+| 14-06 | A failed run of a trip that changed since now shows "Out of date" instead of "Couldn't plan" (so "Exclude it" leads to Out of date); under a failed run with a previous route only the failed run's report shows (D337). |
+| 14-07 | The `test_slice_04.py` docstring updated (it said `@pending`), outside the file list, as 13-30 did for 12c. |
+
+**14-07.** `@pending` removed from the feature's tag line (that line only); `--run-pending=slice-04` in PENDING_FLAGS; pins in `tests/ci/test_ci_workflow.py` prove the tag line, the flag, the comment, no `test.fixme` in `consideration-list.spec.ts` and that job 7 runs the whole folder on both projects (RED before the edit, GREEN after). The 24 pytest scenarios block in job 2 and the 15 `@ui` tests per project in job 7. The screenshots spec `tests/e2e/slice-04-screenshots.spec.ts` (Pi gate evidence, real tiles) skips itself unless `SLICE_04_SCREENSHOTS` is set, which no workflow sets (pinned); it reads the address from `PLANNER_URL` and a household password from `PLANNER_BASIC_AUTH_USER` and `PLANNER_BASIC_AUTH_PASSWORD`, in memory only, and saves under `.data/e2e/slice-04/`. It makes one project of its own on the planner it runs against (no delete exists).
+
+**Gates.**
+
+| Gate | Outcome |
+|---|---|
+| Not run | Refactor, adversarial review, mutation, CI, deploy, Pi gate (screenshots), the owner's check. |
