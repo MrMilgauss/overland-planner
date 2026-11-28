@@ -1097,6 +1097,11 @@ MODULE_03B = "tests/acceptance/overland_route_planner_mvp/test_slice_03b.py"
 HEAVY_SLICE_03B = ("test_no_track_item_is_ever_driven_backwards",)  # about 9 s at profile ci on the Mac (07-10, 07-13)
 MODULE_TIER_B = "tests/acceptance/overland_route_planner_mvp/tier_b/test_plan_iteration_state_machine.py"
 HEAVY_TIER_B = (f"{MODULE_TIER_B}::test_marco_iterates_on_his_plan_in_any_order",)  # about 12 s at profile ci (14-04)
+MODULE_04 = "tests/acceptance/overland_route_planner_mvp/test_slice_04.py"
+HEAVY_SLICE_04 = (  # >= 3 s each at profile ci on the Mac when job 2 hit its timeout (run 46158861009, D340)
+    f"{MODULE_04}::test_the_report_is_complete_for_any_project",  # A-3, about 6.1 s
+    f"{MODULE_04}::test_the_report_states_why_a_run_failed",  # waits out the 3 s feasibility limit, about 3.4 s
+)
 
 
 # bypass: one tag line, one observable outcome; no input space to generate over
@@ -1281,9 +1286,9 @@ def _collected_slice_03(*selection: str) -> list[str]:
 
 
 def test_slow_properties_job_runs_the_slow_and_heavy_scenarios_at_profile_ci_and_job_2_does_not() -> None:
-    """D220, D221, D223: A-6, the HC properties, the slice-03 scenarios that wait out a 20 s or 30 s limit, the
-    costliest registry properties and the unit and perf tests at 3 s or more at profile ci; job 2 runs the rest of
-    slice 03 but the @pi pair and the golden."""
+    """D220, D221, D223, D340: A-6, the HC properties, the slice-03 scenarios that wait out a 20 s or 30 s limit, the
+    costliest registry properties, the unit and perf tests and the slice-04 scenarios at 3 s or more at profile ci;
+    job 2 runs the rest of slice 03 but the @pi pair and the golden."""
     workflow = _workflow()
     job = _job(workflow, "slow-properties")
     pytest_steps = [s for s in job["steps"] if "pytest" in s.get("run", "")]
@@ -1315,11 +1320,13 @@ def test_slow_properties_job_runs_the_slow_and_heavy_scenarios_at_profile_ci_and
         *HEAVY_SLICE_03B,
         *_names(sorted(moved)),
         *_names(list(HEAVY_TIER_B)),
+        *_names(list(HEAVY_SLICE_04)),
     }
     job_10_ids = _collected_node_ids(expression["expression"])
     assert _names(job_10_ids) == sorted(slow)
     assert moved <= set(job_10_ids), "each moved unit or perf test is found under its own module"
     assert set(HEAVY_TIER_B) <= set(job_10_ids), "the Tier B journey (D114) is found under its own module"
+    assert set(HEAVY_SLICE_04) <= set(job_10_ids), "the slice-04 A-3 property and failure report (D340) run in job 10"
     assert set(_collected_everywhere(job_2["expression"])).isdisjoint({A_6, *slow})
     others = set(_collected_slice_03()) - {*SLOW_SLICE_03, GOLDEN_SCENARIO, *PI_SCENARIOS}
     assert _collected_slice_03("-m", job_2["expression"]) == sorted(others)

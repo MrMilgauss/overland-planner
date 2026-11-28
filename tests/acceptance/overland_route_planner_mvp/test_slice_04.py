@@ -5,9 +5,10 @@ The feature is `@slice-04` and blocks in CI: step 14-07 added `--run-pending=sli
 tests/e2e/consideration-list.spec.ts (Playwright, CI job 7) and are not bound here.
 
 Markers (D199 precedent): a scenario that plans in the solver child (real OR-Tools, or the scripted child of waiver
-W1) is `solver_child`, so pre-push leaves it to CI job 2. The A-3 property plans in-process at layer 1-2 (D192); it is
-recommended `heavy_property` (D221) once its cost is measured green, set together with the CI pin of that job (the
-slice 03b lesson). The scenarios that never reach a solve (the choices refused or changed before any plan) are unmarked.
+W1) is `solver_child`, so pre-push leaves it to CI job 2. The A-3 property plans in-process at layer 1-2 (D192). It and
+the feasibility-limit failure take 3 s or more at profile ci, so they are `heavy_property` (D221, D226, D340) and run in
+CI job 10 (pinned in tests/ci/test_ci_workflow.py); pre-push keeps A-3 at profile dev. The scenarios that never
+reach a solve (the choices refused or changed before any plan) are unmarked.
 """
 
 import pytest
@@ -79,6 +80,7 @@ def test_every_project_item_is_accounted_for_in_the_results() -> None:
     """`GET /api/plan-runs/{id}` `report.considered`: 12 rows, positions as the itinerary."""
 
 
+@pytest.mark.heavy_property  # about 6 s at profile ci on the Mac (D340): job 10
 @scenario(FEATURE, "The report is complete for any project")
 def test_the_report_is_complete_for_any_project() -> None:
     """A-3 property, in-process (layer 1-2, Hypothesis; the Gherkin's 1,000 at profile ci, fewer at dev, D192)."""
@@ -103,6 +105,7 @@ def test_the_report_states_how_far_a_plan_was_optimised_and_its_unconfirmed_road
 
 
 @pytest.mark.solver_child
+@pytest.mark.heavy_property  # about 3.4 s on the Mac, it waits out the 3 s feasibility limit (D340): job 10
 @scenario(FEATURE, "The report states why a run failed")
 def test_the_report_states_why_a_run_failed() -> None:
     """Slice 03's feasibility-limit failure (W1), 3 s; every item listed without a position."""
