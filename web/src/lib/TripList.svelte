@@ -2,13 +2,12 @@
   // The trip's list (D283, D107): the places and trails of the project, a Start and an End tag on the places that are
   // one, and on every row a menu: a place "Set as start" / "Set as end" / "Remove", a trail "Remove" (which asks first,
   // inside the menu). The menu opens in the page flow, as a block under its row, so that no scrolling panel clips it.
-  // The anchors call takes both ids, so a choice made
-  // while the other is not yet chosen is kept here with the tag "not saved yet" and sent once both are (a project that
-  // has the other saved sends the new one with it). Slice 04 (D329, D332): a filter (All, Trails, Places) with the count
-  // line, the "In plan" switch on every row but the Start/End's (which has the anchor line instead), "Excluded" on an
-  // item out of the plan (it was "Left out"), and Select mode, whose bar excludes or includes the ticked items at once.
-  // An item the latest failed run could not reach, while still in the plan, reads "Not reached" with "Exclude it".
-  // Read-only while the trip is planned: no switch, no Select, no menu.
+  // The anchors call takes both ids, so a choice made while the other is not yet chosen is kept here with the tag "not
+  // saved yet" and sent once both are (a project that has the other saved sends the new one with it). Slice 04 (D329,
+  // D332): a filter (All, Trails, Places) with the count line, the "In plan" switch on every row but the Start/End's
+  // (which has the anchor line instead), "Excluded" on an item out of the plan, and Select mode, whose bar excludes or
+  // includes the ticked items at once. An item the latest failed run could not reach, while still in the plan, reads
+  // "Not reached" with "Exclude it". Read-only while the trip is planned: no switch, no Select, no menu.
   import { tick, type Snippet } from 'svelte';
   import { failureText, type Item } from './api';
 
@@ -61,12 +60,22 @@
   let barRefusal = $state('');
   let sending = $state(false);
 
+  let pending = $state<{ start?: string; end?: string }>({});
+  let menuOf = $state<string | undefined>();
+  let toggles: Record<string, HTMLButtonElement | undefined> = {};
+  let confirming = $state<string | undefined>(); // the item whose removal the open menu is asking about
+  let removing = $state(false);
+  let refused = $state<{ id: string; text: string } | undefined>();
+  let heading = $state<HTMLElement | undefined>();
+  let cancel = $state<HTMLButtonElement | undefined>();
+
   const ofFilter = (choice: Filter): Item[] =>
     choice === 'all' ? items : items.filter((i) => i.type === choice);
   const shown = $derived(ofFilter(filter));
   const countLine = $derived(
     `${shown.filter((i) => i.included).length} of ${shown.length}${COUNTED[filter]} in the plan`,
   );
+  const barIdle = $derived(sending || ticked.length === 0); // nothing the bar can send now
   const isAnchor = (item: Item): boolean => item.anchor !== null;
 
   async function switchItem(item: Item): Promise<void> {
@@ -86,7 +95,7 @@
   }
 
   async function sendTicked(included: boolean): Promise<void> {
-    if (sending || ticked.length === 0) return;
+    if (barIdle) return;
     const ids = items.filter((i) => ticked.includes(i.id)).map((i) => i.id);
     sending = true;
     barRefusal = '';
@@ -106,15 +115,6 @@
     outcome = '';
     barRefusal = '';
   }
-
-  let pending = $state<{ start?: string; end?: string }>({});
-  let menuOf = $state<string | undefined>();
-  let toggles: Record<string, HTMLButtonElement | undefined> = {};
-  let confirming = $state<string | undefined>(); // the item whose removal the open menu is asking about
-  let removing = $state(false);
-  let refused = $state<{ id: string; text: string } | undefined>();
-  let heading = $state<HTMLElement | undefined>();
-  let cancel = $state<HTMLButtonElement | undefined>();
 
   const saved = $derived({
     start: items.find((i) => i.anchor === 'start' || i.anchor === 'start_end')?.id,
@@ -137,11 +137,8 @@
   async function choose(item: Item, role: Role): Promise<void> {
     menuOf = undefined;
     const next = { ...chosen, [role]: item.id };
-    if (next.start === undefined || next.end === undefined) {
-      pending = { ...pending, [role]: item.id };
-      return;
-    }
     pending = { ...pending, [role]: item.id };
+    if (next.start === undefined || next.end === undefined) return;
     if (await onanchors?.(next.start, next.end)) pending = {};
   }
 
@@ -221,16 +218,8 @@
   {#if selecting && !readonly}
     <div class="select-bar" role="group" aria-label="Selected items">
       <span>{outcome || `${ticked.length} selected`}</span>
-      <button
-        type="button"
-        disabled={sending || ticked.length === 0}
-        onclick={() => sendTicked(false)}>Exclude</button
-      >
-      <button
-        type="button"
-        disabled={sending || ticked.length === 0}
-        onclick={() => sendTicked(true)}>Include</button
-      >
+      <button type="button" disabled={barIdle} onclick={() => sendTicked(false)}>Exclude</button>
+      <button type="button" disabled={barIdle} onclick={() => sendTicked(true)}>Include</button>
       <button type="button" onclick={done}>Done</button>
       {#if barRefusal}<p role="alert">{barRefusal}</p>{/if}
     </div>

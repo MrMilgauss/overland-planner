@@ -9,7 +9,20 @@
 
   let { run }: { run: PlanRunDetail } = $props();
 
+  type Status = ConsideredItem['status'];
   type Group = { name: string; rows: { item: ConsideredItem; state: string }[] };
+  /** One part of the list: the items of a status, under their heading, and their words in the count line. */
+  type Part = { status: Status; heading: string; counted: string };
+
+  const FAILED_RUN_PARTS: Part[] = [
+    { status: 'failed', heading: 'Not reached', counted: 'not reached' },
+    { status: 'included', heading: 'Not planned (the plan failed)', counted: 'not planned' },
+    { status: 'excluded', heading: 'Excluded', counted: 'excluded' },
+  ];
+  const READY_RUN_PARTS: Part[] = [
+    { status: 'included', heading: 'In the plan', counted: 'in the plan' },
+    { status: 'excluded', heading: 'Excluded', counted: 'excluded' },
+  ];
 
   const MADE_BEFORE = 'This plan was made before the planner listed what it considered.';
   const LABEL_START = 'not fully optimised';
@@ -50,45 +63,31 @@
     return `Stop ${disc(item.positions[0] - 1)}`;
   }
 
+  const parts = $derived(failed ? FAILED_RUN_PARTS : READY_RUN_PARTS);
+  const ofStatus = (items: ConsideredItem[], status: Status): ConsideredItem[] =>
+    items.filter((i) => i.status === status);
+  /** Itinerary order; the sort is stable, so rows without a position keep the list's order. */
+  const byItineraryRow = (a: ConsideredItem, b: ConsideredItem): number =>
+    (a.positions[0] ?? 0) - (b.positions[0] ?? 0);
+
   const counted = $derived.by((): string => {
     const all = considered ?? [];
-    const of = (status: ConsideredItem['status']) => all.filter((i) => i.status === status).length;
-    const parts: [number, string][] = failed
-      ? [
-          [of('failed'), 'not reached'],
-          [of('included'), 'not planned'],
-          [of('excluded'), 'excluded'],
-        ]
-      : [
-          [of('included'), 'in the plan'],
-          [of('excluded'), 'excluded'],
-        ];
-    const shown = parts.filter(([n]) => n > 0).map(([n, words]) => `${n} ${words}`);
+    const shown = parts
+      .map((part) => ({ n: ofStatus(all, part.status).length, words: part.counted }))
+      .filter(({ n }) => n > 0)
+      .map(({ n, words }) => `${n} ${words}`);
     return `${all.length} items: ${shown.join(', ')}`;
   });
 
   const groups = $derived.by((): Group[] => {
     const wanted = folded(find.trim());
-    const rows = (considered ?? []).filter((i) => folded(i.name).includes(wanted));
-    const ofStatus = (status: ConsideredItem['status']) => rows.filter((i) => i.status === status);
-    const inPlan = [...ofStatus('included')].sort(
-      (a, b) => (a.positions[0] ?? 0) - (b.positions[0] ?? 0),
-    );
-    const list: [string, ConsideredItem[]][] = failed
-      ? [
-          ['Not reached', ofStatus('failed')],
-          ['Not planned (the plan failed)', ofStatus('included')],
-          ['Excluded', ofStatus('excluded')],
-        ]
-      : [
-          ['In the plan', inPlan],
-          ['Excluded', ofStatus('excluded')],
-        ];
-    return list
-      .filter(([, items]) => items.length > 0)
-      .map(([name, items]) => ({
+    const found = (considered ?? []).filter((i) => folded(i.name).includes(wanted));
+    return parts
+      .map((part) => ({ name: part.heading, items: ofStatus(found, part.status) }))
+      .filter(({ items }) => items.length > 0)
+      .map(({ name, items }) => ({
         name,
-        rows: items.map((item) => ({ item, state: stateOf(item) })),
+        rows: [...items].sort(byItineraryRow).map((item) => ({ item, state: stateOf(item) })),
       }));
   });
 </script>

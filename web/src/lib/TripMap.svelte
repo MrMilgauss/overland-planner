@@ -88,7 +88,9 @@
 
   function overlayElement(overlay: MapOverlay): HTMLDivElement {
     const element = document.createElement('div');
-    element.className = `run-marker ${overlay.kind}${NUMBERED.includes(overlay.kind) ? ' numbered' : ''}${overlay.muted ? ' muted' : ''}`;
+    element.classList.add('run-marker', overlay.kind);
+    if (NUMBERED.includes(overlay.kind)) element.classList.add('numbered');
+    if (overlay.muted) element.classList.add('muted');
     if (overlay.kind === 'place' && overlay.text) {
       const tag = document.createElement('span');
       tag.className = 'place-tag';
