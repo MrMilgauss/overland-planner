@@ -2,7 +2,7 @@
   "roadmap": {
     "project_id": "overland-route-planner-mvp",
     "created_at": "2026-11-02T19:53:04Z",
-    "total_steps": 144
+    "total_steps": 151
   },
   "phases": [
     {
@@ -4846,6 +4846,236 @@
             "docs/feature/overland-route-planner-mvp/feature-delta.md"
           ],
           "implementation_notes": "Slice 12c; D262, D317; CI D170 (pending-scenario gate). LAST STEP OF SLICE 12C. Follow 12-07 exactly: read its pins in tests/ci/test_ci_workflow.py and the PENDING_FLAGS block in ci.yml, and add the flag where 12b added its own. The ADR file names above are the expected ones: use the real file names under docs/product/architecture/ (Glob adr-013*, adr-019*, adr-020*). The slice-02 phone check is run explicitly because it is the one pytest scenario that drives Playwright and the new header link and Add menu entry must not break it. Commit: 'test(acceptance): slice 12c blocking in CI'.\n\nPHASE RULES (every step of phase 13): outside-in TDD. RED_ACCEPTANCE: the 126 scenarios are bound in tests/acceptance/overland_route_planner_mvp/test_slice_12c.py and tests/e2e/road-map.spec.ts; this step owns none: it flips the gate. RED_UNIT: the CI pins first, seen RED, then the edits. The feature text is the SSOT (D140): the only 12c feature edit is the tag line. GOLDEN ORDER: the two golden commands pass; never bless. DISK: the Mac has under 2 GB free: run only the named test files, never the full suite, `make e2e-local` or `make test-web` in full. PUBLIC repository: no host, address, login or token in any file, test, commit or log. Never touch docs/feature/overland-route-planner-mvp/spike/; stage explicit paths; no Pi access. Local check before COMMIT: the named test files, the golden commands, `make lint`, markdownlint on the changed .md files. The crafter stops at the commit and never pushes."
+        }
+      ]
+    },
+    {
+      "id": "14",
+      "name": "Slice 04: the consideration list, nothing silently dropped",
+      "status": "APPROVED 2026-11-28 (orchestrator)",
+      "description": "US-07a (J-03), US-07b (J-05), US-08 (J-05); owner decisions D329 and the approved sketches; design D330-D336; DISTILL D335. Checks: pytest-bdd test_slice_04.py (24 scenarios), Playwright tests/e2e/consideration-list.spec.ts (15 @ui), Tier B state machine (D114), Hypothesis A-3 on domain/planning/consideration.py, vitest + jsdom. OUT: planning behaviour (golden order unaffected, D334), leg reuse (05), diff (10), the report in the GPX (11). ESTIMATE: 23 h over 7 steps against a brief of 1 day at risk (39 scenarios against the brief's 17). Scenario coverage: 24 of 24 pytest scenarios in 14-02/14-03, 15 of 15 @ui in 14-05/14-06; 14-01, 14-04, 14-07 own none.",
+      "steps": [
+        {
+          "id": "14-01",
+          "name": "The domain builds the consideration report",
+          "deps": [
+            "13-30"
+          ],
+          "estimated_hours": 3,
+          "description": "Pure domain in domain/planning/consideration.py: ConsideredItem (item_id, name, type, status included|excluded|failed, positions, reason) and the builder from a ProjectSnapshot plus the assembled stops (ready run) or the unreachable ids (failed run). PlanReport gains considered and unconfirmed_legs; reason becomes optional (D336). No wiring yet.",
+          "criteria": [
+            "Hypothesis property (A-3) on the builder: for random snapshots (random items, anchors one-way or round trip, random included flags) and an order of the visited items, every snapshot item appears exactly once; anchors are included whatever their stored flag; each included non-anchor item has exactly one position, the 1-based row of its track or poi row (retrace rows count as rows and are never a position); a round-trip anchor has positions 1 and the last row; excluded items have no positions.",
+            "Failed runs: unreachable ids are failed with reason 'unreachable'; every other included item and the anchors included with no positions; excluded excluded; unconfirmed_legs is None.",
+            "unconfirmed_legs counts stops whose leg_confidence is 'unconfirmed'; retrace rows are not counted (pytest cases with and without a retrace).",
+            "PlanReport.reason is Optional; PlanRunAssembler.report keeps today's words for failed runs (existing tests unchanged in meaning).",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "`uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass (golden order untouched, D334); if either fails, STOP and report: no bless."
+          ],
+          "test_file": "tests/unit/domain/planning/test_consideration.py",
+          "scenario_name": "NOT_APPLICABLE: inner domain rules; 'The report is complete for any project' turns green in 14-03 on top of it",
+          "files_to_modify": [
+            "src/overland_planner/domain/planning/consideration.py",
+            "src/overland_planner/domain/planning/plan_run.py",
+            "src/overland_planner/domain/planning/plan_run_assembler.py",
+            "tests/unit/domain/planning/test_consideration.py",
+            "tests/unit/domain/planning/test_plan_run_assembler.py"
+          ],
+          "implementation_notes": "Slice 04; D331, D332, D336. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slice 04 consideration list (2026-11-28)' including 'Revision 1' (D336, it wins where it differs), decisions D329-D336, 'Wave: DISTILL / [REF] Slice 04 scenarios (2026-11-28)'; tests/acceptance/overland_route_planner_mvp/slice-04-consideration-list.feature and steps/consideration_steps.py. Activate a scenario by binding it to run without the pending flag only at 14-07; in this step run them with `--run-pending=slice-04`. Disk on the Mac is tight: targeted runs only, chromium only for Playwright, never webkit locally. domain/planning stays pure (import-linter contracts in pyproject.toml). Keep it small: a frozen dataclass and one builder class.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "14-02",
+          "name": "Marco includes and excludes items, one or many, never an anchor",
+          "deps": [
+            "14-01"
+          ],
+          "estimated_hours": 4,
+          "description": "Catalog write path for `included` (D330, D336): a domain inclusion rule raising AnchorAlwaysIncludedError, ItemRepository.set_included (port and SQL adapter), a use case for single and bulk changes with one revision when anything changes and none otherwise, PUT anchors including an Excluded place in the same change, the two PATCH routes, the `anchor_always_included` 422 in the error map with the anchor line as its message, OpenAPI.",
+          "criteria": [
+            "Bound and green with --run-pending=slice-04: 'Excluding a trail marks the plan stale without recalculating', 'Excluding Start or End is refused even when asked directly', 'Excluding Start or End among several items is refused and nothing changes', 'Marco excludes three tracks at once', 'Marco brings two tracks back at once', 'A choice that names an item no longer in the trip changes nothing', 'Choosing Exclude with nothing selected changes nothing', 'Excluding an item that is already Excluded changes nothing', 'Choosing an Excluded place as Start brings it into the plan', 'Confirming a removal deletes the item and marks the plan stale' (its report line turns green in 14-03; the rest of it here).",
+            "Refusal order for the bulk route: empty list 422 validation_error; unknown or foreign id 404 first; then anchor with false 422 anchor_always_included; nothing changes on any refusal (integration test on SQLite proves no row and no revision changed). The bulk answer is the project's items in list order.",
+            "Contract tests (tests/contract/http) for both PATCH routes and the new error code; the committed OpenAPI document (if the repo pins one) updated; the 12b checks that assume no write of included updated on purpose (D335 list).",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "`uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass (golden order untouched, D334); if either fails, STOP and report: no bless."
+          ],
+          "test_file": "tests/acceptance/overland_route_planner_mvp/test_slice_04.py",
+          "scenario_name": "Excluding a trail marks the plan stale without recalculating (and the nine others listed in the criteria)",
+          "files_to_modify": [
+            "src/overland_planner/domain/catalog/inclusion.py",
+            "src/overland_planner/domain/catalog/item.py",
+            "src/overland_planner/domain/catalog/poi.py",
+            "src/overland_planner/domain/catalog/project.py",
+            "src/overland_planner/application/ports/repositories.py",
+            "src/overland_planner/adapters/persistence/item_repository.py",
+            "src/overland_planner/application/catalog/project_service.py",
+            "src/overland_planner/application/catalog/anchor_service.py",
+            "src/overland_planner/application/catalog/facade.py",
+            "src/overland_planner/adapters/http/catalog_routes.py",
+            "src/overland_planner/adapters/http/schemas.py",
+            "src/overland_planner/adapters/http/errors.py",
+            "tests/unit/domain/catalog/test_inclusion.py",
+            "tests/integration/persistence/test_item_repository.py",
+            "tests/contract/http/test_catalog_contract.py",
+            "tests/integration/http/test_catalog_routes.py",
+            "tests/acceptance/overland_route_planner_mvp/test_slice_04.py",
+            "tests/acceptance/overland_route_planner_mvp/steps/consideration_steps.py"
+          ],
+          "implementation_notes": "Slice 04; D330, D336. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slice 04 consideration list (2026-11-28)' including 'Revision 1' (D336, it wins where it differs), decisions D329-D336, 'Wave: DISTILL / [REF] Slice 04 scenarios (2026-11-28)'; tests/acceptance/overland_route_planner_mvp/slice-04-consideration-list.feature and steps/consideration_steps.py. Activate a scenario by binding it to run without the pending flag only at 14-07; in this step run them with `--run-pending=slice-04`. Disk on the Mac is tight: targeted runs only, chromium only for Playwright, never webkit locally. Follow remove_item's unit-of-work shape in project_service.py. The error map is adapters/http/errors.py (_CODE_BY_STATUS, _REFUSED_WITH_REASON; missing_anchor is the precedent). Paths of test files are suggestions: use the existing files that test these modules.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "14-03",
+          "name": "Every run stores and serves what it considered",
+          "deps": [
+            "14-02"
+          ],
+          "estimated_hours": 4,
+          "description": "PlanRequestJob builds the consideration report at run time for every stored run (ready, failed, memo hit, unreachable, invariant violation) from the run's snapshot and stops; the repository writes and reads considered and unconfirmed_legs in the report JSON (no migration); PlanReportResource and PlanRunDetail serve them; a ready run stored before answers report null, a failed one considered null (D336).",
+          "criteria": [
+            "Bound and green with --run-pending=slice-04: 'Every project item is accounted for in the results', 'The report is complete for any project', 'A past report keeps the selection it was computed with', 'Home in a round trip is listed once', 'The report states how far a plan was optimised and how many roads are Unconfirmed', 'The report states why a run failed', 'A plan made before the planner listed what it considered says so', 'A plan that reuses an earlier route carries its own report', 'An unreachable island fails the run and is named', 'Excluding the unreachable item lets the run succeed', 'A failed run never presents a partial plan', 'One missing connection does not fail the plan', 'Confirmed connections are preferred over a shorter compromise', 'Every unreachable item is named, not only the first', and the report line of 'Confirming a removal deletes the item and marks the plan stale'.",
+            "Contract test: GET a ready run answers 200 with report.reason null and considered present; the docstrings and unit tests that say a ready run has no report are updated on purpose (D335 list).",
+            "K3 (diagnostics) unchanged in meaning; no solver, model or fingerprint change.",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "`uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass (golden order untouched, D334); if either fails, STOP and report: no bless."
+          ],
+          "test_file": "tests/acceptance/overland_route_planner_mvp/test_slice_04.py",
+          "scenario_name": "Every project item is accounted for in the results (and the others listed in the criteria)",
+          "files_to_modify": [
+            "src/overland_planner/application/planning/plan_request_job.py",
+            "src/overland_planner/application/ports/plan_run_repository.py",
+            "src/overland_planner/adapters/persistence/plan_run_repository.py",
+            "src/overland_planner/adapters/http/schemas.py",
+            "src/overland_planner/domain/planning/plan_run.py",
+            "tests/integration/persistence/test_plan_run_repository.py",
+            "tests/contract/http/test_planning_contract.py",
+            "tests/unit/application/planning/test_plan_request_job.py",
+            "tests/acceptance/overland_route_planner_mvp/test_slice_04.py",
+            "tests/acceptance/overland_route_planner_mvp/steps/consideration_steps.py"
+          ],
+          "implementation_notes": "Slice 04; D331, D336. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slice 04 consideration list (2026-11-28)' including 'Revision 1' (D336, it wins where it differs), decisions D329-D336, 'Wave: DISTILL / [REF] Slice 04 scenarios (2026-11-28)'; tests/acceptance/overland_route_planner_mvp/slice-04-consideration-list.feature and steps/consideration_steps.py. Activate a scenario by binding it to run without the pending flag only at 14-07; in this step run them with `--run-pending=slice-04`. Disk on the Mac is tight: targeted runs only, chromium only for Playwright, never webkit locally. Every stored run passes through PlanRequestJob._store -> _new_run (plan_request_job.py ~349-391); build the report there. Readers: plan_run_repository._report.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "14-04",
+          "name": "Tier B: the plan-iteration journey as a state machine",
+          "deps": [
+            "14-03"
+          ],
+          "estimated_hours": 2.5,
+          "description": "D114 declared a Tier B state machine for slices 04/05: tests/acceptance/overland_route_planner_mvp/tier_b/test_plan_iteration_state_machine.py, a Hypothesis RuleBasedStateMachine over the in-memory composition (steps/in_memory_planning.py) reusing the Tier A step-methods: rules exclude, include, bulk change, remove, choose anchors, plan; invariants: the latest run's report lists every item of the trip at that run once with the status of its flag then; the plan reads Stale after any change and never after a refused one; no change creates a run.",
+          "criteria": [
+            "The state machine runs in the default suite at the dev profile in under 30 s on the Mac and under the ci profile in CI job 2 (or the slow-properties job if its time demands; state which, with measured seconds).",
+            "Each rule calls a step-method that exists in Tier A consideration_steps.py or the shared steps (no Tier-B-only vocabulary), or the commit names the exception.",
+            "A deliberately broken builder (one item dropped) is caught (shown once in the commit body, not committed).",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "`uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass (golden order untouched, D334); if either fails, STOP and report: no bless."
+          ],
+          "test_file": "tests/acceptance/overland_route_planner_mvp/tier_b/test_plan_iteration_state_machine.py",
+          "scenario_name": "NOT_APPLICABLE: Tier B journey (D114)",
+          "files_to_modify": [
+            "tests/acceptance/overland_route_planner_mvp/tier_b/__init__.py",
+            "tests/acceptance/overland_route_planner_mvp/tier_b/test_plan_iteration_state_machine.py",
+            "tests/acceptance/overland_route_planner_mvp/steps/in_memory_planning.py",
+            "tests/acceptance/overland_route_planner_mvp/steps/consideration_steps.py"
+          ],
+          "implementation_notes": "Slice 04; D114, D335 (F3). Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slice 04 consideration list (2026-11-28)' including 'Revision 1' (D336, it wins where it differs), decisions D329-D336, 'Wave: DISTILL / [REF] Slice 04 scenarios (2026-11-28)'; tests/acceptance/overland_route_planner_mvp/slice-04-consideration-list.feature and steps/consideration_steps.py. Activate a scenario by binding it to run without the pending flag only at 14-07; in this step run them with `--run-pending=slice-04`. Disk on the Mac is tight: targeted runs only, chromium only for Playwright, never webkit locally.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "14-05",
+          "name": "The trip list: filter, In plan switch, Select and Exclude or Include",
+          "deps": [
+            "14-02"
+          ],
+          "estimated_hours": 4,
+          "description": "Web (Svelte 5): api.ts calls for both PATCH routes and the report types; TripList gets the filter (All N, Trails N, Places N), the count line, the In plan switch (role=switch, 44 px), the anchor line instead of a switch, the Excluded state (replaces 'Left out'), Select mode with tick boxes and the bar (N selected, Exclude, Include, then N excluded / N included, Done), ticks kept across filter changes, read-only while planning; the trip map draws Excluded items muted. Words exactly as D329/DESIGN.",
+          "criteria": [
+            "vitest + jsdom cases for every rule above (TripList.test.ts, api tests, TripMap test for the muted style), RED first.",
+            "Playwright test.fixme turned into tests and green on chromium locally (`npx playwright test tests/e2e/consideration-list.spec.ts --project=chromium -g '<title>'`): 'Start and End cannot be excluded', 'Marco filters the list to tracks only', 'The filter and the count line say how many are in the plan', 'The switch takes an item out of the plan and back', 'Marco excludes three trails at once and the bar says so', 'A change marks the route Out of date and no plan starts', 'While a plan is being made the list cannot be changed', 'Cancelling a removal keeps the item'. Webkit runs in CI only.",
+            "The 12b checks that assert 'Left out' are changed on purpose to 'Excluded' (D335 list); `make test-web` (or `npm run check && npx vitest run` in web/) green; eslint and prettier green.",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "`uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass (golden order untouched, D334); if either fails, STOP and report: no bless."
+          ],
+          "test_file": "tests/e2e/consideration-list.spec.ts",
+          "scenario_name": "The switch takes an item out of the plan and back (and the seven others listed in the criteria)",
+          "files_to_modify": [
+            "web/src/lib/api.ts",
+            "web/src/lib/TripList.svelte",
+            "web/src/lib/TripList.test.ts",
+            "web/src/lib/WorkspacePage.svelte",
+            "web/src/lib/WorkspacePage.test.ts",
+            "web/src/lib/TripMap.svelte",
+            "web/src/lib/TripMap.svelte.test.ts",
+            "web/src/lib/runMap.ts",
+            "web/src/lib/runMap.test.ts",
+            "tests/e2e/consideration-list.spec.ts",
+            "tests/e2e/trip-workflow.spec.ts"
+          ],
+          "implementation_notes": "Slice 04; D329, D330, D332, D336. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slice 04 consideration list (2026-11-28)' including 'Revision 1' (D336, it wins where it differs), decisions D329-D336, 'Wave: DISTILL / [REF] Slice 04 scenarios (2026-11-28)'; tests/acceptance/overland_route_planner_mvp/slice-04-consideration-list.feature and steps/consideration_steps.py. Activate a scenario by binding it to run without the pending flag only at 14-07; in this step run them with `--run-pending=slice-04`. Disk on the Mac is tight: targeted runs only, chromium only for Playwright, never webkit locally. Approved sketches: https://claude.ai/artifact/HccJiinmF8PaCpXTcWNTQ3 (owner-private page; screens 1-3; words per D329 override the sketch's 'Left out'). Tokens only from web/src/app.css; no hex in components. W4 rule for e2e: read once with page.request, the route handler only fulfills. Build web/dist (`npx vite build` in web/) before acceptance runs that serve it.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "14-06",
+          "name": "What this plan included: the report on the page, and Not reached rows",
+          "deps": [
+            "14-03",
+            "14-05"
+          ],
+          "estimated_hours": 4,
+          "description": "Web: ConsideredList.svelte under the itinerary on Your route and under the failure lines under Couldn't plan; heading 'What this plan included' / 'What plan #N considered', count line, label line, 'Unconfirmed roads: N', groups In the plan / Not reached / Not planned (the plan failed) / Excluded, row states, stop numbers as the itinerary disc (S, 2..n-1, E), 'Find an item' (case and accent insensitive), the 'made before' line for report null or considered null; TripList rows of the latest failed run's failed ids tagged 'Not reached' with 'Exclude it' (PlanPanel passes the ids through WorkspacePage).",
+          "criteria": [
+            "vitest cases for ConsideredList (every group, counts with zero parts omitted, numbering, find, made-before line) and for the Not reached tag by id, RED first.",
+            "Playwright tests green on chromium locally: 'Marco finds out whether Via del Sale is in this plan', 'The report numbers the stops as the map does', 'The report counts the Unconfirmed roads of the route', 'A plan made before the planner listed what it considered says so on screen', 'On a phone the list and the report fit without sideways scrolling', \"A failed plan's report names what was not reached\", 'An item the last plan could not reach is tagged and excluded with one click'.",
+            "Checks that list every element of Your route or Couldn't plan are extended on purpose (D335 list); `make test-web` green; eslint, prettier, svelte-check green.",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "`uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass (golden order untouched, D334); if either fails, STOP and report: no bless."
+          ],
+          "test_file": "tests/e2e/consideration-list.spec.ts",
+          "scenario_name": "Marco finds out whether Via del Sale is in this plan (and the six others listed in the criteria)",
+          "files_to_modify": [
+            "web/src/lib/ConsideredList.svelte",
+            "web/src/lib/ConsideredList.test.ts",
+            "web/src/lib/PlanPanel.svelte",
+            "web/src/lib/PlanPanel.test.ts",
+            "web/src/lib/WorkspacePage.svelte",
+            "web/src/lib/WorkspacePage.test.ts",
+            "web/src/lib/TripList.svelte",
+            "web/src/lib/TripList.test.ts",
+            "web/src/lib/api.ts",
+            "tests/e2e/consideration-list.spec.ts",
+            "tests/e2e/trip-workflow.spec.ts"
+          ],
+          "implementation_notes": "Slice 04; D329, D331, D332, D336. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slice 04 consideration list (2026-11-28)' including 'Revision 1' (D336, it wins where it differs), decisions D329-D336, 'Wave: DISTILL / [REF] Slice 04 scenarios (2026-11-28)'; tests/acceptance/overland_route_planner_mvp/slice-04-consideration-list.feature and steps/consideration_steps.py. Activate a scenario by binding it to run without the pending flag only at 14-07; in this step run them with `--run-pending=slice-04`. Disk on the Mac is tight: targeted runs only, chromium only for Playwright, never webkit locally. Approved sketches screens 4-6 (link in 14-05). Itinerary.svelte disc() is the numbering source.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "14-07",
+          "name": "Slice 04 blocking in CI; gate screenshots spec; docs as built",
+          "deps": [
+            "14-04",
+            "14-06"
+          ],
+          "estimated_hours": 1.5,
+          "description": "The feature loses its @pending; PENDING_FLAGS gains slice-04 as 13-30 did for 12c; no test.fixme left in consideration-list.spec.ts; a screenshots spec for the Pi gate like slice-12b-screenshots.spec.ts (Build the trip with an Excluded item and the filter, Select bar, Your route with the report, Couldn't plan with a Not reached row, at 1440, 768, 390, light and dark, opt-in by env var, never in CI); feature-delta gets the slice 04 DELIVER notes.",
+          "criteria": [
+            "The slice-04 feature's tag line becomes `@slice-04` (no `@pending`); no scenario's words change; PENDING_FLAGS in .github/workflows/ci.yml gains `--run-pending=slice-04`; pins in tests/ci/test_ci_workflow.py prove both, as 13-30's do; the 24 pytest scenarios block in CI job 2 and the 15 @ui tests per project in job 7 (job 7's spec list extended if it names specs).",
+            "`uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_04.py` passes without a flag; test_slice_02.py phone check run on its own and green.",
+            "Screenshots spec present, skipped unless its env var is set; markdownlint green on feature-delta.md.",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "`uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass (golden order untouched, D334); if either fails, STOP and report: no bless."
+          ],
+          "test_file": "tests/ci/test_ci_workflow.py",
+          "scenario_name": "NOT_APPLICABLE: wiring and docs",
+          "files_to_modify": [
+            "tests/acceptance/overland_route_planner_mvp/slice-04-consideration-list.feature",
+            ".github/workflows/ci.yml",
+            "tests/ci/test_ci_workflow.py",
+            "tests/e2e/consideration-list.spec.ts",
+            "tests/e2e/slice-04-screenshots.spec.ts",
+            "docs/feature/overland-route-planner-mvp/feature-delta.md"
+          ],
+          "implementation_notes": "Slice 04. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slice 04 consideration list (2026-11-28)' including 'Revision 1' (D336, it wins where it differs), decisions D329-D336, 'Wave: DISTILL / [REF] Slice 04 scenarios (2026-11-28)'; tests/acceptance/overland_route_planner_mvp/slice-04-consideration-list.feature and steps/consideration_steps.py. Activate a scenario by binding it to run without the pending flag only at 14-07; in this step run them with `--run-pending=slice-04`. Disk on the Mac is tight: targeted runs only, chromium only for Playwright, never webkit locally. Precedent: step 13-30 and tests/e2e/slice-12b-screenshots.spec.ts. Local checks targeted only; the orchestrator runs the full suite, mutation and the Pi gate.",
+          "agent": "nw-software-crafter"
         }
       ]
     }
