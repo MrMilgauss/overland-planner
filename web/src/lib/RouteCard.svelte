@@ -32,6 +32,7 @@
   const estimate = $derived(estimateMarker(run.estimate));
   const totals = $derived(run.totals ?? null);
   const outOfDate = $derived(look.state === 'stale');
+  const planOffered = $derived(outOfDate && onplan !== undefined);
 </script>
 
 <div class="card">
@@ -84,11 +85,11 @@
     </dl>
   {/if}
   <div class="actions">
-    {#if outOfDate}
+    {#if planOffered}
       <button type="button" class="primary" onclick={onplan}>Plan the route</button>
     {/if}
     {#if exportUrl}
-      <a class={outOfDate ? 'button' : 'button primary'} href={exportUrl}>Export GPX</a>
+      <a class={planOffered ? 'button' : 'button primary'} href={exportUrl}>Export GPX</a>
     {/if}
     <button type="button" onclick={onedit}>Edit trip</button>
   </div>

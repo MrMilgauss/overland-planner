@@ -169,6 +169,8 @@
     menuOf = undefined;
     const next = { ...chosen, [role]: item.id };
     pending = { ...pending, [role]: item.id };
+    await tick();
+    toggles[item.id]?.focus();
     if (next.start === undefined || next.end === undefined) return;
     if (await onanchors?.(next.start, next.end)) pending = {};
   }

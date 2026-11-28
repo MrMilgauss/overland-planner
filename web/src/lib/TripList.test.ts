@@ -495,6 +495,23 @@ describe('Trip list: what counts (slice 04)', () => {
     });
   });
 
+  it.each(['Set as start', 'Set as end'] as const)(
+    "after %s the focus goes back to that row's actions button",
+    async (choice) => {
+      render(TripList, {
+        props: { items: [poi('Susa'), poi('Briancon')], onanchors: vi.fn(async () => true) },
+      });
+
+      await choose('Susa', choice);
+
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          within(row('Susa')).getByRole('button', { name: 'Actions for Susa' }),
+        ),
+      );
+    },
+  );
+
   it('shows a place chosen as Start but not saved yet with the anchor line, not the switch', async () => {
     render(TripList, {
       props: {

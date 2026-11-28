@@ -162,14 +162,20 @@ describe('RouteCard', () => {
     expect(plan).toHaveBeenCalledOnce();
   });
 
-  it('keeps Export GPX the main action, and offers no Plan the route, on a route that is up to date', () => {
-    render(RouteCard, {
-      props: { run: run(false), look: ready, exportUrl: '/x', onedit: () => {}, onplan: () => {} },
-    });
+  it.each([
+    { case: 'a route that is up to date', look: ready, onplan: () => {} },
+    { case: 'an out-of-date route with no way to plan', look: outOfDate, onplan: undefined },
+  ])(
+    'keeps Export GPX the main action, and offers no Plan the route, on $case',
+    ({ look, onplan }) => {
+      render(RouteCard, {
+        props: { run: run(false), look, exportUrl: '/x', onedit: () => {}, onplan },
+      });
 
-    expect(screen.queryByRole('button', { name: 'Plan the route' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Export GPX' })).toHaveClass('primary');
-  });
+      expect(screen.queryByRole('button', { name: 'Plan the route' })).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Export GPX' })).toHaveClass('primary');
+    },
+  );
 
   const TOTALS = {
     road_km: 412.25,
