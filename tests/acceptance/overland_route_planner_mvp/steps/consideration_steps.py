@@ -864,7 +864,10 @@ def assert_status_matches_flag_then(plan: GeneratedPlan) -> None:
         assert entry.status == expected, f"{item.id} is {entry.status}, not {expected}"
         positions = list(entry.positions)
         if item.id in anchors:
-            assert positions and set(positions) <= {1, len(rows_of_itinerary)}, f"anchor {item.id} at {positions}"
+            last = len(rows_of_itinerary)
+            anchor_rows = {1} if item.id == snapshot.start_item_id else set()
+            anchor_rows |= {last} if item.id == snapshot.end_item_id else set()  # a round trip's one place: {1, N}
+            assert set(positions) == anchor_rows, f"anchor {item.id} at {positions}, not {sorted(anchor_rows)}"
         elif expected == "included":
             at = rows_of_itinerary[positions[0] - 1] if len(positions) == 1 else None
             assert at is not None and at[0] == item.id and at[1] != "retrace", f"{item.id} at {positions}"

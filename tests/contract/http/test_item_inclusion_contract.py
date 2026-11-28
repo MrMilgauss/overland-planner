@@ -63,6 +63,7 @@ def test_the_single_route_answers_the_item_and_the_bulk_route_every_item_in_list
     ("route", "body", "status", "code"),
     [
         ("bulk", {"item_ids": [], "included": False}, 422, "validation_error"),
+        ("bulk", {"item_ids": ["{place}"] * 1001, "included": False}, 422, "validation_error"),  # at most 1000 ids
         ("bulk", {"item_ids": ["{place}", "{anchor}", "{foreign}"], "included": False}, 404, "not_found"),
         ("bulk", {"item_ids": ["{place}", UNKNOWN_ID], "included": True}, 404, "not_found"),
         ("bulk", {"item_ids": ["{place}", "{anchor}"], "included": False}, 422, "anchor_always_included"),

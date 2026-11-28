@@ -273,9 +273,10 @@ class ItemInclusion(BaseModel):
 
 
 class ItemsInclusion(BaseModel):
-    """The ids of the project items to include or exclude, at least one; a repeated id counts once."""
+    """The ids of the project items to include or exclude, at least one and at most 1000 (a household trip is far
+    below); a repeated id counts once."""
 
-    item_ids: list[str] = Field(min_length=1)
+    item_ids: list[str] = Field(min_length=1, max_length=1000)
     included: StrictBool
 
 
