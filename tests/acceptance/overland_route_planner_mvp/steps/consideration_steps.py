@@ -841,11 +841,37 @@ def considered_in_memory(plan: GeneratedPlan) -> list[Any]:
     return list(considered)
 
 
+def assert_lists_every_item_once(plan: GeneratedPlan) -> None:
+    """A-3: the run's report lists every item of the trip at the time of the run, once (also Tier B, D114)."""
+    listed = [entry.item_id for entry in considered_in_memory(plan)]
+    assert sorted(listed) == sorted(item.id for item in plan.project.snapshot.items), f"listed {listed}"
+
+
+def assert_status_matches_flag_then(plan: GeneratedPlan) -> None:
+    """A-3: each row's status is its item's flag at the time of the run (an anchor always in), with its itinerary
+    rows (also Tier B, D114)."""
+    snapshot = plan.project.snapshot
+    anchors = {snapshot.start_item_id, snapshot.end_item_id}
+    rows = {entry.item_id: entry for entry in considered_in_memory(plan)}
+    rows_of_itinerary = [(stop.item_id, stop.kind) for stop in plan.stops]  # 1-based positions, as at the API
+    for item in snapshot.items:
+        entry = rows[item.id]
+        expected = "included" if item.included or item.id in anchors else "excluded"
+        assert entry.status == expected, f"{item.id} is {entry.status}, not {expected}"
+        positions = list(entry.positions)
+        if item.id in anchors:
+            assert positions and set(positions) <= {1, len(rows_of_itinerary)}, f"anchor {item.id} at {positions}"
+        elif expected == "included":
+            at = rows_of_itinerary[positions[0] - 1] if len(positions) == 1 else None
+            assert at is not None and at[0] == item.id and at[1] != "retrace", f"{item.id} at {positions}"
+        else:
+            assert positions == [], f"Excluded {item.id} has positions {positions}"
+
+
 @then("each consideration report lists every project item once")
 def then_each_report_lists_every_item_once(world: PlannerWorld) -> None:
     def check(project: GeneratedProject) -> None:
-        listed = [entry.item_id for entry in considered_in_memory(world.scratch["plan"](project))]
-        assert sorted(listed) == sorted(item.id for item in project.snapshot.items), f"listed {listed}"
+        assert_lists_every_item_once(world.scratch["plan"](project))
 
     for_every_project(world, check, day_trip_with_a_loop())
 
@@ -853,22 +879,6 @@ def then_each_report_lists_every_item_once(world: PlannerWorld) -> None:
 @then("each status matches whether the item was in the plan at the time of the run")
 def then_each_status_matches_the_included_flag(world: PlannerWorld) -> None:
     def check(project: GeneratedProject) -> None:
-        plan = world.scratch["plan"](project)
-        snapshot = project.snapshot
-        anchors = {snapshot.start_item_id, snapshot.end_item_id}
-        rows = {entry.item_id: entry for entry in considered_in_memory(plan)}
-        rows_of_itinerary = [(stop.item_id, stop.kind) for stop in plan.stops]  # 1-based positions, as at the API
-        for item in snapshot.items:
-            entry = rows[item.id]
-            expected = "included" if item.included or item.id in anchors else "excluded"
-            assert entry.status == expected, f"{item.id} is {entry.status}, not {expected}"
-            positions = list(entry.positions)
-            if item.id in anchors:
-                assert positions and set(positions) <= {1, len(rows_of_itinerary)}, f"anchor {item.id} at {positions}"
-            elif expected == "included":
-                at = rows_of_itinerary[positions[0] - 1] if len(positions) == 1 else None
-                assert at is not None and at[0] == item.id and at[1] != "retrace", f"{item.id} at {positions}"
-            else:
-                assert positions == [], f"Excluded {item.id} has positions {positions}"
+        assert_status_matches_flag_then(world.scratch["plan"](project))
 
     for_every_project(world, check, day_trip_with_a_loop())

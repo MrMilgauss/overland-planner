@@ -22,9 +22,10 @@ pinned cases are built from the trail files and named places of the example scen
 from __future__ import annotations
 
 import random
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from itertools import pairwise
 from typing import Any
 
@@ -33,6 +34,9 @@ from hypothesis import strategies as st
 
 from overland_planner.adapters.routing.mock_routing_provider import MockRoutingProvider
 from overland_planner.application.catalog.facade import (
+    AnchorService,
+    ItemNotFoundError,
+    ProjectService,
     canonical_file_sha256,
     canonical_points_file,
     parse_canonical_points_file,
@@ -42,16 +46,19 @@ from overland_planner.application.planning.facade import PlanRequestJob, PlanRun
 from overland_planner.application.ports.plan_run_repository import PlanRunDetail
 from overland_planner.application.ports.project_snapshot_reader import ProjectStamp
 from overland_planner.application.routing.facade import LegResolver
+from overland_planner.domain.catalog.anchors import Anchors
 from overland_planner.domain.catalog.coordinate import Coordinate
+from overland_planner.domain.catalog.inclusion import AnchorAlwaysIncludedError
 from overland_planner.domain.catalog.item import CatalogItem, TrackItem
 from overland_planner.domain.catalog.poi import PoiItem
+from overland_planner.domain.catalog.project import Project, ProjectName
 from overland_planner.domain.catalog.track import TrackPoint
 from overland_planner.domain.planning.invariant_guard import CanonicalFileEvidence, InvariantGuard
 from overland_planner.domain.planning.plan_run import PlanStop
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
 from overland_planner.domain.planning.solver_model_builder import SolverModelBuilder
 from tests.acceptance.overland_route_planner_mvp.steps.places import PLACES, trail_file_bytes
-from tests.common.catalog_fakes import InMemoryFileStore, RecordingEventLog
+from tests.common.catalog_fakes import InMemoryCatalog, InMemoryFileStore, RecordingEventLog
 from tests.common.fakes import FakeClock
 from tests.common.predicates import gained
 from tests.common.solver_fakes import InProcessOrToolsTourSolver
@@ -66,6 +73,11 @@ GPX_NS = "{http://www.topografix.com/GPX/1/1}"
 # What the composition shows (Mandate 8): the project's plan runs (number, status, reason), and the guard's runtime
 # event of K2 (`invariant.violation`, kpi-contracts.yaml), which must stay at zero.
 UNIVERSE = {"project.plan_runs", "log.invariant_violations"}
+# What Marco reads of his trip while he iterates on it (Tier B, D114): `TRIP_UNIVERSE` of slice 04, in memory, the
+# items keyed by id (type, id, included, anchor).
+TRIP_VIEW = {"project.items", "project.revision", "project.plan_runs", "project.stale_runs"}
+REFUSAL_CODE = {ItemNotFoundError: "not_found", AnchorAlwaysIncludedError: "anchor_always_included"}  # D330's codes
+CREATED_AT = datetime(2027, 6, 1, tzinfo=UTC)
 
 
 # ------------------------------------------------------------------------------------------- generated projects
@@ -299,9 +311,10 @@ class InMemoryComposition:
     def calculate(self) -> GeneratedPlan:
         """Marco presses Calculate once; the plan must be stored ready and the guard must have found nothing."""
         before = self.capture_universe()
+        number = len(before["project.plan_runs"]) + 1
         stored = self.job.run(PROJECT, _Progress())
         after = self.capture_universe()
-        assert_state_delta(before, after, UNIVERSE, {"project.plan_runs": gained((1, "ready", None))})
+        assert_state_delta(before, after, UNIVERSE, {"project.plan_runs": gained((number, "ready", None))})
         detail = self.runs.get(stored.plan_run_id)
         assert detail is not None, "the stored plan run cannot be opened"
         return GeneratedPlan(self.project, detail)
@@ -333,3 +346,70 @@ def guard_finds_nothing(plan: GeneratedPlan) -> None:
     legs = legs.merged_with(resolver.resolve(second)) if second else legs
     violation = InvariantGuard(snapshot, legs).check_plan(plan.stops, plan.project.evidence())
     assert violation is None, f"the stored plan breaks {violation.check}: {violation.detail}"
+
+
+# ------------------------------------------------------------------------- the plan-iteration journey (Tier B, D114)
+class PlanIteration:
+    """Marco iterating on one generated trip, in memory: the catalog's use cases (`ProjectService.set_included` and
+    `remove_item`, `AnchorService.set`) on `InMemoryCatalog`, and Calculate through `InMemoryComposition`, which reads
+    the trip as the catalog holds it after each change (as `SqlAlchemyProjectSnapshotReader` reads the one database).
+
+    The driving methods are the in-memory twins of the Tier A step-methods of the same names (`set_included`,
+    `set_included_many`, `remove_item`, `set_anchors`, `calculate_a_plan`); a refusal answers the code the HTTP route
+    answers (D330), and nothing changes then."""
+
+    def __init__(self, project: GeneratedProject, budget: int) -> None:
+        snapshot = project.snapshot
+        anchors = Anchors(snapshot.start_item_id, snapshot.end_item_id)
+        trip = Project(PROJECT, ProjectName(project.label), STAMP.revision, CREATED_AT, anchors)
+        self.catalog = InMemoryCatalog(projects={PROJECT: trip}, items=list(snapshot.items))
+        self.projects = ProjectService(self.catalog.unit_of_work, FakeClock())
+        self.anchors = AnchorService(self.catalog.unit_of_work)
+        self.planner = InMemoryComposition(project, budget)
+
+    def trip_view(self) -> dict[str, Any]:
+        runs = self.planner.runs.list(PROJECT)
+        return {
+            "project.items": tuple(sorted((i.type, i.id, i.included, i.anchor) for i in self.projects.items(PROJECT))),
+            "project.revision": self.projects.open(PROJECT).revision,
+            "project.plan_runs": tuple((run.number, run.status) for run in runs),
+            "project.stale_runs": tuple((run.number, run.stale) for run in runs),
+        }
+
+    def set_included(self, item_id: str, included: bool) -> str | None:
+        """Marco turns the "In plan" switch of one row."""
+        return self.set_included_many([item_id], included)
+
+    def set_included_many(self, item_ids: Sequence[str], included: bool) -> str | None:
+        """Marco chooses "Exclude" or "Include" for the ticked rows."""
+        return self._change(lambda: self.projects.set_included(PROJECT, item_ids, included))
+
+    def remove_item(self, item_id: str) -> str | None:
+        """Marco confirms the removal of an item from the project."""
+        return self._change(lambda: self.projects.remove_item(PROJECT, item_id))
+
+    def set_anchors(self, start_item_id: str, end_item_id: str) -> str | None:
+        """Marco sets one place as Start and one as End (the same place for a round trip)."""
+        return self._change(lambda: self.anchors.set(PROJECT, start_item_id, end_item_id))
+
+    def calculate_a_plan(self) -> PlanRunDetail:
+        """Marco presses Calculate: one more run, stored ready, read back as the run endpoints read it."""
+        return self.planner.calculate().detail
+
+    def _change(self, change: Callable[[], object]) -> str | None:
+        try:
+            change()
+        except (ItemNotFoundError, AnchorAlwaysIncludedError) as refused:
+            return REFUSAL_CODE[type(refused)]
+        finally:
+            self._planning_reads_the_catalog()
+        return None
+
+    def _planning_reads_the_catalog(self) -> None:
+        with self.catalog.unit_of_work() as uow:
+            trip = uow.projects.get(PROJECT)
+            assert trip is not None, "the trip is gone from the catalog"
+            items = tuple(uow.items.list(PROJECT))
+        anchors = trip.anchors
+        snapshot = ProjectSnapshot(anchors.start_item_id, anchors.end_item_id, items, trip.offroad_speed)
+        self.planner.planning.add_project(PROJECT, snapshot, ProjectStamp(trip.revision, str(trip.objective)))
