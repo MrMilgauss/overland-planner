@@ -470,3 +470,36 @@ describe('Trip list: outside the road map', () => {
     expect(withTag).toEqual(tagged);
   });
 });
+
+// Slice 04 US-08 (D336): the items the latest failed run could not reach, by id from its `considered` rows.
+describe('Trip list: what the last plan could not reach', () => {
+  // Two places share a name: only the one whose id the run names is tagged.
+  const island = poi('Isola del Giglio', { id: 'giglio-1' });
+  const namesake = poi('Isola del Giglio', { id: 'giglio-2' });
+
+  it('tags the item named by id with Not reached, and Exclude it takes it out of the plan', async () => {
+    const onswitch = vi.fn(async () => {});
+    render(TripList, {
+      props: { items: [poi('Aosta'), island, namesake], unreachedIds: ['giglio-1'], onswitch },
+    });
+
+    const rows = screen.getAllByRole('listitem');
+    expect(rows.map((li) => within(li).queryByText('Not reached') !== null)).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    await fireEvent.click(within(rows[1]).getByRole('button', { name: 'Exclude it' }));
+    expect(onswitch).toHaveBeenCalledExactlyOnceWith(island, false);
+    expect(within(rows[2]).queryByRole('button', { name: 'Exclude it' })).toBeNull();
+  });
+
+  it.each([
+    ['once Excluded', { items: [{ ...island, included: false }] }],
+    ['while planned (no button)', { items: [island], readonly: true }],
+  ])('offers no Exclude it %s', (_, props) => {
+    render(TripList, { props: { unreachedIds: ['giglio-1'], ...props } });
+
+    expect(screen.queryByRole('button', { name: 'Exclude it' })).toBeNull();
+  });
+});

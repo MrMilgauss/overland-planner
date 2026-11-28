@@ -572,7 +572,16 @@ test("Stopping shows the best route found so far", async ({
     page.getByText("Not fully optimised", { exact: true }),
   ).toBeVisible();
   await expectOneClosedDetails(page);
-  await expect(page.getByText(STOPPED, { exact: true })).toBeHidden();
+  // Slice 04 (D329): the report under the itinerary heads its list with the run's label, in the planner's words; in
+  // the closed Details the line stays hidden until it is opened.
+  await expect(
+    page
+      .getByRole("region", { name: "What this plan included", exact: true })
+      .getByText(STOPPED, { exact: true }),
+  ).toBeVisible();
+  await expect(
+    detailsOf(page).getByText(STOPPED, { exact: true }),
+  ).toBeHidden();
   await openDetails(page);
   await expect(
     detailsOf(page).getByText(STOPPED, { exact: true }),
@@ -868,6 +877,14 @@ test("On a laptop the summary card and the first steps are in view", async ({
   await expect(main).toBeVisible();
   await expect(main).toHaveClass(/primary/);
   await expect(region.getByRole("button", { name: "Edit trip" })).toBeVisible();
+  // Slice 04 (D332): the report section follows the itinerary.
+  const report = region.getByRole("region", {
+    name: "What this plan included",
+    exact: true,
+  });
+  await expect(report).toBeVisible();
+  const last = (await first.last().boundingBox())!;
+  expect((await report.boundingBox())!.y).toBeGreaterThan(last.y);
 });
 
 test("An estimate route says Estimate in the card and on the map", async ({
@@ -1330,6 +1347,15 @@ test("Couldn't plan keeps the previous route and its export", async ({
   await expect(failure.getByTitle(/^estimate:/)).toHaveCount(0);
   await expect(page.getByText("Previous route")).toBeVisible();
   await expect(page.getByRole("list", { name: "Itinerary" })).toBeVisible();
+  // Slice 04 (D332): under the failure lines, the failed run's report; stored without one, it says so.
+  await expect(
+    page.getByRole("region", {
+      name: `What plan #${failedNumber} considered`,
+      exact: true,
+    }),
+  ).toContainText(
+    "This plan was made before the planner listed what it considered.",
+  );
   await expectOneClosedDetails(page);
   await openDetails(page);
   await expect(

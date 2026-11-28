@@ -58,6 +58,7 @@
   let nextRoadMapRead: ReturnType<typeof setTimeout> | undefined;
   let gone = false;
   let stage = $state<HTMLElement | undefined>();
+  let unreachedIds = $state<string[]>([]); // what the latest failed run could not reach, for the trip list
   let panel = $state<{ reload: () => Promise<void>; edit: () => void } | undefined>();
 
   const objective = $derived<Objective>(project?.objective ?? 'distance');
@@ -278,6 +279,7 @@
           runsRead = true;
         }}
         onphase={(phase) => (planning = phase === 'planning')}
+        onunreached={(ids) => (unreachedIds = ids)}
         {planningPaused}
         {planningBackAt}
         {build}
@@ -313,6 +315,7 @@
   <TripList
     {items}
     {outsideIds}
+    {unreachedIds}
     onanchors={chooseStartAndEnd}
     onremove={removeFromTrip}
     onswitch={switchItem}

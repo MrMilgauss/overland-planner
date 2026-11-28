@@ -1,7 +1,7 @@
 // Slice 04 the consideration list (US-07a, US-07b, US-08): the @ui scenarios of
 // tests/acceptance/overland_route_planner_mvp/slice-04-consideration-list.feature, one test per scenario, named after
-// it (DISTILL D335). Every test is `test.fixme` until the DELIVER step that builds its behaviour writes its body and
-// turns it into `test`; the Gherkin lines are kept in each body as the plan.
+// it (DISTILL D335). Each body was written by the DELIVER step that built its behaviour (14-05, 14-06); the Gherkin
+// lines are kept in each body as the plan.
 //
 // Runs in CI job 7 on chromium (Desktop Chrome; 1440 x 900 set per test with `page.setViewportSize`) and
 // webkit-iphone14 (390 px) against the packaged planner on PLANNER_URL, which plans on the offline road map, as
@@ -37,9 +37,6 @@ const AT_LAPTOP = { width: 1440, height: 900 };
 const AT_PHONE = { width: 390, height: 844 };
 const ANCHOR_LINE =
   "Start and End are always in the plan. Set another Start or End to exclude this one.";
-
-// Referenced by the bodies DELIVER writes; kept so the widths and words are decided once.
-void AT_PHONE;
 
 const HOME = "Casa Marco, Torino";
 const GPX_DIR = "../acceptance/overland_route_planner_mvp/fixtures/gpx";
@@ -169,7 +166,6 @@ async function answerWith<T>(
       : route.continue(),
   );
 }
-void answerWith;
 
 // Planning without a real solve: "Plan the route" is accepted and the job stays "solving" (the handler only fulfills).
 async function holdPlanning(page: Page): Promise<void> {
@@ -400,57 +396,315 @@ test("Cancelling a removal keeps the item", async ({ page }, testInfo) => {
 
 // ===================================================================== US-07b Consideration report (J-05, HC-3)
 
-test.fixme("Marco finds out whether Via del Sale is in this plan", async () => {
+type Stop = { name: string; leg_confidence?: string | null };
+type RunDetail = {
+  id: string;
+  number: number;
+  stops: Stop[];
+  report: Record<string, unknown> | null;
+};
+
+const reportOf = (page: Page, heading: string): Locator =>
+  page.getByRole("region", { name: heading, exact: true });
+const reportRow = (report: Locator, name: string): Locator =>
+  report
+    .getByRole("listitem")
+    .filter({ has: report.page().getByText(name, { exact: true }) });
+
+// Plan run of the 12-item trip computed with "Via del Sale" and "Colle del Sommeiller" Excluded (10 in the plan); its
+// detail as the planner answers it, read once.
+async function planWithTwoExcluded(
+  page: Page,
+  testInfo: TestInfo,
+): Promise<{ trip: Seeded; run: RunDetail }> {
+  const trip = await seedAlpi(page, testInfo);
+  await exclude(page, trip, ["Via del Sale", "Colle del Sommeiller"]);
+  await planOnce(page, trip);
+  const [listed] = (await (
+    await page.request.get(`/api/projects/${trip.id}/plan-runs`)
+  ).json()) as { id: string }[];
+  const run = (await (
+    await page.request.get(`/api/plan-runs/${listed.id}`)
+  ).json()) as RunDetail;
+  return { trip, run };
+}
+
+test("Marco finds out whether Via del Sale is in this plan", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(300_000);
+  await serveTheBaseMap(page, testInfo);
+  const { trip } = await planWithTwoExcluded(page, testInfo);
+  await openTrip(page, testInfo, trip, false);
+
   // Given plan run #4 was computed with "Via del Sale" and "Colle del Sommeiller" Excluded
   // When Marco types "via del sale" in "Find an item" under "What this plan included"
   // Then the only row left is "Via del Sale" reading "Excluded" (case- and accent-insensitive match)
   // And the report heading line reads "12 items: 10 in the plan, 2 excluded"
+  const report = reportOf(page, "What this plan included");
+  await expect(report).toContainText("12 items: 10 in the plan, 2 excluded");
+  await expect(report.getByRole("listitem")).toHaveCount(12);
+  await report
+    .getByRole("searchbox", { name: "Find an item" })
+    .fill("via del sale");
+  const rows = report.getByRole("listitem");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Via del Sale");
+  await expect(rows).toContainText("Excluded");
 });
 
-test.fixme("The report numbers the stops as the map does", async () => {
+test("The report numbers the stops as the map does", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(300_000);
+  await serveTheBaseMap(page, testInfo);
+  const { trip, run } = await planWithTwoExcluded(page, testInfo);
+  await openTrip(page, testInfo, trip, false);
+
   // Given plan run #4 was computed with "Via del Sale" and "Colle del Sommeiller" Excluded
   // When Marco opens "Your route"
   // Then "Casa Marco, Torino" reads "Start and End" in the report
   // And the first stop after the Start reads "Stop 2", as its disc on the map (D332)
+  const report = reportOf(page, "What this plan included");
+  await expect(reportRow(report, HOME)).toContainText("Start and End");
+  const second = run.stops[1].name;
+  await expect(reportRow(report, second)).toContainText("Stop 2");
+  const step = page
+    .getByRole("list", { name: "Itinerary" })
+    .getByRole("listitem")
+    .nth(1);
+  await expect(step).toContainText(second);
+  await expect(step.locator(".disc")).toHaveText("2");
 });
 
-test.fixme("The report counts the Unconfirmed roads of the route", async () => {
+test("The report counts the Unconfirmed roads of the route", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(300_000);
+  await serveTheBaseMap(page, testInfo);
+  const { trip, run } = await planWithTwoExcluded(page, testInfo);
+
   // W4: the run detail answers `report.unconfirmed_legs` 2 and two stops with `leg_confidence` "unconfirmed"
+  await answerWith<RunDetail>(
+    page,
+    new RegExp(`/api/plan-runs/${run.id}$`),
+    `/api/plan-runs/${run.id}`,
+    (real) => ({
+      ...real,
+      stops: real.stops.map((stop, index) =>
+        index === 1 || index === 2
+          ? { ...stop, leg_confidence: "unconfirmed" }
+          : stop,
+      ),
+      report: { ...real.report, unconfirmed_legs: 2 },
+    }),
+  );
   // Given a plan run of "Alpi Occidentali giugno 2027" uses 2 Unconfirmed roads
   // When Marco opens "Your route"
   // Then the report header reads "Unconfirmed roads: 2"
+  await openTrip(page, testInfo, trip, false);
+  await expect(reportOf(page, "What this plan included")).toContainText(
+    "Unconfirmed roads: 2",
+  );
 });
 
-test.fixme("A plan made before the planner listed what it considered says so on screen", async () => {
+test("A plan made before the planner listed what it considered says so on screen", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(300_000);
+  await serveTheBaseMap(page, testInfo);
+  const { trip, run } = await planWithTwoExcluded(page, testInfo);
+
   // W4: the run detail answers `report.considered` null (a run stored before slice 04)
+  await answerWith<RunDetail>(
+    page,
+    new RegExp(`/api/plan-runs/${run.id}$`),
+    `/api/plan-runs/${run.id}`,
+    (real) => ({ ...real, report: { ...real.report, considered: null } }),
+  );
   // Given plan run #1 of "Alpi Occidentali giugno 2027" was made before the planner listed what it considered
   // When Marco opens "Your route"
   // Then the report section reads "This plan was made before the planner listed what it considered."
+  await openTrip(page, testInfo, trip, false);
+  const report = reportOf(page, "What this plan included");
+  await expect(report).toContainText(
+    "This plan was made before the planner listed what it considered.",
+  );
+  await expect(report.getByRole("listitem")).toHaveCount(0);
 });
 
-test.fixme("On a phone the list and the report fit without sideways scrolling", async () => {
-  // webkit-iphone14 only (390 px); chromium skips
+// Neither the page nor any of its parts scrolls sideways at this width.
+async function expectNoSidewaysScroll(page: Page): Promise<void> {
+  const { scroll, width } = await page.evaluate(() => ({
+    scroll: document.documentElement.scrollWidth,
+    width: window.innerWidth,
+  }));
+  expect(scroll, "the page scrolls sideways").toBeLessThanOrEqual(width);
+}
+
+test("On a phone the list and the report fit without sideways scrolling", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "webkit-iphone14",
+    "the 390 px phone only",
+  );
+  test.setTimeout(300_000);
+  await serveTheBaseMap(page, testInfo);
+  const { trip } = await planWithTwoExcluded(page, testInfo);
+  await page.setViewportSize(AT_PHONE);
+  await openTrip(page, testInfo, trip, false);
+
   // Given plan run #4 was computed with "Via del Sale" and "Colle del Sommeiller" Excluded
   // When Giulia opens "Build the trip" and then "Your route" on her 390 px wide iPhone
   // Then neither page scrolls sideways (document scrollWidth <= viewport width)
   // And every "In plan" switch can be tapped (at least 44 x 44 px)
+  await expect(
+    reportOf(page, "What this plan included").getByRole("listitem"),
+  ).toHaveCount(12);
+  await expectNoSidewaysScroll(page);
+  await page.getByRole("button", { name: "Edit trip" }).click();
+  await expect(tripList(page).getByRole("listitem")).toHaveCount(12);
+  await expectNoSidewaysScroll(page);
+  const switches = tripList(page).getByRole("switch", { name: "In plan" });
+  await expect(switches).toHaveCount(11);
+  for (const toggle of await switches.all()) {
+    const box = (await toggle.boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  }
 });
 
 // ===================================================================== US-08 Unreachable item named (J-05, HC-3)
 
-test.fixme("A failed plan's report names what was not reached", async () => {
+const ISLAND = "Isola del Giglio";
+const FAILED_NUMBER = 6;
+
+// The 12-item trip plus "Isola del Giglio" (a real place of the trip), and W4: the latest run is #6, Failed
+// `unreachable`, naming the island, with a `considered` row for each of the 13 real items. The planner's run list (read
+// once, empty) is answered with that run, and with it Stale once the page has changed the trip (a PATCH it sent).
+async function failedOnTheIsland(
+  page: Page,
+  testInfo: TestInfo,
+): Promise<Seeded> {
+  const trip = await seedAlpi(page, testInfo);
+  const island = (await (
+    await page.request.post(`/api/projects/${trip.id}/pois`, {
+      data: { name: ISLAND, lat: 42.36, lon: 10.901 },
+    })
+  ).json()) as { id: string };
+  trip.ids[ISLAND] = island.id;
+  const items = (await (
+    await page.request.get(`/api/projects/${trip.id}/items`)
+  ).json()) as { id: string; name: string; type: string }[];
+  const runs = (await (
+    await page.request.get(`/api/projects/${trip.id}/plan-runs`)
+  ).json()) as object[];
+  const failed = {
+    id: "failed-run-6",
+    number: FAILED_NUMBER,
+    status: "failed",
+    stale: false,
+  };
+  let changed = false;
+  page.on("request", (request) => {
+    if (request.method() === "PATCH") changed = true;
+  });
+  await page.route(/\/api\/projects\/[^/]+\/plan-runs$/, (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ json: [...runs, { ...failed, stale: changed }] })
+      : route.continue(),
+  );
+  await page.route(/\/api\/plan-runs\/failed-run-6$/, (route) =>
+    route.fulfill({
+      json: {
+        ...failed,
+        project_id: trip.id,
+        failure_reason: "unreachable",
+        stops: [],
+        totals: null,
+        estimate: true,
+        messages: [
+          `Plan run #${FAILED_NUMBER} failed: '${ISLAND}' cannot be connected to any other stop at any confidence level`,
+        ],
+        report: {
+          reason: "unreachable",
+          items: [ISLAND],
+          unconfirmed_legs: null,
+          considered: items.map((item) => ({
+            item_id: item.id,
+            name: item.name,
+            type: item.type,
+            status: item.id === island.id ? "failed" : "included",
+            positions: [],
+            reason: item.id === island.id ? "unreachable" : null,
+          })),
+        },
+      },
+    }),
+  );
+  return trip;
+}
+
+test("A failed plan's report names what was not reached", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  await serveTheBaseMap(page, testInfo);
+  const trip = await failedOnTheIsland(page, testInfo);
+  await openTrip(page, testInfo, trip, false);
+
   // W4: the latest run answers Failed `unreachable`, naming "Isola del Giglio", with its `considered` rows
   // Given plan run #6 failed because of "Isola del Giglio"
   // When Marco opens "Couldn't plan"
   // Then the report is headed "What plan #6 considered"
   // And it reads "13 items: 1 not reached, 12 not planned"
   // And "Isola del Giglio" is under "Not reached" reading "No road reaches it"
+  await expect(page.locator("[data-plan-state]")).toHaveText(/Couldn't plan/);
+  const report = reportOf(page, `What plan #${FAILED_NUMBER} considered`);
+  await expect(report).toContainText("13 items: 1 not reached, 12 not planned");
+  const notReached = report.getByRole("region", { name: "Not reached" });
+  await expect(notReached.getByRole("listitem")).toHaveCount(1);
+  await expect(reportRow(notReached, ISLAND)).toContainText(
+    "No road reaches it",
+  );
+  await expect(
+    report
+      .getByRole("region", { name: "Not planned (the plan failed)" })
+      .getByRole("listitem"),
+  ).toHaveCount(12);
+  await expect(page.getByRole("list", { name: "Itinerary" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Export GPX/ })).toHaveCount(0);
 });
 
-test.fixme("An item the last plan could not reach is tagged and excluded with one click", async () => {
+test("An item the last plan could not reach is tagged and excluded with one click", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  await serveTheBaseMap(page, testInfo);
+  const trip = await failedOnTheIsland(page, testInfo);
+  await openTrip(page, testInfo, trip, false);
+
   // W4: as above, the latest run names "Isola del Giglio" as unreachable
   // Given plan run #6 failed because of "Isola del Giglio"
   // When Marco opens "Build the trip"
   // Then the row of "Isola del Giglio" carries "Not reached" and the button "Exclude it"
   // And choosing "Exclude it" makes the row read "Excluded" and the route "Out of date"
+  await expect(tripList(page).getByRole("listitem")).toHaveCount(13);
+  const island = rowOf(page, ISLAND);
+  await expect(island).toContainText("Not reached");
+  await expect(
+    tripList(page).getByText("Not reached", { exact: true }),
+  ).toHaveCount(1);
+  await island.getByRole("button", { name: "Exclude it" }).click();
+  await expect(switchOf(page, ISLAND)).toHaveAttribute("aria-checked", "false");
+  await expect(island).toContainText("Excluded");
+  await expect(island).not.toContainText("Not reached");
+  await expect(page.locator("[data-plan-state]")).toHaveText(
+    /Out of date, plan again/,
+  );
+  const answer = await page.request.get(`/api/projects/${trip.id}/items`);
+  const stored = ((await answer.json()) as { id: string; included: boolean }[])
+    .filter((item) => item.id === trip.ids[ISLAND])
+    .map((item) => item.included);
+  expect(stored).toEqual([false]);
 });

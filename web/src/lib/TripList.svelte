@@ -7,6 +7,7 @@
   // has the other saved sends the new one with it). Slice 04 (D329, D332): a filter (All, Trails, Places) with the count
   // line, the "In plan" switch on every row but the Start/End's (which has the anchor line instead), "Excluded" on an
   // item out of the plan (it was "Left out"), and Select mode, whose bar excludes or includes the ticked items at once.
+  // An item the latest failed run could not reach, while still in the plan, reads "Not reached" with "Exclude it".
   // Read-only while the trip is planned: no switch, no Select, no menu.
   import { tick, type Snippet } from 'svelte';
   import { failureText, type Item } from './api';
@@ -16,6 +17,7 @@
     items,
     readonly = false,
     outsideIds = [],
+    unreachedIds = [],
     onanchors,
     onremove,
     onswitch,
@@ -26,6 +28,8 @@
     readonly?: boolean;
     /** The items outside the planner's road map (tagged, and kept); empty while the map is unknown. */
     outsideIds?: string[];
+    /** The items the latest failed run could not reach (by id, D336): tagged "Not reached" while still in the plan. */
+    unreachedIds?: string[];
     /** The anchors call with both ids; true once the planner has taken it. */
     onanchors?: (startId: string, endId: string) => Promise<boolean>;
     /** Takes the item off the trip and reads the trip again; rejects with the planner's refusal. */
@@ -258,6 +262,12 @@
           <span class="state">{item.included ? 'In plan' : 'Excluded'}</span>
         {/if}
         {#if outsideIds.includes(item.id)}<span class="outside">Outside road map</span>{/if}
+        {#if item.included && unreachedIds.includes(item.id)}
+          <span class="unreached">Not reached</span>
+          {#if !readonly}
+            <button type="button" onclick={() => switchItem(item)}>Exclude it</button>
+          {/if}
+        {/if}
         {#each tagsOf(item) as tag (tag.text)}
           <span class="tag">{tag.text}</span>
           {#if tag.unsaved}<span class="unsaved">not saved yet</span>{/if}
@@ -357,6 +367,15 @@
     border-radius: var(--radius-sm);
     background: var(--color-warning-bg);
     color: var(--color-warning-fg);
+    font-size: var(--text-sm);
+    font-weight: 700;
+  }
+  .unreached {
+    padding: 0.1rem var(--space-2);
+    border: 1px solid var(--color-danger-fg);
+    border-radius: var(--radius-sm);
+    background: var(--color-danger-bg);
+    color: var(--color-danger-fg);
     font-size: var(--text-sm);
     font-weight: 700;
   }

@@ -992,3 +992,69 @@ describe('Workspace page while the road map changes', () => {
     }
   });
 });
+
+// Slice 04 US-08 (D336): the ids the latest failed run could not reach go from the plan panel to the trip list.
+describe('Workspace page: what the last plan could not reach', () => {
+  it('tags the item the failed run names by id, and Exclude it sends one PATCH of that item', async () => {
+    const home = place('i0', 'Casa Marco, Torino', 'start_end');
+    const giglio = place('i1', 'Isola del Giglio');
+    const considered = [
+      {
+        item_id: 'i0',
+        name: home.name,
+        type: 'poi',
+        status: 'included',
+        positions: [],
+        reason: null,
+      },
+      {
+        item_id: 'i1',
+        name: giglio.name,
+        type: 'poi',
+        status: 'failed',
+        positions: [],
+        reason: 'unreachable',
+      },
+    ];
+    const calls = stubPlanner(
+      [
+        [home, giglio],
+        [home, { ...giglio, included: false }],
+      ],
+      {
+        'GET /api/projects/p1/plan-runs': {
+          status: 200,
+          body: [{ id: 'r6', number: 6, status: 'failed' }],
+        },
+        'GET /api/plan-runs/r6': {
+          status: 200,
+          body: {
+            id: 'r6',
+            project_id: 'p1',
+            number: 6,
+            status: 'failed',
+            failure_reason: 'unreachable',
+            stops: [],
+            totals: null,
+            report: { reason: 'unreachable', considered, unconfirmed_legs: null },
+            estimate: true,
+          },
+        },
+        'PATCH /api/projects/p1/items/i1': { status: 200, body: { ...giglio, included: false } },
+      },
+    );
+    render(WorkspacePage, { props: { projectId: 'p1' } });
+    const list = await screen.findByRole('list', { name: 'Your trip' });
+
+    const exclude = await within(list).findByRole('button', { name: 'Exclude it' });
+    expect(within(list).getAllByText('Not reached')).toHaveLength(1);
+    await fireEvent.click(exclude);
+
+    await vi.waitFor(() =>
+      expect(within(list).queryByRole('button', { name: 'Exclude it' })).toBeNull(),
+    );
+    expect(writes(calls).map((c) => [`${c.method} ${c.url}`, JSON.parse(String(c.body))])).toEqual([
+      ['PATCH /api/projects/p1/items/i1', { included: false }],
+    ]);
+  });
+});

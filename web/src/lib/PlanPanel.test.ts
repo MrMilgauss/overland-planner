@@ -1429,3 +1429,94 @@ describe('Plan panel: one phase at a time (D283)', () => {
     expect(screen.getByRole('button', { name: 'Plan the route' })).toBeEnabled();
   });
 });
+
+// Slice 04 (D331, D336): the run's report under the itinerary, or under the failure lines; the ids the latest failed
+// run could not reach go up to the page; a failed run the trip changed since reads Out of date.
+describe('Plan panel: what the plan considered', () => {
+  const ISLAND =
+    "Plan run #6 failed: 'Isola del Giglio' cannot be connected to any other stop at any confidence level";
+  const considered = [
+    {
+      item_id: 'casa',
+      name: 'Casa Marco, Torino',
+      type: 'poi',
+      status: 'included',
+      positions: [],
+      reason: null,
+    },
+    {
+      item_id: 'giglio',
+      name: 'Isola del Giglio',
+      type: 'poi',
+      status: 'failed',
+      positions: [],
+      reason: 'unreachable',
+    },
+  ];
+  function unreachable(stale = false, rows: unknown[] | null = considered): Routes {
+    const failed = failedRun('r6', 6, 'unreachable', null, [ISLAND]) as {
+      status: number;
+      body: object;
+    };
+    return {
+      [`GET ${RUNS}`]: { status: 200, body: [{ id: 'r6', number: 6, status: 'failed', stale }] },
+      'GET /api/plan-runs/r6': {
+        status: 200,
+        body: {
+          ...failed.body,
+          report: { reason: 'unreachable', considered: rows, unconfirmed_legs: null },
+        },
+      },
+    };
+  }
+  const state = () => document.querySelector('[data-plan-state]');
+
+  it('shows the report of a ready run under its itinerary', async () => {
+    stubPlanner({
+      [`GET ${RUNS}`]: listed(['r4', 4, 'ready']),
+      'GET /api/plan-runs/r4': readyRun('r4', 4, 'Briancon', null, {
+        report: { reason: null, considered: [], unconfirmed_legs: 0 },
+      }),
+    });
+    render(PlanPanel, { props: { projectId: 'p1' } });
+    await settled();
+
+    const report = screen.getByRole('region', { name: 'What this plan included' });
+    const itinerary = screen.getByRole('list', { name: 'Itinerary' });
+    expect(
+      itinerary.compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('shows a failed run’s report under its failure lines and tells the page the ids not reached', async () => {
+    stubPlanner(unreachable());
+    const onunreached = vi.fn();
+    render(PlanPanel, { props: { projectId: 'p1', onunreached } });
+    await settled();
+
+    const alert = screen.getByRole('alert');
+    const report = screen.getByRole('region', { name: 'What plan #6 considered' });
+    expect(alert).toHaveTextContent(ISLAND);
+    expect(alert.compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(onunreached).toHaveBeenLastCalledWith(['giglio']);
+    expect(state()).toHaveAttribute('data-plan-state', 'failed');
+  });
+
+  it('tells the page nothing is not reached when the failed run listed nothing it considered', async () => {
+    stubPlanner(unreachable(false, null));
+    const onunreached = vi.fn();
+    render(PlanPanel, { props: { projectId: 'p1', onunreached } });
+    await settled();
+
+    expect(onunreached).toHaveBeenLastCalledWith([]);
+  });
+
+  it('reads Out of date once the trip has changed since the failed run', async () => {
+    stubPlanner(unreachable(true));
+    render(PlanPanel, { props: { projectId: 'p1' } });
+    await settled();
+
+    expect(state()).toHaveAttribute('data-plan-state', 'stale');
+    expect(screen.getByRole('region', { name: 'What plan #6 considered' })).toBeInTheDocument();
+  });
+});

@@ -13,6 +13,7 @@
   // before its messages, which names its reason. The engine's details (run number, provider, objective, the run's
   // messages, Re-optimise on a reused plan) wait in RunDetails.
   import { onMount, type Snippet } from 'svelte';
+  import ConsideredList from './ConsideredList.svelte';
   import Itinerary from './Itinerary.svelte';
   import PhaseSteps from './PhaseSteps.svelte';
   import RouteCard from './RouteCard.svelte';
@@ -70,6 +71,7 @@
     onselectstop,
     planningPaused = false,
     planningBackAt = null,
+    onunreached,
   }: {
     projectId: string;
     /** The trip's items, to tell why Plan the route is not offered yet; left out, the button is always offered. */
@@ -89,6 +91,8 @@
     /** The planner is not planning (a rebuild of the road map is building or switching), and when it is back. */
     planningPaused?: boolean;
     planningBackAt?: string | null;
+    /** The items the latest failed run could not reach, by id from its report (none for a run that listed nothing). */
+    onunreached?: (itemIds: string[]) => void;
   } = $props();
 
   let pressing = $state(false);
@@ -101,6 +105,7 @@
   let readyRun = $state<PlanRunDetail | undefined>();
   let readyRunStale = $state(false); // from the run list: the project changed since the run was computed
   let failedRun = $state<PlanRunDetail | undefined>();
+  let failedRunStale = $state(false); // the trip changed since the failed run: the failure is Out of date
   let roadMapRegions = $state<string[]>([]); // the served regions' names, read when a run failed for want of a road
   let stoppable = $state(false);
   let stopPressed = $state(false);
@@ -127,6 +132,11 @@
 
   const jobActive = $derived(pressing || watchedJobId !== undefined); // through a lost connection too: it may still run
   const previous = $derived(failedRun !== undefined || jobFailed); // a ready route is on show under a failed plan
+  const unreached = $derived(
+    (failedRun?.report?.considered ?? [])
+      .filter((item) => item.status === 'failed')
+      .map((item) => item.item_id),
+  );
   const phase = $derived(
     tripPhase({
       loading: firstRead,
@@ -139,8 +149,9 @@
     planState({
       loading: firstRead,
       planning: jobActive,
-      failed: previous,
-      stale: readyRun !== undefined && readyRunStale,
+      failed: jobFailed || (failedRun !== undefined && !failedRunStale),
+      stale:
+        (readyRun !== undefined && readyRunStale) || (failedRun !== undefined && failedRunStale),
       readyRunNumber: readyRun?.number,
       unreadable,
     }),
@@ -182,6 +193,7 @@
       const latest = highestNumbered(runs);
       const ready = highestNumbered(runs.filter((run) => run.status === 'ready'));
       failedRun = latest && latest !== ready ? await readPlanRun(latest.id) : undefined;
+      failedRunStale = failedRun !== undefined && latest?.stale === true;
       if (failedRun?.failure_reason === UNREACHABLE) await readRoadMapRegions();
       readyRun = ready ? await readPlanRun(ready.id) : undefined;
       readyRunStale = ready?.stale === true;
@@ -320,6 +332,10 @@
     onphase?.(phase);
   });
 
+  $effect(() => {
+    onunreached?.(unreached);
+  });
+
   onMount(() => {
     void showLatestRuns();
     return () => {
@@ -395,6 +411,9 @@
         {@render outsideTheRoadMap(failedRun)}
       </div>
     {/if}
+    {#if failedRun}
+      <ConsideredList run={failedRun} />
+    {/if}
 
     {#if phase === 'build'}
       {@render build?.()}
@@ -429,6 +448,9 @@
         onplan={() => calculate()}
       />
       <Itinerary stops={readyRun.stops} selected={selectedStop} onselect={onselectstop} />
+      {#if !failedRun}
+        <ConsideredList run={readyRun} />
+      {/if}
       <RunDetails run={readyRun} onreoptimise={() => calculate(true)} />
     {/if}
   </section>
