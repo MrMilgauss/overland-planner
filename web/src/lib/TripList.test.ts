@@ -449,6 +449,68 @@ describe('Trip list: what counts (slice 04)', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent(ANCHOR_LINE);
       expect(within(row('Briancon')).getByRole('checkbox')).toBeChecked();
     });
+
+    it('counts and sends only ticked items still in the trip and not Start or End, and forgets the others', async () => {
+      const onmany = vi.fn(async () => {});
+      const { rerender } = render(TripList, { props: { items: ALPI, onmany } });
+      await fireEvent.click(screen.getByRole('button', { name: 'Select' }));
+      await tick('Colle del Sommeiller');
+      await tick('Jafferau loop');
+      await tick('Briancon');
+
+      // Meanwhile Colle del Sommeiller is removed and Briancon becomes the End.
+      const changed = ALPI.filter((i) => i.name !== 'Colle del Sommeiller').map((i) =>
+        i.name === 'Briancon' ? { ...i, anchor: 'end' as const } : i,
+      );
+      await rerender({ items: changed });
+      expect(screen.getByText('1 selected')).toBeInTheDocument();
+      await fireEvent.click(screen.getByRole('button', { name: 'Exclude' }));
+      await waitFor(() => expect(onmany).toHaveBeenCalledExactlyOnceWith(['Jafferau loop'], false));
+
+      // Back as before: neither comes back ticked.
+      await rerender({ items: ALPI });
+      expect(within(row('Colle del Sommeiller')).getByRole('checkbox')).not.toBeChecked();
+      expect(within(row('Briancon')).getByRole('checkbox')).not.toBeChecked();
+    });
+
+    it('keeps the focus on a control that stays: Select, the bar, Done', async () => {
+      render(TripList, { props: { items: ALPI, onmany: vi.fn(async () => {}) } });
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Select' }));
+      await waitFor(() =>
+        expect(document.activeElement).toBe(within(row('Via del Sale')).getByRole('checkbox')),
+      );
+
+      await tick('Via del Sale');
+      await fireEvent.click(screen.getByRole('button', { name: 'Exclude' }));
+      await screen.findByText('1 excluded');
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Done' })),
+      );
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Select' })),
+      );
+    });
+  });
+
+  it('shows a place chosen as Start but not saved yet with the anchor line, not the switch', async () => {
+    render(TripList, {
+      props: {
+        items: [poi('Susa', { included: false }), poi('Briancon')],
+        onanchors: vi.fn(async () => true),
+        onswitch: vi.fn(),
+      },
+    });
+
+    await choose('Susa', 'Set as start');
+
+    expect(tags('Susa')).toEqual(['Start', 'not saved yet']);
+    expect(within(row('Susa')).queryByRole('switch')).not.toBeInTheDocument();
+    expect(within(row('Susa')).queryByText('Excluded')).not.toBeInTheDocument();
+    expect(within(row('Susa')).getByText(ANCHOR_LINE)).toBeInTheDocument();
+    expect(within(row('Briancon')).getByRole('switch', { name: 'In plan' })).toBeInTheDocument();
   });
 });
 
@@ -492,6 +554,25 @@ describe('Trip list: what the last plan could not reach', () => {
     await fireEvent.click(within(rows[1]).getByRole('button', { name: 'Exclude it' }));
     expect(onswitch).toHaveBeenCalledExactlyOnceWith(island, false);
     expect(within(rows[2]).queryByRole('button', { name: 'Exclude it' })).toBeNull();
+  });
+
+  it('after Exclude it, the focus goes to that row’s In plan switch', async () => {
+    const { rerender } = render(TripList, {
+      props: {
+        items: [island],
+        unreachedIds: ['giglio-1'],
+        onswitch: async () => {
+          await rerender({ items: [{ ...island, included: false }] });
+        },
+      },
+    });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Exclude it' }));
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('switch', { name: 'In plan' })),
+    );
+    expect(screen.queryByRole('button', { name: 'Exclude it' })).toBeNull();
   });
 
   it.each([

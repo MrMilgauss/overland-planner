@@ -398,7 +398,9 @@
     {#if pollProblem}
       <p role="alert">{pollProblem}</p>
     {/if}
-    {#if failedRun?.messages?.length}
+    {#if failedRun && failedRunStale}
+      <p>The trip changed since plan #{failedRun.number} failed. Plan the route again.</p>
+    {:else if failedRun?.messages?.length}
       <div role="alert">
         {#each failedRun.messages as message, index (index)}
           <p>{message}</p>

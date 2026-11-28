@@ -1,8 +1,8 @@
 <script lang="ts">
   // The first route card (D286): the status, whether the roads are real, the 'Not fully optimised' tag, Export GPX (an
   // older run's too, D208) and Edit trip. The totals are large and the road and off-road split stands beside them, each with an edge mark in the map's own line colour; a run stored before the totals has a card without numbers. Out of
-  // date: 'Plan the route' is the main action and Export GPX stays, secondary (D259). Under Couldn't plan the older
-  // ready run's card is headed 'Previous route'.
+  // date: 'Plan the route' is the main action and Export GPX stays, secondary (D259), also on a Previous route once the
+  // trip changed since the failed run (D337). Under Couldn't plan the older ready run's card is headed 'Previous route'.
   import StatusBadge from './StatusBadge.svelte';
   import { estimateMarker, type PlanLook } from './planState';
   import type { PlanRunDetail } from './api';
@@ -31,7 +31,7 @@
 
   const estimate = $derived(estimateMarker(run.estimate));
   const totals = $derived(run.totals ?? null);
-  const outOfDate = $derived(!previous && look.state === 'stale');
+  const outOfDate = $derived(look.state === 'stale');
 </script>
 
 <div class="card">

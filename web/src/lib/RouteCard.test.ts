@@ -139,6 +139,29 @@ describe('RouteCard', () => {
     expect(plan).toHaveBeenCalledOnce();
   });
 
+  it('makes Plan the route the main action of a Previous route once the trip changed, keeping its badge and export (D337)', async () => {
+    const plan = vi.fn();
+    render(RouteCard, {
+      props: {
+        run: run(false),
+        look: outOfDate,
+        previous: true,
+        exportUrl: '/old',
+        onedit: () => {},
+        onplan: plan,
+      },
+    });
+
+    expect(screen.getByText('Previous route')).toBeInTheDocument();
+    const main = screen.getByRole('button', { name: 'Plan the route' });
+    expect(main).toHaveClass('primary');
+    const link = screen.getByRole('link', { name: 'Export GPX' });
+    expect(link).toHaveAttribute('href', '/old');
+    expect(link).not.toHaveClass('primary');
+    await fireEvent.click(main);
+    expect(plan).toHaveBeenCalledOnce();
+  });
+
   it('keeps Export GPX the main action, and offers no Plan the route, on a route that is up to date', () => {
     render(RouteCard, {
       props: { run: run(false), look: ready, exportUrl: '/x', onedit: () => {}, onplan: () => {} },

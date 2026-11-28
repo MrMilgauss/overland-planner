@@ -1519,4 +1519,41 @@ describe('Plan panel: what the plan considered', () => {
     expect(state()).toHaveAttribute('data-plan-state', 'stale');
     expect(screen.getByRole('region', { name: 'What plan #6 considered' })).toBeInTheDocument();
   });
+
+  it('says the trip changed since the failed run, in place of its failure alert, and keeps its report and Not reached ids', async () => {
+    stubPlanner(unreachable(true));
+    const onunreached = vi.fn();
+    render(PlanPanel, { props: { projectId: 'p1', onunreached } });
+    await settled();
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByText(ISLAND)).not.toBeInTheDocument();
+    expect(
+      screen.getByText('The trip changed since plan #6 failed. Plan the route again.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'What plan #6 considered' })).toBeInTheDocument();
+    expect(onunreached).toHaveBeenLastCalledWith(['giglio']);
+  });
+
+  it('offers Plan the route as the main action on the Previous route once the trip changed since the failed run (D337)', async () => {
+    stubPlanner({
+      [`GET ${RUNS}`]: {
+        status: 200,
+        body: [
+          { id: 'r1', number: 1, status: 'ready', stale: true },
+          { id: 'r2', number: 2, status: 'failed', stale: true },
+        ],
+      },
+      'GET /api/plan-runs/r1': readyRun('r1', 1),
+      'GET /api/plan-runs/r2': failedRun('r2', 2, 'timeout', null, ['Plan run #2 failed']),
+    });
+    render(PlanPanel, { props: { projectId: 'p1' } });
+    await settled();
+
+    expect(state()).toHaveAttribute('data-plan-state', 'stale');
+    expect(screen.getByText('Previous route')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Plan the route' })).toHaveClass('primary');
+    expect(exportLink()).toHaveAttribute('href', '/api/plan-runs/r1/export.gpx');
+    expect(exportLink()).not.toHaveClass('primary');
+  });
 });

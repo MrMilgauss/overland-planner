@@ -7,7 +7,9 @@
   // D332): a filter (All, Trails, Places) with the count line, the "In plan" switch on every row but the Start/End's
   // (which has the anchor line instead), "Excluded" on an item out of the plan, and Select mode, whose bar excludes or
   // includes the ticked items at once. An item the latest failed run could not reach, while still in the plan, reads
-  // "Not reached" with "Exclude it". Read-only while the trip is planned: no switch, no Select, no menu.
+  // "Not reached" with "Exclude it". Read-only while the trip is planned: no switch, no Select, no menu. A place chosen
+  // as Start or End and not saved yet is an anchor row already. The bar counts and sends only the ticked items that are
+  // still in the list and not an anchor; the focus never stays on a control that goes away or turns disabled.
   import { tick, type Snippet } from 'svelte';
   import { failureText, type Item } from './api';
 
@@ -63,6 +65,10 @@
   let pending = $state<{ start?: string; end?: string }>({});
   let menuOf = $state<string | undefined>();
   let toggles: Record<string, HTMLButtonElement | undefined> = {};
+  let switches: Record<string, HTMLButtonElement | undefined> = {};
+  let selectButton = $state<HTMLButtonElement | undefined>();
+  let doneButton = $state<HTMLButtonElement | undefined>();
+  let list = $state<HTMLElement | undefined>();
   let confirming = $state<string | undefined>(); // the item whose removal the open menu is asking about
   let removing = $state(false);
   let refused = $state<{ id: string; text: string } | undefined>();
@@ -75,16 +81,37 @@
   const countLine = $derived(
     `${shown.filter((i) => i.included).length} of ${shown.length}${COUNTED[filter]} in the plan`,
   );
-  const barIdle = $derived(sending || ticked.length === 0); // nothing the bar can send now
-  const isAnchor = (item: Item): boolean => item.anchor !== null;
+  /** Saved as Start or End, or chosen as one and not saved yet: always in the plan, no switch, no tick box. */
+  const isAnchor = (item: Item): boolean =>
+    item.anchor !== null || pending.start === item.id || pending.end === item.id;
+  const tickedIds = $derived(
+    items.filter((i) => !isAnchor(i) && ticked.includes(i.id)).map((i) => i.id),
+  ); // in list order
+  const barIdle = $derived(sending || tickedIds.length === 0); // nothing the bar can send now
 
+  $effect(() => {
+    // A ticked item removed meanwhile, or become an anchor, is forgotten: it does not come back ticked.
+    if (tickedIds.length !== ticked.length) ticked = tickedIds;
+  });
+
+  /** After the change the focus is on the row's switch (Exclude it goes away with its tag). */
   async function switchItem(item: Item): Promise<void> {
     refused = undefined;
     try {
       await onswitch?.(item, !item.included);
     } catch (error) {
       refused = { id: item.id, text: failureText(error) };
+      return;
     }
+    await tick();
+    switches[item.id]?.focus();
+  }
+
+  /** The focus goes to the first tick box, else to Done. */
+  async function startSelecting(): Promise<void> {
+    selecting = true;
+    await tick();
+    (list?.querySelector<HTMLInputElement>('input[type="checkbox"]') ?? doneButton)?.focus();
   }
 
   function toggleTick(item: Item): void {
@@ -96,7 +123,7 @@
 
   async function sendTicked(included: boolean): Promise<void> {
     if (barIdle) return;
-    const ids = items.filter((i) => ticked.includes(i.id)).map((i) => i.id);
+    const ids = tickedIds;
     sending = true;
     barRefusal = '';
     try {
@@ -107,13 +134,17 @@
       barRefusal = failureText(error);
     }
     sending = false;
+    await tick();
+    doneButton?.focus(); // Exclude and Include are disabled now or were while sending
   }
 
-  function done(): void {
+  async function done(): Promise<void> {
     selecting = false;
     ticked = [];
     outcome = '';
     barRefusal = '';
+    await tick();
+    selectButton?.focus();
   }
 
   const saved = $derived({
@@ -211,34 +242,34 @@
       {/each}
     </div>
     {#if !readonly && !selecting}
-      <button type="button" onclick={() => (selecting = true)}>Select</button>
+      <button type="button" bind:this={selectButton} onclick={startSelecting}>Select</button>
     {/if}
   </div>
   <p class="count">{countLine}</p>
   {#if selecting && !readonly}
     <div class="select-bar" role="group" aria-label="Selected items">
-      <span>{outcome || `${ticked.length} selected`}</span>
+      <span>{outcome || `${tickedIds.length} selected`}</span>
       <button type="button" disabled={barIdle} onclick={() => sendTicked(false)}>Exclude</button>
       <button type="button" disabled={barIdle} onclick={() => sendTicked(true)}>Include</button>
-      <button type="button" onclick={done}>Done</button>
+      <button type="button" bind:this={doneButton} onclick={done}>Done</button>
       {#if barRefusal}<p role="alert">{barRefusal}</p>{/if}
     </div>
   {/if}
-  <ul aria-labelledby="trip-heading">
+  <ul aria-labelledby="trip-heading" bind:this={list}>
     {#each shown as item (item.id)}
       <li>
         {#if selecting && !readonly && !isAnchor(item)}
           <input
             type="checkbox"
             aria-label={`Select ${item.name}`}
-            checked={ticked.includes(item.id)}
+            checked={tickedIds.includes(item.id)}
             onchange={() => toggleTick(item)}
           />
         {/if}
         <span class="name" class:excluded={!item.included}>{item.name}</span>
         <span class="type">{TYPE_LABELS[item.type]}</span>
         {#if readonly || isAnchor(item)}
-          {#if !item.included}<span class="state">Excluded</span>{/if}
+          {#if !item.included && !isAnchor(item)}<span class="state">Excluded</span>{/if}
         {:else}
           <button
             type="button"
@@ -246,6 +277,7 @@
             class="in-plan"
             aria-label="In plan"
             aria-checked={item.included}
+            bind:this={switches[item.id]}
             onclick={() => switchItem(item)}><span class="knob" aria-hidden="true"></span></button
           >
           <span class="state">{item.included ? 'In plan' : 'Excluded'}</span>

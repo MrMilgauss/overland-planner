@@ -702,6 +702,15 @@ test("An item the last plan could not reach is tagged and excluded with one clic
   await expect(page.locator("[data-plan-state]")).toHaveText(
     /Out of date, plan again/,
   );
+  // The failure of a run the trip changed since is no longer an alert: one line says so (review F4)
+  await expect(
+    page.getByText(
+      `The trip changed since plan #${FAILED_NUMBER} failed. Plan the route again.`,
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "cannot be connected" }),
+  ).toHaveCount(0);
   const answer = await page.request.get(`/api/projects/${trip.id}/items`);
   const stored = ((await answer.json()) as { id: string; included: boolean }[])
     .filter((item) => item.id === trip.ids[ISLAND])
