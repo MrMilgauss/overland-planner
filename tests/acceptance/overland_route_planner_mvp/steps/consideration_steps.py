@@ -22,7 +22,8 @@ DISTILL's proposal of the shapes (D330, D331; DELIVER owns them and may rename o
   id 404 `not_found`; an empty list 422 `validation_error`;
 - the run detail's `report` on every run: `reason`, `items`, `considered` (one row per project item: `item_id`, `name`,
   `type`, `status` `included` | `excluded` | `failed`, `positions` (1-based itinerary rows), `reason`),
-  `unconfirmed_legs` (null for a failed run); a run stored before slice 04: `considered` null;
+  `unconfirmed_legs` (null for a failed run); a run stored before slice 04: `report` null for a ready run,
+  `considered` null for a failed one (D336);
 - in memory: `PlanRunDetail.report.considered`, rows with `item_id`, `status` and `positions`.
 
 Waiver W5 (policy): "a plan made before the planner listed what it considered" is a run made by the real planner whose
@@ -711,9 +712,11 @@ def then_every_item_is_still_listed(world: PlannerWorld) -> None:
 
 @then("its report says it lists nothing considered")
 def then_its_report_lists_nothing_considered(world: PlannerWorld) -> None:
+    """D336: a ready run stored before slice 04 answers `report: null`, a failed one its report, `considered: null`."""
     detail = opened(world)
-    report = report_of(detail)
-    assert "considered" in report and report["considered"] is None, f"the report of an older run: {report}"
+    report = detail.get("report")
+    listed = None if report is None else report.get("considered", "missing")
+    assert listed is None, f"the report of an older run: {report}"
 
 
 @then("its itinerary is still shown")

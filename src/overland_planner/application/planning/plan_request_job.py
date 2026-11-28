@@ -49,6 +49,11 @@ Every run stores its `run_time_ms`, from the start of the job's work to the run 
 time, rounded (06-10). A memo hit stores the run it reused (`memo_source_run_id`) and inherits its label and
 `reproducible` flag (ADR-014 section 5, D74). Once the snapshot is read the job notes its `notices` for the poll: the
 large-project notice above 60 Included items other than the anchors (D146).
+
+Every stored run, memo hits and invariant violations included, stores its consideration report (US-07b, D331, D336):
+what it did with every item of its snapshot, built by the domain from the snapshot and the stops. A ready run's report
+has no reason and counts its Unconfirmed road legs; a failed run's keeps its reason in words and names as `failed` the
+items an `unreachable` run is about.
 """
 
 from __future__ import annotations
@@ -85,13 +90,14 @@ from overland_planner.application.ports.tour_solver import (
 from overland_planner.application.routing.facade import LegResolver, LegsFound, RoadMapKey
 from overland_planner.domain.catalog.item import TrackItem
 from overland_planner.domain.catalog.project import Objective
+from overland_planner.domain.planning.consideration import Consideration
 from overland_planner.domain.planning.invariant_guard import (
     INVARIANT_VIOLATION_REASON,
     CanonicalFileEvidence,
     GuardViolation,
     InvariantGuard,
 )
-from overland_planner.domain.planning.plan_run import PlanStop, Totals
+from overland_planner.domain.planning.plan_run import PlanReport, PlanStop, Totals
 from overland_planner.domain.planning.plan_run_assembler import PlanRunAssembler
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
 from overland_planner.domain.planning.reachability import unreachable_item_ids
@@ -139,7 +145,8 @@ class _PlannedProject:
 
 @dataclass(frozen=True)
 class _Finding:
-    """The run a finished plan stores. `invariants` is what the guard said, `None` when no plan reached it."""
+    """The run a finished plan stores. `invariants` is what the guard said, `None` when no plan reached it;
+    `report_items` names, and `unreachable_ids` identifies, the items an `unreachable` run is about."""
 
     stops: tuple[PlanStop, ...] = ()
     totals: Totals | None = None
@@ -148,6 +155,7 @@ class _Finding:
     reproducible: bool = True
     not_fully_optimised: NotFullyOptimised | None = None
     report_items: tuple[str, ...] = ()
+    unreachable_ids: tuple[str, ...] = ()
     plan_run_id: str = field(default_factory=lambda: uuid.uuid4().hex)
 
 
@@ -213,7 +221,9 @@ class PlanRequestJob:
             if wrong_claim is not None:
                 stored = self._store_violation(project, wrong_claim, reproducible=True)
             else:
-                stored = self._store(project, _Finding(failure_reason=UNREACHABLE, report_items=names))
+                stored = self._store(
+                    project, _Finding(failure_reason=UNREACHABLE, report_items=names, unreachable_ids=cut_off)
+                )
         return _ended(progress, stored)
 
     def _finish(
@@ -381,7 +391,7 @@ class PlanRequestJob:
             inputs=self._inputs(project.snapshot),
             stops=finding.stops,
             totals=finding.totals,
-            report=PlanRunAssembler.report(finding.failure_reason, finding.report_items),
+            report=_report(project.snapshot, finding),
             fingerprint=project.fingerprint,
             memo_hit=project.memo_hit,
             reproducible=finding.reproducible,
@@ -449,6 +459,15 @@ class _Stages:
         yield
         self._ms[stage] = int((self._clock.monotonic() - began_s) * _MILLISECONDS_PER_SECOND)
         self._progress.note(stage_ms=dict(self._ms))
+
+
+def _report(snapshot: ProjectSnapshot, finding: _Finding) -> PlanReport:
+    """What the run considered of its snapshot (D331): a failed run's with its reason in words."""
+    considering = Consideration(snapshot)
+    words = PlanRunAssembler.report(finding.failure_reason, finding.report_items)
+    if words is None:
+        return considering.ready(finding.stops)
+    return considering.failed(words, finding.unreachable_ids)
 
 
 def _ended(progress: PlanJobProgress, stored: StoredRun) -> StoredRun:

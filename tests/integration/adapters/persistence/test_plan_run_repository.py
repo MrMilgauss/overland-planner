@@ -1,5 +1,7 @@
 """`plan_runs` itinerary on SQLite (brief section 9, ADR-017 section 3): a plan with a retrace reads back as stored, and
-a run stored before the levels and the retrace reads back with every new field null, no migration.
+a run stored before the levels and the retrace reads back with every new field null, no migration. A report holds
+what the run considered and its Unconfirmed roads (slice 04, D336); a ready run stored before reads no report, a
+failed one its report with nothing considered.
 
 Integration level: single examples on a real SQLite file at head in a workspace data folder; they verify the wiring.
 The assembly itself lives in tests/unit/domain/planning.
@@ -23,7 +25,8 @@ from overland_planner.adapters.persistence.unit_of_work import SqlAlchemyUnitOfW
 from overland_planner.application.ports.plan_run_repository import NewPlanRun
 from overland_planner.application.ports.probe import ProbeResult
 from overland_planner.domain.catalog.coordinate import Coordinate
-from overland_planner.domain.planning.plan_run import RETRACE_REASON, PlanStop, Totals
+from overland_planner.domain.planning.consideration import ConsideredItem
+from overland_planner.domain.planning.plan_run import RETRACE_REASON, PlanReport, PlanStop, Totals
 from tests.common.fakes import FakeClock
 from tests.common.workspace import workspace_data_dir
 
@@ -166,8 +169,33 @@ def test_a_run_stored_before_the_levels_and_the_retrace_reads_back_with_them_nul
     assert stored is not None
     assert [(stop.item_id, stop.kind, stop.track_km) for stop in stored.stops] == [("t1", "track", 12.4)]
     assert [getattr(stored.stops[0], name) for name in NEW_FIELDS] == [None] * len(NEW_FIELDS)
-    assert stored.report is not None
-    assert stored.report.items == ()
+    assert stored.report == PlanReport(reason="unreachable", items=(), considered=None, unconfirmed_legs=None)
+
+
+def test_a_report_reads_back_what_the_run_considered_and_a_ready_run_stored_before_reads_none(
+    database: SqliteDatabase,
+) -> None:
+    report = PlanReport(
+        considered=(
+            ConsideredItem("home", "Casa", "poi", "included", (1, 4)),
+            ConsideredItem("t1", "Sommeiller", "track", "included", (2,)),
+            ConsideredItem("lago", "Lago", "poi", "excluded"),
+            ConsideredItem("isola", "Isola", "poi", "failed", reason="unreachable"),
+        ),
+        unconfirmed_legs=1,
+    )
+    with SqlAlchemyUnitOfWork(database) as work:
+        repository = SqlAlchemyPlanRunRepository(work.connection)
+        repository.add(replace(_run(_stops()), report=report))
+        repository.add(replace(_run(_stops()), id="r0", number=2))  # a ready run as stored before slice 04
+        work.commit()
+
+    with SqlAlchemyUnitOfWork(database) as work:
+        repository = SqlAlchemyPlanRunRepository(work.connection)
+        stored, before = repository.get("r1"), repository.get("r0")
+
+    assert stored is not None and stored.report == report
+    assert before is not None and before.report is None
 
 
 def test_a_run_reads_back_the_road_map_and_profile_it_stored_and_one_stored_before_has_no_profile(

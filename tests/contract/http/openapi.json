@@ -248,6 +248,64 @@
         "title": "ChangeSummaryBody",
         "type": "object"
       },
+      "ConsideredItemResource": {
+        "description": "What a run did with one project item (D331): `included` at its 1-based itinerary rows (`positions`; a retrace\nrow is never its track's, an Included item of a failed run has none), `excluded`, or `failed` with its `reason`\n(`unreachable`).",
+        "properties": {
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "positions": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Positions",
+            "type": "array"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "enum": [
+              "included",
+              "excluded",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "track",
+              "poi"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "name",
+          "type",
+          "status",
+          "positions",
+          "reason"
+        ],
+        "title": "ConsideredItemResource",
+        "type": "object"
+      },
       "CoverageBody": {
         "description": "A trip judged against the served borders (D302, D308): what lies outside, and the groups not linked by land.",
         "properties": {
@@ -1241,8 +1299,22 @@
         "type": "object"
       },
       "PlanReportResource": {
-        "description": "Why a Failed run has no plan, in product words (D206); the code stays in `failure_reason`. `items` names the\nitems an `unreachable` run is about, empty for any other run and for a report stored before 07-05.",
+        "description": "The consideration report of a run (US-07b, D331, D336). `reason`: why a Failed run has no plan, in product words\n(D206), null for a ready run; the code stays in `failure_reason`. `items` names the items an `unreachable` run is\nabout, empty for any other run and for a report stored before 07-05. `considered`: one row per project item in list\norder, null for a report stored before slice 04. `unconfirmed_legs`: the road legs into a stop that are\nUnconfirmed (retraces are not road legs), null for a failed run and a report stored before slice 04.",
         "properties": {
+          "considered": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ConsideredItemResource"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Considered"
+          },
           "items": {
             "items": {
               "type": "string"
@@ -1251,19 +1323,39 @@
             "type": "array"
           },
           "reason": {
-            "title": "Reason",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "unconfirmed_legs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unconfirmed Legs"
           }
         },
         "required": [
           "reason",
-          "items"
+          "items",
+          "considered",
+          "unconfirmed_legs"
         ],
         "title": "PlanReportResource",
         "type": "object"
       },
       "PlanRunDetailResource": {
-        "description": "A plan run with its ordered stops and totals; a Failed run has neither, names its `failure_reason` and keeps the\nreason in product words in `report`. A ready run shows `report` null, as does any run stored before 05-08; a run\nstored before the totals were (0006) shows `totals` null. `reproducible` and `not_fully_optimised` are the run\nflags (`not_fully_optimised`: `optimizer_failed`, `time_limit` or `stopped`); `messages` the lines the results show\nin words, composed from the run's stored facts, such as \"Planned 60 items in 2 min 41 s\", \"not fully optimised\n(time limit)\", \"Reused the identical plan of run #N\" or, for a run failed on the feasibility limit, \"No valid route\nfound within the time limit - plan run #N failed\" (D151); a run stored before 06-10 has no run time line.\n`memo_hit` is true when the run reused an earlier run's plan: \"Re-optimise (ignore previous result)\" is offered.\n`provider_header` names the road map the run was planned on, from what it stored: \"Provider: Valhalla (map data\n2026-11-01) / profile: 4x4\", or \"Provider: offline estimate (straight line x 1.3) / profile: estimate\".\n`estimate` is true when the roads are that offline road map: the planner says so, and so does the\nexported file (D267, D268).",
+        "description": "A plan run with its ordered stops and totals; a Failed run has neither, names its `failure_reason` and keeps the\nreason in product words in `report`. Every run's `report` lists what it considered (slice 04); a run stored before\n05-08, and a ready run stored before slice 04, shows `report` null; a run\nstored before the totals were (0006) shows `totals` null. `reproducible` and `not_fully_optimised` are the run\nflags (`not_fully_optimised`: `optimizer_failed`, `time_limit` or `stopped`); `messages` the lines the results show\nin words, composed from the run's stored facts, such as \"Planned 60 items in 2 min 41 s\", \"not fully optimised\n(time limit)\", \"Reused the identical plan of run #N\" or, for a run failed on the feasibility limit, \"No valid route\nfound within the time limit - plan run #N failed\" (D151); a run stored before 06-10 has no run time line.\n`memo_hit` is true when the run reused an earlier run's plan: \"Re-optimise (ignore previous result)\" is offered.\n`provider_header` names the road map the run was planned on, from what it stored: \"Provider: Valhalla (map data\n2026-11-01) / profile: 4x4\", or \"Provider: offline estimate (straight line x 1.3) / profile: estimate\".\n`estimate` is true when the roads are that offline road map: the planner says so, and so does the\nexported file (D267, D268).",
         "properties": {
           "estimate": {
             "title": "Estimate",

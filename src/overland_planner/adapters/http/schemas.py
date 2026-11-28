@@ -28,6 +28,7 @@ from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.item import CatalogItem, ItemType, TrackItem
 from overland_planner.domain.catalog.poi import AnchorRole
 from overland_planner.domain.catalog.project import Project
+from overland_planner.domain.planning.consideration import ConsideredItem, ConsideredStatus
 from overland_planner.domain.planning.plan_run import PlanReport, PlanRun, PlanRunStatus, PlanStop, StopKind, Totals
 from overland_planner.domain.planning.run_messages import NotFullyOptimised
 from overland_planner.domain.routing.road_leg import RoadLevel
@@ -484,24 +485,59 @@ class TotalsResource(BaseModel):
         return cls.model_validate(totals, from_attributes=True)
 
 
-class PlanReportResource(BaseModel):
-    """Why a Failed run has no plan, in product words (D206); the code stays in `failure_reason`. `items` names the
-    items an `unreachable` run is about, empty for any other run and for a report stored before 07-05."""
+class ConsideredItemResource(BaseModel):
+    """What a run did with one project item (D331): `included` at its 1-based itinerary rows (`positions`; a retrace
+    row is never its track's, an Included item of a failed run has none), `excluded`, or `failed` with its `reason`
+    (`unreachable`)."""
 
-    reason: str
+    item_id: str
+    name: str
+    type: ItemType
+    status: ConsideredStatus
+    positions: list[int]
+    reason: str | None
+
+    @classmethod
+    def of(cls, row: ConsideredItem) -> ConsideredItemResource:
+        return cls(
+            item_id=row.item_id,
+            name=row.name,
+            type=row.type,
+            status=row.status,
+            positions=list(row.positions),
+            reason=row.reason,
+        )
+
+
+class PlanReportResource(BaseModel):
+    """The consideration report of a run (US-07b, D331, D336). `reason`: why a Failed run has no plan, in product words
+    (D206), null for a ready run; the code stays in `failure_reason`. `items` names the items an `unreachable` run is
+    about, empty for any other run and for a report stored before 07-05. `considered`: one row per project item in list
+    order, null for a report stored before slice 04. `unconfirmed_legs`: the road legs into a stop that are
+    Unconfirmed (retraces are not road legs), null for a failed run and a report stored before slice 04."""
+
+    reason: str | None
     items: list[str]
+    considered: list[ConsideredItemResource] | None
+    unconfirmed_legs: int | None
 
     @classmethod
     def of(cls, report: PlanReport) -> PlanReportResource:
-        """Only a Failed run's report is served until slice 04 serves the ready run's (step 14-03, D336)."""
-        if report.reason is None:
-            raise ValueError("a ready run's report is not served yet")
-        return cls(reason=report.reason, items=list(report.items))
+        considered = (
+            None if report.considered is None else [ConsideredItemResource.of(row) for row in report.considered]
+        )
+        return cls(
+            reason=report.reason,
+            items=list(report.items),
+            considered=considered,
+            unconfirmed_legs=report.unconfirmed_legs,
+        )
 
 
 class PlanRunDetailResource(BaseModel):
     """A plan run with its ordered stops and totals; a Failed run has neither, names its `failure_reason` and keeps the
-    reason in product words in `report`. A ready run shows `report` null, as does any run stored before 05-08; a run
+    reason in product words in `report`. Every run's `report` lists what it considered (slice 04); a run stored before
+    05-08, and a ready run stored before slice 04, shows `report` null; a run
     stored before the totals were (0006) shows `totals` null. `reproducible` and `not_fully_optimised` are the run
     flags (`not_fully_optimised`: `optimizer_failed`, `time_limit` or `stopped`); `messages` the lines the results show
     in words, composed from the run's stored facts, such as "Planned 60 items in 2 min 41 s", "not fully optimised

@@ -638,7 +638,9 @@ def test_an_item_no_order_can_connect_fails_the_run_naming_it_before_the_solver_
         shown = PlanRunQueries(planning.unit_of_work).get(run.id)
         assert shown is not None and run.report is not None
         assert (run.status, run.stops, run.totals) == ("failed", (), None)
-        return (run.number, run.failure_reason, run.report.reason, run.report.items, shown.messages)
+        assert run.report.considered is not None and shown.report == run.report
+        failed = tuple(sorted(row.name for row in run.report.considered if row.status == "failed"))
+        return (run.number, run.failure_reason, run.report.reason, run.report.items, shown.messages, failed)
 
     before = view(None)
     job_id = registry.start(PROJECT)
@@ -652,7 +654,10 @@ def test_an_item_no_order_can_connect_fails_the_run_naming_it_before_the_solver_
 
     cut_off = _items_cut_off(trip, no_road)
     lines = tuple(_item_failure(1, name) for name in cut_off)
-    expected_run = (1, "unreachable", "unreachable", tuple(cut_off), lines) if cut_off else (1, "reached the solver")
+    failed = tuple(sorted(cut_off))  # each item it names is `failed` in what the run considered (slice 04, D331)
+    expected_run = (
+        (1, "unreachable", "unreachable", tuple(cut_off), lines, failed) if cut_off else (1, "reached the solver")
+    )
     stages = STAGES_BEFORE_THE_SOLVE if cut_off else tuple(sorted((*STAGES_BEFORE_THE_SOLVE, "solve")))
     assert_state_delta(
         before,

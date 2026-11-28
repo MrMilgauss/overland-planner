@@ -3,9 +3,10 @@
 The itinerary JSON holds everything a `PlanStop` holds; HTTP shows a subset. A Failed run has no itinerary and no
 totals (SQL NULL), nor has a run stored before 0006. A stop stored before its driving columns were (05-07) reads them
 as `None`, and so does a stop stored before its levels (07-06: `confidence`, `reason`, `leg_confidence`, `leg_reason`)
-and its retrace evidence (`retrace_sha256`): runs are not recomputed. `report` holds a Failed run's reason in product
-words; a ready run, and any run stored before 05-08, has none (SQL NULL). `fingerprint` and `memo_hit` (05-10) are
-stored on every run; a run stored before has a null fingerprint and is never a memo source. The run flags
+and its retrace evidence (`retrace_sha256`): runs are not recomputed. `report` holds what the run considered (slice 04,
+D336) and a Failed run's reason in product words; a run stored before 05-08, and a ready run stored before slice 04,
+has none (SQL NULL), and a Failed run stored before slice 04 reads nothing considered. `fingerprint` and `memo_hit`
+(05-10) are stored on every run; a run stored before has a null fingerprint and is never a memo source. The run flags
 `reproducible` and `not_fully_optimised` (0008) are stored on every run and shown in the list and the detail; a run
 stored before reads reproducible and no label.
 A report names the items of an `unreachable` run (07-05); one stored before reads none.
@@ -25,6 +26,7 @@ from overland_planner.adapters.persistence.tables import plan_runs
 from overland_planner.application.ports.plan_run_repository import NewPlanRun, PlanRunDetail
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.project import Objective
+from overland_planner.domain.planning.consideration import ConsideredItem
 from overland_planner.domain.planning.plan_run import PlanReport, PlanRun, PlanStop, Totals
 
 _STOP_FIELDS = tuple(field.name for field in fields(PlanStop))
@@ -148,8 +150,25 @@ def _detail(row: RowMapping | None) -> PlanRunDetail | None:
 
 
 def _report(stored: dict[str, Any]) -> PlanReport:
-    """A report stored before 07-05 has no items."""
-    return PlanReport(reason=stored["reason"], items=tuple(stored.get("items", ())))
+    """A report stored before 07-05 has no items; one stored before slice 04 nothing considered and no road count."""
+    considered = stored.get("considered")
+    return PlanReport(
+        reason=stored["reason"],
+        items=tuple(stored.get("items", ())),
+        considered=None if considered is None else tuple(_considered(row) for row in considered),
+        unconfirmed_legs=stored.get("unconfirmed_legs"),
+    )
+
+
+def _considered(stored: dict[str, Any]) -> ConsideredItem:
+    return ConsideredItem(
+        item_id=stored["item_id"],
+        name=stored["name"],
+        type=stored["type"],
+        status=stored["status"],
+        positions=tuple(stored["positions"]),
+        reason=stored["reason"],
+    )
 
 
 def _items_planned(inputs: dict[str, Any] | None) -> int | None:

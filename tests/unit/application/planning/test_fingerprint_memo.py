@@ -45,6 +45,7 @@ from overland_planner.application.routing.facade import LegResolver
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.poi import PoiItem
 from overland_planner.domain.catalog.project import DEFAULT_OFFROAD_SPEED, OffroadSpeed
+from overland_planner.domain.planning.consideration import Consideration
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
 from overland_planner.domain.planning.solver_model_builder import SolverModelBuilder, TourModel
 from tests.common.catalog_fakes import InMemoryFileStore, RecordingEventLog
@@ -330,6 +331,7 @@ def test_a_memo_reuse_of_a_plan_with_a_retrace_keeps_each_item_once_and_the_retr
     again = desk.planning.runs[-1]
     assert (again.status, again.memo_hit, desk.solver.calls) == ("ready", True, 1)
     assert again.stops == first.stops
+    assert again.report == Consideration(trip.snapshot).ready(again.stops), "a memo hit carries its own report"
 
 
 SOLVE_SETTINGS = ("road map", "budget", "solver identity")

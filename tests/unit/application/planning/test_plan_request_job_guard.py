@@ -46,6 +46,7 @@ from overland_planner.domain.catalog.item import TrackItem
 from overland_planner.domain.catalog.poi import PoiItem
 from overland_planner.domain.catalog.track import TrackPoint
 from overland_planner.domain.catalog.track_stats_calculator import TrackStats, TrackStatsCalculator
+from overland_planner.domain.planning.consideration import Consideration
 from overland_planner.domain.planning.plan_run import PlanReport
 from overland_planner.domain.planning.plan_run_assembler import PlanRunAssembler
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
@@ -217,10 +218,11 @@ def _reported(harness: Harness) -> dict[str, Any]:
 @pytest.mark.heavy_property  # >= 3 s at profile ci (D221 pattern, 2026-11-10): slow-properties job
 @settings(deadline=None)
 @given(trip=trips(), data=st.data())
-def test_a_failed_run_stores_and_shows_its_reason_in_product_words_and_a_ready_run_no_report(
+def test_every_run_stores_and_shows_what_it_considered_and_a_failed_run_its_reason_in_product_words(
     trip: Trip, data: st.DataObject
 ) -> None:
-    """Every solver outcome and a guard refusal on every example (D212); the order of the runs is drawn."""
+    """Every solver outcome and a guard refusal on every example (D212); the order of the runs is drawn. The report is
+    the one the domain builds from the run's snapshot and stops (14-01's rules are test_consideration's)."""
     visited = data.draw(st.permutations([item.id for item in trip.items]), label="order")
     order = (trip.start.id, *visited, trip.end.id)
     refused, check = data.draw(_orders_the_solver_should_not_give(trip), label="refused order")
@@ -239,8 +241,11 @@ def test_a_failed_run_stores_and_shows_its_reason_in_product_words_and_a_ready_r
         stored = harness.run()
 
         run = harness.planning.runs[-1]
-        report = None if stored.reason is None else PlanReport(reason=PRODUCT_WORDS[stored.reason])
-        status = "ready" if report is None else "failed"
+        considering = Consideration(trip.snapshot)
+        if stored.reason is None:
+            status, report = "ready", considering.ready(run.stops)
+        else:
+            status, report = "failed", considering.failed(PlanReport(reason=PRODUCT_WORDS[stored.reason]), ())
         expected = {
             "plan_runs": gained((*_row(run), report)),
             "log.invariant_violations": gained(broken) if broken else unchanged(),
@@ -251,7 +256,8 @@ def test_a_failed_run_stores_and_shows_its_reason_in_product_words_and_a_ready_r
         assert shown is not None
         assert (shown.status, shown.failure_reason, shown.report) == (status, stored.reason, report)
     ready = [run for run in harness.planning.runs if run.status == "ready"]
-    assert len(ready) == 1 and ready[0].report is None, "the ready run stays the latest ready run, with no report"
+    assert len(ready) == 1, "the ready run stays the latest ready run"
+    assert ready[0].report is not None and ready[0].report.reason is None, "a ready run's report has no reason"
 
 
 def _with_a_place_and_a_track(trip: Trip) -> bool:

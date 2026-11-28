@@ -21,9 +21,11 @@ class PlanRunDetail:
     the run queries derive from `memo_source_run_id` for a run with a `run_time_ms` (06-10); a run stored before has
     neither. `items_planned` counts the Included items other than the anchors it was planned with. `messages` are the
     lines the run shows, which the run queries fill (D223 b); the repository reads none. The `report` of an
-    `unreachable` run names its items (07-05); one stored before reads none. `provider_id` and `profile` name the road
-    map the run was planned on; a run stored before 0010 has no profile. `provider_header` is the line the results
-    show for them, and `estimate` whether they were the offline road map (D267); the run queries fill both."""
+    `unreachable` run names its items (07-05); one stored before reads none. Every run stored since slice 04 has a
+    report listing what it considered (D336); a ready run stored before reads no report. `provider_id` and `profile`
+    name the road map the run was planned on; a run stored before 0010 has no profile. `provider_header` is the line
+    the results show for them, and `estimate` whether they were the offline road map (D267); the run queries fill
+    both."""
 
     id: str
     project_id: str
