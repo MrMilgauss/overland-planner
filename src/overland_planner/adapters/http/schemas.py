@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, StrictBool
 
 from overland_planner.application.planning.facade import (
     LineFeature,
@@ -263,6 +263,19 @@ class AnchorsChoice(BaseModel):
 
     start_item_id: str | None
     end_item_id: str | None
+
+
+class ItemInclusion(BaseModel):
+    """`true` puts the item in the plan, `false` excludes it (the Start and End are always in the plan)."""
+
+    included: StrictBool
+
+
+class ItemsInclusion(BaseModel):
+    """The ids of the project items to include or exclude, at least one; a repeated id counts once."""
+
+    item_ids: list[str] = Field(min_length=1)
+    included: StrictBool
 
 
 class ProjectResource(BaseModel):
@@ -651,6 +664,10 @@ PREVIEW_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
 ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     404: {"model": ErrorEnvelope, "description": "not_found"},
     422: {"model": ErrorEnvelope, "description": "validation_error"},
+}
+INCLUSION_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **ERROR_RESPONSES,
+    422: {"model": ErrorEnvelope, "description": "anchor_always_included, validation_error"},
 }
 CALCULATE_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     **ERROR_RESPONSES,

@@ -461,6 +461,20 @@
         "title": "IncumbentResource",
         "type": "object"
       },
+      "ItemInclusion": {
+        "description": "`true` puts the item in the plan, `false` excludes it (the Start and End are always in the plan).",
+        "properties": {
+          "included": {
+            "title": "Included",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "included"
+        ],
+        "title": "ItemInclusion",
+        "type": "object"
+      },
       "ItemResource": {
         "description": "A catalog item (D107): `location` for a POI; `entry`, `exit` and `length_m` for a track; others null.",
         "properties": {
@@ -554,6 +568,29 @@
           "length_m"
         ],
         "title": "ItemResource",
+        "type": "object"
+      },
+      "ItemsInclusion": {
+        "description": "The ids of the project items to include or exclude, at least one; a repeated id counts once.",
+        "properties": {
+          "included": {
+            "title": "Included",
+            "type": "boolean"
+          },
+          "item_ids": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Item Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "item_ids",
+          "included"
+        ],
+        "title": "ItemsInclusion",
         "type": "object"
       },
       "K2Resource": {
@@ -2908,6 +2945,68 @@
           }
         },
         "summary": "Project Items"
+      },
+      "patch": {
+        "description": "All or nothing: an unknown id or another project's answers 404, then the Start or End with `false` 422\n`anchor_always_included`; nothing changes. Answers every item of the project in list order; one more revision\nwhen any flag changed, none otherwise.",
+        "operationId": "set_items_included_api_projects__project_id__items_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ItemsInclusion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ItemResource"
+                  },
+                  "title": "Response Set Items Included Api Projects  Project Id  Items Patch",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "anchor_always_included, validation_error"
+          }
+        },
+        "summary": "Set Items Included"
       }
     },
     "/api/projects/{project_id}/items/{item_id}": {
@@ -2960,6 +3059,73 @@
           }
         },
         "summary": "Remove Item"
+      },
+      "patch": {
+        "description": "An unknown item or another project's answers 404; the Start or End with `false` 422\n`anchor_always_included`. One more revision only when the flag changes.",
+        "operationId": "set_item_included_api_projects__project_id__items__item_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ItemInclusion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemResource"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "anchor_always_included, validation_error"
+          }
+        },
+        "summary": "Set Item Included"
       }
     },
     "/api/projects/{project_id}/plan-runs": {

@@ -3,9 +3,11 @@
 Driving port: `ProjectService` from the catalog facade. Driven port: `CatalogUnitOfWork` (in-memory double in
 `tests/common/catalog_fakes.py`, honouring commit/rollback like the SQLite adapter). Observable universe = what
 Marco sees through the driving port: `projects.names` (the list) and `project.items` (the open project's items).
-Test Budget: 8 behaviors (create+list, blank refused, open unknown refused, revision per change, removal clears the
+Test Budget: 10 behaviors (create+list, blank refused, open unknown refused, revision per change, removal clears the
 anchors it held + revision, unknown or foreign item not removed, items listed by type, off-road speed taken or
-refused) x 2 = 16; 8 used (the unknown-project test also covers setting the speed of an unknown project).
+refused, included changed with one revision only when a flag differs, an unknown or foreign item not found before an
+anchor with `false` is refused) x 2 = 20; 10 used (the unknown-project test also covers setting the speed of an
+unknown project).
 Removal universe = `project.items`, `project.anchors`, `project.revision` of the project and the same three of
 another project (plan runs live outside the catalog and are covered by the acceptance scenarios).
 """
@@ -27,6 +29,7 @@ from overland_planner.application.catalog.facade import (
     ProjectService,
 )
 from overland_planner.domain.catalog.coordinate import Coordinate
+from overland_planner.domain.catalog.inclusion import AnchorAlwaysIncludedError
 from overland_planner.domain.catalog.item import TrackItem
 from overland_planner.domain.catalog.project import (
     NothingToChangeError,
@@ -305,3 +308,73 @@ def test_an_unknown_objective_is_refused_and_even_a_drivable_speed_beside_it_cha
         service.update_settings(project_id, unknown, speed)
 
     assert_state_delta(before, _settings_view(service, project_id), SETTINGS_UNIVERSE, {}, strict=True)
+
+
+# --- included (slice 04, D330, D336) ------------------------------------------------------------------------------
+INCLUSION_UNIVERSE = {f"{p}.{slot}" for p in ("project", "other") for slot in ("included", "anchors", "revision")}
+
+
+def _inclusion_view(service: ProjectService, project_id: str, other_id: str) -> dict[str, Any]:
+    view: dict[str, Any] = {}
+    for prefix, trip in (("project", project_id), ("other", other_id)):
+        opened = service.open(trip)
+        view[f"{prefix}.included"] = tuple((item.id, item.included) for item in service.items(trip))
+        view[f"{prefix}.anchors"] = (opened.anchors.start_item_id, opened.anchors.end_item_id)
+        view[f"{prefix}.revision"] = opened.revision
+    return view
+
+
+def _anchored(service: ProjectService, project_id: str) -> set[str]:
+    return {item.id for item in service.items(project_id) if item.anchor is not None}
+
+
+@given(trip=trips(), data=st.data(), first=st.booleans(), second=st.booleans())
+def test_included_set_on_any_items_changes_their_flags_with_one_revision_only_when_one_differs(
+    trip: tuple[ProjectService, str, str, list[str], list[str]], data: st.DataObject, first: bool, second: bool
+) -> None:
+    # Two changes per example (D212): the second may repeat the first, which then changes nothing.
+    service, project_id, other_id, ids, _ = trip
+    for included in (first, second):
+        pool = ids if included else [i for i in ids if i not in _anchored(service, project_id)]
+        chosen = data.draw(st.lists(st.sampled_from(pool), min_size=1, max_size=8)) if pool else []
+        before = _inclusion_view(service, project_id, other_id)
+        flags = dict(before["project.included"])
+        differs = any(flags[item_id] is not included for item_id in chosen)
+
+        answer = service.set_included(project_id, chosen, included)
+
+        expected = {}
+        if differs:
+            expected = {
+                "project.included": set_to(
+                    tuple((i, included if i in chosen else flag) for i, flag in before["project.included"])
+                ),
+                "project.revision": set_to(before["project.revision"] + 1),
+            }
+        after = _inclusion_view(service, project_id, other_id)
+        assert_state_delta(before, after, INCLUSION_UNIVERSE, expected, strict=True)
+        assert [(item.id, item.included, item.anchor) for item in answer] == [
+            (item.id, item.included, item.anchor) for item in service.items(project_id)
+        ], "the answer is every item of the project in list order"
+
+
+@given(trip=trips(), unknown=st.uuids().map(lambda u: u.hex))
+def test_an_unknown_or_foreign_item_is_not_found_before_an_anchor_is_refused_and_nothing_changes(
+    trip: tuple[ProjectService, str, str, list[str], list[str]], unknown: str
+) -> None:
+    service, project_id, other_id, ids, other_ids = trip
+    before = _inclusion_view(service, project_id, other_id)
+    anchors = sorted(_anchored(service, project_id))
+    # Every refused case runs on every example (D212); an unknown id wins over an anchor with `false`.
+    cases: list[tuple[str, list[str], bool, type[Exception]]] = [
+        (unknown, ids, True, ProjectNotFoundError),
+        (project_id, [*ids, unknown, *anchors], False, ItemNotFoundError),
+        (project_id, [*anchors, other_ids[0], *ids], True, ItemNotFoundError),
+    ]
+    if anchors:
+        cases.append((project_id, [*ids, *anchors, *ids], False, AnchorAlwaysIncludedError))
+    for target, chosen, included, error in cases:
+        with pytest.raises(error):
+            service.set_included(target, chosen, included)
+
+    assert_state_delta(before, _inclusion_view(service, project_id, other_id), INCLUSION_UNIVERSE, {}, strict=True)

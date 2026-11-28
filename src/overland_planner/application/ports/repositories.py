@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Protocol
 
 from overland_planner.application.ports.unit_of_work import UnitOfWork
@@ -36,6 +37,10 @@ class ItemRepository(Protocol):
 
     def remove(self, item_id: str) -> None:
         """Remove the item with its track or POI details."""
+        ...
+
+    def set_included(self, item_ids: Sequence[str], included: bool) -> None:
+        """Set the `included` flag of these items."""
         ...
 
 

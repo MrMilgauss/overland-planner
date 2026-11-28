@@ -3,8 +3,9 @@
 Driving ports: `AnchorService` with `PoiService` and `ProjectService` from the catalog facade. Driven port:
 `CatalogUnitOfWork` (in-memory double honouring commit). Observable universe = what Marco sees through the driving
 ports: `project.items` (name, type, anchor) and `project.revision` of the open project.
-Test Budget: 3 behaviors (anchors replace the previous ones + revision, a refused anchor changes nothing, an unknown
-project or item is not found, any choice of POIs, tracks, foreign items and unset anchors) x 2 = 8; 4 used.
+Test Budget: 5 behaviors (anchors replace the previous ones + revision, a refused anchor changes nothing, an unknown
+project or item is not found, any choice of POIs, tracks, foreign items and unset anchors; an Excluded place chosen
+is brought into the plan) x 2 = 10; 5 used.
 """
 
 from __future__ import annotations
@@ -172,3 +173,34 @@ def _add_track(catalog: InMemoryCatalog, project_id: str, index: int) -> str:
         uow.items.add(track)
         uow.commit()
     return track.id
+
+
+@given(data=st.data(), place_count=PLACE_COUNT)
+def test_an_excluded_place_chosen_as_an_anchor_is_brought_into_the_plan_in_the_same_revision(
+    data: st.DataObject, place_count: int
+) -> None:
+    # Slice 04 (D330, D336): the list never shows an anchor as Excluded.
+    anchors, projects, _, project_id, ids = _catalog(place_count)
+    excluded = data.draw(st.lists(st.sampled_from(ids), min_size=1, unique=True))
+    projects.set_included(project_id, excluded, False)
+    start, end = data.draw(st.sampled_from(ids)), data.draw(st.sampled_from(ids))
+    before = _included_view(projects, project_id)
+
+    anchors.set(project_id, start, end)
+
+    brought_in = {start, end} & set(excluded)
+    expected = {"project.revision": set_to(before["project.revision"] + 1)}
+    if brought_in:
+        expected["project.included"] = set_to(
+            tuple((i, flag or i in brought_in) for i, flag in before["project.included"])
+        )
+    assert_state_delta(
+        before, _included_view(projects, project_id), {"project.included", "project.revision"}, expected, strict=True
+    )
+
+
+def _included_view(projects: ProjectService, project_id: str) -> dict[str, Any]:
+    return {
+        "project.included": tuple((item.id, item.included) for item in projects.items(project_id)),
+        "project.revision": projects.open(project_id).revision,
+    }

@@ -1,4 +1,5 @@
-"""Catalog HTTP routes (brief §5): projects, track file imports, POIs by coordinates, anchors and a project's items."""
+"""Catalog HTTP routes (brief §5): projects, track file imports, POIs by coordinates, anchors and a project's items
+(listed, included or excluded, removed)."""
 
 from __future__ import annotations
 
@@ -10,8 +11,11 @@ from starlette.concurrency import run_in_threadpool
 
 from overland_planner.adapters.http.schemas import (
     ERROR_RESPONSES,
+    INCLUSION_ERROR_RESPONSES,
     AnchorsChoice,
+    ItemInclusion,
     ItemResource,
+    ItemsInclusion,
     PoiCreate,
     ProjectCreate,
     ProjectResource,
@@ -98,6 +102,20 @@ def catalog_routes(use_cases: CatalogUseCases, limits: UploadLimits) -> APIRoute
     def project_items(project_id: str, type: ItemType | None = None) -> list[ItemResource]:
         """Every item in the order added, or only those of `type`; an unknown type answers 422."""
         return [ItemResource.of(item) for item in catalog.items(project_id, type)]
+
+    @router.patch("/{project_id}/items", responses=INCLUSION_ERROR_RESPONSES)
+    def set_items_included(project_id: str, body: ItemsInclusion) -> list[ItemResource]:
+        """All or nothing: an unknown id or another project's answers 404, then the Start or End with `false` 422
+        `anchor_always_included`; nothing changes. Answers every item of the project in list order; one more revision
+        when any flag changed, none otherwise."""
+        return [ItemResource.of(item) for item in catalog.set_included(project_id, body.item_ids, body.included)]
+
+    @router.patch("/{project_id}/items/{item_id}", responses=INCLUSION_ERROR_RESPONSES)
+    def set_item_included(project_id: str, item_id: str, body: ItemInclusion) -> ItemResource:
+        """An unknown item or another project's answers 404; the Start or End with `false` 422
+        `anchor_always_included`. One more revision only when the flag changes."""
+        listed = catalog.set_included(project_id, [item_id], body.included)
+        return ItemResource.of(next(item for item in listed if item.id == item_id))
 
     @router.delete("/{project_id}/items/{item_id}", status_code=204)
     def remove_item(project_id: str, item_id: str) -> Response:

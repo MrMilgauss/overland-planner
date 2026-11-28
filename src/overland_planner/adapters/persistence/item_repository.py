@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 from sqlalchemy import Connection, Select, func, select
@@ -65,6 +66,10 @@ class SqlAlchemyItemRepository:
     def remove(self, item_id: str) -> None:
         """Its `tracks` or `pois` row goes with it (ON DELETE CASCADE); the track's files stay (ADR-018 R2)."""
         self._connection.execute(items.delete().where(items.c.id == item_id))
+
+    def set_included(self, item_ids: Sequence[str], included: bool) -> None:
+        """One `UPDATE` of the named rows."""
+        self._connection.execute(items.update().where(items.c.id.in_(item_ids)).values(included=included))
 
 
 def _with_details() -> Select[Any]:

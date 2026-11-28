@@ -1,5 +1,5 @@
 """Catalog use cases on trip projects (brief §3, §5): create, list, open, set the off-road speed, list and remove items;
-one unit of work each.
+set which items are in the plan; one unit of work each.
 
 Removing an item clears any anchor it held and raises the project revision once (slice 02, US-04 S2/S3). The plan runs
 and a removed track's files are not touched (ADR-018 Revision 2: sweep-only deletion).
@@ -12,6 +12,7 @@ from collections.abc import Callable, Sequence
 
 from overland_planner.application.ports.clock import Clock
 from overland_planner.application.ports.repositories import CatalogUnitOfWork
+from overland_planner.domain.catalog.inclusion import InclusionChange
 from overland_planner.domain.catalog.item import CatalogItem, ItemType
 from overland_planner.domain.catalog.project import NothingToChangeError, Objective, OffroadSpeed, Project, ProjectName
 
@@ -24,6 +25,14 @@ class ProjectNotFoundError(LookupError):
 class ItemNotFoundError(LookupError):
     def __init__(self, item_id: str) -> None:
         super().__init__(f"No item with id {item_id}")
+
+
+def project_item(uow: CatalogUnitOfWork, project_id: str, item_id: str) -> CatalogItem:
+    """The project's item in this unit of work; raises `ItemNotFoundError` when it is unknown or another project's."""
+    item = uow.items.get(item_id)
+    if item is None or item.project_id != project_id:
+        raise ItemNotFoundError(item_id)
+    return item
 
 
 def existing_project(uow: CatalogUnitOfWork, project_id: str) -> Project:
@@ -66,12 +75,25 @@ class ProjectService:
         """Raises `ProjectNotFoundError`, or `ItemNotFoundError` for an item not in the project; nothing changes."""
         with self._unit_of_work() as uow:
             project = existing_project(uow, project_id)
-            item = uow.items.get(item_id)
-            if item is None or item.project_id != project_id:
-                raise ItemNotFoundError(item_id)
+            project_item(uow, project_id, item_id)
             uow.projects.update(project.item_removed(item_id))
             uow.items.remove(item_id)
             uow.commit()
+
+    def set_included(self, project_id: str, item_ids: Sequence[str], included: bool) -> Sequence[CatalogItem]:
+        """Every item of the project in list order once the named items (each counted once) take `included`. Raises
+        `ProjectNotFoundError`, `ItemNotFoundError` for any id not in the project (checked first), then
+        `AnchorAlwaysIncludedError` for the Start or End with `false`; nothing changes then. One more revision when any
+        flag differs, none otherwise."""
+        with self._unit_of_work() as uow:
+            project = existing_project(uow, project_id)
+            chosen = [project_item(uow, project_id, item_id) for item_id in dict.fromkeys(item_ids)]
+            change = InclusionChange.chosen(project, chosen, included)
+            if change.item_ids:
+                uow.items.set_included(change.item_ids, included)
+                uow.projects.update(change.project)
+                uow.commit()
+            return change.project.anchors.marked(uow.items.list(project_id))
 
     def set_offroad_speed(self, project_id: str, kmh: float) -> Project:
         """Raises `ProjectNotFoundError`, or `OffroadSpeedNotDrivableError` for 0, less or a non-finite speed; nothing

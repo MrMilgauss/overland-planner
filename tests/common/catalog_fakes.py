@@ -7,7 +7,8 @@ each file (brief §9); `failing=True` makes every write raise `OSError` like a f
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from collections.abc import Sequence
+from dataclasses import dataclass, field, replace
 from types import TracebackType
 from typing import Self
 
@@ -59,6 +60,9 @@ class _Items:
 
     def remove(self, item_id: str) -> None:
         self._rows[:] = [item for item in self._rows if item.id != item_id]
+
+    def set_included(self, item_ids: Sequence[str], included: bool) -> None:
+        self._rows[:] = [replace(item, included=included) if item.id in item_ids else item for item in self._rows]
 
 
 class InMemoryCatalogUnitOfWork:
