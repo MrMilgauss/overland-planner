@@ -218,6 +218,11 @@ def opened(world: PlannerWorld) -> dict[str, Any]:
     return dict(detail)
 
 
+def opened_or_latest(world: PlannerWorld) -> dict[str, Any]:
+    """The run Marco opened, else the latest one."""
+    return world.scratch.get("opened_run") or latest_detail(world)
+
+
 def report_of(detail: dict[str, Any]) -> dict[str, Any]:
     report = detail.get("report")
     assert isinstance(report, dict), f"plan run #{detail['number']} carries no consideration report: {report!r}"
@@ -259,8 +264,16 @@ def assert_every_item_once(detail: dict[str, Any], names: list[str]) -> None:
     assert sorted(listed) == sorted(names), f"plan run #{detail['number']} lists {sorted(listed)}, not {sorted(names)}"
 
 
-def trip_names(world: PlannerWorld) -> list[str]:
-    return [item["name"] for item in world.items()]
+def trip_names(world: PlannerWorld, count: int | None = None) -> list[str]:
+    """The names of the trip's items; with `count`, checks first that the trip has that many."""
+    names = [item["name"] for item in world.items()]
+    assert count is None or len(names) == count, f"the trip has {len(names)} items, not {count}"
+    return names
+
+
+def assert_all_in_the_plan(detail: dict[str, Any], names: list[str]) -> None:
+    for name in names:
+        assert_listed_as(detail, name, "in the plan")
 
 
 def unconfirmed_roads_of(detail: dict[str, Any]) -> int:
@@ -323,7 +336,7 @@ def given_plan_run_of_the_trip_is_up_to_date(world: PlannerWorld, number: int, p
 def given_the_project_has_items(world: PlannerWorld, project: str, count: int) -> None:
     assert project == ALPI, f"only {ALPI!r} is set up here"
     alpi_trip(world)
-    assert len(world.items()) == count, f"the trip has {len(world.items())} items, not {count}"
+    trip_names(world, count)
 
 
 @given(parsers.re(r'"(?P<name>[^"]+)" is Start and End of "(?P<project>[^"]+)"'))
@@ -449,9 +462,7 @@ def given_a_plan_run_made_before_the_report(world: PlannerWorld, number: int, pr
     assert changed == 1, f"plan run #{number} is not in the saved data"
 
 
-@given(
-    parsers.re(r'Marco has added POI "(?P<poi>[^"]+)" in the plan'),
-)
+@given(parsers.re(r'Marco has added POI "(?P<poi>[^"]+)" in the plan'))
 def given_marco_has_added_a_poi_in_the_plan(world: PlannerWorld, poi: str) -> None:
     place = PLACES[poi]  # Isola del Giglio: 42.3600, 10.9010
     add_poi(world, poi, place.lat, place.lon)
@@ -637,9 +648,7 @@ def then_the_report_shows(world: PlannerWorld, number: int | None, name: str, st
 
 @then(parsers.re(r"the consideration report lists all (?P<count>\d+) items"), converters={"count": int})
 def then_the_report_lists_all_items(world: PlannerWorld, count: int) -> None:
-    names = trip_names(world)
-    assert len(names) == count, f"the trip has {len(names)} items"
-    assert_every_item_once(opened(world), names)
+    assert_every_item_once(opened(world), trip_names(world, count))
 
 
 @then(parsers.re(r"(?P<count>\d+) are in the plan with their route position"), converters={"count": int})
@@ -658,7 +667,7 @@ def then_are_in_the_plan_with_their_position(world: PlannerWorld, count: int) ->
     )
 )
 def then_the_report_shows_these(world: PlannerWorld, names: str, status: str, reason: str | None) -> None:
-    detail = world.scratch.get("opened_run") or latest_detail(world)
+    detail = opened_or_latest(world)
     for name in world.scratch["islands"] if names == "both" else quoted(names):
         assert_listed_as(detail, name, status, reason)
 
@@ -688,7 +697,7 @@ def then_the_report_header_shows(world: PlannerWorld, label: str) -> None:
 )
 def then_it_counts_unconfirmed_roads(world: PlannerWorld, count: int | None) -> None:
     expected = 0 if count is None else count
-    detail = world.scratch.get("opened_run") or latest_detail(world)
+    detail = opened_or_latest(world)
     assert unconfirmed_roads_of(detail) == expected, f"the route itself has {unconfirmed_roads_of(detail)} (premise)"
     shown = report_of(detail).get("unconfirmed_legs")
     assert shown == expected, f"the report of plan run #{detail['number']} counts {shown!r} Unconfirmed roads"
@@ -744,9 +753,7 @@ def then_plan_run_reuses_the_route(world: PlannerWorld, new: int, old: int) -> N
 )
 def then_the_report_lists_all_items_with_one_excluded(world: PlannerWorld, number: int, count: int, name: str) -> None:
     detail = plan_run_detail(world, number)
-    names = trip_names(world)
-    assert len(names) == count, f"the trip has {len(names)} items"
-    assert_every_item_once(detail, names)
+    assert_every_item_once(detail, trip_names(world, count))
     for item in world.items():
         assert_listed_as(detail, item["name"], "in the plan" if item["name"] != name else "Excluded")
 
@@ -791,9 +798,7 @@ def then_the_failed_report_lists_the_others(world: PlannerWorld, number: int) ->
     failed = [row.get("name") for row in considered_of(detail) if row.get("status") == "failed"]
     names = trip_names(world)
     assert_every_item_once(detail, names)
-    for name in names:
-        if name not in failed:
-            assert_listed_as(detail, name, "in the plan")
+    assert_all_in_the_plan(detail, [name for name in names if name not in failed])
 
 
 @then("the plan succeeds with an order that avoids that connection")
@@ -811,8 +816,7 @@ def then_its_report_lists_every_item_in_the_plan(world: PlannerWorld) -> None:
     detail = latest_detail(world)
     names = trip_names(world)
     assert_every_item_once(detail, names)
-    for name in names:
-        assert_listed_as(detail, name, "in the plan")
+    assert_all_in_the_plan(detail, names)
 
 
 @then("the best order found uses no Unconfirmed road, though it is longer")
