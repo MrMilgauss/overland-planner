@@ -4,7 +4,10 @@
   // inside the menu). The menu opens in the page flow, as a block under its row, so that no scrolling panel clips it.
   // The anchors call takes both ids, so a choice made
   // while the other is not yet chosen is kept here with the tag "not saved yet" and sent once both are (a project that
-  // has the other saved sends the new one with it). An item that is not included carries the muted tag "Left out". Read-only while the trip is planned: no menu.
+  // has the other saved sends the new one with it). Slice 04 (D329, D332): a filter (All, Trails, Places) with the count
+  // line, the "In plan" switch on every row but the Start/End's (which has the anchor line instead), "Excluded" on an
+  // item out of the plan (it was "Left out"), and Select mode, whose bar excludes or includes the ticked items at once.
+  // Read-only while the trip is planned: no switch, no Select, no menu.
   import { tick, type Snippet } from 'svelte';
   import { failureText, type Item } from './api';
 
@@ -15,6 +18,8 @@
     outsideIds = [],
     onanchors,
     onremove,
+    onswitch,
+    onmany,
     children,
   }: {
     items: Item[];
@@ -25,11 +30,78 @@
     onanchors?: (startId: string, endId: string) => Promise<boolean>;
     /** Takes the item off the trip and reads the trip again; rejects with the planner's refusal. */
     onremove?: (item: Item) => Promise<void>;
+    /** Puts the item in the plan or takes it out and reads the trip again; rejects with the planner's refusal. */
+    onswitch?: (item: Item, included: boolean) => Promise<void>;
+    /** The same for the ticked items at once (their ids in list order). */
+    onmany?: (itemIds: string[], included: boolean) => Promise<void>;
     /** What stands beside the heading (the Add control). */
     children?: Snippet;
   } = $props();
 
   const TYPE_LABELS: Record<Item['type'], string> = { track: 'Trail', poi: 'Place' };
+  const ANCHOR_LINE =
+    'Start and End are always in the plan. Set another Start or End to exclude this one.';
+
+  type Filter = 'all' | Item['type'];
+  const FILTERS: [Filter, string][] = [
+    ['all', 'All'],
+    ['track', 'Trails'],
+    ['poi', 'Places'],
+  ];
+  const COUNTED: Record<Filter, string> = { all: '', track: ' trails', poi: ' places' };
+
+  let filter = $state<Filter>('all');
+  let selecting = $state(false);
+  let ticked = $state<string[]>([]);
+  let outcome = $state(''); // what the bar's last Exclude or Include did, until Done
+  let barRefusal = $state('');
+  let sending = $state(false);
+
+  const ofFilter = (choice: Filter): Item[] =>
+    choice === 'all' ? items : items.filter((i) => i.type === choice);
+  const shown = $derived(ofFilter(filter));
+  const countLine = $derived(
+    `${shown.filter((i) => i.included).length} of ${shown.length}${COUNTED[filter]} in the plan`,
+  );
+  const isAnchor = (item: Item): boolean => item.anchor !== null;
+
+  async function switchItem(item: Item): Promise<void> {
+    refused = undefined;
+    try {
+      await onswitch?.(item, !item.included);
+    } catch (error) {
+      refused = { id: item.id, text: failureText(error) };
+    }
+  }
+
+  function toggleTick(item: Item): void {
+    outcome = '';
+    ticked = ticked.includes(item.id)
+      ? ticked.filter((id) => id !== item.id)
+      : [...ticked, item.id];
+  }
+
+  async function sendTicked(included: boolean): Promise<void> {
+    if (sending || ticked.length === 0) return;
+    const ids = items.filter((i) => ticked.includes(i.id)).map((i) => i.id);
+    sending = true;
+    barRefusal = '';
+    try {
+      await onmany?.(ids, included);
+      outcome = `${ids.length} ${included ? 'included' : 'excluded'}`;
+      ticked = [];
+    } catch (error) {
+      barRefusal = failureText(error);
+    }
+    sending = false;
+  }
+
+  function done(): void {
+    selecting = false;
+    ticked = [];
+    outcome = '';
+    barRefusal = '';
+  }
 
   let pending = $state<{ start?: string; end?: string }>({});
   let menuOf = $state<string | undefined>();
@@ -127,12 +199,64 @@
 {#if items.length === 0}
   <p>No trails or places yet.</p>
 {:else}
+  <div class="tools">
+    <div class="filter" role="radiogroup" aria-label="Show">
+      {#each FILTERS as [value, label] (value)}
+        <label class:chosen={filter === value}>
+          <input type="radio" name="trip-filter" {value} bind:group={filter} />
+          {label}
+          {ofFilter(value).length}
+        </label>
+      {/each}
+    </div>
+    {#if !readonly && !selecting}
+      <button type="button" onclick={() => (selecting = true)}>Select</button>
+    {/if}
+  </div>
+  <p class="count">{countLine}</p>
+  {#if selecting && !readonly}
+    <div class="select-bar" role="group" aria-label="Selected items">
+      <span>{outcome || `${ticked.length} selected`}</span>
+      <button
+        type="button"
+        disabled={sending || ticked.length === 0}
+        onclick={() => sendTicked(false)}>Exclude</button
+      >
+      <button
+        type="button"
+        disabled={sending || ticked.length === 0}
+        onclick={() => sendTicked(true)}>Include</button
+      >
+      <button type="button" onclick={done}>Done</button>
+      {#if barRefusal}<p role="alert">{barRefusal}</p>{/if}
+    </div>
+  {/if}
   <ul aria-labelledby="trip-heading">
-    {#each items as item (item.id)}
+    {#each shown as item (item.id)}
       <li>
-        <span class="name">{item.name}</span>
+        {#if selecting && !readonly && !isAnchor(item)}
+          <input
+            type="checkbox"
+            aria-label={`Select ${item.name}`}
+            checked={ticked.includes(item.id)}
+            onchange={() => toggleTick(item)}
+          />
+        {/if}
+        <span class="name" class:excluded={!item.included}>{item.name}</span>
         <span class="type">{TYPE_LABELS[item.type]}</span>
-        {#if !item.included}<span class="left-out">Left out</span>{/if}
+        {#if readonly || isAnchor(item)}
+          {#if !item.included}<span class="state">Excluded</span>{/if}
+        {:else}
+          <button
+            type="button"
+            role="switch"
+            class="in-plan"
+            aria-label="In plan"
+            aria-checked={item.included}
+            onclick={() => switchItem(item)}><span class="knob" aria-hidden="true"></span></button
+          >
+          <span class="state">{item.included ? 'In plan' : 'Excluded'}</span>
+        {/if}
         {#if outsideIds.includes(item.id)}<span class="outside">Outside road map</span>{/if}
         {#each tagsOf(item) as tag (tag.text)}
           <span class="tag">{tag.text}</span>
@@ -148,6 +272,9 @@
             aria-controls={`actions-${item.id}`}
             onclick={() => toggleMenu(item)}><span aria-hidden="true">⋯</span></button
           >
+          {#if refused?.id === item.id && menuOf !== item.id}
+            <p class="row-alert" role="alert">{refused.text}</p>
+          {/if}
           {#if menuOf === item.id}
             <div class="actions" id={`actions-${item.id}`}>
               {#if confirming === item.id}
@@ -175,6 +302,9 @@
               {/if}
             </div>
           {/if}
+        {/if}
+        {#if isAnchor(item) && !readonly}
+          <p class="anchor-line">{ANCHOR_LINE}</p>
         {/if}
       </li>
     {/each}
@@ -230,9 +360,117 @@
     font-size: var(--text-sm);
     font-weight: 700;
   }
-  .left-out {
+  .name.excluded,
+  .state {
+    color: var(--color-text-muted);
+  }
+  .name.excluded {
+    font-weight: 400;
+  }
+  .state {
+    font-size: var(--text-sm);
+  }
+  .tools,
+  .select-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .tools {
+    justify-content: space-between;
+  }
+  .filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+  /* The filter: radios drawn as a segmented row, each a 44 px target. */
+  .filter label {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--target-min);
+    padding: 0 var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+  }
+  .filter label.chosen {
+    border-color: var(--color-accent);
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+  }
+  .filter input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+  }
+  .filter label:has(input:focus-visible) {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  .count {
+    margin: var(--space-2) 0 0;
     color: var(--color-text-muted);
     font-size: var(--text-sm);
+  }
+  .select-bar {
+    margin-top: var(--space-2);
+    padding: var(--space-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+  }
+  .select-bar span {
+    flex: 1 1 6rem;
+    font-weight: 600;
+  }
+  .select-bar p {
+    flex: 1 0 100%;
+    margin: 0;
+  }
+  li input[type='checkbox'] {
+    width: var(--target-min);
+    height: var(--target-min);
+    margin: 0;
+  }
+  /* The "In plan" switch: a 44 px target holding a track with a knob, at the right while on. */
+  .in-plan {
+    position: relative;
+    width: calc(var(--target-min) * 1.5);
+    padding: 0;
+    border-radius: var(--radius-pill);
+    background: var(--color-surface);
+  }
+  .in-plan[aria-checked='true'] {
+    border-color: var(--color-accent);
+    background: var(--color-accent);
+  }
+  .knob {
+    position: absolute;
+    top: 50%;
+    left: var(--space-1);
+    width: calc(var(--target-min) - var(--space-4));
+    height: calc(var(--target-min) - var(--space-4));
+    border: 1px solid var(--color-border);
+    border-radius: 50%;
+    background: var(--color-bg);
+    transform: translateY(-50%);
+  }
+  .in-plan[aria-checked='true'] .knob {
+    left: auto;
+    right: var(--space-1);
+  }
+  .anchor-line,
+  .row-alert {
+    flex: 1 0 100%;
+    margin: 0;
+    font-size: var(--text-sm);
+  }
+  .anchor-line {
+    color: var(--color-text-muted);
   }
   .unsaved {
     color: var(--color-warning-fg);

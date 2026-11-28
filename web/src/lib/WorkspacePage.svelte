@@ -21,6 +21,8 @@
     readRoadMap,
     removeItem,
     setAnchors,
+    setItemIncluded,
+    setItemsIncluded,
     setObjective,
     type NewPlace,
     type Objective,
@@ -189,6 +191,18 @@
     await changed();
   }
 
+  /** In the plan or out (D330): the list shows a refusal beside the row or in its bar, so these reject; the list and the
+   * panel's runs follow (the route goes Out of date by the revision, as for a removal); no plan starts. */
+  async function switchItem(item: Item, included: boolean): Promise<void> {
+    await setItemIncluded(projectId, item.id, included);
+    await changed();
+  }
+
+  async function switchMany(itemIds: string[], included: boolean): Promise<void> {
+    await setItemsIncluded(projectId, itemIds, included);
+    await changed();
+  }
+
   /** The choice is the project's value once the planner has taken it; a refusal shows its message and keeps the old. */
   async function chooseObjective(choice: Objective): Promise<void> {
     problem = '';
@@ -296,7 +310,14 @@
       groups={coverage?.known ? coverage.groups : []}
     />
   {/if}
-  <TripList {items} {outsideIds} onanchors={chooseStartAndEnd} onremove={removeFromTrip}>
+  <TripList
+    {items}
+    {outsideIds}
+    onanchors={chooseStartAndEnd}
+    onremove={removeFromTrip}
+    onswitch={switchItem}
+    onmany={switchMany}
+  >
     <AddMenu
       onupload={upload}
       onplace={typedPlace}

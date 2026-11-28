@@ -388,6 +388,18 @@ describe('TripMap with a run', () => {
       expect(calls.some((url) => url.includes('geometry'))).toBe(false);
     });
 
+    it('draws an Excluded item grey (muted), the included ones as before', async () => {
+      plannerWithoutRun();
+      render(TripMap, { items: [SUSA, { ...ASSIETTA, included: false }] });
+      await waitFor(() => expect(maps.fitted).toHaveLength(1));
+
+      expect(maps.markers.map((m) => m.element.className)).toEqual([
+        'run-marker place',
+        'run-marker entry muted',
+        'run-marker exit muted',
+      ]);
+    });
+
     it('fits the items with room to the right for the widest tag (Start/End), so that no tag is cut by the map edge', async () => {
       plannerWithoutRun();
       render(TripMap, { items: [SUSA] });

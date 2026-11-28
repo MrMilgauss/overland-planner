@@ -88,7 +88,7 @@
 
   function overlayElement(overlay: MapOverlay): HTMLDivElement {
     const element = document.createElement('div');
-    element.className = `run-marker ${overlay.kind}${NUMBERED.includes(overlay.kind) ? ' numbered' : ''}`;
+    element.className = `run-marker ${overlay.kind}${NUMBERED.includes(overlay.kind) ? ' numbered' : ''}${overlay.muted ? ' muted' : ''}`;
     if (overlay.kind === 'place' && overlay.text) {
       const tag = document.createElement('span');
       tag.className = 'place-tag';
@@ -531,5 +531,10 @@
   }
   :global(.run-marker.unavailable) {
     color: #4b5563;
+  }
+  /* An item Excluded from the plan: grey and faint on the trip map (D336). */
+  :global(.run-marker.muted) {
+    filter: grayscale(1);
+    opacity: 0.55;
   }
 </style>

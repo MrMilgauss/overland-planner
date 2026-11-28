@@ -71,6 +71,8 @@ export interface MapOverlay {
   lngLat: LngLat;
   /** A retrace label's candidate places along its line, in the order they are tried. */
   candidates?: { fraction: number; lngLat: LngLat }[];
+  /** An item Excluded from the plan, drawn grey on the trip map (D336). */
+  muted?: boolean;
 }
 
 export interface RunMapPlan {
@@ -435,7 +437,13 @@ const PLACE_TAGS = { start: 'Start', end: 'End', start_end: 'Start/End' } as con
 /** The view of an empty trip: the western Alps. */
 export const DEFAULT_VIEW: { center: LngLat; zoom: number } = { center: [6.9, 44.9], zoom: 7 };
 
+/** An item's overlays, muted when the item is Excluded from the plan. */
 function itemOverlays(item: Item): MapOverlay[] {
+  const overlays = drawnOverlays(item);
+  return item.included ? overlays : overlays.map((overlay) => ({ ...overlay, muted: true }));
+}
+
+function drawnOverlays(item: Item): MapOverlay[] {
   if (item.type === 'poi') {
     if (!item.location) return [];
     const lngLat: LngLat = [item.location.lon, item.location.lat];

@@ -633,6 +633,24 @@ describe('the map before any route (D288)', () => {
     ]);
   });
 
+  it('draws an Excluded place and the ends of an Excluded trail muted, the others as they are (D336)', () => {
+    const plan = buildTripMap(
+      [
+        item({ included: false }),
+        { ...trail, included: false },
+        item({ id: 'b', name: 'Briancon' }),
+      ],
+      CONFIG,
+    );
+
+    expect(plan.overlays.map((o) => [o.title, o.muted === true])).toEqual([
+      ['Susa', true],
+      ['Entry of Assietta', true],
+      ['Exit of Assietta', true],
+      ['Briancon', false],
+    ]);
+  });
+
   it('has no bounds for an empty trip, and keeps the base map, Terrain and credit layers of a run map', () => {
     const empty = buildTripMap([], CONFIG, true);
     const run = buildRunMap(collection(), CONFIG, true);

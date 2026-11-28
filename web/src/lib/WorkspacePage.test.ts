@@ -262,6 +262,82 @@ describe('Workspace page', () => {
   });
 });
 
+describe('Workspace page: what counts (slice 04, D330)', () => {
+  const via = { ...place('i1', 'Via del Sale'), type: 'track' as const, location: null };
+  const viaOut = { ...via, included: false };
+  const home = place('i0', 'Casa Marco, Torino', 'start_end');
+
+  it('turns an item out of the plan with one PATCH of the item, then reads the trip and the runs again', async () => {
+    const calls = stubPlanner(
+      [
+        [home, via],
+        [home, viaOut],
+      ],
+      {
+        'PATCH /api/projects/p1/items/i1': { status: 200, body: viaOut },
+      },
+    );
+    render(WorkspacePage, { props: { projectId: 'p1' } });
+    await itemNamed('Via del Sale');
+    const runReads = (): number =>
+      calls.filter((c) => c.url === '/api/projects/p1/plan-runs').length;
+    const before = runReads();
+
+    await fireEvent.click(screen.getByRole('switch', { name: 'In plan' }));
+
+    await vi.waitFor(() =>
+      expect(screen.getByRole('switch', { name: 'In plan' })).toHaveAttribute(
+        'aria-checked',
+        'false',
+      ),
+    );
+    expect(writes(calls).map((c) => [`${c.method} ${c.url}`, JSON.parse(String(c.body))])).toEqual([
+      ['PATCH /api/projects/p1/items/i1', { included: false }],
+    ]);
+    await vi.waitFor(() => expect(runReads()).toBeGreaterThan(before));
+    expect(map.props?.items.find((i) => i.id === 'i1')?.included).toBe(false);
+  });
+
+  it('excludes the ticked items with one PATCH of the list, then reads the trip again', async () => {
+    const jafferau = { ...via, id: 'i2', name: 'Jafferau loop' };
+    const after = [home, viaOut, { ...jafferau, included: false }];
+    const calls = stubPlanner([[home, via, jafferau], after], {
+      'PATCH /api/projects/p1/items': { status: 200, body: after },
+    });
+    render(WorkspacePage, { props: { projectId: 'p1' } });
+    await itemNamed('Via del Sale');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Select' }));
+    for (const box of screen.getAllByRole('checkbox')) await fireEvent.click(box);
+    await fireEvent.click(screen.getByRole('button', { name: 'Exclude' }));
+
+    expect(await screen.findByText('2 excluded')).toBeInTheDocument();
+    expect(writes(calls).map((c) => [`${c.method} ${c.url}`, JSON.parse(String(c.body))])).toEqual([
+      ['PATCH /api/projects/p1/items', { item_ids: ['i1', 'i2'], included: false }],
+    ]);
+    await vi.waitFor(() => expect(screen.getAllByText('Excluded')).toHaveLength(2));
+  });
+
+  it("shows the planner's refusal of a list change in its words", async () => {
+    stubPlanner([[home, via]], {
+      'PATCH /api/projects/p1/items': {
+        status: 422,
+        body: { code: 'anchor_always_included', message: 'Start and End are always in the plan.' },
+      },
+    });
+    render(WorkspacePage, { props: { projectId: 'p1' } });
+    await itemNamed('Via del Sale');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Select' }));
+    await fireEvent.click(screen.getByRole('checkbox'));
+    await fireEvent.click(screen.getByRole('button', { name: 'Exclude' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Start and End are always in the plan.',
+    );
+  });
+});
+
 describe('Workspace page: the "Plan for" switch', () => {
   const OBJECTIVE_PROJECT = { ...PROJECT, objective: 'distance' };
   const pressed = (name: string) =>

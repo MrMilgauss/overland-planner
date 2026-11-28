@@ -1,5 +1,6 @@
 // The trip's list (D283, D107 items): one list of places and trails with Start and End tags, a row menu on places only
-// ("Set as start", "Set as end") and the pending-until-both rule for the anchors call, read-only while planning.
+// ("Set as start", "Set as end") and the pending-until-both rule for the anchors call, read-only while planning; slice 04
+// adds the filter, the count line, the "In plan" switch and Select mode.
 // bypass: no Hypothesis in the web stack (EXEMPT FROM PARADIGM, step 03-10); the rule is a closed table of the cases of
 // "which anchors are saved" x "which choices are made", so it is table-driven.
 import '@testing-library/jest-dom/vitest';
@@ -110,9 +111,9 @@ describe('Trip list', () => {
 
     const menuOf = async (name: string): Promise<string[]> => {
       await fireEvent.click(within(row(name)).getByRole('button', { name: `Actions for ${name}` }));
-      return within(row(name))
+      const toggle = within(row(name)).getByRole('button', { name: `Actions for ${name}` });
+      return within(document.getElementById(toggle.getAttribute('aria-controls') ?? '')!)
         .getAllByRole('button')
-        .slice(1)
         .map((b) => b.textContent?.trim() ?? '');
     };
 
@@ -280,14 +281,174 @@ describe('Trip list', () => {
     });
   });
 
-  it('tags an item that is left out of the plan with a muted "Left out", and no included row', () => {
-    render(TripList, {
-      props: { items: [assietta, poi('Casa Marco, Torino'), poi('Rifugio', { included: false })] },
+  it('says "Excluded" (no longer "Left out") on an item out of the plan, also read-only, and on no included row', () => {
+    const items = [assietta, poi('Casa Marco, Torino'), poi('Rifugio', { included: false })];
+    const { unmount } = render(TripList, { props: { items } });
+
+    expect(within(row("Strada dell'Assietta")).getByText('Excluded')).toBeInTheDocument();
+    expect(within(row('Rifugio')).getByText('Excluded')).toBeInTheDocument();
+    expect(within(row('Casa Marco, Torino')).queryByText('Excluded')).not.toBeInTheDocument();
+    expect(screen.queryByText('Left out')).not.toBeInTheDocument();
+    unmount();
+
+    render(TripList, { props: { items, readonly: true } });
+    expect(within(row('Rifugio')).getByText('Excluded')).toBeInTheDocument();
+  });
+});
+
+// Slice 04 (US-07a, D329, D332): the filter, the count line, the "In plan" switch, the anchor line and Select mode.
+const HOME = poi('Casa Marco, Torino', { anchor: 'start_end' });
+function trail(name: string, overrides: Partial<Item> = {}): Item {
+  return { ...assietta, id: name, name, included: true, ...overrides };
+}
+const ALPI: Item[] = [
+  HOME,
+  trail('Via del Sale', { included: false }),
+  trail('Colle del Sommeiller'),
+  trail('Jafferau loop'),
+  poi('Briancon'),
+  poi('Cuneo', { included: false }),
+];
+const ANCHOR_LINE =
+  'Start and End are always in the plan. Set another Start or End to exclude this one.';
+
+const names = (): string[] =>
+  screen.getAllByRole('listitem').map((li) => li.querySelector('.name')?.textContent ?? '');
+
+describe('Trip list: what counts (slice 04)', () => {
+  it.each([
+    ['All 6', ALPI.map((i) => i.name), '4 of 6 in the plan'],
+    [
+      'Trails 3',
+      ['Via del Sale', 'Colle del Sommeiller', 'Jafferau loop'],
+      '2 of 3 trails in the plan',
+    ],
+    ['Places 3', ['Casa Marco, Torino', 'Briancon', 'Cuneo'], '2 of 3 places in the plan'],
+  ])('the filter "%s" shows only its rows, with its count line', async (choice, shown, count) => {
+    render(TripList, { props: { items: ALPI } });
+    expect(screen.getByRole('radio', { name: 'All 6' })).toBeChecked();
+
+    await fireEvent.click(screen.getByRole('radio', { name: choice }));
+
+    expect(names()).toEqual(shown);
+    expect(screen.getByText(count)).toBeInTheDocument();
+  });
+
+  it('gives every row but the Start/End an "In plan" switch with its state; the anchor row has the anchor line', () => {
+    render(TripList, { props: { items: ALPI, onswitch: vi.fn() } });
+
+    expect(within(row(HOME.name)).queryByRole('switch')).not.toBeInTheDocument();
+    expect(within(row(HOME.name)).getByText(ANCHOR_LINE)).toBeInTheDocument();
+    const states = ALPI.slice(1).map((item) => {
+      const toggle = within(row(item.name)).getByRole('switch', { name: 'In plan' });
+      const text = within(row(item.name)).queryByText('Excluded') ? 'Excluded' : 'In plan';
+      return [item.name, toggle.getAttribute('aria-checked'), text];
+    });
+    expect(states).toEqual([
+      ['Via del Sale', 'false', 'Excluded'],
+      ['Colle del Sommeiller', 'true', 'In plan'],
+      ['Jafferau loop', 'true', 'In plan'],
+      ['Briancon', 'true', 'In plan'],
+      ['Cuneo', 'false', 'Excluded'],
+    ]);
+  });
+
+  it.each([
+    ['Colle del Sommeiller', false],
+    ['Via del Sale', true],
+  ])('turning the switch of %s asks the planner for included=%s', async (name, included) => {
+    const onswitch = vi.fn(async () => {});
+    render(TripList, { props: { items: ALPI, onswitch } });
+
+    await fireEvent.click(within(row(name)).getByRole('switch', { name: 'In plan' }));
+
+    await waitFor(() =>
+      expect(onswitch).toHaveBeenCalledExactlyOnceWith(
+        ALPI.find((i) => i.name === name),
+        included,
+      ),
+    );
+  });
+
+  it("shows the planner's refusal of a switch next to its row", async () => {
+    const onswitch = vi.fn(async () => {
+      throw new PlannerError(ANCHOR_LINE, 422);
+    });
+    render(TripList, { props: { items: ALPI, onswitch } });
+
+    await fireEvent.click(within(row('Briancon')).getByRole('switch', { name: 'In plan' }));
+
+    expect(await within(row('Briancon')).findByRole('alert')).toHaveTextContent(ANCHOR_LINE);
+  });
+
+  it('offers no switch and no Select while the trip is planned', () => {
+    render(TripList, { props: { items: ALPI, readonly: true } });
+
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Select' })).not.toBeInTheDocument();
+  });
+
+  describe('Select', () => {
+    const tick = (name: string): Promise<boolean> =>
+      fireEvent.click(within(row(name)).getByRole('checkbox'));
+
+    it('ticks only rows that are not the Start/End, and the ticks survive a filter change', async () => {
+      render(TripList, { props: { items: ALPI, onmany: vi.fn() } });
+      await fireEvent.click(screen.getByRole('button', { name: 'Select' }));
+
+      expect(within(row(HOME.name)).queryByRole('checkbox')).not.toBeInTheDocument();
+      await tick('Briancon');
+      await fireEvent.click(screen.getByRole('radio', { name: 'Trails 3' }));
+      await tick('Jafferau loop');
+      await fireEvent.click(screen.getByRole('radio', { name: 'All 6' }));
+
+      expect(within(row('Briancon')).getByRole('checkbox')).toBeChecked();
+      expect(within(row('Jafferau loop')).getByRole('checkbox')).toBeChecked();
+      expect(screen.getByText('2 selected')).toBeInTheDocument();
     });
 
-    expect(within(row("Strada dell'Assietta")).getByText('Left out')).toBeInTheDocument();
-    expect(within(row('Rifugio')).getByText('Left out')).toBeInTheDocument();
-    expect(within(row('Casa Marco, Torino')).queryByText('Left out')).not.toBeInTheDocument();
+    it.each([
+      ['Exclude', false, '2 excluded'],
+      ['Include', true, '2 included'],
+    ] as const)(
+      '"%s" sends the ticked items at once, and the bar says so until Done',
+      async (action, included, outcome) => {
+        const onmany = vi.fn(async () => {});
+        render(TripList, { props: { items: ALPI, onmany } });
+        await fireEvent.click(screen.getByRole('button', { name: 'Select' }));
+        await tick('Colle del Sommeiller');
+        await tick('Via del Sale');
+
+        await fireEvent.click(screen.getByRole('button', { name: action }));
+
+        await waitFor(() =>
+          expect(onmany).toHaveBeenCalledExactlyOnceWith(
+            ['Via del Sale', 'Colle del Sommeiller'],
+            included,
+          ),
+        );
+        expect(await screen.findByText(outcome)).toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', { checked: true })).not.toBeInTheDocument();
+        await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+        expect(screen.queryByText(outcome)).not.toBeInTheDocument();
+        expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Select' })).toBeInTheDocument();
+      },
+    );
+
+    it("shows the planner's refusal in the bar and keeps the ticks", async () => {
+      const onmany = vi.fn(async () => {
+        throw new PlannerError(ANCHOR_LINE, 422);
+      });
+      render(TripList, { props: { items: ALPI, onmany } });
+      await fireEvent.click(screen.getByRole('button', { name: 'Select' }));
+      await tick('Briancon');
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Exclude' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(ANCHOR_LINE);
+      expect(within(row('Briancon')).getByRole('checkbox')).toBeChecked();
+    });
   });
 });
 

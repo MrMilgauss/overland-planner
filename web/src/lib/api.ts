@@ -71,9 +71,24 @@ export interface PlanTotals {
   total_s: number;
 }
 
-/** Why a Failed run has no plan, in product words (D206). */
+/** One item of the trip as a plan run considered it (D331): `positions` are its 1-based itinerary rows. */
+export interface ConsideredItem {
+  item_id: string;
+  name: string;
+  type: 'track' | 'poi';
+  status: 'included' | 'excluded' | 'failed';
+  positions: number[];
+  reason: string | null;
+}
+
+/** What a run considered (D331, D336): `reason` is why a Failed run has no plan, in product words (D206), null on a
+ * ready run; `items` names the unreachable items; `considered` and `unconfirmed_legs` are null on a run stored before
+ * slice 04 (`unconfirmed_legs` also on a Failed run). */
 export interface PlanReport {
-  reason: string;
+  reason: string | null;
+  items?: string[];
+  considered?: ConsideredItem[] | null;
+  unconfirmed_legs?: number | null;
 }
 
 export interface PlanRun {
@@ -325,6 +340,34 @@ export async function removeItem(projectId: string, itemId: string): Promise<voi
   if (response.ok) return;
   const body: unknown = await response.json().catch(() => undefined);
   throw new PlannerError(messageFrom(body) ?? GENERIC_WRITE_FAILURE, response.status);
+}
+
+/** Puts one item in the plan or takes it out (PATCH .../items/{id}); the planner answers the item, and refuses the
+ * Start or End with `false` in its own words (422 `anchor_always_included`). */
+export function setItemIncluded(
+  projectId: string,
+  itemId: string,
+  included: boolean,
+): Promise<Item> {
+  return call(
+    `/api/projects/${encodeURIComponent(projectId)}/items/${encodeURIComponent(itemId)}`,
+    json('PATCH', { included }),
+    GENERIC_WRITE_FAILURE,
+  );
+}
+
+/** Puts several items in the plan or takes them out at once, all or nothing (PATCH .../items); the planner answers
+ * every item of the project in list order. */
+export function setItemsIncluded(
+  projectId: string,
+  itemIds: string[],
+  included: boolean,
+): Promise<Item[]> {
+  return call(
+    `/api/projects/${encodeURIComponent(projectId)}/items`,
+    json('PATCH', { item_ids: itemIds, included }),
+    GENERIC_WRITE_FAILURE,
+  );
 }
 
 export function setAnchors(
