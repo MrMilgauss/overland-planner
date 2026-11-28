@@ -6,9 +6,11 @@
 //
 // Any planner: the address is PLANNER_URL (playwright.config.ts); a household password, if the planner has one, comes
 // from PLANNER_BASIC_AUTH_USER and PLANNER_BASIC_AUTH_PASSWORD, read from the environment and held in memory only.
-// It makes one project of its own ("__screenshots slice 04 ...", the 12-item trip of the feature) and plans it once for
-// real; the planner has no way to delete a project, so it stays. The failed run is this browser's rewrite of the
-// planner's answer (waiver W4, as consideration-list.spec.ts), so the planner stores no failed run.
+// It makes one project of its own ("__demo screenshots slice 04 ...", the 12-item trip of the feature) and plans it for
+// real; the planner has no way to delete a project, so it stays. The screenshots follow the real planner's answer
+// (D341): when the first plan fails `unreachable`, Couldn't plan is shot from that real run, its failed items are
+// excluded and the trip is planned again (at most 3 more times) until a run is ready. Only when the first plan is
+// ready is the failed run this browser's rewrite of the planner's answer (waiver W4, as consideration-list.spec.ts).
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
@@ -44,6 +46,16 @@ const WIDTHS: Record<string, number[]> = {
 };
 
 type Seeded = { id: string; ids: Record<string, string> };
+type Run = {
+  id: string;
+  number: number;
+  status: string;
+  failure_reason?: string | null;
+  messages?: string[];
+  report?: {
+    considered?: { item_id: string; name: string; status: string }[];
+  } | null;
+};
 type DrawnMap = {
   loaded(): boolean;
   isMoving(): boolean;
@@ -59,9 +71,28 @@ test("Screenshots of the consideration list", async ({ page }, testInfo) => {
   test.setTimeout(900_000);
 
   const trip = await seed(page, testInfo);
-  await exclude(page, trip, EXCLUDED);
-  await planOnce(page, trip);
+  await exclude(
+    page,
+    trip.id,
+    EXCLUDED.map((name) => trip.ids[name]),
+  );
   const address = `/?e2e=1#/projects/${trip.id}`;
+
+  let run = await planOnce(page, trip.id);
+  const firstReady = run.status === "ready";
+  if (!firstReady) {
+    expectUnreachable(run);
+    await shootCouldntPlan(page, testInfo, address, widths, failedNames(run));
+    for (let again = 1; run.status !== "ready"; again++) {
+      expect(
+        again,
+        `still unreachable after 3 more plans: ${about(run)}`,
+      ).toBeLessThanOrEqual(3);
+      await exclude(page, trip.id, failedIds(run));
+      run = await planOnce(page, trip.id);
+      if (run.status !== "ready") expectUnreachable(run);
+    }
+  }
 
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
@@ -90,7 +121,45 @@ test("Screenshots of the consideration list", async ({ page }, testInfo) => {
     await page.getByRole("button", { name: "Done", exact: true }).click();
   }
 
-  await failOnTheIsland(page, trip);
+  if (firstReady) {
+    await failOnTheIsland(page, trip);
+    await shootCouldntPlan(page, testInfo, address, widths, [ISLAND]);
+  }
+
+  console.log(`saved screenshots:\n${saved.join("\n")}`);
+});
+
+const failedRows = (run: Run) =>
+  (run.report?.considered ?? []).filter((row) => row.status === "failed");
+const failedNames = (run: Run) => failedRows(run).map((row) => row.name);
+const failedIds = (run: Run) => failedRows(run).map((row) => row.item_id);
+const about = (run: Run) =>
+  `plan run #${run.number} is ${run.status}, reason ${run.failure_reason ?? "none"}: ${(run.messages ?? []).join(" ")}`;
+
+// A failed run this spec can go on from: `unreachable`, naming at least one failed item; anything else ends the test.
+function expectUnreachable(run: Run): void {
+  expect(
+    run.status,
+    `the plan is neither ready nor failed: ${about(run)}`,
+  ).toBe("failed");
+  expect(
+    run.failure_reason,
+    `the plan failed for another reason: ${about(run)}`,
+  ).toBe("unreachable");
+  expect(
+    failedIds(run).length,
+    `the failed plan names no failed item: ${about(run)}`,
+  ).toBeGreaterThan(0);
+}
+
+// Couldn't plan with the report's "Not reached" and the trip list's "Not reached" row of each named item.
+async function shootCouldntPlan(
+  page: Page,
+  testInfo: TestInfo,
+  address: string,
+  widths: number[],
+  names: string[],
+): Promise<void> {
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(address);
@@ -98,14 +167,15 @@ test("Screenshots of the consideration list", async ({ page }, testInfo) => {
       /Couldn't plan/,
       { timeout: 60_000 },
     );
-    await expect(
-      page.getByRole("region", { name: "Not reached" }),
-    ).toContainText(ISLAND);
+    for (const name of names) {
+      await expect(
+        page.getByRole("region", { name: "Not reached" }),
+      ).toContainText(name);
+      await expect(rowOf(page, name)).toContainText("Not reached");
+    }
     await shootBoth(page, testInfo, "couldnt-plan", width);
   }
-
-  console.log(`saved screenshots:\n${saved.join("\n")}`);
-});
+}
 
 const rowOf = (page: Page, name: string) =>
   page
@@ -155,7 +225,7 @@ async function shootBoth(
 
 // The 12-item trip of the feature in a project of its own: five trails, seven places, HOME Start and End.
 async function seed(page: Page, testInfo: TestInfo): Promise<Seeded> {
-  const name = `__screenshots slice 04 (${testInfo.project.name} ${Date.now()})`;
+  const name = `__demo screenshots slice 04 (${testInfo.project.name} ${Date.now()})`;
   const project = (await (
     await page.request.post("/api/projects", { data: { name } })
   ).json()) as { id: string };
@@ -194,30 +264,38 @@ async function seed(page: Page, testInfo: TestInfo): Promise<Seeded> {
 
 async function exclude(
   page: Page,
-  trip: Seeded,
-  names: string[],
+  projectId: string,
+  itemIds: string[],
 ): Promise<void> {
-  const answer = await page.request.patch(`/api/projects/${trip.id}/items`, {
-    data: { item_ids: names.map((n) => trip.ids[n]), included: false },
+  const answer = await page.request.patch(`/api/projects/${projectId}/items`, {
+    data: { item_ids: itemIds, included: false },
   });
-  expect(answer.status()).toBe(200);
+  expect(answer.status(), await answer.text()).toBe(200);
 }
 
-// One real plan, waited for until it is ready.
-async function planOnce(page: Page, trip: Seeded): Promise<void> {
-  const answer = await page.request.post(`/api/projects/${trip.id}/plan-runs`);
-  expect(answer.status()).toBe(202);
+const listRuns = async (page: Page, projectId: string): Promise<Run[]> =>
+  (await (
+    await page.request.get(`/api/projects/${projectId}/plan-runs`)
+  ).json()) as Run[];
+
+// One real plan: waits only until its run exists (a running job has none), ready or failed, then reads it whole.
+async function planOnce(page: Page, projectId: string): Promise<Run> {
+  const before = (await listRuns(page, projectId)).length;
+  const answer = await page.request.post(
+    `/api/projects/${projectId}/plan-runs`,
+  );
+  expect(answer.status(), await answer.text()).toBe(202);
   await expect
-    .poll(
-      async () =>
-        (
-          (await (
-            await page.request.get(`/api/projects/${trip.id}/plan-runs`)
-          ).json()) as { status: string }[]
-        ).filter((run) => run.status === "ready").length,
-      { timeout: 600_000, message: "the planner's run is ready" },
-    )
-    .toBe(1);
+    .poll(async () => (await listRuns(page, projectId)).length, {
+      timeout: 600_000,
+      message: "the planner's run is ready or failed",
+    })
+    .toBeGreaterThan(before);
+  const runs = await listRuns(page, projectId);
+  const latest = runs.reduce((a, b) => (b.number > a.number ? b : a));
+  return (await (
+    await page.request.get(`/api/plan-runs/${latest.id}`)
+  ).json()) as Run;
 }
 
 // W4: "Isola del Giglio" joins the trip and this browser answers a latest run that failed `unreachable` naming it, with
