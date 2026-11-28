@@ -38,10 +38,16 @@ def _text(value: object) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
+def _wording(value: object) -> str:
+    """Text that can name something: a bare number (a road called "0") cannot (D338)."""
+    text = _text(value)
+    return "" if text.isdigit() else text
+
+
 def _street_name(address: dict[str, Any], display_name: str) -> str:
     """A street address has no `name`: "<road> <number>, <locality>", else the first two parts of `display_name`."""
-    road, number = _text(address.get("road")), _text(address.get("house_number"))
-    locality = next((text for key in _LOCALITY_KEYS if (text := _text(address.get(key)))), "")
+    road, number = _wording(address.get("road")), _text(address.get("house_number"))
+    locality = next((text for key in _LOCALITY_KEYS if (text := _wording(address.get(key)))), "")
     street = " ".join(part for part in (road, number) if part) if road else ""
     named = ", ".join(part for part in (street, locality) if part)
     if named:

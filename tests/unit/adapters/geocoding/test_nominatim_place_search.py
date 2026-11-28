@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 import pytest
 import respx
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from overland_planner.adapters.geocoding.nominatim_place_search import NominatimPlaceSearch, SwitchedOffPlaceSearch
@@ -194,6 +194,8 @@ _ADDRESS_KEYS = ("house_number", "road", "city", "town", "village", "hamlet", "s
     display=st.one_of(st.just(""), st.none(), st.lists(_WORDS, max_size=4).map(", ".join)),
 )
 @settings(max_examples=150, deadline=None)
+@example(address={"house_number": None, "road": "0"}, name="", display="")  # D338: a road named "0"
+@example(address={"town": "7"}, name=None, display=None)  # D338: a town named "7"
 def test_a_place_is_never_named_by_a_bare_number_or_nothing_whatever_the_address_lacks(
     address: dict[str, object], name: object, display: object
 ) -> None:
