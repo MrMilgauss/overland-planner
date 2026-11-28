@@ -26,7 +26,14 @@ from typing import Any
 import pytest
 from hypothesis import HealthCheck, settings
 from hypothesis import strategies as st
-from hypothesis.stateful import RuleBasedStateMachine, initialize, invariant, precondition, rule
+from hypothesis.stateful import (
+    RuleBasedStateMachine,
+    initialize,
+    invariant,
+    precondition,
+    rule,
+    run_state_machine_as_test,
+)
 
 from overland_planner.domain.catalog.item import CatalogItem
 from overland_planner.domain.catalog.poi import PoiItem
@@ -200,13 +207,16 @@ class PlanIterationJourney(RuleBasedStateMachine):
         return replace(self.project, snapshot=ProjectSnapshot(self.start, self.end, items))
 
 
-TestPlanIterationJourney = PlanIterationJourney.TestCase
-TestPlanIterationJourney.settings = settings(
+JOURNEY_SETTINGS = settings(
     settings.default,
     stateful_step_count=STEPS,
     deadline=None,
     suppress_health_check=[HealthCheck.too_slow, HealthCheck.data_too_large],
 )
-# 1.3 s at profile dev (default suite, pre-push), 11.6 s at profile ci on the Mac: over D221's 3 s, so CI runs it in
+
+
+# 1.4 s at profile dev (default suite, pre-push), 11.6 s at profile ci on the Mac: over D221's 3 s, so CI runs it in
 # the slow-properties job (10), not in job 2.
-pytestmark = pytest.mark.heavy_property
+@pytest.mark.heavy_property
+def test_marco_iterates_on_his_plan_in_any_order() -> None:
+    run_state_machine_as_test(PlanIterationJourney, settings=JOURNEY_SETTINGS)

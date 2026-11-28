@@ -1034,7 +1034,7 @@ HEAVY_UNIT_AND_PERF = {  # >= 3 s each at profile ci on the Mac when job 2 hit i
     "tests/unit/application/planning/test_plan_request_job_guard.py": (
         "test_a_track_of_real_size_passes_and_one_altered_point_anywhere_fails",
         "test_a_ready_run_stores_and_shows_each_stop_with_its_columns_and_a_failed_run_no_stops",
-        "test_a_failed_run_stores_and_shows_its_reason_in_product_words_and_a_ready_run_no_report",
+        "test_every_run_stores_and_shows_what_it_considered_and_a_failed_run_its_reason_in_product_words",
         "test_a_track_whose_file_changed_or_vanished_stores_one_failed_run_and_no_itinerary",
         "test_a_ready_run_stores_and_shows_the_totals_of_its_stops_and_a_failed_run_none",
         "test_a_passing_plan_is_stored_ready_and_logged_with_invariants_ok",
@@ -1095,6 +1095,8 @@ def test_slice_03_scenarios_run_without_being_enabled() -> None:
 FEATURE_03B = "tests/acceptance/overland_route_planner_mvp/slice-03b-out-and-back-retrace.feature"
 MODULE_03B = "tests/acceptance/overland_route_planner_mvp/test_slice_03b.py"
 HEAVY_SLICE_03B = ("test_no_track_item_is_ever_driven_backwards",)  # about 9 s at profile ci on the Mac (07-10, 07-13)
+MODULE_TIER_B = "tests/acceptance/overland_route_planner_mvp/tier_b/test_plan_iteration_state_machine.py"
+HEAVY_TIER_B = (f"{MODULE_TIER_B}::test_marco_iterates_on_his_plan_in_any_order",)  # about 12 s at profile ci (14-04)
 
 
 # bypass: one tag line, one observable outcome; no input space to generate over
@@ -1269,10 +1271,18 @@ def test_slow_properties_job_runs_the_slow_and_heavy_scenarios_at_profile_ci_and
     assert expression is not None
 
     moved = {f"{module}::{name}" for module, names in HEAVY_UNIT_AND_PERF.items() for name in names}
-    slow = {*SLICE_02_PROPERTIES, *SLOW_SLICE_03, *HEAVY_REGISTRY_PROPERTIES, *HEAVY_SLICE_03B, *_names(sorted(moved))}
+    slow = {
+        *SLICE_02_PROPERTIES,
+        *SLOW_SLICE_03,
+        *HEAVY_REGISTRY_PROPERTIES,
+        *HEAVY_SLICE_03B,
+        *_names(sorted(moved)),
+        *_names(list(HEAVY_TIER_B)),
+    }
     job_10_ids = _collected_node_ids(expression["expression"])
     assert _names(job_10_ids) == sorted(slow)
     assert moved <= set(job_10_ids), "each moved unit or perf test is found under its own module"
+    assert set(HEAVY_TIER_B) <= set(job_10_ids), "the Tier B journey (D114) is found under its own module"
     assert set(_collected_everywhere(job_2["expression"])).isdisjoint({A_6, *slow})
     others = set(_collected_slice_03()) - {*SLOW_SLICE_03, GOLDEN_SCENARIO, *PI_SCENARIOS}
     assert _collected_slice_03("-m", job_2["expression"]) == sorted(others)
