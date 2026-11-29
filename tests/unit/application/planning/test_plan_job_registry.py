@@ -17,7 +17,8 @@ state table names and answers the current payload; a job waiting for the optimiz
 a Stop or the feasibility limit during the road look-up ends the job at once, with no run and the legs found kept;
 an engine failure during the look-up ends the job failed with the engine's reason and words, no run, the legs answered
 kept; a look-up that heard a retry shows `retried` in its poll and row; a job registers only under the writer
-lock, and an active job of any trip is seen, D352) x 2 = 30; 21 used.
+lock, and an active job of any trip is seen, D352; a forget is refused until a stopped job's look-up has ended,
+D352, D364) x 2 = 32; 22 used.
 """
 
 from __future__ import annotations
@@ -74,12 +75,13 @@ from overland_planner.application.ports.tour_solver import (
     ignore_incumbents,
 )
 from overland_planner.application.routing.facade import LegResolver
+from overland_planner.application.routing.known_roads_service import KnownRoadsService, PlanJobActiveError
 from overland_planner.domain.catalog.item import CatalogItem, TrackItem
 from overland_planner.domain.catalog.poi import PoiItem
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
 from overland_planner.domain.planning.solver_model_builder import SolverModelBuilder, TourModel
 from tests.common.catalog_fakes import InMemoryFileStore, RecordingEventLog
-from tests.common.fakes import FakeClock
+from tests.common.fakes import FakeClock, InMemoryLegStore
 from tests.common.predicates import gained
 from tests.common.solver_fakes import SolveAbandonedError
 from tests.common.state_delta import assert_state_delta, set_to
@@ -1548,14 +1550,17 @@ def test_a_stop_or_the_feasibility_limit_during_the_road_look_up_ends_the_job_at
     )
 
 
-def _look_up_desk(trip: Trip, road_map: RecordingRoadMap, limits: SolveLimits) -> StopDesk:
-    """The real job and its real resolver over `road_map`; no gate of the desk is held."""
+def _look_up_desk(
+    trip: Trip, road_map: RecordingRoadMap, limits: SolveLimits, store: InMemoryLegStore | None = None
+) -> StopDesk:
+    """The real job and its real resolver over `road_map` (and `store`, when given); no gate of the desk is held."""
     planning = InMemoryPlanning()
     planning.add_project(PROJECT, trip.snapshot)
     solver = ScriptedTourSolver(None)
     clock, log, files = FakeClock(), RecordingEventLog(), InMemoryFileStore()
     trip.seed_canonical_files(files)
-    job = PlanRequestJob(planning.unit_of_work, LegResolver(road_map), solver, BUDGET, clock, log, files, limits=limits)
+    resolver = LegResolver(road_map, store)
+    job = PlanRequestJob(planning.unit_of_work, resolver, solver, BUDGET, clock, log, files, limits=limits)
     job_log = InMemoryPlanJobLog(planning)
     return StopDesk(planning, solver, clock, log, PlanJobRegistry(clock, job, log, job_log=job_log), job_log, {})
 
@@ -1670,3 +1675,40 @@ def test_a_job_registers_only_under_the_writer_lock_and_an_active_job_of_any_tri
     desk.solver.cue(None)
     desk.until_ended(job_id)
     assert not desk.registry.has_any_active_job()
+
+
+def _forgets(service: KnownRoadsService) -> bool:
+    try:
+        service.forget_all()
+    except PlanJobActiveError:
+        return False
+    return True
+
+
+@settings(deadline=None, max_examples=5)
+@given(trip=trips(), ending=st.sampled_from(sorted(LOOK_UP_ENDINGS)))
+def test_a_forget_is_refused_until_the_look_up_of_a_stopped_job_has_ended_and_no_road_is_kept_after_it(
+    trip: Trip, ending: str
+) -> None:
+    """D352, D364: the job ends for Marco at once, but its road-map call is still under way; what it keeps when it
+    answers must not land after a forget."""
+    assume(_calls_of(trip))
+    road_map, store = RecordingRoadMap(trip.leg_m, gate=_HeldAtCall(0)), InMemoryLegStore()
+    desk = _look_up_desk(trip, road_map, SolveLimits(60, 60), store)
+    service = KnownRoadsService(store, desk.registry, lambda: {PROJECT: "Alpi"}, lambda _: None)
+
+    job_id = desk.start(PROJECT)
+    assert road_map.gate.reached.wait(MAX_WAIT_S), "the look-up never reached the road-map call"
+    if ending == "stop":
+        desk.registry.stop(job_id)
+    else:
+        desk.clock.advance(60)
+    ended = job_when_ended(desk.registry, job_id)
+
+    assert ended.state in TERMINAL_STATES
+    assert not _forgets(service), "a forget was accepted while the stopped job was still asking the road map"
+    assert store.clears == []
+
+    road_map.gate.release()
+    _until(lambda: _forgets(service), "a forget accepted once the look-up ended")
+    assert store.remembered().roads == 0 and store.usage == set(), "roads were kept after the forget"

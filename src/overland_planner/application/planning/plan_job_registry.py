@@ -249,6 +249,7 @@ class _WorkThread:
             self._raised = error
         finally:
             self._done.set()
+            self._job.work_ended()
             self._job.wake.set()
 
     def finished(self) -> bool:
@@ -297,6 +298,7 @@ class _Job:
         self._state: PlanJobState = "queued"
         self._stop = threading.Event()
         self.wake = threading.Event()  # set by a Stop and by the end of the work, for the job's thread
+        self._work_ended = threading.Event()  # the work thread returned: nothing more reaches the leg store
         self._abandoned: _EndedBeforeSolving | None = None  # the ending the watch gave the job while the work ran
         self._guard = threading.Lock()  # a Stop, a change of state, a fact and the watch never interleave
 
@@ -366,9 +368,16 @@ class _Job:
     def is_active(self) -> bool:
         return self.ending is None
 
+    def work_ended(self) -> None:
+        self._work_ended.set()
+
+    def is_working(self) -> bool:
+        """Ended or not, the job's work is still under way: a stopped job's road-map call may still keep legs."""
+        return not self._work_ended.is_set()
+
     def is_expired(self, now_s: float) -> bool:
         ending = self.ending
-        return ending is not None and now_s - ending.ended_s >= KEEP_FINISHED_S
+        return ending is not None and not self.is_working() and now_s - ending.ended_s >= KEEP_FINISHED_S
 
     def view(self, now_s: float) -> PlanJobView:
         shown = self.ending or self._so_far(now_s)
@@ -429,9 +438,10 @@ class PlanJobRegistry:
             return self._active_in(project_id)
 
     def has_any_active_job(self) -> bool:
-        """Any trip's job not ended yet (a forget is refused while one is, D352)."""
+        """Any trip's job not ended yet, or ended while its work still runs: a forget is refused while one is (D352,
+        D364), since the road-map call of a stopped job keeps what it answers when it returns."""
         with self._lock:
-            return any(job.is_active() for job in self._jobs.values())
+            return any(job.is_active() or job.is_working() for job in self._jobs.values())
 
     def start(self, project_id: str, *, ignore_memo: bool = False) -> str | None:
         """Start the job on its own thread and answer at once with its id; `None` if the project has an active job."""
