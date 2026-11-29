@@ -7656,7 +7656,7 @@ reads the trip afresh. It opens a Forget? on the Road map screen and always answ
 |---|---|
 | Refactor (L1-L4) | `637f25b`, `3c06bb4`, `23fb79e`: shared rounding `e5()`, `_is_road`, small web and step folds; behaviour unchanged, no bug found. |
 | Adversarial review | One pass, six findings, all fixed test first (D373); the Roads-row gap found before it (D372). |
-| Mutation | Not yet run. |
-| CI | Not yet run. |
-| Deploy | Not yet run. |
-| Pi gate | Not yet run (screenshots with `SLICE_05_SCREENSHOTS=1`; `make perf-pi MODE=e2e` now cold, D371). |
+| Mutation | `make mutate BASE=slice-04`: **95.1 %** (1,949/2,050) at `0e21d54`. Gate 80 %. |
+| CI | Run 46322780387 at `ffecbf8`: every job green and published (job 2 16.7 min, job 7 9.4 min with known-roads alone). Before it, `634f927` and `0e21d54` (twice) were cancelled at job 2's 25-minute limit on slow runners, and `1906242`-`23fb79e` failed job 7 on the phone overflow (`8aa9fb4`) and the review's F1 and CI-only items (D373); job 2 limit 40 minutes (D374). |
+| Deploy | `make deploy SHA=ffecbf8…` from a clean worktree: exit 0, image `sha256:476b19a0…`, schema 0011 (migration 0011 applied at start); tag `slice-05` on `ffecbf8`. |
+| Pi gate | `make diag` before and after: health ok, K2 all-time still 1, memory headroom 12.5 then 12.7 GB. Household projects: 13 (the owner added one since slice 04), items and plan runs byte-identical before and after. Real-browser screenshots (chromium, real tiles and Valhalla) of a `__demo screenshots slice 05` project, 44 images at 1440, 768 and 390 px, light and dark: the trip grid (at rest, a cut name, Select, Remove?), the route Details, the Road map box with a Forget? (answered Keep), Diagnostics Planning again. On real Valhalla, after one item was excluded the plan made again read "Roads: 0 looked up, 56 already known" (A-4 on the real engine). Household trips show in the box only once planned again: the store starts empty at this deploy. Webkit not run on the Mac (CI runs it). `make perf-pi` not run (not a gate of this slice). |
