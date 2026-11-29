@@ -247,8 +247,10 @@
     padding: 0;
     list-style: none;
   }
-  /* The toolbar, and the bulk bar in its place: one 40 px line. */
+  /* The toolbar, and the bulk bar in its place: one 40 px line. min-width: 0 because the one unbroken line would
+     otherwise be its minimum width, and the panel's column grows to it on a 390 px phone (the page scrolls sideways). */
   .tools {
+    min-width: 0;
     display: flex;
     flex-wrap: nowrap;
     align-items: center;

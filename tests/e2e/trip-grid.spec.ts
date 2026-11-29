@@ -733,6 +733,10 @@ test("On a phone every row keeps its four buttons", async ({
   for (const row of await tripList(page).getByRole("listitem").all()) {
     const buttons = await row.getByRole("button").all();
     expect(buttons).toHaveLength(4);
+    // Rows below the fold: scroll down to the row (toBeInViewport does not scroll); sideways is checked below.
+    await row.evaluate((el) =>
+      window.scrollBy(0, el.getBoundingClientRect().top - innerHeight / 2),
+    );
     for (const button of buttons) {
       await expect(button).toBeInViewport();
       const box = (await button.boundingBox())!;
