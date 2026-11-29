@@ -12,6 +12,7 @@ Marco presses Recalculate after toggling or adding items. The planner asks the r
 - Progress "computing N new legs / M cached" in the UI and in the run log line (FR-7.5)
 - Clear the leg cache per project and for all projects (FR-7.4)
 - Every Recalculate creates a new plan run (HC-4)
+- Added by the owner on 2026-11-29 (D343): the trip list as a one-line, fixed-height grid (type tag, circle in/out icon, S and E icons, bin with in-place confirm, one status slot, names cut to the width with the full name on hover or tap; approved live sketch); "Plan the route" on the card when a plan job ends without a run over an out-of-date route; the unreachable line no longer says "outside the map" for an item inside it
 
 ## OUT
 
