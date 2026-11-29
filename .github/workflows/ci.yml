@@ -718,10 +718,14 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npx --no-install playwright install --with-deps chromium webkit
-      - name: Playwright home page and workspace journey (chromium, webkit-iphone14)
+      - name: Playwright, every spec but known roads (chromium, webkit-iphone14)
         working-directory: web
         # tests/e2e lives outside web/: NODE_PATH lets the spec resolve @playwright/test from web/node_modules.
-        run: NODE_PATH="$PWD/node_modules" npx --no-install playwright test --project=chromium --project=webkit-iphone14
+        run: NODE_PATH="$PWD/node_modules" npx --no-install playwright test --project=chromium --project=webkit-iphone14 --grep-invert "known-roads\.spec\.ts"
+      - name: Playwright, known roads alone with one worker (chromium, webkit-iphone14)
+        working-directory: web
+        # The planner's store of roads is one for the run and this spec forgets roads: nothing else may plan meanwhile.
+        run: NODE_PATH="$PWD/node_modules" npx --no-install playwright test --project=chromium --project=webkit-iphone14 --workers=1 known-roads.spec.ts
       - name: Planner logs on failure
         if: failure()
         run: docker compose -f deploy/compose.yaml -f deploy/compose.ci.yaml logs planner || true

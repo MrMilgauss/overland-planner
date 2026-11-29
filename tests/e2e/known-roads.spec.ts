@@ -18,8 +18,12 @@
 // Seeding: as consideration-list.spec.ts, each test makes its own projects through `page.request` to the planner's
 // own API: the 12-item trip "Alpi Occidentali giugno 2027" and, where named, "Valle di Susa weekend" (Casa Marco,
 // Bardonecchia, Forte di Fenestrelle, Rifugio III Alpini). The counts in the words (90, 110, 116, 22; D369: no identical-point pair counted, remembered roads of every road map) are the
-// feature's (D365); a test on a planner whose store already holds other trips' roads reads the totals from
-// `GET /api/known-roads` at setup rather than assuming an empty store.
+// feature's (D365), counted from a known state: before each test the planner forgets every road (`DELETE
+// /api/known-roads`, tried again while a plan of an earlier test is still being made, 409), so that no road another
+// test left is counted; the totals are still read from `GET /api/known-roads` after the test's own plans.
+//
+// The planner's store of roads is one for the whole run, and these tests forget roads: CI job 7 runs this file alone,
+// after the other specs, with one worker (both projects one after the other); the other specs exclude it.
 //
 // States the packaged planner cannot reach on its own are set by rewriting its answer in this browser (policy waiver
 // W4, D278): the real answer is read ONCE with `page.request` at setup and the route handler only fulfills the
@@ -279,6 +283,22 @@ async function pressPlan(page: Page): Promise<void> {
 
 const planningLine = (page: Page): Locator =>
   page.getByRole("region", { name: "Planning" }).getByRole("status");
+
+// The known state of every test: the planner remembers no road. A forget is refused (409) while any plan is being made,
+// so it is tried again until it goes through.
+test.beforeEach(async ({ request }) => {
+  await expect
+    .poll(async () => (await request.delete("/api/known-roads")).status(), {
+      timeout: 120_000,
+      intervals: [1_000],
+      message: "the planner forgets every road once no plan is being made",
+    })
+    .toBe(200);
+  const left = (await (
+    await request.get("/api/known-roads")
+  ).json()) as KnownRoads;
+  expect(left.roads, "the planner remembers no road").toBe(0);
+});
 
 // ===================================================================== US-09a Plan again without looking up known roads
 

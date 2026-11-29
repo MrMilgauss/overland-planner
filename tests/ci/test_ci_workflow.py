@@ -416,7 +416,26 @@ def test_e2e_runs_on_the_compose_stack_and_tears_it_down_before_the_selection() 
     assert _index(job, "docker load") < up < playwright < down < _index(job, "pytest-selection.sh")
     assert steps[down]["if"] == "always()"
     assert "--project=chromium --project=webkit-iphone14" in _runs(job)[playwright]
-    assert not re.search(r"\.spec\.ts|tests/e2e", _runs(job)[playwright]), "job 7 runs every spec in tests/e2e"
+    assert not re.search(r"tests/e2e", _runs(job)[playwright]), "job 7 runs every spec in tests/e2e"
+
+
+KNOWN_ROADS_SPEC = "known-roads.spec.ts"
+
+
+def test_e2e_runs_the_known_roads_spec_alone_after_the_others() -> None:
+    # The planner's store of roads is one for the run and known-roads.spec.ts forgets roads (F1, slice 05 review): the
+    # other specs run in parallel without it, then it runs alone with one worker, both projects, before the teardown.
+    job = _job(_workflow(), "e2e")
+    playwright = [i for i, script in enumerate(_runs(job)) if "playwright test" in script]
+    assert len(playwright) == 2, "job 7 runs Playwright twice: the specs in parallel, then known roads alone"
+    parallel, alone = (_runs(job)[i] for i in playwright)
+    for script in (parallel, alone):
+        assert "--project=chromium --project=webkit-iphone14" in script
+    assert "--workers" not in parallel
+    assert '--grep-invert "known-roads\\.spec\\.ts"' in parallel, "the parallel run leaves the known-roads spec out"
+    assert "--workers=1" in alone and alone.rstrip().endswith(KNOWN_ROADS_SPEC)
+    assert playwright[0] < playwright[1] < _index(job, f"{COMPOSE_CI_STACK} down -v")
+    assert job["timeout-minutes"] <= 25
 
 
 def test_e2e_serves_the_fixture_road_map_to_the_planner_and_the_specs() -> None:
