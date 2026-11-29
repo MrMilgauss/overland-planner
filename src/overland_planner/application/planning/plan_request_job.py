@@ -119,10 +119,10 @@ from overland_planner.domain.planning.run_messages import (
     project_notices,
 )
 from overland_planner.domain.planning.solver_model_builder import SolverModelBuilder, TourModel
+from overland_planner.domain.routing.leg_key import e5
 from overland_planner.domain.routing.road_leg import LegTable
 
 _MILLISECONDS_PER_SECOND = 1000
-_E5 = 100000  # the leg key's rounding (D347)
 
 
 @dataclass(frozen=True)
@@ -527,10 +527,10 @@ def _note_legs(progress: PlanJobProgress, found: LegsFound) -> None:
 def _items_sha256(snapshot: ProjectSnapshot) -> str:
     """The trip's items as switching leaves them: ids and e5 points, Start and End, no in/out flags (D354, D364)."""
 
-    def e5(point: Coordinate) -> tuple[int, int]:
-        return round(point.latitude * _E5), round(point.longitude * _E5)
+    def rounded(point: Coordinate) -> tuple[int, int]:
+        return e5(point.latitude), e5(point.longitude)  # as the leg key rounds them (D347)
 
-    items = sorted((item.id, e5(reached_at(item)), e5(left_at(item))) for item in snapshot.items)
+    items = sorted((item.id, rounded(reached_at(item)), rounded(left_at(item))) for item in snapshot.items)
     described = {"items": items, "start": snapshot.start_item_id, "end": snapshot.end_item_id}
     return hashlib.sha256(json.dumps(described, separators=(",", ":")).encode()).hexdigest()
 

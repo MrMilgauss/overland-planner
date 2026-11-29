@@ -15,6 +15,11 @@ RoadMapKey = tuple[str, str]  # (provider_id, profile): the legs of one road map
 _E5 = 100000
 
 
+def e5(value: float) -> int:
+    """A coordinate as the key keeps it: `round(value * 100000)`."""
+    return round(value * _E5)
+
+
 @dataclass(frozen=True)
 class LegKey:
     provider_id: str
@@ -29,10 +34,10 @@ class LegKey:
         origin, destination = pair
         return cls(
             *road_map,
-            round(origin.latitude * _E5),
-            round(origin.longitude * _E5),
-            round(destination.latitude * _E5),
-            round(destination.longitude * _E5),
+            e5(origin.latitude),
+            e5(origin.longitude),
+            e5(destination.latitude),
+            e5(destination.longitude),
         )
 
     @property

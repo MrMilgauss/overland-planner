@@ -164,7 +164,7 @@ class SqlAlchemyLegStore:
 
     @staticmethod
     def _select(connection: Connection, keys: Sequence[LegKey]) -> Iterator[tuple[LegKey, RoadMeasure | None]]:
-        columns = [leg_cache.c[name] for name in _KEY_COLUMNS]
+        columns = _key_columns(leg_cache)
         query = select(*columns, *(leg_cache.c[name] for name in _MEASURE_COLUMNS)).where(
             tuple_(*columns).in_([_key_tuple(key) for key in keys])
         )

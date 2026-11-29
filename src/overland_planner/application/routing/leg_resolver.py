@@ -55,6 +55,12 @@ def _unheard(_: LegsFound) -> None:
     return None
 
 
+def _is_road(pair: RoadPair) -> bool:
+    """A pair of different points: one of identical points needs no road map (D369)."""
+    origin, destination = pair
+    return origin != destination
+
+
 class LegResolver:
     def __init__(self, provider: RoutingProvider, store: LegStore | None = None) -> None:
         self._provider = provider
@@ -87,7 +93,7 @@ class LegResolver:
         the trip's `project_id` for its usage, and on its second resolve the first's pairs (`alongside`); without an
         identity it is read now."""
         road_map = road_map or self.identity()
-        roads = [pair for pair in dict.fromkeys(pairs) if pair[0] != pair[1]]
+        roads = [pair for pair in dict.fromkeys(pairs) if _is_road(pair)]
         request = _Request(road_map, roads, alongside)
         held = request.held(self._store)
         self._record_usage(project_id, request, held)
@@ -159,7 +165,7 @@ class _Request:
     def __init__(self, road_map: RoadMapKey, roads: list[RoadPair], alongside: Collection[RoadPair]) -> None:
         self.road_map = road_map
         self._keys = {pair: LegKey.of(road_map, pair) for pair in roads}
-        others = {pair for pair in alongside if pair[0] != pair[1]} - set(roads)
+        others = {pair for pair in alongside if _is_road(pair)} - set(roads)
         raw_pairs_per_key = Counter([*self._keys.values(), *(LegKey.of(road_map, pair) for pair in others)])
         self._servable = {pair: key for pair, key in self._keys.items() if raw_pairs_per_key[key] == 1}
 
