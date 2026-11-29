@@ -4,15 +4,14 @@
   // focusable and does it show the full name as a tooltip: on hover (a mouse), on focus, and on tap (a tap toggles it;
   // a tap elsewhere or Escape closes it). The tooltip is aria-hidden, as the text is already read; no native title
   // (no tap on the iPhone, no keyboard).
+  import { TapTip } from './tapTip.svelte';
+
   let { name, excluded = false }: { name: string; excluded?: boolean } = $props();
 
   let element = $state<HTMLElement | undefined>();
   let box = $state<HTMLElement | undefined>();
   let cut = $state(false);
-  let open = $state(false);
-  let focused = false;
-  let pointer = ''; // the kind of the last pointer press, until its click
-  let openAtPress: boolean | undefined;
+  const tip = new TapTip();
 
   function measure(): void {
     if (element) cut = element.scrollWidth > element.clientWidth;
@@ -26,28 +25,9 @@
     observer.observe(element);
     return () => observer.disconnect();
   });
-
-  function press(event: PointerEvent): void {
-    pointer = event.pointerType ?? '';
-    openAtPress = open;
-  }
-
-  function tap(): void {
-    const before = openAtPress ?? open;
-    openAtPress = undefined;
-    if (pointer !== 'mouse') open = !before;
-    pointer = '';
-  }
 </script>
 
-<svelte:window
-  onkeydown={(event) => {
-    if (event.key === 'Escape') open = false;
-  }}
-  onpointerdown={(event) => {
-    if (open && box && !box.contains(event.target as Node)) open = false;
-  }}
-/>
+<svelte:window onkeydown={tip.key} onpointerdown={(event) => tip.elsewhere(event, box)} />
 
 <span class="cut" bind:this={box}>
   <!-- The name is text, not a control: focusable only so a keyboard can read its tooltip; a tap toggles it. -->
@@ -57,24 +37,14 @@
     class:excluded
     bind:this={element}
     tabindex={cut ? 0 : undefined}
-    onpointerenter={(event) => {
-      if (event.pointerType === 'mouse') open = true;
-    }}
-    onpointerleave={(event) => {
-      if (event.pointerType === 'mouse') open = focused;
-    }}
-    onpointerdown={press}
-    onfocus={() => {
-      focused = true;
-      open = true;
-    }}
-    onblur={() => {
-      focused = false;
-      open = false;
-    }}
-    onclick={tap}>{name}</span
+    onpointerenter={tip.enter}
+    onpointerleave={tip.leave}
+    onpointerdown={tip.press}
+    onfocus={tip.focus}
+    onblur={tip.blur}
+    onclick={tip.tap}>{name}</span
   >
-  {#if cut && open}
+  {#if cut && tip.open}
     <span class="tooltip" role="tooltip" aria-hidden="true">{name}</span>
   {/if}
 </span>

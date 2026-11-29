@@ -153,6 +153,41 @@ describe('Trip row: the status icon', () => {
   });
 });
 
+describe('Trip row: the status tooltip', () => {
+  const icon = (): HTMLElement => screen.getByRole('img', { name: 'Not reached' });
+  const tip = (): HTMLElement | null =>
+    screen.queryByText('Not reached', { selector: '[role="tooltip"]' });
+
+  it.each([
+    [
+      'hover',
+      (el: HTMLElement) => fireEvent.pointerEnter(el, { pointerType: 'mouse' }),
+      (el: HTMLElement) => fireEvent.pointerLeave(el, { pointerType: 'mouse' }),
+    ],
+    ['focus', (el: HTMLElement) => fireEvent.focus(el), (el: HTMLElement) => fireEvent.blur(el)],
+    ['tap', (el: HTMLElement) => fireEvent.click(el), (el: HTMLElement) => fireEvent.click(el)],
+    [
+      'tap, then a tap elsewhere',
+      (el: HTMLElement) => fireEvent.click(el),
+      () => fireEvent.pointerDown(document.body),
+    ],
+    [
+      'focus, then Escape',
+      (el: HTMLElement) => fireEvent.focus(el),
+      () => fireEvent.keyDown(window, { key: 'Escape' }),
+    ],
+  ])('the icon is focusable and tells its meaning on %s, then hides it', async (_, open, close) => {
+    draw({ status: 'unreached' });
+    expect(icon()).toHaveAttribute('tabindex', '0');
+    expect(tip()).toBeNull();
+
+    await open(icon());
+    expect(tip()).toBeInTheDocument();
+    await close(icon());
+    expect(tip()).toBeNull();
+  });
+});
+
 describe('Trip row: the bin', () => {
   async function ask(): Promise<void> {
     await fireEvent.click(button('Remove Cuneo'));

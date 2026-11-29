@@ -640,6 +640,20 @@ test("One status icon says what the last plan found, and the circle excludes it"
     tripList(page).getByRole("img", { name: "Not reached" }),
   ).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Exclude it" })).toHaveCount(0);
+  // And the icon tells its meaning on hover and on focus (on tap: the TripRow vitest cases), the row still 44 px
+  const statusIcon = island.getByRole("img", { name: "Not reached" });
+  const statusTip = island.locator("[data-cell='status'] [role='tooltip']");
+  await expect(statusTip).toHaveCount(0);
+  await statusIcon.hover();
+  await expect(statusTip).toBeVisible();
+  await expect(statusTip).toHaveText("Not reached");
+  await page.mouse.move(0, 0);
+  await expect(statusTip).toHaveCount(0);
+  await statusIcon.focus();
+  await expect(statusTip).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(statusTip).toHaveCount(0);
+  expect(Math.round((await island.boundingBox())!.height)).toBe(44);
   await inOut(page, ISLAND).click();
   await expect(inOut(page, ISLAND)).toHaveAttribute("aria-pressed", "false");
   await expect(island.getByRole("img", { name: "Not reached" })).toHaveCount(0);

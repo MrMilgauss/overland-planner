@@ -2,11 +2,13 @@
   // One row of the trip grid (D357, the D343 sketch): a CSS grid [type] [name] [status] [in/out] [S] [E] [bin], one
   // line 44 px high; nothing wraps or opens below it. TripList keeps the data and the calls; this only draws and says
   // what was pressed. The tooltips are role="tooltip" elements, each the accessible description of its control, shown
-  // on hover and on focus (an aria-disabled control stays focusable, so its reason shows); never the native title.
+  // on hover and on focus (an aria-disabled control stays focusable, so its reason shows); never the native title. The
+  // status icon is not a control: focusable and tappable, its tooltip opens on hover, focus and tap (TapTip, as CutName).
   // Read-only (a plan is being made): the four buttons are not drawn and the cells stay, so the columns do not move.
   import { tick } from 'svelte';
   import CutName from './CutName.svelte';
   import TripIcons from './TripIcons.svelte';
+  import { TapTip } from './tapTip.svelte';
   import type { Item } from './api';
 
   type Role = 'start' | 'end';
@@ -54,6 +56,8 @@
   let removing = $state(false);
   let bin = $state<HTMLButtonElement | undefined>();
   let keep = $state<HTMLButtonElement | undefined>();
+  let statusCell = $state<HTMLElement | undefined>();
+  const statusTip = new TapTip();
 
   const isTrail = $derived(item.type === 'track');
   const discs = $derived(
@@ -93,6 +97,11 @@
   }
 </script>
 
+<svelte:window
+  onkeydown={statusTip.key}
+  onpointerdown={(event) => statusTip.elsewhere(event, statusCell)}
+/>
+
 <li class="row" data-item-id={item.id}>
   <span class="cell type" data-cell="type">
     {#if selecting && !readonly && !anchor}
@@ -111,12 +120,25 @@
   <span class="cell name" data-cell="name"
     ><CutName name={item.name} excluded={!item.included} /></span
   >
-  <span class="cell status" data-cell="status">
+  <span class="cell status" data-cell="status" bind:this={statusCell}>
     {#if status}
-      <span class={`status-icon ${status}`} role="img" aria-label={STATUS[status].label}
-        ><TripIcons name={STATUS[status].icon} /></span
+      <!-- An icon, not a control: focusable only so a keyboard can read its tooltip; a tap toggles it (as CutName). -->
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+      <span
+        class={`status-icon ${status}`}
+        role="img"
+        aria-label={STATUS[status].label}
+        tabindex="0"
+        onpointerenter={statusTip.enter}
+        onpointerleave={statusTip.leave}
+        onpointerdown={statusTip.press}
+        onfocus={statusTip.focus}
+        onblur={statusTip.blur}
+        onclick={statusTip.tap}><TripIcons name={STATUS[status].icon} /></span
       >
-      <span class="tip" role="tooltip" aria-hidden="true">{STATUS[status].label}</span>
+      {#if statusTip.open}
+        <span class="tip open" role="tooltip" aria-hidden="true">{STATUS[status].label}</span>
+      {/if}
     {/if}
   </span>
   <span class="cell" data-cell="inout">
@@ -368,7 +390,8 @@
     white-space: normal;
   }
   .cell:hover > .tip,
-  .cell:focus-within > .tip {
+  .cell:focus-within > .tip,
+  .tip.open {
     display: block;
   }
   .cell:has(.asking) > .tip {
