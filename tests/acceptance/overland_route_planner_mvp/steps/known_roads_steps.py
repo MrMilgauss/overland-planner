@@ -83,7 +83,6 @@ from tests.common.state_delta import assert_state_delta
 
 VALLE = "Valle di Susa weekend"
 VALLE_PLACES = (HOME, "Bardonecchia", "Forte di Fenestrelle", "Rifugio III Alpini")  # 6 of its 12 roads are Alpi's
-FORGET_REFUSED = "A plan is being made. Forget the roads when it has finished."
 TIMES = {"once": 1, "twice": 2, "three": 3}
 SHOWN_PAIRS = 6  # pairs named in a failure message
 
@@ -204,6 +203,22 @@ def named(world: PlannerWorld, pairs: list[RoadPair]) -> list[str]:
     return shown + ([f"... {len(pairs) - SHOWN_PAIRS} more"] if len(pairs) > SHOWN_PAIRS else [])
 
 
+def start_held_plan(world: PlannerWorld, what: str) -> None:
+    """A plan started with its first road-map call held, until the spy is released."""
+    spy = spy_of(world)
+    spy.hold()
+    press_calculate(world)
+    require_success(world, what)
+    assert spy.wait_until_held(GIVEN_DEADLINE_S), f"{what}: the plan never asked the road map"
+
+
+def assert_looked_up(world: PlannerWorld, pairs: list[RoadPair], expected: set[RoadPair], what: str) -> None:
+    """The roads looked up are exactly `expected`, each once."""
+    assert sorted(pairs, key=str) == sorted(expected, key=str), (
+        f"{len(pairs)} roads were looked up, not {what}: {named(world, pairs)}"
+    )
+
+
 def plan_again_counted(world: PlannerWorld) -> list[RoadPair]:
     spy_of(world).mark()
     calculate_a_plan(world)
@@ -310,12 +325,9 @@ def given_both_trips_have_a_route(world: PlannerWorld, first: str, second: str) 
 def given_a_first_plan_is_being_made(world: PlannerWorld, trip: str) -> None:
     """Its first road-map call is held: the plan stays in its look-up until the scenario ends."""
     assert trip == VALLE, f"only {VALLE!r} is set up here"
-    spy = spy_of(world)
+    spy_of(world)  # the scenario counts the roads, checked before the trip is made
     valle_trip(world)
-    spy.hold()
-    press_calculate(world)
-    require_success(world, f"start a plan of {trip!r}")
-    assert spy.wait_until_held(GIVEN_DEADLINE_S), f"the plan of {trip!r} never asked the road map"
+    start_held_plan(world, f"start a plan of {trip!r}")
     world.scratch["held_job_id"] = world.scratch["job_id"]
     open_trip(world, ALPI)
 
@@ -330,13 +342,9 @@ def given_the_trip_has_never_been_planned(world: PlannerWorld, trip: str) -> Non
 # ---------------------------------------------------------------------------------------------------- When
 @when("he presses Recalculate and the first new road is still being looked up")
 def when_he_presses_recalculate_and_looks_mid_lookup(world: PlannerWorld) -> None:
-    spy = spy_of(world)
-    spy.hold()
-    press_calculate(world)
-    require_success(world, "press Recalculate")
-    assert spy.wait_until_held(GIVEN_DEADLINE_S), "the plan never asked the road map for a new road"
+    start_held_plan(world, "press Recalculate")
     world.scratch["poll_mid_lookup"] = _plan_job(world, world.scratch["job_id"])
-    spy.release()
+    spy_of(world).release()
     world.scratch["first_recalculation"] = wait_until_job_ends(world)
 
 
@@ -463,10 +471,7 @@ def then_the_next_plan_looks_up_all_its_roads(world: PlannerWorld, trip: str, co
     open_trip(world, trip)
     roads = trip_roads(world)
     assert len(roads) == count, f"the trip {trip!r} needs {len(roads)} roads, not {count} (the test's own count)"
-    pairs = plan_again_counted(world)
-    assert sorted(pairs, key=str) == sorted(roads, key=str), (
-        f"the next plan looked up {len(pairs)} roads, not the trip's {count}: {named(world, pairs)}"
-    )
+    assert_looked_up(world, plan_again_counted(world), roads, f"the trip's {count}")
 
 
 @then(
@@ -481,20 +486,14 @@ def then_the_next_plan_looks_up_only_the_shared_roads(world: PlannerWorld, trip:
     open_trip(world, trip)
     shared = trip_roads(world) & theirs
     assert len(shared) == count, f"{trip!r} shares {len(shared)} roads with {other!r}, not {count} (the test's count)"
-    pairs = plan_again_counted(world)
-    assert sorted(pairs, key=str) == sorted(shared, key=str), (
-        f"the next plan looked up {len(pairs)} roads, not the {count} shared: {named(world, pairs)}"
-    )
+    assert_looked_up(world, plan_again_counted(world), shared, f"the {count} shared")
 
 
 @then(parsers.re(r"all (?P<count>\d+) roads of the trip were looked up again"), converters={"count": int})
 def then_all_roads_of_the_trip_were_looked_up_again(world: PlannerWorld, count: int) -> None:
     roads = trip_roads(world)
     assert len(roads) == count, f"the trip needs {len(roads)} roads, not {count} (the test's own count)"
-    pairs = asked(world)
-    assert sorted(pairs, key=str) == sorted(roads, key=str), (
-        f"{len(pairs)} roads were looked up, not the trip's {count}: {named(world, pairs)}"
-    )
+    assert_looked_up(world, asked(world), roads, f"the trip's {count}")
 
 
 @then(parsers.re(r'"(?P<name>[^"]+)" was asked about again'))
