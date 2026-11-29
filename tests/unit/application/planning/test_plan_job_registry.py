@@ -125,6 +125,9 @@ KPI_FIELDS = {  # docs/product/kpi-contracts.yaml, plan.job.finished, without th
     "unconfirmed_legs",
     "retraces",
     "provider_id",
+    "profile",
+    "trip_items_sha256",
+    "legs_asked",
     "elapsed_ms",
 }
 FIELDS_OF_LATER_SLICES = KPI_FIELDS - {
@@ -148,6 +151,9 @@ FIELDS_OF_LATER_SLICES = KPI_FIELDS - {
     "second_pass_pairs",  # 07-08 fills these three: 0 for a run that reached the solve, the counts of a stored plan
     "unconfirmed_legs",
     "retraces",
+    "profile",  # 15-04 fills these three (D354): the road map's profile, the items hash, the pairs sent
+    "trip_items_sha256",
+    "legs_asked",
 }
 RUN_FIELDS = {
     "plan_run_id",
@@ -159,6 +165,8 @@ RUN_FIELDS = {
     "invariants",
     "memo_hit",
     "ignore_memo",
+    "legs_new",  # 15-04 (D353)
+    "legs_cached",
 }
 
 

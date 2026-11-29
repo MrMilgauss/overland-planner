@@ -92,6 +92,13 @@ kpis:
       ci: A-4 acceptance tests with the CountingRoutingProvider (blocking)
       runtime_event: plan.job.finished (legs_new, legs_cached, legs_asked, trip_items_sha256, provider_id, profile)
       diagnostics_field: k4.toggle_only_with_requests_pct
+      diagnostics_fields:
+        k4.toggle_only_jobs: "switch-only jobs of the window (definition below)"
+        k4.toggle_only_asked: "of those, the jobs with legs_asked > 0"
+        k4.toggle_only_with_requests_pct: "100 x asked / switch-only, one decimal; null without a switch-only job"
+        k4.legs_known: "sum of legs_cached over the window's jobs (pairs of identical points never counted, D369)"
+        k4.legs_total: "sum of legs_total over the same jobs"
+        k4.legs_known_share: "legs_known / legs_total; null when legs_total is 0"
       definition: >
         (D354, D364, D369) a job J of trip P is switch-only when, compared with P's previous logged job on the same
         road map (provider_id and profile), with no forget of P's roads or of all roads between their starts, J's

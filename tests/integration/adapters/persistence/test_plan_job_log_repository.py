@@ -37,6 +37,9 @@ LINE = {  # a solved job's plan.job.finished fields; exit_code and signal are li
     "ignore_memo": True,
     "stage_ms": {"snapshot": 3, "matrix": 120, "reach_model": 1, "solve": 41000, "guard_persist": 9},
     "provider_id": "mock",
+    "profile": "truck",
+    "trip_items_sha256": "c0ffee" * 10 + "c0ff",
+    "legs_asked": 22,
     "elapsed_ms": 41200,
     "reason": None,
     "points_located": None,
@@ -86,6 +89,7 @@ def test_a_job_row_is_written_with_the_line_values_and_the_app_version(database:
     later = ("legs_new", "solver_solutions", "reproducible", "solver_wait_s", "error_class", "reason")
     assert all(row[name] is None for name in later)
     assert (row["second_pass_pairs"], row["unconfirmed_legs"], row["retraces"]) == (0, 3, 1)
+    assert (row["profile"], row["trip_items_sha256"], row["legs_asked"]) == ("truck", LINE["trip_items_sha256"], 22)
     assert "exit_code" not in row and "points_located" not in row
     assert _rows(database, "plan_runs") == [] and _rows(database, "projects") == []
 

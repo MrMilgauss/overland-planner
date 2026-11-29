@@ -114,6 +114,9 @@ _NULL_UNTIL_NOTED = (
     "unconfirmed_legs",
     "retraces",
     "provider_id",
+    "profile",
+    "trip_items_sha256",
+    "legs_asked",
 )
 _POLL_ONLY = ("incumbent", "notices")
 _ENGINE_ENDINGS: dict[type[RoutingProviderError], tuple[str, str]] = {  # D248: the engine's reason and words

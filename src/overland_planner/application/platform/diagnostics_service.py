@@ -12,6 +12,13 @@ Reads through the read-only `DiagnosticsReader` port and does the arithmetic her
   a missing anchor, are stored but not counted).
 - K2: Failed runs with `internal_invariant_violation`; K3: runs whose stops miss an item of `inputs.included_item_ids`
   (until the consideration report exists, slice 04); a Failed run omits none. Both all time and over the window.
+- K4 (D354, D364, D369): a job of the window is switch-only when the trip's previous logged job on the same road map
+  (`provider_id` and `profile`), of any age, has its `trip_items_sha256` (the items and their e5 coordinates, Start and
+  End, not the in/out flags) and no forget of that trip's roads or of every road lies between their starts; a job
+  without the hash (before slice 05) never is, nor is the job after it. It asked the routing engine when
+  `legs_asked > 0`. `toggle_only_with_requests_pct` is the share of those that asked, to one decimal, null without a
+  switch-only job; `legs_known` / `legs_total` sum `legs_cached` and `legs_total` over the window's jobs that noted
+  them, `legs_known_share` their ratio, null when nothing was needed.
 """
 
 from __future__ import annotations
@@ -20,11 +27,17 @@ import statistics
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from overland_planner.application.ports.clock import Clock
-from overland_planner.application.ports.diagnostics_reader import DiagnosticsReader, JobLogRow, PlanRunRow, RefusalRow
+from overland_planner.application.ports.diagnostics_reader import (
+    DiagnosticsReader,
+    ForgetRow,
+    JobLogRow,
+    PlanRunRow,
+    RefusalRow,
+)
 from overland_planner.domain.planning.run_messages import ENGINE_NOT_READY_REASON, ENGINE_UNREACHABLE_REASON
 
 DEFAULT_DAYS = 30
@@ -35,6 +48,7 @@ SECOND_PASS_HEAVY = 700
 INVARIANT_VIOLATION = "internal_invariant_violation"
 ENGINE_REFUSAL_REASONS = frozenset({ENGINE_UNREACHABLE_REASON, ENGINE_NOT_READY_REASON})
 _MILLISECONDS_PER_SECOND = 1000
+_BEGINNING = datetime(1970, 1, 1, tzinfo=UTC)  # K4 compares a job with its trip's previous one, of any age
 BANDS: Mapping[str, range] = {"le_30": range(31), "31_59": range(31, 60), "60": range(60, 61), "61_70": range(61, 71)}
 
 
@@ -50,6 +64,16 @@ class K2:
 @dataclass(frozen=True)
 class K3:
     report_omissions: Mapping[str, int]
+
+
+@dataclass(frozen=True)
+class K4:
+    toggle_only_jobs: int
+    toggle_only_asked: int
+    toggle_only_with_requests_pct: float | None
+    legs_known: int
+    legs_total: int
+    legs_known_share: float | None
 
 
 @dataclass(frozen=True)
@@ -89,6 +113,7 @@ class DiagnosticsReport:
     days: int
     k2: K2
     k3: K3
+    k4: K4
     k5: K5
     k7: K7
     g4: G4
@@ -170,6 +195,44 @@ def _for_the_engine(refusals: Iterable[RefusalRow]) -> G4:
     return G4(engine_refusals=sum(1 for refusal in refusals if refusal.reason in ENGINE_REFUSAL_REASONS))
 
 
+def _planning_again(history: Sequence[JobLogRow], forgets: Sequence[ForgetRow], since: datetime) -> K4:
+    switch_only = [
+        job for at, job in enumerate(history) if job.started_at >= since and _switch_only(job, history[:at], forgets)
+    ]
+    window = [job for job in history if job.started_at >= since]
+    asked = sum(1 for job in switch_only if (job.legs_asked or 0) > 0)
+    counted = [job for job in window if job.legs_total is not None]
+    known, needed = sum(job.legs_cached or 0 for job in counted), sum(job.legs_total or 0 for job in counted)
+    return K4(
+        toggle_only_jobs=len(switch_only),
+        toggle_only_asked=asked,
+        toggle_only_with_requests_pct=round(100 * asked / len(switch_only), 1) if switch_only else None,
+        legs_known=known,
+        legs_total=needed,
+        legs_known_share=known / needed if needed else None,
+    )
+
+
+def _switch_only(job: JobLogRow, earlier_jobs: Sequence[JobLogRow], forgets: Sequence[ForgetRow]) -> bool:
+    """The trip's previous job on the job's road map (the jobs come in the order they started) had the same items, and
+    no forget of the trip's roads or of every road lies between their starts (D354, D364)."""
+    if job.trip_items_sha256 is None:
+        return False
+    previous = [
+        earlier
+        for earlier in earlier_jobs
+        if earlier.project_id == job.project_id
+        and (earlier.provider_id, earlier.profile) == (job.provider_id, job.profile)
+    ]
+    if not previous or previous[-1].trip_items_sha256 != job.trip_items_sha256:
+        return False
+    since = previous[-1].started_at
+    return not any(
+        forget.project_id in (None, job.project_id) and since <= forget.cleared_at < job.started_at
+        for forget in forgets
+    )
+
+
 def _broke_a_hard_rule(run: PlanRunRow) -> bool:
     return run.status == "failed" and run.failure_reason == INVARIANT_VIOLATION
 
@@ -190,7 +253,8 @@ class DiagnosticsService:
         if project_id is not None and not self._reader.project_exists(project_id):
             raise UnknownProjectError(project_id)
         since = self._clock.now() - timedelta(days=days)
-        jobs = [job for job in self._reader.jobs_since(since) if project_id in (None, job.project_id)]
+        history = [job for job in self._reader.jobs_since(_BEGINNING) if project_id in (None, job.project_id)]
+        jobs = [job for job in history if job.started_at >= since]
         runs = [run for run in self._reader.plan_runs() if project_id in (None, run.project_id)]
         refusals = [r for r in self._reader.refusals_since(since) if project_id in (None, r.project_id)]
         figures = _JobFigures(jobs)
@@ -200,6 +264,7 @@ class DiagnosticsService:
             days=days,
             k2=K2(self._run_check(runs, since, _broke_a_hard_rule)),
             k3=K3(self._run_check(runs, since, _left_an_item_out)),
+            k4=_planning_again(history, self._reader.forgets(), since),
             k5=figures.k5(),
             k7=_variants(jobs),
             g4=_for_the_engine(refusals),

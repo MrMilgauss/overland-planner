@@ -7,7 +7,8 @@ call, the solve and the store). Durations are drawn in 1/1024 s, so the clock ad
 milliseconds a stage took are known: the duration truncated (a stage never reports more than it took).
 Observable universe: the poll's `stage_ms`, `legs_total` and `items_included`, `plan_job_log` and `plan_runs`.
 Test Budget: 2 behaviors (an ended job reports each stage it went through in whole ms within its elapsed time, a memo
-hit without a solve; a running job shows its stages, legs and items once known) x 2 = 4; 2 used.
+hit without a solve; a running job shows its stages, legs and items once known, `legs_total` from the look-up's
+first progress, step 15-04) x 2 = 4; 2 used.
 """
 
 from __future__ import annotations
@@ -203,8 +204,11 @@ def test_a_running_job_shows_its_finished_stages_and_its_legs_and_items_once_kno
     planner.gates[held_at].release()
     job_when_ended(planner.registry, job_id)
 
-    if held_at == "matrix":
-        expected = {"stage_ms": set_to({"snapshot": planner.took_ms("snapshot", ticks["snapshot"])})}
+    if held_at == "matrix":  # legs_total is noted at the first progress, before the road map is asked (D353)
+        expected = {
+            "stage_ms": set_to({"snapshot": planner.took_ms("snapshot", ticks["snapshot"])}),
+            "legs_total": set_to(legs_total),
+        }
     else:
         expected = {
             "stage_ms": set_to(

@@ -6,6 +6,8 @@ which reading must leave unchanged. Oracles follow the definitions, not the prod
 is the smallest value with at least 95 % of the values at or below it.
 Test Budget: 7 behaviors (K5 figures, job totals, K7 variants, K2/K3 counts, G4 engine refusals, unknown project,
 read-only) x 2 = 14; 8 property tests used.
+K4 (step 15-04, D354, D364, D368): 1 behavior (the switch-only rule and the share that asked, with the roads already
+known) x 2 = 2; 2 used (the rule's cases by example, a window with no job).
 Mutants judged equivalent (07-12, slice 01b precedent): `(job.second_pass_pairs or 0) -> or 1` in K5 (1 > 700 is as
 false as 0 > 700); `(job.project_name or "") -> or "XXXX"` in K7 (neither starts with "__").
 """
@@ -27,7 +29,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from overland_planner.application.platform.facade import DiagnosticsService, UnknownProjectError
-from overland_planner.application.ports.diagnostics_reader import JobLogRow, PlanRunRow, RefusalRow
+from overland_planner.application.ports.diagnostics_reader import ForgetRow, JobLogRow, PlanRunRow, RefusalRow
 from overland_planner.application.ports.probe import ProbeResult
 from tests.common.fakes import FakeClock
 from tests.common.state_delta import assert_state_delta, set_to
@@ -39,16 +41,21 @@ ROME = ZoneInfo("Europe/Rome")
 STAGES = ("snapshot", "matrix", "reach_model", "solve", "guard_persist")
 BANDS = {"le_30": range(0, 31), "31_59": range(31, 60), "60": range(60, 61), "61_70": range(61, 71)}
 PROJECTS = {"p1": "Alpi Occidentali", "p2": "Dolomiti 2028", "fx": "__perf fixture"}
-STORED = {"plan_job_log", "plan_runs", "plan_refusals", "projects"}
+STORED = {"plan_job_log", "plan_runs", "plan_refusals", "projects", "leg_cache_clears"}
 
 
 class InMemoryDiagnosticsReader:
     """`DiagnosticsReader` double: the rows as stored; a window bound must be timezone-aware like the adapter's."""
 
     def __init__(
-        self, jobs: Sequence[JobLogRow], runs: Sequence[PlanRunRow] = (), refusals: Sequence[RefusalRow] = ()
+        self,
+        jobs: Sequence[JobLogRow],
+        runs: Sequence[PlanRunRow] = (),
+        refusals: Sequence[RefusalRow] = (),
+        forgets: Sequence[ForgetRow] = (),
     ) -> None:
         self.jobs = list(jobs)
+        self.forgotten = list(forgets)
         self.runs = list(runs)
         self.refusals = list(refusals)
         self.projects = dict(PROJECTS)
@@ -68,6 +75,9 @@ class InMemoryDiagnosticsReader:
         assert since.tzinfo is not None, "the window bound must be timezone-aware"
         return [refusal for refusal in self.refusals if refusal.created_at >= since]
 
+    def forgets(self) -> Sequence[ForgetRow]:
+        return list(self.forgotten)
+
     def probe(self) -> ProbeResult:
         return ProbeResult(outcome="ok")
 
@@ -77,6 +87,7 @@ class InMemoryDiagnosticsReader:
             "plan_runs": list(self.runs),
             "plan_refusals": list(self.refusals),
             "projects": dict(self.projects),
+            "leg_cache_clears": list(self.forgotten),
         }
 
 
@@ -384,3 +395,112 @@ def test_an_unknown_project_is_refused_naming_it_and_nothing_changes(project_id:
 
     after = {**reader.stored(), "refused": refused.value.args}
     assert_state_delta(before, after, {*STORED, "refused"}, {"refused": set_to((project_id,))}, strict=True)
+
+
+# ------------------------------------------------------------------------------- K4: planning again (step 15-04)
+ITEMS_A, ITEMS_B = "a" * 64, "b" * 64  # two trip_items_sha256 values: the same items, or items that changed
+
+
+def _planned(
+    minutes_ago: int, items: str | None, *, asked: int = 0, known: int = 90, needed: int = 90, **road_map: str
+) -> JobLogRow:
+    return JobLogRow(
+        project_id="p1",
+        project_name=PROJECTS["p1"],
+        started_at=NOW - timedelta(minutes=minutes_ago),
+        terminal_state="done",
+        elapsed_ms=1000,
+        memo_hit=False,
+        legs_total=needed,
+        legs_cached=known,
+        legs_asked=asked,
+        provider_id=road_map.get("provider_id", "offline"),
+        profile=road_map.get("profile", "truck"),
+        trip_items_sha256=items,
+    )
+
+
+def _forgot(minutes_ago: int, project_id: str | None) -> ForgetRow:
+    return ForgetRow(project_id, NOW - timedelta(minutes=minutes_ago))
+
+
+# Each case: the trip's jobs (oldest first), the forgets, and (switch-only jobs, of which asked).
+K4_CASES = {
+    "only a switch changed: counted, did not ask": (
+        [_planned(50, ITEMS_A, asked=110, known=0, needed=110), _planned(40, ITEMS_A)],
+        [],
+        (1, 0),
+    ),
+    "a switch-only plan that asked": ([_planned(50, ITEMS_A), _planned(40, ITEMS_A, asked=20)], [], (1, 1)),
+    "the items changed": ([_planned(50, ITEMS_A), _planned(40, ITEMS_B, asked=22)], [], (0, 0)),
+    "the previous job of another road map is not compared": (
+        [_planned(50, ITEMS_A), _planned(45, ITEMS_B, provider_id="rebuilt"), _planned(40, ITEMS_A)],
+        [],
+        (1, 0),
+    ),
+    "the first plan on another profile": (
+        [_planned(50, ITEMS_A), _planned(40, ITEMS_A, asked=110, profile="car")],
+        [],
+        (0, 0),
+    ),
+    "the trip's roads forgotten between": (
+        [_planned(50, ITEMS_A), _planned(40, ITEMS_A, asked=90)],
+        [_forgot(45, "p1")],
+        (0, 0),
+    ),
+    "every road forgotten between": (
+        [_planned(50, ITEMS_A), _planned(40, ITEMS_A, asked=90)],
+        [_forgot(45, None)],
+        (0, 0),
+    ),
+    "another trip's roads forgotten between": (
+        [_planned(50, ITEMS_A), _planned(40, ITEMS_A)],
+        [_forgot(45, "p2")],
+        (1, 0),
+    ),
+    "a forget before both": ([_planned(50, ITEMS_A), _planned(40, ITEMS_A)], [_forgot(55, None)], (1, 0)),
+    "a job before the slice has no items hash": ([_planned(50, None), _planned(40, None)], [], (0, 0)),
+    "the job after one before the slice": ([_planned(50, None), _planned(40, ITEMS_A, asked=3)], [], (0, 0)),
+    "the previous job older than the window still counts": (
+        [_planned(40 * 24 * 60, ITEMS_A), _planned(40, ITEMS_A)],
+        [],
+        (1, 0),
+    ),
+}
+
+
+@pytest.mark.parametrize(("jobs", "forgets", "counted"), K4_CASES.values(), ids=K4_CASES.keys())
+def test_a_switch_only_plan_has_the_same_items_as_the_trips_previous_one_on_its_road_map_with_no_forget_between(
+    jobs: list[JobLogRow], forgets: list[ForgetRow], counted: tuple[int, int]
+) -> None:
+    reader = InMemoryDiagnosticsReader(jobs, forgets=forgets)
+    before = {**reader.stored(), "k4": None}
+
+    k4 = service(reader).report(project_id="p1").k4
+
+    switch_only, asked = counted
+    windowed = [job for job in jobs if job.started_at >= NOW - timedelta(days=30)]
+    known, needed = sum(job.legs_cached or 0 for job in windowed), sum(job.legs_total or 0 for job in windowed)
+    expected = {
+        "toggle_only_jobs": switch_only,
+        "toggle_only_asked": asked,
+        "toggle_only_with_requests_pct": 100.0 * asked / switch_only if switch_only else None,
+        "legs_known": known,
+        "legs_total": needed,
+        "legs_known_share": known / needed,
+    }
+    after = {**reader.stored(), "k4": vars(k4)}
+    assert_state_delta(before, after, {*STORED, "k4"}, {"k4": set_to(expected)}, strict=True)
+
+
+def test_with_no_job_planning_again_shows_no_percentage_and_no_share() -> None:
+    k4 = service(InMemoryDiagnosticsReader([])).report().k4
+
+    assert vars(k4) == {
+        "toggle_only_jobs": 0,
+        "toggle_only_asked": 0,
+        "toggle_only_with_requests_pct": None,
+        "legs_known": 0,
+        "legs_total": 0,
+        "legs_known_share": None,
+    }

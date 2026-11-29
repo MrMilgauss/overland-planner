@@ -37,8 +37,14 @@ ADR-015 DV-2, K5): `snapshot`, `matrix` (the road legs), `reach_model` (the mode
 and `guard_persist` (guard, assemble, store). Truncating keeps their sum within the job's elapsed time.
 
 The road legs come from the leg resolver, which keeps those found in its leg store (06-09, D346): the job notes
-`legs_cached` and `legs_new` as they arrive, and `legs_total` once the look-up is done, pairs of identical points
-left out (D369). It names its trip to the resolver, for the store's usage rows (D351), and on the second pass the
+`legs_cached` and `legs_new` as they arrive, and `legs_total` with them from the first progress of the look-up (the
+first pass's pairs, then at the second pass's first progress the two passes' together, D353), pairs of identical points
+left out (D369); once the look-up is done it notes `legs_asked`, the pairs actually sent to the road map (D354), and the
+road map's `provider_id` and `profile`. The stored run's `plan.run.completed` line carries the last `legs_new` and
+`legs_cached`. Once the snapshot is read the job notes `trip_items_sha256` (D354, D364): the sha256 of the snapshot's
+items sorted by id, each id with the points it is reached and left at rounded to e5 as the leg key is (D347), and of
+the Start and End ids; the in/out flags are left out, so a plan after only switches has the hash of the one before.
+It names its trip to the resolver, for the store's usage rows (D351), and on the second pass the
 first pass's pairs, so that no stored answer stands for another point of the job (D347). After the first pass it asks
 the second pass, the retrace pairs of the arcs whose first pair has no road (ADR-017 section 2), and notes how many
 they were (`second_pass_pairs`: 0 for a run that reached the solve, null for one that failed unreachable asking none);
@@ -60,6 +66,8 @@ items an `unreachable` run is about.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import uuid
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
@@ -90,6 +98,7 @@ from overland_planner.application.ports.tour_solver import (
     TourSolver,
 )
 from overland_planner.application.routing.facade import LegResolver, LegsFound, RoadMapKey
+from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.item import TrackItem
 from overland_planner.domain.catalog.project import Objective
 from overland_planner.domain.planning.consideration import Consideration
@@ -101,7 +110,7 @@ from overland_planner.domain.planning.invariant_guard import (
 )
 from overland_planner.domain.planning.plan_run import PlanReport, PlanStop, Totals
 from overland_planner.domain.planning.plan_run_assembler import PlanRunAssembler
-from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
+from overland_planner.domain.planning.project_snapshot import ProjectSnapshot, left_at, reached_at
 from overland_planner.domain.planning.reachability import unreachable_item_ids
 from overland_planner.domain.planning.run_messages import (
     UNREACHABLE,
@@ -113,6 +122,7 @@ from overland_planner.domain.planning.solver_model_builder import SolverModelBui
 from overland_planner.domain.routing.road_leg import LegTable
 
 _MILLISECONDS_PER_SECOND = 1000
+_E5 = 100000  # the leg key's rounding (D347)
 
 
 @dataclass(frozen=True)
@@ -125,6 +135,9 @@ class _PlannedProject:
     fingerprint: str | None = None
     memo_source: MemoSource | None = None
     road_map: RoadMapKey | None = None  # (provider_id, profile), read once when the job's legs start
+    legs_found: LegsFound = field(
+        default_factory=lambda: LegsFound(0, 0, 0)
+    )  # both passes' counts once the look-up is done
 
     @property
     def provider_id(self) -> str:
@@ -180,11 +193,15 @@ class PlanRequestJob:
         stages = _Stages(self.clock, progress)
         with stages.timing("snapshot"):
             project = self._read(project_id, ignore_memo, work_started_s)
-        progress.note(notices=project_notices(len(project.snapshot.visited_items())))
+        progress.note(
+            notices=project_notices(len(project.snapshot.visited_items())),
+            trip_items_sha256=_items_sha256(project.snapshot),
+        )
         progress.enter("computing_legs")
         with stages.timing("matrix"):
             project = replace(project, road_map=self.legs.identity())  # read once: a probe may change it mid-job
-            legs, second_pass_pairs = self._resolve_legs(project, progress)
+            legs, second_pass_pairs, found = self._resolve_legs(project, progress)
+            project = replace(project, legs_found=found)
         with stages.timing("reach_model"):
             model = SolverModelBuilder(project.snapshot, Objective.parse(project.stamp.objective)).build(legs)
             progress.note(items_included=len(set(model.node_item_ids)))
@@ -298,11 +315,11 @@ class PlanRequestJob:
             stamp = uow.project_snapshots.stamp(project_id)
             return _PlannedProject(project_id, snapshot, stamp, ignore_memo, work_started_s)
 
-    def _resolve_legs(self, project: _PlannedProject, progress: PlanJobProgress) -> tuple[LegTable, int]:
+    def _resolve_legs(self, project: _PlannedProject, progress: PlanJobProgress) -> tuple[LegTable, int, LegsFound]:
         """The legs found so far are noted as they arrive, the cached ones before any road-map call (06-09). The second
         pass asks the retrace pairs once the first has come back (ADR-017 section 2); its pairs join the job's total
-        and its counts the first pass's, so that `new + cached = total` at the end. Answers the legs and the second
-        pass's pairs."""
+        and its counts the first pass's, so that `new + cached = total` at the end. Answers the legs, the second
+        pass's pairs and both passes' counts."""
         builder = SolverModelBuilder(project.snapshot)
         pairs = builder.required_pairs()
         first_found = LegsFound(0, 0, 0)
@@ -334,9 +351,15 @@ class PlanRequestJob:
                     alongside=known,
                 )
             )
-        legs_total = _added(first_found, second_found).total
-        progress.note(legs_total=legs_total, provider_id=project.provider_id, retried=retries.heard)
-        return legs, len(second)
+        found = _added(first_found, second_found)
+        progress.note(
+            legs_total=found.total,
+            legs_asked=found.asked,
+            provider_id=project.provider_id,
+            profile=project.profile,
+            retried=retries.heard,
+        )
+        return legs, len(second), found
 
     def _recall(self, project: _PlannedProject, model: TourModel) -> tuple[_PlannedProject, TourFound | None]:
         """The project with its fingerprint and memo source, and the reused tour, `None` when the solver is asked. The
@@ -384,6 +407,8 @@ class PlanRequestJob:
             invariants=finding.invariants,
             memo_hit=project.memo_hit,
             ignore_memo=project.ignore_memo,
+            legs_new=project.legs_found.new,
+            legs_cached=project.legs_found.cached,
         )
         message = job_message(finding.failure_reason, run.number, finding.report_items)
         return StoredRun(run.id, finding.failure_reason, finding.reproducible, finding.not_fully_optimised, message)
@@ -496,7 +521,18 @@ def _added(first: LegsFound, second: LegsFound) -> LegsFound:
 
 
 def _note_legs(progress: PlanJobProgress, found: LegsFound) -> None:
-    progress.note(legs_new=found.new, legs_cached=found.cached)
+    progress.note(legs_new=found.new, legs_cached=found.cached, legs_total=found.total)
+
+
+def _items_sha256(snapshot: ProjectSnapshot) -> str:
+    """The trip's items as switching leaves them: ids and e5 points, Start and End, no in/out flags (D354, D364)."""
+
+    def e5(point: Coordinate) -> tuple[int, int]:
+        return round(point.latitude * _E5), round(point.longitude * _E5)
+
+    items = sorted((item.id, e5(reached_at(item)), e5(left_at(item))) for item in snapshot.items)
+    described = {"items": items, "start": snapshot.start_item_id, "end": snapshot.end_item_id}
+    return hashlib.sha256(json.dumps(described, separators=(",", ":")).encode()).hexdigest()
 
 
 def _evidence_of(content: bytes, retraced: bool) -> CanonicalFileEvidence:

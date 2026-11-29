@@ -447,6 +447,9 @@ def _diagnostics_over(job: JobLogRow, clock: FakeClock) -> Any:
         def refusals_since(self, since: Any) -> list[Any]:
             return []
 
+        def forgets(self) -> list[Any]:
+            return []
+
         def probe(self) -> Any:
             return ProbeResult(outcome="ok")
 

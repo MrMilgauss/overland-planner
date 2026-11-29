@@ -627,6 +627,20 @@ class K3Resource(BaseModel):
     report_omissions: dict[str, int]
 
 
+class K4Resource(BaseModel):
+    """Planning again (D354, D364, D368), over the window: the switch-only plans (the trip's items, their points and
+    its Start and End as at its previous plan on the same road map, no forget between), those that asked the routing
+    engine and their percentage (null without one); the roads already known when planning, of those needed, and their
+    share (null when none was needed). Pairs of identical points are never counted (D369)."""
+
+    toggle_only_jobs: int
+    toggle_only_asked: int
+    toggle_only_with_requests_pct: float | None
+    legs_known: int
+    legs_total: int
+    legs_known_share: float | None
+
+
 class K5Resource(BaseModel):
     """Planning time, a server-side proxy (D177): nearest-rank p95 in seconds (the max below 20 jobs) over the cold
     jobs of the window, done, failed and cancelled alike; per-band fields are keyed le_30, 31_59, 60, 61_70 and a band
@@ -663,7 +677,7 @@ class G4Resource(BaseModel):
 
 
 class DiagnosticsResource(BaseModel):
-    """`GET /api/diagnostics` (DV-3, kpi-contracts `diagnostics_endpoint`) over the last `days` days. `k1`, `k4`,
+    """`GET /api/diagnostics` (DV-3, kpi-contracts `diagnostics_endpoint`) over the last `days` days. `k1`,
     `g1`, `g2` and `cache_hit_rate_30d` stay null until the slices that own their sources."""
 
     version: str
@@ -672,7 +686,7 @@ class DiagnosticsResource(BaseModel):
     k1: None = None
     k2: K2Resource
     k3: K3Resource
-    k4: None = None
+    k4: K4Resource
     k5: K5Resource
     k7: K7Resource
     g1: None = None
@@ -691,6 +705,7 @@ class DiagnosticsResource(BaseModel):
             days=report.days,
             k2=K2Resource.model_validate(report.k2, from_attributes=True),
             k3=K3Resource.model_validate(report.k3, from_attributes=True),
+            k4=K4Resource.model_validate(report.k4, from_attributes=True),
             k5=K5Resource.model_validate(report.k5, from_attributes=True),
             k7=K7Resource.model_validate(report.k7, from_attributes=True),
             g4=G4Resource(engine_refusals_30d=report.g4.engine_refusals),

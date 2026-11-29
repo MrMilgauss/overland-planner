@@ -1,7 +1,8 @@
 """`DiagnosticsReader` on SQLAlchemy Core (DV-3, kpi-contracts `diagnostics_endpoint`): read-only queries.
 
 Every read opens its own connection and never takes the single writer lock: SQLite WAL lets it read beside a writer.
-Job rows come with their project's name (NULL once the project is gone, the log has no foreign key). SQLite gives the
+Forgets of known roads (`leg_cache_clears`) are read all time, in the order made. Job rows come with their project's
+name (NULL once the project is gone, the log has no foreign key). SQLite gives the
 stored UTC timestamps back naive, so they are read as UTC. The probe runs the job query on an empty window.
 """
 
@@ -11,12 +12,18 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import RowMapping, exists, select
+from sqlalchemy import ColumnClause, RowMapping, exists, literal_column, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from overland_planner.adapters.persistence.database import SqliteDatabase
-from overland_planner.adapters.persistence.tables import plan_job_log, plan_refusals, plan_runs, projects
-from overland_planner.application.ports.diagnostics_reader import JobLogRow, PlanRunRow, RefusalRow
+from overland_planner.adapters.persistence.tables import (
+    leg_cache_clears,
+    plan_job_log,
+    plan_refusals,
+    plan_runs,
+    projects,
+)
+from overland_planner.application.ports.diagnostics_reader import ForgetRow, JobLogRow, PlanRunRow, RefusalRow
 from overland_planner.application.ports.probe import ProbeCheck, ProbeResult, first_failure
 
 _PROBE_SINCE = datetime(9999, 1, 1, tzinfo=UTC)
@@ -31,6 +38,12 @@ _JOB_QUERY = select(
     plan_job_log.c.stage_ms,
     plan_job_log.c.retried,
     plan_job_log.c.second_pass_pairs,
+    plan_job_log.c.legs_total,
+    plan_job_log.c.legs_cached,
+    plan_job_log.c.legs_asked,
+    plan_job_log.c.provider_id,
+    plan_job_log.c.profile,
+    plan_job_log.c.trip_items_sha256,
 ).select_from(plan_job_log.outerjoin(projects, projects.c.id == plan_job_log.c.project_id))
 _RUN_QUERY = select(
     plan_runs.c.project_id,
@@ -41,6 +54,7 @@ _RUN_QUERY = select(
     plan_runs.c.itinerary,
 ).order_by(plan_runs.c.created_at)
 _REFUSAL_QUERY = select(plan_refusals.c.project_id, plan_refusals.c.reason, plan_refusals.c.created_at)
+_FORGET_QUERY = select(leg_cache_clears.c.project_id, leg_cache_clears.c.cleared_at).order_by(leg_cache_clears.c.id)
 
 
 def _utc(moment: datetime) -> datetime:
@@ -79,7 +93,8 @@ class SqlAlchemyDiagnosticsReader:
             return bool(connection.execute(select(exists().where(projects.c.id == project_id))).scalar_one())
 
     def jobs_since(self, since: datetime) -> Sequence[JobLogRow]:
-        query = _JOB_QUERY.where(plan_job_log.c.started_at >= _utc(since)).order_by(plan_job_log.c.started_at)
+        written: ColumnClause[int] = literal_column("plan_job_log.rowid")  # the order of the rows within one start
+        query = _JOB_QUERY.where(plan_job_log.c.started_at >= _utc(since)).order_by(plan_job_log.c.started_at, written)
         with self._database.engine.connect() as connection:
             return [_job(row) for row in connection.execute(query).mappings()]
 
@@ -91,6 +106,11 @@ class SqlAlchemyDiagnosticsReader:
         query = _REFUSAL_QUERY.where(plan_refusals.c.created_at >= _utc(since)).order_by(plan_refusals.c.created_at)
         with self._database.engine.connect() as connection:
             return [_refusal(row) for row in connection.execute(query).mappings()]
+
+    def forgets(self) -> Sequence[ForgetRow]:
+        with self._database.engine.connect() as connection:
+            rows = connection.execute(_FORGET_QUERY).mappings()
+            return [ForgetRow(row["project_id"], _utc(row["cleared_at"])) for row in rows]
 
     def probe(self) -> ProbeResult:
         check = ProbeCheck("diagnostics_unreadable", lambda: self.jobs_since(_PROBE_SINCE) == [])

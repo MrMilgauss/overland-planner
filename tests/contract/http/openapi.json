@@ -358,7 +358,7 @@
         "type": "object"
       },
       "DiagnosticsResource": {
-        "description": "`GET /api/diagnostics` (DV-3, kpi-contracts `diagnostics_endpoint`) over the last `days` days. `k1`, `k4`,\n`g1`, `g2` and `cache_hit_rate_30d` stay null until the slices that own their sources.",
+        "description": "`GET /api/diagnostics` (DV-3, kpi-contracts `diagnostics_endpoint`) over the last `days` days. `k1`,\n`g1`, `g2` and `cache_hit_rate_30d` stay null until the slices that own their sources.",
         "properties": {
           "cache_hit_rate_30d": {
             "title": "Cache Hit Rate 30D",
@@ -397,8 +397,7 @@
             "$ref": "#/components/schemas/K3Resource"
           },
           "k4": {
-            "title": "K4",
-            "type": "null"
+            "$ref": "#/components/schemas/K4Resource"
           },
           "k5": {
             "$ref": "#/components/schemas/K5Resource"
@@ -429,6 +428,7 @@
           "days",
           "k2",
           "k3",
+          "k4",
           "k5",
           "k7",
           "g4",
@@ -698,6 +698,59 @@
           "report_omissions"
         ],
         "title": "K3Resource",
+        "type": "object"
+      },
+      "K4Resource": {
+        "description": "Planning again (D354, D364, D368), over the window: the switch-only plans (the trip's items, their points and\nits Start and End as at its previous plan on the same road map, no forget between), those that asked the routing\nengine and their percentage (null without one); the roads already known when planning, of those needed, and their\nshare (null when none was needed). Pairs of identical points are never counted (D369).",
+        "properties": {
+          "legs_known": {
+            "title": "Legs Known",
+            "type": "integer"
+          },
+          "legs_known_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legs Known Share"
+          },
+          "legs_total": {
+            "title": "Legs Total",
+            "type": "integer"
+          },
+          "toggle_only_asked": {
+            "title": "Toggle Only Asked",
+            "type": "integer"
+          },
+          "toggle_only_jobs": {
+            "title": "Toggle Only Jobs",
+            "type": "integer"
+          },
+          "toggle_only_with_requests_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Toggle Only With Requests Pct"
+          }
+        },
+        "required": [
+          "toggle_only_jobs",
+          "toggle_only_asked",
+          "toggle_only_with_requests_pct",
+          "legs_known",
+          "legs_total",
+          "legs_known_share"
+        ],
+        "title": "K4Resource",
         "type": "object"
       },
       "K5Resource": {
