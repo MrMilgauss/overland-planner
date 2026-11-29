@@ -101,12 +101,15 @@
     return outsideIds.includes(item.id) ? 'outside' : null;
   }
 
+  /** The refusal line names the item, so that it can stay one line under the toolbar. */
+  const refusalOf = (item: Item, error: unknown): string => `${item.name}: ${failureText(error)}`;
+
   async function switchItem(item: Item): Promise<void> {
     alert = '';
     try {
       await onswitch?.(item, !item.included);
     } catch (error) {
-      alert = `${item.name}: ${failureText(error)}`;
+      alert = refusalOf(item, error);
     }
   }
 
@@ -131,7 +134,7 @@
     try {
       await onremove?.(item);
     } catch (error) {
-      alert = `${item.name}: ${failureText(error)}`;
+      alert = refusalOf(item, error);
       return false;
     }
     await tick();

@@ -1,8 +1,6 @@
 <script lang="ts" module>
   /** The icons of the trip grid (D357): inline SVG, no icon library. */
-  export type IconName =
-    'trail' | 'place' | 'in' | 'out' | 'lock' | 'bin' | 'yes' | 'keep' | 'outside' | 'unreached';
-  export const ICON_NAMES: IconName[] = [
+  export const ICON_NAMES = [
     'trail',
     'place',
     'in',
@@ -13,21 +11,24 @@
     'keep',
     'outside',
     'unreached',
-  ];
+  ] as const;
+  export type IconName = (typeof ICON_NAMES)[number];
 </script>
 
 <script lang="ts">
   // Drawn in currentColor at 16 px (20 px for the in/out circle); always aria-hidden: the button or the tag around
   // the icon carries the accessible name.
   let { name }: { name: IconName } = $props();
+
+  const size = $derived(name === 'in' || name === 'out' ? 20 : 16);
 </script>
 
 <svg
   class="icon"
   data-icon={name}
   viewBox="0 0 24 24"
-  width={name === 'in' || name === 'out' ? 20 : 16}
-  height={name === 'in' || name === 'out' ? 20 : 16}
+  width={size}
+  height={size}
   fill="none"
   stroke="currentColor"
   stroke-width="2"

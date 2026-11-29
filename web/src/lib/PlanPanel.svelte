@@ -137,11 +137,12 @@
   });
 
   const jobActive = $derived(pressing || watchedJobId !== undefined); // through a lost connection too: it may still run
-  const unreached = $derived(
+  const unreachedNames = $derived(
     (failedRun?.report?.considered ?? [])
       .filter((item) => item.status === 'failed')
-      .map((item) => item.item_id),
+      .map((item) => ({ id: item.item_id, name: item.name })),
   );
+  const unreached = $derived(unreachedNames.map((item) => item.id));
   const phase = $derived(
     tripPhase({
       loading: firstRead,
@@ -165,11 +166,6 @@
   // A ready route is on show under a failed plan; a plan stopped with no run over an Out of date route leaves it Out of
   // date (D359), its own card.
   const previous = $derived(failedRun !== undefined || (jobFailed && look.state !== 'stale'));
-  const unreachedNames = $derived(
-    (failedRun?.report?.considered ?? [])
-      .filter((item) => item.status === 'failed')
-      .map((item) => ({ id: item.item_id, name: item.name })),
-  );
   // Your route shows the badge only under a failed plan; the other phases show it whenever the state is known.
   const showsBadge = $derived(phase === 'route' ? previous : look.state !== 'unknown');
 

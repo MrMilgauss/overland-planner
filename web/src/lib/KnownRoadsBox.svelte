@@ -42,9 +42,14 @@
     } catch (error) {
       refusal = failureText(error);
     }
+    stopAsking();
+    busy = false;
+  }
+
+  /** The one question open at a time: a trip's "Forget?", "Forget all", or none. */
+  function stopAsking(): void {
     asking = undefined;
     askingAll = false;
-    busy = false;
   }
 
   onMount(() => void read());
@@ -87,8 +92,8 @@
                 class="icon"
                 aria-label={`Forget the roads of ${trip.name}`}
                 onclick={() => {
+                  stopAsking();
                   asking = trip.project_id;
-                  askingAll = false;
                 }}
               >
                 <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
@@ -118,8 +123,8 @@
             type="button"
             class="danger"
             onclick={() => {
+              stopAsking();
               askingAll = true;
-              asking = undefined;
             }}>Forget all</button
           >
         {/if}
