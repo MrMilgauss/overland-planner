@@ -36,8 +36,10 @@ ADR-015 DV-2, K5): `snapshot`, `matrix` (the road legs), `reach_model` (the mode
 `solve` (the solver from its start to its end, child spawn included, and not the wait for the slot; none on a memo hit)
 and `guard_persist` (guard, assemble, store). Truncating keeps their sum within the job's elapsed time.
 
-The road legs come from the leg resolver, which keeps those found for the process's life (06-09): the job notes
-`legs_cached` and `legs_new` as they arrive, and `legs_total` once the look-up is done. After the first pass it asks
+The road legs come from the leg resolver, which keeps those found in its leg store (06-09, D346): the job notes
+`legs_cached` and `legs_new` as they arrive, and `legs_total` once the look-up is done, pairs of identical points
+left out (D369). It names its trip to the resolver, for the store's usage rows (D351), and on the second pass the
+first pass's pairs, so that no stored answer stands for another point of the job (D347). After the first pass it asks
 the second pass, the retrace pairs of the arcs whose first pair has no road (ADR-017 section 2), and notes how many
 they were (`second_pass_pairs`: 0 for a run that reached the solve, null for one that failed unreachable asking none);
 they join `legs_total`. The job notes `retried` as soon as the road map says it retried a call, and false when the
@@ -310,20 +312,30 @@ class PlanRequestJob:
             first_found = found
             _note_legs(progress, found)
 
+        second_found = LegsFound(0, 0, 0)
+
+        def second_pass_heard(found: LegsFound) -> None:
+            nonlocal second_found
+            second_found = found
+            _note_legs(progress, _added(first_found, found))
+
         retries = _Retries(progress)
-        legs = self.legs.resolve(pairs, first_pass_heard, retries, road_map=project.road_map)
+        legs = self.legs.resolve(pairs, first_pass_heard, retries, road_map=project.road_map, project_id=project.id)
         known = set(pairs)
         second = tuple(pair for pair in builder.retrace_pairs(legs) if pair not in known)
         if second:
             legs = legs.merged_with(
                 self.legs.resolve(
                     second,
-                    lambda found: _note_legs(progress, _added(first_found, found)),
+                    second_pass_heard,
                     retries,
                     road_map=project.road_map,
+                    project_id=project.id,
+                    alongside=known,
                 )
             )
-        progress.note(legs_total=len(known) + len(second), provider_id=project.provider_id, retried=retries.heard)
+        legs_total = _added(first_found, second_found).total
+        progress.note(legs_total=legs_total, provider_id=project.provider_id, retried=retries.heard)
         return legs, len(second)
 
     def _recall(self, project: _PlannedProject, model: TourModel) -> tuple[_PlannedProject, TourFound | None]:
@@ -478,7 +490,9 @@ def _ended(progress: PlanJobProgress, stored: StoredRun) -> StoredRun:
 
 
 def _added(first: LegsFound, second: LegsFound) -> LegsFound:
-    return LegsFound(first.new + second.new, first.cached + second.cached, first.total + second.total)
+    return LegsFound(
+        first.new + second.new, first.cached + second.cached, first.total + second.total, first.asked + second.asked
+    )
 
 
 def _note_legs(progress: PlanJobProgress, found: LegsFound) -> None:

@@ -511,12 +511,9 @@ def test_a_job_logs_one_finished_event_and_a_stored_run_one_completed_event(plan
     assert (fields["unconfirmed_legs"], fields["retraces"], fields["second_pass_pairs"]) == (*counts, 0)
     assert (fields["memo_hit"], fields["ignore_memo"]) == (False, False)  # a plain Calculate of a job without a memo
     assert fields["elapsed_ms"] == 0
-    assert (fields["legs_total"], fields["provider_id"]) == (
-        len(_distinct_pairs(plan.trip)),
-        RecordingRoadMap.provider_id,
-    )
-    roads = {pair for pair in _distinct_pairs(plan.trip) if pair[0] != pair[1]}
-    assert (fields["legs_new"], fields["legs_cached"]) == (len(roads), len(_distinct_pairs(plan.trip)) - len(roads))
+    roads = {pair for pair in _distinct_pairs(plan.trip) if pair[0] != pair[1]}  # identical points not counted (D369)
+    assert (fields["legs_total"], fields["provider_id"]) == (len(roads), RecordingRoadMap.provider_id)
+    assert (fields["legs_new"], fields["legs_cached"]) == (len(roads), 0)
     assert fields["items_included"] == len({plan.trip.start.id, plan.trip.end.id, *(i.id for i in plan.trip.items)})
     if isinstance(plan.script, TourOptimizerFailed):
         assert (fields["exit_code"], fields["signal"]) == (plan.script.exit_code, plan.script.signal)
@@ -1483,7 +1480,7 @@ def test_a_stop_or_the_feasibility_limit_during_the_road_look_up_ends_the_job_at
     held_at = data.draw(st.integers(0, len(calls) - 1), label="the road-map call under way at the ending")
     road_map = RecordingRoadMap(trip.leg_m, gate=_HeldAtCall(held_at))
     desk = _look_up_desk(trip, road_map, SolveLimits(feasibility, feasibility))
-    distinct = set(SolverModelBuilder(trip.snapshot).required_pairs())
+    distinct = {pair for pair in SolverModelBuilder(trip.snapshot).required_pairs() if pair[0] != pair[1]}  # D369
     roads = {pair for call in calls for pair in call}
     found = {pair for call in calls[:held_at] for pair in call}  # answered before the ending
     before = _look_up_view(desk, road_map)
@@ -1586,7 +1583,7 @@ def test_an_engine_failure_during_the_look_up_ends_the_job_failed_with_no_run_an
     failing_call = data.draw(st.integers(0, len(calls) - 1), label="the road-map call that fails")
     road_map = RecordingRoadMap(trip.leg_m, fails_on_call=(failing_call + 1, error()))
     desk = _look_up_desk(trip, road_map, SolveLimits())
-    distinct = set(SolverModelBuilder(trip.snapshot).required_pairs())
+    distinct = {pair for pair in SolverModelBuilder(trip.snapshot).required_pairs() if pair[0] != pair[1]}  # D369
     roads = {pair for call in calls for pair in call}
     found = {pair for call in calls[:failing_call] for pair in call}  # answered before the failure
     reason, words = ENGINE_ENDINGS[error]

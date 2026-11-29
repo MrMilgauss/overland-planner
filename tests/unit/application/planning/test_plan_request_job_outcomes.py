@@ -529,8 +529,8 @@ def test_the_second_pass_asks_the_retrace_pair_only_where_the_first_pair_has_no_
         if leaving in no_road and isinstance(previous, TrackItem) and previous.entry != previous.exit:
             second.add((previous.entry, reached_at(successor)))
     fresh = second - first
-    every = first | fresh
-    asked = Counter({pair: 1 for pair in every if pair[0] != pair[1]})
+    every = {pair for pair in first | fresh if pair[0] != pair[1]}  # identical points are not counted (D369)
+    asked = Counter(dict.fromkeys(every, 1))
     new = len(asked)
     assert_state_delta(
         before,
@@ -540,7 +540,7 @@ def test_the_second_pass_asks_the_retrace_pair_only_where_the_first_pair_has_no_
             "road_map.asked": set_to(asked),
             # 0 when the run reached the solve; an unreachable run never does and notes the pairs only if it asked some
             "job_log.second_pass_pairs": set_to(len(fresh) or (None if _items_cut_off(trip, no_road) else 0)),
-            "job_log.legs": set_to((new, len(every) - new, len(every))),
+            "job_log.legs": set_to((new, 0, len(every))),
             "job_log.legs_again": set_to((0, len(every), len(every))),  # both passes' legs known, none asked
         },
         strict=True,

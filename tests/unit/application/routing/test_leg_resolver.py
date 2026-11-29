@@ -6,10 +6,15 @@ Driving ports: `LegResolver` from the routing facade, with the required pairs of
 Observable universe: `road_map.asked`, the pairs asked with their counts, and `plan.legs`, the distance and road time
 the table hands to planning for each required pair; for the leg cache (06-09) also `road_map.calls_and_reports`, the
 road map's calls and the resolver's reports of the legs found, in the order they happened.
-Test Budget: 4 behaviors (the required legs come from the road map with distance and road time, each distinct pair
+For the leg store (15-01, D346): the resolver reads and writes only the `LegStore` port (`InMemoryLegStore`), so a
+new resolver on the same store (a restart) asks nothing; the counts leave pairs of identical points out (D369) and
+`asked` counts the pairs actually sent to the road map (D354); a job's resolve tells the store which roads the trip
+used (D351).
+Test Budget: 6 behaviors (the required legs come from the road map with distance and road time, each distinct pair
 asked once; a scripted road map answers its script on listed pairs and straight line x detour factor at 60 km/h
 elsewhere; a row that does not match its targets is refused, so no leg goes missing silently; the legs found are kept
-per road map for the resolver's life and reported, the held ones before any call) x 2 = 8; 5 used.
+per road map in the store and reported, the held ones before any call, identical points never counted; a warm store
+answers the same table with nothing asked; the trip's usage of its roads is handed to the store) x 2 = 12; 8 used.
 """
 
 from __future__ import annotations
@@ -29,9 +34,10 @@ from overland_planner.application.ports.routing_provider import RoutingObserver
 from overland_planner.application.routing.facade import LegResolver, LegsFound
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.planning.solver_model_builder import SolverModelBuilder
+from overland_planner.domain.routing.leg_key import LegKey
 from overland_planner.domain.routing.road_leg import LegTable, OffNetwork, RoadMeasure, RoadPair
 from tests.common.catalog_fakes import InMemoryFileStore, RecordingEventLog
-from tests.common.fakes import FakeClock
+from tests.common.fakes import FakeClock, InMemoryLegStore
 from tests.common.state_delta import assert_state_delta, set_to
 from tests.unit.application.planning.planning_doubles import InMemoryPlanning, RecordingRoadMap, job_when_ended
 from tests.unit.application.planning.scripted_tour_solver import ScriptedTourSolver
@@ -259,13 +265,14 @@ class _RoadMapOfManyNames(RecordingRoadMap):
 
 def _expected_calls_and_reports(pairs: Sequence[RoadPair], held: set[RoadPair]) -> list[tuple[Any, ...]]:
     """One call per origin with all its missing targets (L5), in the order the origins first appear; the held legs
-    are reported before any call and the legs found after every call."""
-    distinct = list(dict.fromkeys(pairs))
+    are reported before any call and the legs found after every call; pairs of identical points are not counted
+    (D369)."""
+    roads = [pair for pair in dict.fromkeys(pairs) if pair[0] != pair[1]]
     missing: dict[Coordinate, list[RoadPair]] = {}
-    for pair in distinct:
-        if pair[0] != pair[1] and pair not in held:
+    for pair in roads:
+        if pair not in held:
             missing.setdefault(pair[0], []).append(pair)
-    total, cached = len(distinct), len(distinct) - sum(map(len, missing.values()))
+    total, cached = len(roads), len(roads) - sum(map(len, missing.values()))
     events: list[tuple[Any, ...]] = [("found", 0, cached, total)]
     new = 0
     for asked in missing.values():
@@ -338,7 +345,8 @@ def test_a_pair_with_no_road_is_known_as_such_asked_once_per_road_map_and_counte
         expected_events = _expected_calls_and_reports(pairs, held[road_map_key])
         newly_asked = [pair for event in expected_events if event[0] == "asked" for pair in event[1]]
         *_, (_, new, cached, total) = [event for event in road_map.events if event[0] == "found"]
-        assert new + cached == total == len(set(pairs)), "the legs counters add up at the end"
+        roads = {pair for pair in pairs if pair[0] != pair[1]}
+        assert new + cached == total == len(roads), "the legs counters add up at the end, identical points left out"
         assert_state_delta(
             before,
             {
@@ -400,7 +408,7 @@ def test_a_place_off_the_network_is_asked_once_per_request_has_no_road_counts_as
 
         view = {
             "plan.connected": {pair: table.connected(*pair) for pair in distinct},
-            "legs.final": (heard[-1].new, heard[-1].cached, heard[-1].total),
+            "legs.final": (heard[-1].new, heard[-1].cached, heard[-1].total, heard[-1].asked),
             "road_map.calls_about_a_far_place": {
                 place: sum(place in {origin, *targets} for origin, targets in road_map.calls) for place in far
             },
@@ -411,11 +419,17 @@ def test_a_place_off_the_network_is_asked_once_per_request_has_no_road_counts_as
             {"plan.connected", "legs.final", "road_map.calls_about_a_far_place"},
             {
                 "plan.connected": set_to({pair: pair not in far_pairs for pair in distinct}),
-                # the first request asks everything; the second finds every answered pair in the cache
+                # the first request asks everything; the second finds every answered pair in the cache; `asked`
+                # counts the pairs sent, not those of a far place the request's memory answers (D354)
                 "legs.final": set_to(
-                    (len(distinct), 0, len(distinct))
-                    if request == 1
-                    else (len(far_pairs), len(distinct) - len(far_pairs), len(distinct))
+                    (
+                        *(
+                            (len(distinct), 0, len(distinct))
+                            if request == 1
+                            else (len(far_pairs), len(distinct) - len(far_pairs), len(distinct))
+                        ),
+                        sum(len(targets) for _, targets in road_map.calls),
+                    )
                 ),
                 "road_map.calls_about_a_far_place": lambda _, new: all(count <= 1 for count in new.values()),
             },
@@ -479,3 +493,47 @@ def test_a_job_keys_its_legs_fingerprint_and_run_by_the_one_identity_it_read_at_
     asked_before = sum(drifting.asked.values())
     _plan_with(planning, trip, resolver, "solver")
     assert sum(drifting.asked.values()) == asked_before, "the legs were kept under another identity than the run's"
+
+
+# ------------------------------------------------------------------- the leg store (15-01, D346, D347, D351, D364)
+WARM_UNIVERSE = {"road_map.asked", "plan.legs", "legs.found"}
+
+
+@given(trip=trips())
+def test_a_new_resolver_on_a_warm_store_answers_the_same_table_and_asks_the_road_map_nothing(trip: Trip) -> None:
+    pairs = SolverModelBuilder(trip.snapshot).required_pairs()
+    road_map, store = RecordingRoadMap(trip.leg_m, leg_s={p: pair_s(trip, p) for p in trip.leg_m}), InMemoryLegStore()
+    planned = LegResolver(road_map, store).resolve(pairs)
+    before = {**_view(road_map.asked, planned, pairs), "legs.found": None}
+    heard: list[LegsFound] = []
+
+    again = LegResolver(road_map, store).resolve(pairs, heard.append)  # a new resolver on the same store: the restart
+
+    roads = len({pair for pair in pairs if pair[0] != pair[1]})
+    assert_state_delta(
+        before,
+        {**_view(road_map.asked, again, pairs), "legs.found": heard[-1]},
+        WARM_UNIVERSE,
+        {"legs.found": set_to(LegsFound(new=0, cached=roads, total=roads, asked=0))},
+        strict=True,
+    )
+
+
+@given(
+    trip=trips(),
+    far=st.frozensets(st.sampled_from(POINTS), max_size=2),
+    earlier=st.lists(st.sampled_from(POINT_PAIRS), max_size=10),
+    pairs=st.lists(st.sampled_from([*POINT_PAIRS, *((p, p) for p in POINTS)]), min_size=1, max_size=20),
+)
+def test_a_trip_resolve_hands_the_store_the_trip_usage_of_every_road_it_served_or_found(
+    trip: Trip, far: frozenset[Coordinate], earlier: list[RoadPair], pairs: list[RoadPair]
+) -> None:
+    road_map, store = _FarPlaceRoadMap(trip, far), InMemoryLegStore()
+    resolver = LegResolver(road_map, store)
+    resolver.resolve(earlier)  # roads already known, with no trip
+    identity = (road_map.provider_id, road_map.profile)
+
+    resolver.resolve(pairs, project_id=PROJECT)
+
+    stored = {pair for pair in pairs if pair[0] != pair[1] and not far & set(pair)}
+    assert store.usage == {(PROJECT, identity, LegKey.of(identity, pair)) for pair in stored}

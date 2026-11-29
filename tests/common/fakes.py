@@ -5,11 +5,15 @@ These are test doubles, not scaffolds: they are complete and honour the producti
 
 from __future__ import annotations
 
+import threading
+from collections.abc import Collection, Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from overland_planner.application.ports.host import MountTableUnreadableError
 from overland_planner.application.ports.probe import ProbeResult
+from overland_planner.domain.routing.leg_key import LegKey, RoadMapKey
+from overland_planner.domain.routing.road_leg import RoadMeasure
 
 
 class FakeClock:
@@ -65,6 +69,34 @@ class FakeMountTable:
         if not self._readable:
             raise MountTableUnreadableError("fake: mount table unreadable")
         return list(self._entries) if self._present else None
+
+    def probe(self) -> ProbeResult:
+        return ProbeResult(outcome="ok")
+
+
+class InMemoryLegStore:
+    """`LegStore` port double (D346): the roads a road map answered, by key, for the store's life. A key absent from
+    `known` is unknown, a key present with `None` is a road the map said does not exist. `keeps` lists every batch
+    handed to `keep`, `usage` every (project_id, road_map, key) handed to `used`. Safe across the jobs' threads."""
+
+    def __init__(self) -> None:
+        self._rows: dict[LegKey, RoadMeasure | None] = {}
+        self._lock = threading.Lock()
+        self.keeps: list[dict[LegKey, RoadMeasure | None]] = []
+        self.usage: set[tuple[str, RoadMapKey, LegKey]] = set()
+
+    def known(self, road_map: RoadMapKey, keys: Collection[LegKey]) -> Mapping[LegKey, RoadMeasure | None]:
+        with self._lock:
+            return {key: self._rows[key] for key in keys if key in self._rows and key.road_map == road_map}
+
+    def keep(self, road_map: RoadMapKey, kept: Mapping[LegKey, RoadMeasure | None]) -> None:
+        with self._lock:
+            self.keeps.append(dict(kept))
+            self._rows.update({key: measure for key, measure in kept.items() if key.road_map == road_map})
+
+    def used(self, project_id: str, road_map: RoadMapKey, keys: Collection[LegKey]) -> None:
+        with self._lock:
+            self.usage.update((project_id, road_map, key) for key in keys)
 
     def probe(self) -> ProbeResult:
         return ProbeResult(outcome="ok")

@@ -92,7 +92,7 @@ from overland_planner.application.ports.routing_provider import RoutingProvider,
 from overland_planner.application.ports.served_map import ServedMap
 from overland_planner.application.ports.tour_solver import SolveLimits, TourSolver
 from overland_planner.application.roadmap.facade import CoverageService, PlaceSearchService, RoadMapService
-from overland_planner.application.routing.facade import LegResolver, ShapeStore
+from overland_planner.application.routing.facade import LegResolver, ProcessLegStore, ShapeStore
 from overland_planner.bootstrap.registry import ProbeRegistry
 from overland_planner.bootstrap.settings import InvalidSettingsError, Settings
 from overland_planner.bootstrap.startup import StartupGate
@@ -216,7 +216,7 @@ class _Wiring:
     def planning_router(self, health: HealthService) -> APIRouter:
         job = PlanRequestJob(
             unit_of_work=self._planning_unit_of_work,
-            legs=LegResolver(self._routing_provider),
+            legs=LegResolver(self._routing_provider, ProcessLegStore()),  # the SQL store comes in 15-02
             solver=self._tour_solver,
             budget=self._settings.solver_budget,
             clock=self._clock,

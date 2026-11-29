@@ -111,8 +111,9 @@ def _timed_planner(trip: Trip, ticks: dict[str, int], *, held_at: str | None = N
 
 
 def _known_counts(trip: Trip) -> tuple[int, int]:
-    """The distinct road legs the job asks for, and the items its model includes: Start, End and the Included."""
-    legs = len(set(SolverModelBuilder(trip.snapshot).required_pairs()))
+    """The distinct road legs the job asks for, identical points left out (D369), and the items its model includes:
+    Start, End and the Included."""
+    legs = len({pair for pair in SolverModelBuilder(trip.snapshot).required_pairs() if pair[0] != pair[1]})
     return legs, len({trip.start.id, trip.end.id, *(item.id for item in trip.items)})
 
 

@@ -11,8 +11,8 @@ from __future__ import annotations
 import threading
 
 from overland_planner.application.ports.routing_provider import RoutingProvider
-from overland_planner.application.routing.leg_resolver import RoadMapKey
 from overland_planner.domain.catalog.coordinate import Coordinate
+from overland_planner.domain.routing.leg_key import RoadMapKey
 from overland_planner.domain.routing.road_leg import RoadPair
 from overland_planner.domain.routing.road_shape import RoadShape
 
