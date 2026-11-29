@@ -24,6 +24,7 @@ const outOfDate = planState({
   stale: true,
   readyRunNumber: 7,
   unreadable: false,
+  stoppedWithoutRun: false,
 });
 
 const ready = planState({
@@ -33,6 +34,7 @@ const ready = planState({
   stale: false,
   readyRunNumber: 7,
   unreadable: false,
+  stoppedWithoutRun: false,
 });
 
 function run(estimate: boolean, fields: Record<string, unknown> = {}): PlanRunDetail {
@@ -228,5 +230,40 @@ describe('RouteCard', () => {
     expect(screen.queryByLabelText('Totals')).not.toBeInTheDocument();
     expect(screen.queryByText(/\d km/)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Export GPX' })).toBeInTheDocument();
+  });
+
+  it('says the plan stopped before a new route, with Plan the route first, when it stopped over an out-of-date route (D359)', () => {
+    render(RouteCard, {
+      props: {
+        run: run(false),
+        look: outOfDate,
+        stoppedWithoutRun: true,
+        exportUrl: '/x',
+        onedit: () => {},
+        onplan: () => {},
+      },
+    });
+
+    expect(
+      screen.getByText(
+        'The plan stopped before a new route was found. Your route below is from before the last changes.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Plan the route' })).toHaveClass('primary');
+    expect(screen.getByRole('link', { name: 'Export GPX' })).not.toHaveClass('primary');
+  });
+
+  it('says nothing of a stopped plan over an up-to-date route', () => {
+    render(RouteCard, {
+      props: {
+        run: run(false),
+        look: ready,
+        stoppedWithoutRun: true,
+        exportUrl: '/x',
+        onedit: () => {},
+      },
+    });
+
+    expect(screen.queryByText(/The plan stopped/)).not.toBeInTheDocument();
   });
 });

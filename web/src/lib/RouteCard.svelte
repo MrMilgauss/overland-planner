@@ -17,6 +17,7 @@
     exportUrl,
     onedit,
     onplan,
+    stoppedWithoutRun = false,
   }: {
     run: PlanRunDetail;
     /** The status of the plan: the badge of the card, but for a previous route. */
@@ -27,6 +28,8 @@
     onedit: () => void;
     /** Plan again; offered as the main action when the route is out of date. */
     onplan?: () => void;
+    /** The last plan ended with no run: over an out-of-date route the card says so (D359). */
+    stoppedWithoutRun?: boolean;
   } = $props();
 
   const estimate = $derived(estimateMarker(run.estimate));
@@ -65,6 +68,12 @@
       <StatusBadge tone="warning" fill="outline" label="Not fully optimised" />
     {/if}
   </div>
+  {#if outOfDate && stoppedWithoutRun}
+    <p class="stopped">
+      The plan stopped before a new route was found. Your route below is from before the last
+      changes.
+    </p>
+  {/if}
   {#if totals}
     <dl class="figures" aria-label="Totals">
       <div class="whole">
@@ -110,6 +119,9 @@
     flex-wrap: wrap;
     gap: var(--space-2);
     align-items: center;
+  }
+  .stopped {
+    margin: 0;
   }
   .figures {
     display: grid;

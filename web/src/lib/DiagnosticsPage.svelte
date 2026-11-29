@@ -5,6 +5,7 @@
   // states); seconds to one decimal; a figure without a job shows 'none'.
   import StatusBadge from './StatusBadge.svelte';
   import { failureText, readDiagnostics, type Diagnostics, type WindowCount } from './api';
+  import { countText } from './planState';
 
   const NONE = 'none';
   const AMBER = 'var(--color-warning-fg)'; // G4 from 1: plans were refused while the routing engine was down or loading
@@ -24,6 +25,18 @@
     return [
       ['K2 invariant violations', diagnostics.k2.invariant_violations],
       ['K3 report omissions', diagnostics.k3.report_omissions],
+    ];
+  }
+
+  /** Planning again (D354, D363): "{pct} % ({a} of {b})", or none without a plan to count. */
+  function share(pct: number | null, part: number, whole: number): string {
+    return pct === null ? NONE : `${Math.round(pct)} % (${countText(part)} of ${countText(whole)})`;
+  }
+
+  function planningAgain(k4: NonNullable<Diagnostics['k4']>): string[] {
+    return [
+      `Switch-only plans that asked the routing engine: ${share(k4.toggle_only_with_requests_pct, k4.toggle_only_asked, k4.toggle_only_jobs)}`,
+      `Roads already known when planning: ${share(k4.legs_known_share === null ? null : 100 * k4.legs_known_share, k4.legs_known, k4.legs_total)}`,
     ];
   }
 
@@ -61,6 +74,17 @@
       </ul>
     </section>
   {/each}
+
+  {#if diagnostics.k4}
+    <section aria-label="Planning again">
+      <h2>Planning again (last {diagnostics.days} days)</h2>
+      <ul>
+        {#each planningAgain(diagnostics.k4) as line (line)}
+          <li>{line}</li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
 
   <section aria-label="G4 routing engine refusals">
     <h2>G4 routing engine refusals</h2>

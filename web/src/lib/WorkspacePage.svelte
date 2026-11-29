@@ -280,6 +280,8 @@
         }}
         onphase={(phase) => (planning = phase === 'planning')}
         onunreached={(ids) => (unreachedIds = ids)}
+        {outsideIds}
+        coverageKnown={coverage?.known === true}
         {planningPaused}
         {planningBackAt}
         {build}

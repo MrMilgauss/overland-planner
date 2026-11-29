@@ -153,6 +153,10 @@ export interface PlanJob {
   stoppable?: boolean;
   notices?: string[];
   incumbent?: Incumbent | null;
+  /** The roads of the look-up (D353): all needed (null until known), found so far, known without asking. */
+  legs_total?: number | null;
+  legs_new?: number | null;
+  legs_cached?: number | null;
 }
 
 export interface PlanJobAccepted {
@@ -186,6 +190,16 @@ export interface Diagnostics {
     memo_hit_jobs: Record<string, number>;
   };
   k7: { runs_per_project_day: { median: number | null; max: number | null } };
+  /** Planning again (D354): switch-only plans, those that asked the routing engine and their percentage (0-100, null
+   * without one); roads already known of those needed, and their share (0-1, null when none was needed). Null before. */
+  k4?: {
+    toggle_only_jobs: number;
+    toggle_only_asked: number;
+    toggle_only_with_requests_pct: number | null;
+    legs_known: number;
+    legs_total: number;
+    legs_known_share: number | null;
+  } | null;
   /** Plan requests refused for a routing engine that was unreachable or not ready, over the window asked for. */
   g4: { engine_refusals_30d: number };
   jobs_by_terminal_state_30d: Record<string, number>;
@@ -407,6 +421,34 @@ export function stopPlanJob(jobId: string): Promise<PlanJob> {
 
 export function readDiagnostics(): Promise<Diagnostics> {
   return call('/api/diagnostics', {}, 'Could not load the diagnostics.');
+}
+
+/** The roads the planner remembers (GET /api/known-roads, D352, D369): every stored road, and per trip with any, in
+ * trip-name order, the stored roads it used. */
+export interface KnownRoads {
+  roads: number;
+  trips: { project_id: string; name: string; roads: number }[];
+}
+
+export async function readKnownRoads(): Promise<KnownRoads> {
+  const failure = 'Could not read the roads the planner remembers.';
+  const body = await call<KnownRoads>('/api/known-roads', {}, failure);
+  if (typeof body.roads !== 'number' || !Array.isArray(body.trips)) throw new PlannerError(failure);
+  return body;
+}
+
+/** Forgets a trip's roads, shared ones too (D351); refused with 409 while any plan is being made. */
+export function forgetTripRoads(projectId: string): Promise<{ forgotten: number }> {
+  return call(
+    `/api/projects/${encodeURIComponent(projectId)}/known-roads`,
+    { method: 'DELETE' },
+    GENERIC_WRITE_FAILURE,
+  );
+}
+
+/** Forgets every road the planner remembers; refused with 409 while any plan is being made. */
+export function forgetAllRoads(): Promise<{ forgotten: number }> {
+  return call('/api/known-roads', { method: 'DELETE' }, GENERIC_WRITE_FAILURE);
 }
 
 export function listPlanRuns(projectId: string): Promise<PlanRun[]> {

@@ -3,9 +3,20 @@
   // provider line, the objective, the planner's own lines verbatim and in its order, and Re-optimise when the plan was
   // reused. The web neither parses nor rewords a line (D211). It is closed again whenever another run is shown.
   import type { PlanRunDetail } from './api';
-  import { planRunLabel } from './planState';
+  import { planRunLabel, roadsLine, type LookUpCounts } from './planState';
 
-  let { run, onreoptimise }: { run: PlanRunDetail; onreoptimise: () => void } = $props();
+  let {
+    run,
+    roads = undefined,
+    onreoptimise,
+  }: {
+    run: PlanRunDetail;
+    /** The counts of the job that made this run (D353); none for a run without them: no Roads row. */
+    roads?: LookUpCounts;
+    onreoptimise: () => void;
+  } = $props();
+
+  const roadsRow = $derived(roadsLine(roads));
 </script>
 
 {#key run.id}
@@ -18,6 +29,9 @@
       {/if}
       {#if run.objective_label}
         <p class="objective">{run.objective_label}</p>
+      {/if}
+      {#if roadsRow}
+        <p class="roads">Roads: {roadsRow}</p>
       {/if}
       {#each run.messages ?? [] as message, index (index)}
         <p class="message">{message}</p>

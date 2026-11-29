@@ -16,6 +16,7 @@
     type ServedRoadMap,
   } from './api';
   import ChangeSummary from './ChangeSummary.svelte';
+  import KnownRoadsBox from './KnownRoadsBox.svelte';
   import RebuildProgress from './RebuildProgress.svelte';
   import RegionSearch from './RegionSearch.svelte';
   import { onDestroy } from 'svelte';
@@ -263,6 +264,7 @@
   {#if served.map_date}
     <p>Map data: {mapDateText(served.map_date)}</p>
   {/if}
+  <KnownRoadsBox />
 
   {#if ended}
     <section aria-label="Rebuild result" class={ended.kind}>

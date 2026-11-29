@@ -51,6 +51,7 @@ interface World {
   back?: string | null;
   readFails?: boolean;
   previewFails?: boolean;
+  knownRoads?: unknown;
 }
 const RUNNING_AT = (step: string | null, stepsDone: number, back: string | null) => ({
   state: 'running',
@@ -84,6 +85,8 @@ function plan(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
       calls.push({ url, method: init?.method, body: init?.body as string | undefined });
+      if (url === '/api/known-roads' && world.knownRoads)
+        return new Response(JSON.stringify(world.knownRoads));
       if (url === '/api/road-map' && world.readFails) return new Response('{}', { status: 503 });
       if (url === '/api/road-map')
         return new Response(
@@ -122,6 +125,21 @@ afterEach(() => vi.unstubAllGlobals());
 const loaded = () => screen.findByRole('list', { name: 'Loaded regions' });
 
 describe('Road map page', () => {
+  it('holds the box of the roads the planner remembers under the regions (D356)', async () => {
+    plan(SERVED, undefined, {
+      knownRoads: {
+        roads: 12,
+        trips: [{ project_id: 'p2', name: 'Valle di Susa weekend', roads: 12 }],
+      },
+    });
+    render(RoadMapPage);
+
+    const list = await loaded();
+    const box = await screen.findByRole('region', { name: 'Roads the planner remembers' });
+    expect(await within(box).findByText('12 roads')).toBeVisible();
+    expect(list.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('shows the served regions with parent and size, the total and the map date', async () => {
     plan(SERVED);
     render(RoadMapPage);

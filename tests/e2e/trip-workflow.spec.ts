@@ -352,7 +352,7 @@ test("Plan the route is disabled on an empty trip, with the reason under it", as
   await addPlaceOnTheForm(page, TORINO, "45.0703", "7.6869");
   await expect(plan).toBeDisabled();
   await expect(plan).toHaveAccessibleDescription(
-    "Set a Start: open \u22ef on a place and choose Set as start.",
+    "Set a Start: press S on a place.",
   );
 
   await setFromTheRow(page, TORINO, "Set as start");

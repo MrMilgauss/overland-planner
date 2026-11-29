@@ -130,4 +130,48 @@ describe('Diagnostics page', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('The planner is restarting');
   });
+
+  it('shows how planning again went in the section Planning again (D354, D363)', async () => {
+    stubDiagnostics(
+      200,
+      diagnostics({
+        k4: {
+          toggle_only_jobs: 6,
+          toggle_only_asked: 0,
+          toggle_only_with_requests_pct: 0,
+          legs_known: 4_600,
+          legs_total: 5_410,
+          legs_known_share: 4_600 / 5_410,
+        },
+      }),
+    );
+    render(DiagnosticsPage);
+
+    const again = await section('Planning again');
+    expect(again).toHaveTextContent(
+      'Switch-only plans that asked the routing engine: 0 % (0 of 6)',
+    );
+    expect(again).toHaveTextContent('Roads already known when planning: 85 % (4,600 of 5,410)');
+  });
+
+  it('says none in Planning again without a switch-only plan or a road needed', async () => {
+    stubDiagnostics(
+      200,
+      diagnostics({
+        k4: {
+          toggle_only_jobs: 0,
+          toggle_only_asked: 0,
+          toggle_only_with_requests_pct: null,
+          legs_known: 0,
+          legs_total: 0,
+          legs_known_share: null,
+        },
+      }),
+    );
+    render(DiagnosticsPage);
+
+    const again = await section('Planning again');
+    expect(again).toHaveTextContent('Switch-only plans that asked the routing engine: none');
+    expect(again).toHaveTextContent('Roads already known when planning: none');
+  });
 });

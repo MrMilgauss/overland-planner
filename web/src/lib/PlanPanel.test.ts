@@ -171,11 +171,7 @@ function tripItem(name: string, anchor: Item['anchor'] = null): Item {
 describe('Plan panel: when the trip is not ready to plan', () => {
   it.each<[string, Item[], string]>([
     ['the trip is empty', [], 'Add a trail or place first.'],
-    [
-      'no Start is set',
-      [tripItem('Casa Marco')],
-      'Set a Start: open \u22ef on a place and choose Set as start.',
-    ],
+    ['no Start is set', [tripItem('Casa Marco')], 'Set a Start: press S on a place.'],
   ])('disables Plan the route and says why when %s', async (_case, items, reason) => {
     stubPlanner({ [`GET ${RUNS}`]: NO_RUNS });
     render(PlanPanel, { props: { projectId: 'p1', items } });
@@ -258,7 +254,7 @@ describe('Plan panel: while the road map is being rebuilt', () => {
 describe('Plan panel: calculating', () => {
   it.each([
     ['queued', 'Queued'],
-    ['computing_legs', 'Computing legs'],
+    ['computing_legs', 'Looking up roads'],
     ['waiting_for_optimizer', 'Waiting for the optimizer'],
     ['solving', 'Solving'],
     ['finalising', 'Finalising'],
@@ -1164,9 +1160,8 @@ describe('Plan panel: one plan state at a time', () => {
     expect(exportLink()).toHaveAttribute('href', '/api/plan-runs/r1/export.gpx');
   });
 
-  describe('a failed run no road reaches', () => {
+  describe('a failed run no road reaches (D360)', () => {
     const BASE = 'No road reaches these from your other stops.';
-    const TAIL = "can't be planned. Remove them or move them inside the area.";
     const served = (names: string[], known = true): Reply => ({
       status: 200,
       body: {
@@ -1184,50 +1179,66 @@ describe('Plan panel: one plan state at a time', () => {
         change: { state: 'none' },
       },
     });
-    const unreachable = (road: Reply | 'network down') => {
+    const considered = (failed: string[]) =>
+      ['Casa', ...failed].map((name) => ({
+        item_id: name,
+        name,
+        type: 'poi',
+        status: failed.includes(name) ? 'failed' : 'included',
+        positions: [],
+        reason: null,
+      }));
+    const unreachable = (road: Reply | 'network down', failed: string[]) => {
       const line = "Plan run #2 failed: 'Ruta' cannot be connected to any other stop";
+      const run = failedRun('r2', 2, 'unreachable', null, [line]) as {
+        status: number;
+        body: Record<string, unknown>;
+      };
+      run.body.report = { reason: 'unreachable', considered: considered(failed) };
       stubPlanner({
         [`GET ${RUNS}`]: listed(['r2', 2, 'failed']),
-        'GET /api/plan-runs/r2': failedRun('r2', 2, 'unreachable', null, [line]),
+        'GET /api/plan-runs/r2': run,
         'GET /api/road-map': road,
       });
       return line;
     };
 
-    it.each([
-      [['Italy'], `${BASE} The planner's road map covers Italy; places outside it ${TAIL}`],
+    it.each<[string, string[], string[], boolean, string]>([
       [
-        ['Italy', 'Spain'],
-        `${BASE} The planner's road map covers Italy and Spain; places outside it ${TAIL}`,
+        'all inside',
+        ['Rifugio'],
+        [],
+        true,
+        `${BASE.slice(0, -1)}, though they are inside the road map. Exclude them, or check where they start and end.`,
       ],
       [
-        ['Italy', 'Spain', 'Switzerland'],
-        `${BASE} The planner's road map covers Italy, Spain and Switzerland; places outside it ${TAIL}`,
+        'one outside',
+        ['Giglio'],
+        ['Giglio'],
+        true,
+        `${BASE} Giglio is outside the road map (Italy): add its region on the Road map screen, or exclude it.`,
       ],
-      [[], `${BASE} Places outside the planner's road map ${TAIL}`],
-    ])('says why under the run lines, naming the served regions %j', async (names, sentence) => {
-      const line = unreachable(served(names));
-      render(PlanPanel, { props: { projectId: 'p1' } });
-      await settled();
+      [
+        'two outside',
+        ['Giglio', 'Capraia'],
+        ['Giglio', 'Capraia'],
+        true,
+        `${BASE} Giglio and Capraia are outside the road map (Italy): add their region on the Road map screen, or exclude them.`,
+      ],
+      ['coverage unknown', ['Giglio'], [], false, BASE],
+    ])(
+      'says why under the run lines: %s',
+      async (_case, failed, outsideIds, coverageKnown, sentence) => {
+        const line = unreachable(served(['Italy']), failed);
+        render(PlanPanel, { props: { projectId: 'p1', outsideIds, coverageKnown } });
+        await settled();
 
-      const alert = screen.getByRole('alert');
-      expect(alert).toHaveTextContent(line);
-      expect(alert).toHaveTextContent(sentence);
-    });
-
-    it.each([
-      ['unknown', served(['Italy'], false)],
-      ['unreadable', 'network down' as const],
-    ])('names no region when the map is %s', async (_state, road) => {
-      unreachable(road);
-      render(PlanPanel, { props: { projectId: 'p1' } });
-      await settled();
-
-      expect(screen.getByRole('alert')).toHaveTextContent(
-        `${BASE} Places outside the planner's road map ${TAIL}`,
-      );
-      expect(screen.queryByText(/covers/)).not.toBeInTheDocument();
-    });
+        const alert = screen.getByRole('alert');
+        expect(alert).toHaveTextContent(line);
+        expect(alert).toHaveTextContent(sentence);
+        if (!coverageKnown) expect(alert).not.toHaveTextContent(/road map/);
+      },
+    );
 
     it('says nothing of the road map when the run failed for another reason', async () => {
       stubPlanner({
@@ -1235,11 +1246,11 @@ describe('Plan panel: one plan state at a time', () => {
         'GET /api/plan-runs/r2': failedRun('r2', 2, 'timeout', null, ['Plan run #2 failed']),
         'GET /api/road-map': served(['Italy']),
       });
-      render(PlanPanel, { props: { projectId: 'p1' } });
+      render(PlanPanel, { props: { projectId: 'p1', coverageKnown: true } });
       await settled();
 
       expect(screen.getByRole('alert')).toHaveTextContent('Plan run #2 failed');
-      expect(screen.queryByText(/road map covers/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/No road reaches/)).not.toBeInTheDocument();
     });
   });
 
@@ -1278,6 +1289,82 @@ describe('Plan panel: one plan state at a time', () => {
 
     expect(count(calls, `POST ${RUNS}`)).toBe(1);
     expect(badge()).toHaveTextContent('Planning…');
+  });
+
+  it('offers Plan the route again under Out of date when a plan stops without a run over an out-of-date route (D359)', async () => {
+    stubPlanner({
+      [`GET ${RUNS}`]: {
+        status: 200,
+        body: [{ id: 'r1', number: 1, status: 'ready', stale: true }],
+      },
+      'GET /api/plan-runs/r1': readyRun('r1', 1),
+      [`POST ${RUNS}`]: ACCEPTED,
+      [`GET ${JOB}`]: job('failed', {
+        reason: 'routing_engine_unreachable',
+        message: 'Engine down',
+      }),
+    });
+    render(PlanPanel, { props: { projectId: 'p1' } });
+    await settled();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Plan the route' }));
+    await tick();
+
+    const card = document.querySelector('.card') as HTMLElement;
+    expect(within(card).getByText(/^Out of date/)).toBeInTheDocument();
+    expect(card).toHaveTextContent(
+      'The plan stopped before a new route was found. Your route below is from before the last changes.',
+    );
+    expect(within(card).getByRole('button', { name: 'Plan the route' })).toHaveClass('primary');
+    expect(within(card).queryByText('Previous route')).not.toBeInTheDocument();
+  });
+
+  it('keeps the Previous route card with Export GPX first when a plan stops over an up-to-date route', async () => {
+    stubPlanner({
+      [`GET ${RUNS}`]: listed(['r1', 1, 'ready']),
+      'GET /api/plan-runs/r1': readyRun('r1', 1),
+      [`POST ${RUNS}`]: ACCEPTED,
+      [`GET ${JOB}`]: job('failed', {
+        reason: 'routing_engine_unreachable',
+        message: 'Engine down',
+      }),
+    });
+    render(PlanPanel, { props: { projectId: 'p1' } });
+    await pressCalculate();
+    await tick();
+
+    expect(exportLink()).toHaveClass('primary');
+    expect(screen.queryByText(/The plan stopped before/)).not.toBeInTheDocument();
+  });
+});
+
+describe('Plan panel: the roads looked up (D353)', () => {
+  it('counts the new roads as they are found, then shows the Roads row of the run it made', async () => {
+    const counts = { legs_total: 132, legs_cached: 110 };
+    stubPlanner({
+      [`GET ${RUNS}`]: [NO_RUNS, listed(['r1', 1, 'ready'])],
+      'GET /api/plan-runs/r1': readyRun('r1', 1),
+      [`POST ${RUNS}`]: ACCEPTED,
+      [`GET ${JOB}`]: [
+        job('computing_legs', { ...counts, legs_new: 5 }),
+        job('computing_legs', { ...counts, legs_new: 22 }),
+        job('done', { ...counts, legs_new: 22, plan_run_id: 'r1' }),
+      ],
+    });
+    render(PlanPanel, { props: { projectId: 'p1' } });
+    await pressCalculate();
+
+    await tick();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Looking up roads: 5 of 22 new, 110 already known',
+    );
+    await tick();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Looking up roads: 22 new, 110 already known',
+    );
+    await tick();
+    await fireEvent.click(screen.getByText('Details'));
+    expect(screen.getByText(/^Roads:/)).toHaveTextContent('Roads: 22 looked up, 110 already known');
   });
 });
 

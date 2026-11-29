@@ -19,7 +19,7 @@
   import RouteCard from './RouteCard.svelte';
   import RunDetails from './RunDetails.svelte';
   import StatusBadge from './StatusBadge.svelte';
-  import { planState } from './planState';
+  import { lookingUpLine, planState, unreachableLine, type LookUpCounts } from './planState';
   import { tripPhase, type TripPhase } from './tripPhase';
   import { durationText } from './duration';
   import { legKmText } from './legKm';
@@ -47,7 +47,6 @@
   const UNREACHABLE = 'unreachable'; // the failure code of a run with an item no road reaches
   const STATE_TEXTS: Partial<Record<PlanJobState, string>> = {
     queued: 'Queued',
-    computing_legs: 'Computing legs',
     waiting_for_optimizer: 'Waiting for the optimizer',
     solving: 'Solving',
     finalising: 'Finalising',
@@ -72,6 +71,8 @@
     planningPaused = false,
     planningBackAt = null,
     onunreached,
+    outsideIds = [],
+    coverageKnown = false,
   }: {
     projectId: string;
     /** The trip's items, to tell why Plan the route is not offered yet; left out, the button is always offered. */
@@ -93,6 +94,9 @@
     planningBackAt?: string | null;
     /** The items the latest failed run could not reach, by id from its report (none for a run that listed nothing). */
     onunreached?: (itemIds: string[]) => void;
+    /** The trip's items outside the served road map, and whether the planner could tell (the page reads the coverage). */
+    outsideIds?: string[];
+    coverageKnown?: boolean;
   } = $props();
 
   let pressing = $state(false);
@@ -114,12 +118,15 @@
   let unreadable = $state(false); // the last read of the run list failed: the page does not know whether runs exist
   let firstRead = $state(true); // the run list has not been read yet: the state is Loading
   let endedWithoutRun = $state(''); // a job stopped before the solve: what it did, not a problem
+  let jobStopped = $state(false); // the last job ended with no run: failed, timed out or stopped (D359)
+  let lookUp = $state<LookUpCounts>({}); // the running job's roads, from its poll (D353)
+  let runRoads = $state<{ runId: string; counts: LookUpCounts } | undefined>(); // the counts of the run a job made
 
   let nextPoll: ReturnType<typeof setTimeout> | undefined;
   let gone = false;
 
   const NOT_READY_EMPTY = 'Add a trail or place first.';
-  const NOT_READY_NO_START = 'Set a Start: open \u22ef on a place and choose Set as start.';
+  const NOT_READY_NO_START = 'Set a Start: press S on a place.';
   // One reason at a time: the trip's own first (Marco can act on it), then the pause of a rebuild (D298, D309). The
   // planner's own refusal words (D211) stay for a race.
   const notReady = $derived.by((): string => {
@@ -131,7 +138,6 @@
   });
 
   const jobActive = $derived(pressing || watchedJobId !== undefined); // through a lost connection too: it may still run
-  const previous = $derived(failedRun !== undefined || jobFailed); // a ready route is on show under a failed plan
   const unreached = $derived(
     (failedRun?.report?.considered ?? [])
       .filter((item) => item.status === 'failed')
@@ -154,7 +160,16 @@
         (readyRun !== undefined && readyRunStale) || (failedRun !== undefined && failedRunStale),
       readyRunNumber: readyRun?.number,
       unreadable,
+      stoppedWithoutRun: jobStopped,
     }),
+  );
+  // A ready route is on show under a failed plan; a plan stopped with no run over an Out of date route leaves it Out of
+  // date (D359), its own card.
+  const previous = $derived(failedRun !== undefined || (jobFailed && look.state !== 'stale'));
+  const unreachedNames = $derived(
+    (failedRun?.report?.considered ?? [])
+      .filter((item) => item.status === 'failed')
+      .map((item) => ({ id: item.item_id, name: item.name })),
   );
   // Your route shows the badge only under a failed plan; the other phases show it whenever the state is known.
   const showsBadge = $derived(phase === 'route' ? previous : look.state !== 'unknown');
@@ -178,12 +193,6 @@
     } catch {
       roadMapRegions = [];
     }
-  }
-
-  function joinedNames(names: string[]): string {
-    return names.length < 2
-      ? names.join('')
-      : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
   }
 
   /** The highest-numbered ready run stays on show under the failure of a later run. */
@@ -253,14 +262,18 @@
     stoppable = job.stoppable === true;
     incumbent = job.incumbent ?? undefined;
     if (job.notices && job.notices.length > 0) notices = job.notices;
+    lookUp = { legs_total: job.legs_total, legs_new: job.legs_new, legs_cached: job.legs_cached };
     if (job.state === 'failed' || job.state === 'timed_out') {
       stopWatching();
       jobFailed = true;
+      jobStopped = true;
       problem = job.message ?? failureText(undefined);
     } else if (job.state === 'cancelled') {
       stopWatching();
+      jobStopped = true;
       endedWithoutRun = job.message ?? '';
     } else if (job.state === 'done') {
+      if (job.plan_run_id) runRoads = { runId: job.plan_run_id, counts: lookUp };
       await showLatestRuns(); // still watching, so that the earlier run's export does not come back meanwhile
       stopWatching();
     } else {
@@ -290,6 +303,8 @@
   async function calculate(ignoreMemo = false): Promise<void> {
     pressing = true;
     jobFailed = false;
+    jobStopped = false;
+    lookUp = {};
     problem = '';
     endedWithoutRun = '';
     notices = [];
@@ -347,16 +362,7 @@
 
 {#snippet outsideTheRoadMap(run: PlanRunDetail)}
   {#if run.failure_reason === UNREACHABLE}
-    <p>
-      No road reaches these from your other stops.
-      {#if roadMapRegions.length > 0}
-        The planner's road map covers {joinedNames(roadMapRegions)}; places outside it can't be
-        planned.
-      {:else}
-        Places outside the planner's road map can't be planned.
-      {/if}
-      Remove them or move them inside the area.
-    </p>
+    <p>{unreachableLine(unreachedNames, outsideIds, coverageKnown, roadMapRegions)}</p>
   {/if}
 {/snippet}
 
@@ -380,7 +386,9 @@
       </div>
     {/if}
 
-    {#if watchedJobId && STATE_TEXTS[jobState]}
+    {#if watchedJobId && jobState === 'computing_legs'}
+      <p role="status">{lookingUpLine(lookUp)}</p>
+    {:else if watchedJobId && STATE_TEXTS[jobState]}
       <p role="status">{STATE_TEXTS[jobState]}</p>
     {/if}
     {#if watchedJobId && incumbent}
@@ -448,12 +456,17 @@
         exportUrl={planRunExportUrl(readyRun.id)}
         onedit={() => (editing = true)}
         onplan={() => calculate()}
+        stoppedWithoutRun={jobStopped}
       />
       <Itinerary stops={readyRun.stops} selected={selectedStop} onselect={onselectstop} />
       {#if !failedRun}
         <ConsideredList run={readyRun} />
       {/if}
-      <RunDetails run={readyRun} onreoptimise={() => calculate(true)} />
+      <RunDetails
+        run={readyRun}
+        roads={runRoads?.runId === readyRun.id ? runRoads.counts : undefined}
+        onreoptimise={() => calculate(true)}
+      />
     {/if}
   </section>
 </div>
