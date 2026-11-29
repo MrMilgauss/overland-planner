@@ -202,7 +202,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25 # D340: the pytest step took 16.5-18 min before slice 04 and passed 19.5 min after it
+    timeout-minutes: 40 # D374: the same code took 16 to 25+ min on hosted runners (slice 05); D340 had 25
     env:
       PLANNER_TEST_WORKSPACE: ${{ github.workspace }}/.data/ci
       DATA_DIR: ${{ github.workspace }}/.data/ci/data
