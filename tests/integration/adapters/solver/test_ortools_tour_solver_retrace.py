@@ -177,6 +177,7 @@ def sparse_trips(draw: st.DrawFn) -> tuple[ProjectSnapshot, RoadAnswers]:
 GAPS: list[float] = []
 
 
+@pytest.mark.heavy_property  # about 4.5 s at profile ci on the Mac (D370): job 10
 @settings(max_examples=20, deadline=None, derandomize=True)
 @given(trip=sparse_trips())
 def test_on_sparse_models_the_real_child_finds_the_fewest_unconfirmed_legs_and_retraces(

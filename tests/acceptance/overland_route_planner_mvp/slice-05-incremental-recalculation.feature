@@ -23,7 +23,7 @@
 # tests/e2e/known-roads.spec.ts and tests/e2e/trip-grid.spec.ts (@ui, test.fixme until DELIVER).
 # Tier B (Mandate 10): not written; the journey is a counting one with a small input space (D366).
 
-@slice-05 @pending
+@slice-05
 Feature: Planning again reuses the roads the planner already knows
   As Marco, I want planning again to look up only the roads the planner has never seen, and to see how many it
   looked up and how many it already knew, so that trying variants on an evening is cheap and quick;

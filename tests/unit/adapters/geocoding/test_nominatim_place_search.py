@@ -70,6 +70,7 @@ def test_different_searches_reach_the_service_at_least_a_second_apart(gaps: list
     assert all(later - earlier >= 1.0 for earlier, later in itertools.pairwise(sent))
 
 
+@pytest.mark.heavy_property  # about 3.9 s at profile ci on the Mac (D370): job 10
 @given(count=st.integers(min_value=190, max_value=230))
 @settings(max_examples=5, deadline=None)
 def test_the_memory_holds_the_last_two_hundred_searches_only(count: int) -> None:

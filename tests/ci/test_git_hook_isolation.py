@@ -11,10 +11,13 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 GIT_USING_TESTS = ("tests/ci/test_repo_hygiene.py", "tests/deploy/test_rollback_script.py")
 
 
+@pytest.mark.heavy_property  # about 20.2 s at profile ci on the Mac (D370): job 10
 def test_git_using_tests_ignore_the_calling_hooks_repository(tmp_path: Path) -> None:
     scratch = tmp_path / "hook-repo.git"
     subprocess.run(["git", "init", "-q", "--bare", str(scratch)], check=True)

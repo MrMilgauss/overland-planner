@@ -430,6 +430,7 @@ def test_removing_the_app_from_the_pi_stops_the_helper_first() -> None:
     """Removing the app from the Pi stops the helper first."""
 
 
+@pytest.mark.heavy_property  # about 3.0 s at profile ci on the Mac (D370): job 10
 @scenario(FEATURE, "A request is taken at its time and the rebuild runs on the regions it names")
 def test_a_request_is_taken_at_its_time_and_the_rebuild_runs_on_the_regions_it_names() -> None:
     """A request is taken at its time and the rebuild runs on the regions it names."""

@@ -20,6 +20,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import replace
 
+import pytest
 from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 
@@ -120,6 +121,7 @@ def _changed(trip: Trip, change: str, data: st.DataObject) -> ProjectSnapshot:
     return replace(snapshot, end_item_id=data.draw(st.sampled_from(places), label="new End"))
 
 
+@pytest.mark.heavy_property  # about 3.9 s at profile ci on the Mac (D370): job 10
 @settings(deadline=None)
 @given(
     trip=trips(),

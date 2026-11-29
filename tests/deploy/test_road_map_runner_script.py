@@ -307,6 +307,7 @@ def log_lines(pi: FakePi) -> list[str]:
     return path.read_text().splitlines() if path.exists() else []
 
 
+@pytest.mark.heavy_property  # about 18.0 s at profile ci on the Mac (D370): job 10
 def test_a_refresh_that_finds_the_pi_busy_is_retried_each_minute_for_half_an_hour_then_fails_as_locked(
     pi: FakePi,
 ) -> None:
@@ -325,6 +326,7 @@ def test_a_refresh_that_finds_the_pi_busy_is_retried_each_minute_for_half_an_hou
     assert sorted(p.name for p in folder(pi).iterdir()) == ["helper-seen", "result.txt"]
 
 
+@pytest.mark.heavy_property  # about 3.3 and 3.2 s at profile ci on the Mac (D370): job 10
 @pytest.mark.parametrize(
     "idle_minute_between", [True, False], ids=["an idle minute follows the cancel", "no run between"]
 )

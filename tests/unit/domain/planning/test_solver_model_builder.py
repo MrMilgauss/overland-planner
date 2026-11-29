@@ -23,6 +23,7 @@ from dataclasses import dataclass, replace
 from itertools import pairwise, permutations
 from typing import Any, Literal
 
+import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
@@ -263,6 +264,7 @@ def model_cost(model: TourModel, nodes: Sequence[int]) -> int | None:
     return None if None in costs else sum(cost for cost in costs if cost is not None)
 
 
+@pytest.mark.heavy_property  # about 4.0 s at profile ci on the Mac (D370): job 10
 @given(levelled=levelled_trips())
 def test_the_order_ranked_first_is_the_lexicographic_minimum_for_either_objective(levelled: LevelledTrip) -> None:
     universe = {"model.drivable_orders", "model.described_orders", "model.first_ranked"}

@@ -90,17 +90,20 @@ def test_reoptimise_starts_a_fresh_search() -> None:
     """W1 scripted children."""
 
 
+@pytest.mark.heavy_property  # about 5.8 s at profile ci on the Mac (D370): job 10
 @scenario(FEATURE, "Closing the planner during a long optimisation leaves nothing running")
 def test_closing_the_planner_leaves_nothing_running() -> None:
     """`@solver_child` in the feature file: real planner process and real OR-Tools child."""
 
 
+@pytest.mark.heavy_property  # about 3.5 s at profile ci on the Mac (D370): job 10
 @pytest.mark.solver_child
 @scenario(FEATURE, "Only one plan is calculated per project at a time")
 def test_only_one_plan_per_project_at_a_time() -> None:
     """Real planner process and real OR-Tools child."""
 
 
+@pytest.mark.heavy_property  # about 3.9 s at profile ci on the Mac (D370): job 10
 @pytest.mark.solver_child
 @scenario(FEATURE, "A plan for a second project waits for the optimizer and can be stopped while waiting")
 def test_a_second_project_waits_and_can_be_stopped() -> None:

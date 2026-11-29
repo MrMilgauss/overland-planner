@@ -362,6 +362,7 @@ def test_overrunning_child_gets_sigterm_first(tmp_path: Path, monkeypatch: pytes
     _assert_no_child_left()
 
 
+@pytest.mark.heavy_property  # about 7.0 s at profile ci on the Mac (D370): job 10
 def test_child_ignoring_sigterm_gets_sigkill_after_the_grace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ignoring = tmp_path / "ignoring-sigterm"
     monkeypatch.setenv(PID_FILE_VARIABLE, str(ignoring))

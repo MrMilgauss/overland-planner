@@ -23,6 +23,7 @@ from dataclasses import replace
 from itertools import pairwise
 from typing import Any
 
+import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
@@ -81,6 +82,7 @@ def _levelled_rows(
     return rows
 
 
+@pytest.mark.heavy_property  # about 6.2 s at profile ci on the Mac (D370): job 10
 @given(dead_ends=levelled_dead_end_trips(), data=st.data())
 def test_every_assembled_plan_has_its_retraces_right_after_their_tracks_and_is_accepted_by_the_guard(
     dead_ends: tuple[Trip, Any, set[Pair], set[Pair]], data: st.DataObject

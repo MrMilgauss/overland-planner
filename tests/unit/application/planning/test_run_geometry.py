@@ -287,6 +287,7 @@ def test_lines_follow_the_itinerary_and_tracks_run_the_way_they_are_driven(
             assert line.points == tuple(reversed(trip.tracks[line.item_id]))  # exit back to entry
 
 
+@pytest.mark.heavy_property  # about 3.7 s at profile ci on the Mac (D370): job 10
 @example(count=1_500)
 @example(count=1_501)
 @given(count=st.integers(2, 4_000))

@@ -106,6 +106,7 @@ class FakeMac:
 
     def run(self, **variables: str) -> subprocess.CompletedProcess[str]:
         (self.home / "uv.json").write_text(json.dumps(self.answers))
+        self.rule("curl", "/api/known-roads", stdout="200")  # after the test's own rules: they match first
         env = {key: value for key, value in os.environ.items() if not key.startswith(("PLANNER_", "PERF_", "GOLDEN"))}
         env.update(
             PATH=f"{self.bin}{os.pathsep}{SHIMS}{os.pathsep}{os.environ['PATH']}",
@@ -325,6 +326,45 @@ def test_e2e_mode_checks_the_golden_orders_then_recreates_planner_perf_before_ev
     assert uv_index(mac, measured) == [], "no scenario runs in e2e mode"
 
 
+def forgets(mac: FakeMac) -> list[int]:
+    return [
+        i
+        for i, call in enumerate(mac.calls())
+        if call["tool"] == "curl" and call["argv"][-1].endswith("/api/known-roads")
+    ]
+
+
+def test_every_cold_e2e_run_first_makes_planner_perf_forget_every_known_road(tmp_path: Path) -> None:
+    # bypass: the order of external calls of one run is wiring, a single example by nature (slice 05, D371).
+    mac = FakeMac(tmp_path)
+
+    result = mac.run(MODE="e2e")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    recreates, runs, forgotten = force_recreates(mac), e2e_runs(mac), forgets(mac)
+    assert len(forgotten) == 10
+    assert all(recreate < forget < run for recreate, forget, run in zip(recreates, forgotten, runs, strict=True)), (
+        "each cold run forgets after planner-perf is recreated and before it is measured"
+    )
+    calls = [mac.calls()[i] for i in forgotten]
+    assert all(call["argv"][-1] == "http://127.0.0.1:18080/api/known-roads" for call in calls), "planner-perf only"
+    assert all("DELETE" in call["argv"] and "-K" in call["argv"] for call in calls)
+    assert all(f'user = "{mac.user}:' in call["stdin"] for call in calls), "the credentials reach curl on stdin"
+
+
+@pytest.mark.parametrize("answer", ["409", "500", ""])
+def test_a_cold_run_whose_forget_is_not_answered_200_stops_before_it_is_measured(tmp_path: Path, answer: str) -> None:
+    # bypass: one scripted answer per kind (refused, broken, no answer); exit code, no measurement, teardown (D371).
+    mac = FakeMac(tmp_path)
+    mac.rule("curl", "/api/known-roads", stdout=answer, times=1, **({} if answer else {"exit": 7}))
+
+    result = mac.run(MODE="e2e")
+
+    assert result.returncode != 0 and "known roads" in result.stderr
+    assert e2e_runs(mac) == [], "a run that is not cold is never measured"
+    assert compose(mac, "stop") and compose(mac, "rm")
+
+
 @pytest.mark.parametrize(
     ("answers", "what"),
     [
@@ -369,6 +409,7 @@ def test_an_unknown_mode_is_refused(tmp_path: Path) -> None:
     assert result.returncode != 0 and "MODE" in result.stderr and mac.calls("ssh") == []
 
 
+@pytest.mark.heavy_property  # about 7.2 s at profile ci on the Mac (D370): job 10
 @given(user=secret_text, password=secret_text)
 @settings(max_examples=5, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture])
 def test_e2e_mode_shows_no_credential_and_never_mutates_the_users_planner(

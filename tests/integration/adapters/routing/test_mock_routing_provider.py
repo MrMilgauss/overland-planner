@@ -362,6 +362,7 @@ def test_every_listed_pair_answers_exactly_its_scripted_level_and_every_other_pa
     )
 
 
+@pytest.mark.heavy_property  # about 3.4 s at profile ci on the Mac (D370): job 10
 @given(points=distinct_points, data=st.data(), refusal=bad_level)
 def test_a_pair_with_an_impossible_level_refuses_the_road_map_naming_the_path_and_the_pair(
     points: list[Coordinate], data: st.DataObject, refusal: dict[str, Any]

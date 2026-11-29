@@ -11,6 +11,7 @@ from __future__ import annotations
 from itertools import permutations
 from typing import Any
 
+import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
@@ -72,6 +73,7 @@ def _view(legs: LegTable, verdict: Any = None, pair: Any = None) -> dict[str, An
     return {"rule.arc_kind": verdict, "rule.second_pass_pair": pair, "legs.connected": connected}
 
 
+@pytest.mark.heavy_property  # about 3.3 s at profile ci on the Mac (D370): job 10
 @given(previous=items(), successor=items(), legs=tables())
 def test_an_arc_is_a_road_when_one_leaves_the_exit_a_retrace_only_for_a_track_with_a_road_from_its_entry_else_forbidden(
     previous: CatalogItem, successor: CatalogItem, legs: LegTable

@@ -129,11 +129,13 @@ def test_test_python_builds_web_before_pytest_and_passes_pending_flags() -> None
 
     # D170: slice 00b is GREEN (step 02-07), slice 01a (step 03-10), slice 01b (step 04-11), slice 02 (step 05-12),
     # slice 03 (step 06-13), slice 03b (step 07-13), slice 06a (step 09-11), slice 09 (step 10-06),
-    # slice 12 (step 11-08), slice 12b (step 12-07), slice 12c (step 13-30), slice 04 (step 14-07).
+    # slice 12 (step 11-08), slice 12b (step 12-07), slice 12c (step 13-30), slice 04 (step 14-07),
+    # slice 05 (step 15-07).
     assert workflow["env"]["PENDING_FLAGS"] == (
         "--run-pending=slice-00b --run-pending=slice-01a --run-pending=slice-01b --run-pending=slice-02"
         " --run-pending=slice-03 --run-pending=slice-03b --run-pending=slice-06a --run-pending=slice-09"
         " --run-pending=slice-12 --run-pending=slice-12b --run-pending=slice-12c --run-pending=slice-04"
+        " --run-pending=slice-05"
     )
     assert _index(job, "vite build") < _index(job, "df -T") < job["steps"].index(pytest_step)
     assert _index(job, "npm ci") <= _index(job, "vite build")
@@ -833,6 +835,7 @@ def test_lint_uses_the_pinned_shellcheck_never_the_runner_one() -> None:
     assert f"rev: v{SHELLCHECK_RELEASE}.1" in pre_commit and "args: [--severity=info]" in pre_commit
 
 
+@pytest.mark.heavy_property  # about 4.6 s at profile ci on the Mac (D370): job 10
 def test_job_7_selection_runs_the_enabled_slices_compose_and_security_checks() -> None:
     """D170: with slices 00b and 01a enabled the compose/security selection must collect the packaged-planner checks."""
     expression = "compose or security"
@@ -1103,6 +1106,43 @@ HEAVY_SLICE_04 = (  # >= 3 s each at profile ci on the Mac when job 2 hit its ti
     f"{MODULE_04}::test_the_report_states_why_a_run_failed",  # waits out the 3 s feasibility limit, about 3.4 s
 )
 
+HEAVY_JOB_2 = (  # >= 3 s each at profile ci on the Mac when job 2 hit its 25-minute limit (513171e, D370)
+    "tests/ci/test_git_hook_isolation.py::test_git_using_tests_ignore_the_calling_hooks_repository",  # 20.2 s
+    "tests/deploy/test_road_map_runner_script.py::"
+    "test_a_refresh_that_finds_the_pi_busy_is_retried_each_minute_for_half_an_hour_then_fails_as_locked",  # 18.0 s
+    "tests/ci/test_ci_workflow.py::test_slow_properties_job_runs_the_slow_and_heavy_scenarios_at_profile_ci_and_job_2_does_not",
+    "tests/deploy/test_perf_pi_script.py::test_e2e_mode_shows_no_credential_and_never_mutates_the_users_planner",
+    "tests/ci/test_ci_workflow.py::test_golden_order_job_runs_the_golden_tests_and_the_golden_scenario",
+    "tests/integration/adapters/solver/test_ortools_solve.py::test_child_ignoring_sigterm_gets_sigkill_after_the_grace",
+    "tests/unit/domain/planning/test_retrace_plans.py::"
+    "test_every_assembled_plan_has_its_retraces_right_after_their_tracks_and_is_accepted_by_the_guard",
+    "tests/ci/test_ci_workflow.py::test_slow_a6_job_runs_the_a6_property_alone_at_profile_ci_in_parallel_with_job_10",
+    f"{MODULE_03}::test_closing_the_planner_leaves_nothing_running",
+    "tests/ci/test_ci_workflow.py::test_job_7_selection_runs_the_enabled_slices_compose_and_security_checks",
+    "tests/integration/adapters/solver/test_ortools_tour_solver_retrace.py::"
+    "test_on_sparse_models_the_real_child_finds_the_fewest_unconfirmed_legs_and_retraces",
+    "tests/unit/domain/planning/test_solver_model_builder.py::"
+    "test_the_order_ranked_first_is_the_lexicographic_minimum_for_either_objective",
+    f"{MODULE_03}::test_a_second_project_waits_and_can_be_stopped",
+    "tests/unit/adapters/geocoding/test_nominatim_place_search.py::test_the_memory_holds_the_last_two_hundred_searches_only",
+    "tests/unit/application/planning/test_plan_request_job.py::"
+    "test_the_items_hash_ignores_the_switches_and_follows_the_points_and_anchors_and_the_job_notes_its_road_map",
+    "tests/unit/application/planning/test_run_geometry.py::"
+    "test_a_long_track_is_thinned_to_at_most_1500_points_keeping_first_and_last",
+    f"{MODULE_03}::test_only_one_plan_per_project_at_a_time",
+    "tests/integration/adapters/routing/test_mock_routing_provider.py::"
+    "test_a_pair_with_an_impossible_level_refuses_the_road_map_naming_the_path_and_the_pair",
+    "tests/deploy/test_road_map_runner_script.py::"
+    "test_a_busy_minute_of_a_cancelled_request_is_not_counted_against_the_next_one[an idle minute follows the cancel]",
+    "tests/deploy/test_road_map_runner_script.py::"
+    "test_a_busy_minute_of_a_cancelled_request_is_not_counted_against_the_next_one[no run between]",
+    "tests/unit/domain/planning/test_retrace_rule.py::"
+    "test_an_arc_is_a_road_when_one_leaves_the_exit_a_retrace_only_for_a_track_with_a_road_from_its_entry_else_forbidden",
+    "tests/acceptance/overland_route_planner_mvp/test_slice_12c.py::"
+    "test_a_request_is_taken_at_its_time_and_the_rebuild_runs_on_the_regions_it_names",
+)
+HEAVY_SLICE_03 = tuple(node_id.split("::", 1)[1] for node_id in HEAVY_JOB_2 if node_id.startswith(f"{MODULE_03}::"))
+
 
 # bypass: one tag line, one observable outcome; no input space to generate over
 def test_slice_03b_scenarios_run_without_being_enabled() -> None:
@@ -1263,6 +1303,46 @@ def test_slice_04_screenshots_run_only_when_asked_and_hold_no_address_or_secret(
     assert not re.search(r"https?://|\b\d{1,3}(\.\d{1,3}){3}\b", spec)
 
 
+FEATURE_05 = "tests/acceptance/overland_route_planner_mvp/slice-05-incremental-recalculation.feature"
+SPECS_05 = ("tests/e2e/known-roads.spec.ts", "tests/e2e/trip-grid.spec.ts")
+
+
+# bypass: tag lines, a flag list and two spec files; no input space to generate over
+def test_slice_05_is_enabled_in_ci_and_its_playwright_specs_have_no_fixme_left() -> None:
+    """Step 15-07: the feature's tag line loses `@pending`, the pending-slices module does not bind it, PENDING_FLAGS
+    enables the slice and every test of known-roads.spec.ts and trip-grid.spec.ts runs (job 7 runs the whole folder)."""
+    lines = (REPO_ROOT / FEATURE_05).read_text().splitlines()
+    pending_slices = (REPO_ROOT / "tests/acceptance/overland_route_planner_mvp/test_pending_slices.py").read_text()
+    e2e_command = _runs(_job(_workflow(), "e2e"))
+
+    assert [line for line in lines if line.startswith("@")] == ["@slice-05"]
+    assert "slice-05" not in pending_slices
+    assert "--run-pending=slice-05" in _workflow()["env"]["PENDING_FLAGS"].split()
+    assert "15-07 --run-pending=slice-05" in (REPO_ROOT / ".github/workflows/ci.yml").read_text()
+    assert [spec for spec in SPECS_05 if "test.fixme" in (REPO_ROOT / spec).read_text()] == []
+    assert any(
+        "playwright test --project=chromium --project=webkit-iphone14" in run and "--grep" not in run
+        for run in e2e_command
+    )
+
+
+# bypass: one spec file and the workflow text; no input space to generate over
+def test_slice_05_screenshots_run_only_when_asked_and_hold_no_address_or_secret() -> None:
+    """Step 15-07: the Pi-gate screenshots spec skips itself unless SLICE_05_SCREENSHOTS is set, which CI never sets;
+    the address comes from PLANNER_URL (playwright config) and the household password from env vars only. It never
+    confirms a forget on the planner it runs against (D341: the owner's planner)."""
+    spec = (REPO_ROOT / "tests/e2e/slice-05-screenshots.spec.ts").read_text()
+    workflows = "".join(path.read_text() for path in (REPO_ROOT / ".github/workflows").glob("*.yml"))
+
+    assert "test.skip(!process.env.SLICE_05_SCREENSHOTS" in spec
+    assert "SLICE_05_SCREENSHOTS" not in workflows
+    assert "process.env.PLANNER_BASIC_AUTH_USER" in spec
+    assert "process.env.PLANNER_BASIC_AUTH_PASSWORD" in spec
+    assert not re.search(r"https?://|\b\d{1,3}(\.\d{1,3}){3}\b", spec)
+    assert "known-roads" not in spec and "DELETE" not in spec, "no forget is ever sent"
+    assert '.data/e2e/slice-05"' in spec
+
+
 def test_job_2_runs_the_slice_06a_scenarios_that_need_no_live_engine_and_leaves_the_live_ones_out() -> None:
     """Step 09-11: without any --run-pending flag, job 2's selection holds the 10 offline tests of the feature (the
     password outline counts three) and the 8 offline contract scenarios, and none of the live scenarios."""
@@ -1285,10 +1365,11 @@ def _collected_slice_03(*selection: str) -> list[str]:
     return sorted(line.split("::", 1)[1] for line in collected.stdout.splitlines() if line.startswith(f"{MODULE_03}::"))
 
 
+@pytest.mark.heavy_property  # about 9.0 s at profile ci on the Mac (D370): job 10
 def test_slow_properties_job_runs_the_slow_and_heavy_scenarios_at_profile_ci_and_job_2_does_not() -> None:
-    """D220, D221, D223, D340: A-6, the HC properties, the slice-03 scenarios that wait out a 20 s or 30 s limit, the
-    costliest registry properties, the unit and perf tests and the slice-04 scenarios at 3 s or more at profile ci;
-    job 2 runs the rest of slice 03 but the @pi pair and the golden."""
+    """D220, D221, D223, D340, D370: A-6, the HC properties, the slice-03 scenarios that wait out a 20 s or 30 s limit,
+    the costliest registry properties, the unit and perf tests, the slice-04 scenarios and every other job-2 test at 3 s
+    or more at profile ci but the browser scenarios; job 2 runs the rest of slice 03 but the @pi pair and the golden."""
     workflow = _workflow()
     job = _job(workflow, "slow-properties")
     pytest_steps = [s for s in job["steps"] if "pytest" in s.get("run", "")]
@@ -1321,19 +1402,22 @@ def test_slow_properties_job_runs_the_slow_and_heavy_scenarios_at_profile_ci_and
         *_names(sorted(moved)),
         *_names(list(HEAVY_TIER_B)),
         *_names(list(HEAVY_SLICE_04)),
+        *_names(list(HEAVY_JOB_2)),
     }
     job_10_ids = _collected_node_ids(expression["expression"])
     assert _names(job_10_ids) == sorted(slow)
     assert moved <= set(job_10_ids), "each moved unit or perf test is found under its own module"
     assert set(HEAVY_TIER_B) <= set(job_10_ids), "the Tier B journey (D114) is found under its own module"
     assert set(HEAVY_SLICE_04) <= set(job_10_ids), "the slice-04 A-3 property and failure report (D340) run in job 10"
+    assert set(HEAVY_JOB_2) <= set(job_10_ids), "every job-2 test of 3 s or more (D370) is found under its own module"
     assert set(_collected_everywhere(job_2["expression"])).isdisjoint({A_6, *slow})
-    others = set(_collected_slice_03()) - {*SLOW_SLICE_03, GOLDEN_SCENARIO, *PI_SCENARIOS}
+    others = set(_collected_slice_03()) - {*SLOW_SLICE_03, *HEAVY_SLICE_03, GOLDEN_SCENARIO, *PI_SCENARIOS}
     assert _collected_slice_03("-m", job_2["expression"]) == sorted(others)
     slice_03b = _collect(*workflow["env"]["PENDING_FLAGS"].split(), "-m", job_2["expression"], module=MODULE_03B)
     assert slice_03b.stdout.count(f"{MODULE_03B}::") == 6, "job 2 blocks on the six example scenarios of slice 03b"
 
 
+@pytest.mark.heavy_property  # about 6.0 s at profile ci on the Mac (D370): job 10
 def test_slow_a6_job_runs_the_a6_property_alone_at_profile_ci_in_parallel_with_job_10() -> None:
     """D231: A-6 (about 9.5 min on the Mac, about 20 min on a runner) split out of slow-properties, which took 34.4 min
     of its 40-minute timeout once; both jobs run in parallel and both gate publish."""
@@ -1381,6 +1465,7 @@ def test_pre_push_selection_excludes_the_slow_slice_03_scenarios() -> None:
 GOLDEN_TESTS = ("test_the_reference_projects_plan_to_their_committed_golden_order",)
 
 
+@pytest.mark.heavy_property  # about 7.0 s at profile ci on the Mac (D370): job 10
 def test_golden_order_job_runs_the_golden_tests_and_the_golden_scenario() -> None:
     """DEVOPS row 3, D96, D223: I1 and I2 against their blessed order and slice 03's 60-item plan (#6) on every code
     change; real children, so not job 2."""

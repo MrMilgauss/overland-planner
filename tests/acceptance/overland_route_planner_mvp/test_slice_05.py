@@ -1,9 +1,8 @@
 """pytest-bdd binding: the slice 05 scenarios checked at the planner (US-09a, US-09b; DISTILL D365-D368).
 
-The feature is `@slice-05 @pending`: skipped by default, RED with `--run-pending=slice-05` until DELIVER builds it; the
-last DELIVER step adds `--run-pending=slice-05` to PENDING_FLAGS (.github/workflows/ci.yml) and removes `@pending`, as
-slices 12c and 04. The `@ui` scenarios are checked by tests/e2e/known-roads.spec.ts and tests/e2e/trip-grid.spec.ts
-(Playwright, CI job 7) and are not bound here.
+The feature is `@slice-05` and blocks in CI: step 15-07 added `--run-pending=slice-05` to PENDING_FLAGS
+(.github/workflows/ci.yml) and removed `@pending`, as slices 12c and 04. The `@ui` scenarios are checked by
+tests/e2e/known-roads.spec.ts and tests/e2e/trip-grid.spec.ts (Playwright, CI job 7) and are not bound here.
 
 Every scenario counts the roads asked of the offline road map through the real CountingRoutingProvider
 (`roads_are_counted`); the three that read the run's log line listen to it from before the planner starts

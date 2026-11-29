@@ -14,8 +14,9 @@
 #    its volume are never touched
 # MODE=e2e (D236; needs a planner with the Valhalla adapter, slice 06a, and routing.env on the Pi): after step 4,
 #  5e planner-perf restarted with PERF_ROUTING_PROVIDER=valhalla, the 60-item I1 seeded once; then N cold runs: each
-#     one recreates planner-perf first (its in-memory legs are forgotten), presses Calculate with ignore_memo and
-#     ends when the stored plan is read back (or the geometry answer arrives, slice 09)
+#     one recreates planner-perf first, makes it forget every road it knows (slice 05 keeps them in its volume across
+#     restarts; DELETE /api/known-roads on planner-perf only, anything but 200 stops the run, D371), presses Calculate
+#     with ignore_memo and ends when the stored plan is read back (or the geometry answer arrives, slice 09)
 #  6e the report (every run, slowest e2e and solve, retried and heavy-second-pass counts) in .data/perf/<timestamp>.json
 # Exit non-zero on any golden mismatch, failed run or missed gate.
 set -uo pipefail
@@ -126,6 +127,21 @@ on_planner_perf() {
   PLANNER_PERF_URL=$PERF_URL PLANNER_PERF_USER=$perf_user PLANNER_PERF_PASSWORD=$perf_password "$@"
 }
 
+# forget_known_roads: DELETE /api/known-roads on planner-perf through the tunnel (never the user's planner), so the next
+# run looks up every road again (slice 05, D371). The credentials reach curl as a config on stdin (lib.sh curl_planner),
+# never in an argv; true only when planner-perf answers 200.
+curl_config_text() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
+forget_known_roads() {
+  local status
+  if [ -n "$perf_user" ] && [ -n "$perf_password" ]; then
+    status=$(printf 'user = "%s:%s"\n' "$(curl_config_text "$perf_user")" "$(curl_config_text "$perf_password")" |
+      curl -sS --max-time 30 -o /dev/null -w '%{http_code}' -X DELETE -K - "$PERF_URL/api/known-roads")
+  else
+    status=$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' -X DELETE "$PERF_URL/api/known-roads")
+  fi
+  [ "$status" = 200 ]
+}
+
 golden() {
   say "golden order of $1 on planner-perf"
   GOLDEN_INSTANCE=$1 on_planner_perf uv run pytest -q -p no:cacheprovider -m golden_order tests/golden ||
@@ -168,7 +184,8 @@ perf_up "" || die "planner-perf did not restart on the default road map"
 mkdir -p "$PERF_OUT_DIR"
 report="$PERF_OUT_DIR/$(date -u +%Y%m%dT%H%M%SZ).json"
 if [ "$MODE" = e2e ]; then
-  # 5e-6e cold end-to-end runs on the live engine (D236): the project is seeded once, planner-perf recreated before each run
+  # 5e-6e cold end-to-end runs on the live engine (D236): the project is seeded once; before each run planner-perf is
+  # recreated and forgets its known roads (D371)
   perf_up "" valhalla || die "planner-perf did not restart on the live engine (needs a planner with the Valhalla adapter, slice 06a)"
   wait_reachable || die "planner-perf is not reachable through the tunnel at $PERF_URL"
   project="$work/project"
@@ -185,6 +202,10 @@ if [ "$MODE" = e2e ]; then
     }
     wait_reachable || {
       broken="planner-perf is not reachable through the tunnel for run $number"
+      break
+    }
+    forget_known_roads || {
+      broken="planner-perf did not forget its known roads before run $number (not cold)"
       break
     }
     on_planner_perf uv run python -m tests.perf.perf_pi e2e-run --project-file "$project" --out "$runs" || {

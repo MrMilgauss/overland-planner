@@ -7271,6 +7271,8 @@ DoD (slice 05): (1) the 18 pytest scenarios and the 30 Playwright tests GREEN on
 | D367 | 2026-11-29 | Slice 05 DISTILL; waiver W4; D352, D359, D360 | The packaged planner in CI job 7 cannot hold a plan mid look-up, end a job with no run, make an item unreachable or refuse a forget on demand. | **Acceptance designer decision (DISTILL):** W4 extended to `tests/e2e/known-roads.spec.ts` and `tests/e2e/trip-grid.spec.ts`, with one new use: the forget refusal is a rewritten `DELETE` answer (409 `plan_job_active`), so `answerWith` takes the method; the refusal itself is checked for real at the API ("Forgetting is refused while a plan of another trip is being made", the other trip's plan held at its first road-map call). Policy W4 row updated. |
 | D368 | 2026-11-29 | Slice 05 DISTILL; the old slice 05 feature; DESIGN scenario list (D364); D186 | Several old or proposed scenarios did not fit the code, and some would pass today on the in-process memory (06-09). | **Acceptance designer decision (DISTILL):** "Switching routing provider" became "After the road map is rebuilt every road is looked up again" (the spy puts a re-scripted road map behind itself, no restart, D355); "Clearing one project's leg cache keeps the other project's legs" became "Forgetting one trip's roads also forgets the roads it shares with another trip" (D351, D363); the "correction" scenarios remove and add a place again (no route moves one, D345); new: the planner says how many roads are still to come while it looks them up (D353), and forgetting when nothing is remembered. A scenario whose first Thens hold today ends on a check that cannot pass before DELIVER (the run's log line `legs_new`/`legs_cached`, or "the planner remembers N roads of ..."), so none is ALREADY_GREEN. PINs: `k4` fields `toggle_only_jobs`, `toggle_only_asked`, `toggle_only_with_requests_pct` (kpi-contracts name), `legs_known`, `legs_total`, `legs_known_share`. K4 scenario names updated in `docs/product/kpi-contracts.yaml`. |
 | D369 | 2026-11-29 | Slice 05 DISTILL review by the orchestrator; D351, D352, D353, D354, D356, D365; K4 | DISTILL found: the identical-point pair counted as "already known" forever, "Forget all {total} roads?" counting only the current road map while the forget clears every one, and the K4 contract still defined by `points_new` / `legs_new`. | **Orchestrator resolutions:** (1) D365's counts accepted; (2) pairs of identical points are left out of every count (poll `legs_new`/`legs_cached`/`legs_total`, log line, screen, K4): the 12-item trip counts 110, 90 with Via del Sale Excluded, a new place 22 new and 110 known, after a forget "110 new, 0 already known"; (3) remembered-road counts and forgets cover every road map identity: the trip row and the total count every stored road the trip used / every stored road, a per-trip forget removes that trip's roads of every map (after a rebuild and a plan the trip remembers 220); D351, D352, D353, D356 text revised in place; (4) K4 in `docs/product/kpi-contracts.yaml` redefined as D354/D364: switch-only by `trip_items_sha256` against the trip's previous job on the same road map with no forget between, asked when `legs_asked > 0`. Scenarios, specs and the RED classification updated; still 18 RED. |
+| D370 | 2026-11-29 | CI job 2 (test-python) 25-minute limit; D221, D226, D340; step 15-07 | Job 2 took 20 min 15 s at `1906242` and was cancelled at its 25-minute limit at `513171e` (the runner about 25 % slower, no hang), before slice 05's 18 scenarios join it. | **Orchestrator decision, done in 15-07:** every job-2 test of 3 s or more at profile ci on the Mac (job-2 selection plus `--run-pending=slice-05`, 1,827 tests in 836 s) is `heavy_property` and runs in job 10, but the browser scenarios: 21 tests (22 cases, 134.4 s on the Mac, about 3.8 min on a runner at 1.7x), among them the git-hook isolation check (20.2 s), the road-map helper's half-hour busy retry (18.0 s), four CI-workflow pins that collect the suite (9.0, 7.0, 6.0, 4.6 s), the SIGKILL grace (7.0 s), three slice-03 scenarios (5.8, 3.9, 3.5 s) and one of slice 12c (3.0 s); pinned as `HEAVY_JOB_2` in `tests/ci/test_ci_workflow.py`. Kept in job 2: the eight browser scenarios (slice 09 six, 9.5 to 3.3 s; slice 01b Assietta 4.4 s; slice 02 phone 3.9 s; 51.2 s together): job 10 builds no web and installs no browser, and `test_job_2_selection_includes_the_browser_scenario` pins job 2 for them. Job 10 (about 12 min of its 40) gains about 4 min. No example count or assertion changed; pre-push still runs them at profile dev. |
+| D371 | 2026-11-29 | `make perf-pi MODE=e2e` (D236); slice 05 known roads (D346, D352); step 15-07 | A cold run recreated planner-perf to forget its in-memory legs; since slice 05 the legs are kept in its volume, so a recreate no longer makes a run cold. | **Orchestrator decision, done in 15-07:** after each recreate and before each measured run, `perf-pi.sh` sends DELETE `/api/known-roads` to planner-perf through the tunnel (never the user's planner), the household credentials as a curl config on stdin (as `lib.sh` `curl_planner`); anything but 200 stops the run before it is measured, and planner-perf is still taken down. Pinned in `tests/deploy/test_perf_pi_script.py` (RED first). |
 
 ## Wave: DELIVER / [REF] Demo Evidence
 
@@ -7603,3 +7605,55 @@ Steps 14-01 to 14-07, one commit each (hash after the step name). Gates not yet 
 | Deploy | `make deploy SHA=03ca6e7…` from a clean worktree: exit 0, image `sha256:3ce55766…`, schema 0010 (no migration); tag `slice-04` on `03ca6e7`. |
 | Pi gate | `make diag` before and after: health ok, K2 all-time still 1, memory headroom 12.6 GB. Household projects: 12 (the owner added one since 12c), items and plan runs byte-identical before and after. Real-browser screenshots (chromium) of a `__demo screenshots slice 04` project at 1440, 768 and 390 px, light and dark: the real planner failed the first plan naming "Maira-Varaita ridge" (a synthetic fixture trail away from real roads) with its report row Not reached, which the screenshots show as real data; after excluding it the plan was ready, 12 items: 9 in the plan, 3 excluded, stops numbered as the map. Gate bug in the screenshots spec fixed (D341, `e2d0750`, `47095b8`). Webkit not run on the Mac (CI runs it). |
 | Not run | The owner's cold-start check. |
+
+## Wave: DELIVER / [REF] Slice 05 (2026-11-29)
+
+Steps 15-01 to 15-07, one commit each (hash after the step name); 15-06 ran before 15-05 on purpose. Gates not yet run
+are listed at the end.
+
+| Step | What | Commit |
+|---|---|---|
+| 15-01 | The resolver remembers roads through a LegStore port | `54d64b7` |
+| 15-02 | Known roads survive a restart (SQLite store, migration 0011) | `f64965c` |
+| 15-03 | Marco sees and forgets the roads the planner remembers (API) | `5898802` |
+| 15-04 | Every plan records what it asked; diagnostics measure planning again | `381ab15` |
+| 15-06 | The trip list becomes a grid of one-line rows (CutName built here) | `cb471b9`, fix `8aa9fb4` |
+| 15-05 | Marco sees what the planner already knew and can make it forget (screens) | `18b6ed4` |
+| 15-07 | Slice blocking in CI, screenshots spec, job 2 rebalance, cold perf runs, docs as built | this step |
+
+**Deviations.**
+
+| Where | What |
+|---|---|
+| 15-01 | Outside the file list: `bootstrap/app_factory.py` (passes `ProcessLegStore`), new `application/routing/process_leg_store.py`, `application/routing/facade.py` (exports; `RoadMapKey` from `domain/routing/leg_key`), `shape_store.py` (import), three planning unit test files (counts). |
+| 15-02 | Outside the file list: `test_server_start.py` (`/api/health` lists `leg_store`), head revision 0010 to 0011 in two persistence tests. The read and write failure warnings are tested at integration level with a real failing SQLite, not a unit fake. |
+| 15-03 | Outside the file list: `application/routing/facade.py`, `tests/golden/test_golden_order.py` (the remote check forgets every known road). The three routes live in `road_map_routes`, not `catalog_routes`. |
+| 15-04 | Outside the file list: registry field sets, the `_OneJob` reader double, `docs/product/kpi-contracts.yaml`, new `test_planning_again_contract.py` and `test_plan_request_job.py`. |
+| 15-06 | Run before 15-05 (orchestrator), so CutName is built here. "The S and E discs" e2e runs on a trip with no saved anchors; in Select mode the bulk bar replaces the filter, so "ticks survive a filter change" is no longer reachable. |
+| 8aa9fb4 | The trip grid's toolbar shrinks on a 390 px phone; its "N of M in plan" may be cut with "…". |
+| 15-05 | The run detail API carries no job counts, so the Roads row shows only for the run the page saw planned; a run opened later has no row. e2e counts share one store (places a few metres apart per test). `trip-workflow.spec.ts` (the no-Start hint) changed outside the file list; `road-map.spec.ts` not run locally (needs job 7's fixture volume). |
+| 15-07 | Outside the file list: the `test_slice_05.py` docstring (it said `@pending`), 15 test files gaining `heavy_property` marks (D370), `deploy/scripts/perf-pi.sh` and `tests/deploy/test_perf_pi_script.py` (D371). `known-roads.spec.ts` and `trip-grid.spec.ts` already held no `test.fixme`, so neither changed. |
+
+**15-07.** `@pending` removed from the feature's tag line (that line only); `--run-pending=slice-05` in PENDING_FLAGS;
+pins in `tests/ci/test_ci_workflow.py` prove the tag line, the flag, the comment, no `test.fixme` in
+`known-roads.spec.ts` and `trip-grid.spec.ts` and that job 7 runs the whole folder on both projects (RED before the
+edit, GREEN after). The 18 pytest scenarios block in job 2 and the `@ui` tests of both specs in job 7. Before them, the
+job-2 tests of 3 s or more moved to job 10 (D370), and `make perf-pi MODE=e2e` makes planner-perf forget its known roads
+before each cold run (D371). The screenshots spec `tests/e2e/slice-05-screenshots.spec.ts` (Pi gate evidence, real
+tiles) skips itself unless `SLICE_05_SCREENSHOTS` is set, which no workflow sets (pinned); it reads the address from
+`PLANNER_URL` and a household password from `PLANNER_BASIC_AUTH_USER` and `PLANNER_BASIC_AUTH_PASSWORD`, in memory
+only, and saves under `.data/e2e/slice-05/`. It makes one project of its own, follows the real planner's answer (D341:
+an `unreachable` plan has its failed items excluded and is planned again, at most 3 more times), excludes one more item
+and plans again from the page (the planning line is shot if caught, else the Details' Roads row shows the counts), then
+reads the trip afresh. It opens a Forget? on the Road map screen and always answers "Keep them": it never forgets a road.
+
+**Gates.**
+
+| Gate | Outcome |
+|---|---|
+| Refactor (L1-L4) | Not yet run. |
+| Adversarial review | Not yet run. |
+| Mutation | Not yet run. |
+| CI | Not yet run. |
+| Deploy | Not yet run. |
+| Pi gate | Not yet run (screenshots with `SLICE_05_SCREENSHOTS=1`; `make perf-pi MODE=e2e` now cold, D371). |
