@@ -18,13 +18,18 @@ from overland_planner.domain.routing.road_leg import LegTable, RoadPair
 ArcKind = Literal["road", "retrace", "forbidden"]
 
 
-def second_pass_pair(previous: CatalogItem, successor: CatalogItem, legs: LegTable) -> RoadPair | None:
-    """The pair entry(t) -> entry(j) to ask next: only for a retraceable track with no road from its exit."""
+def retrace_candidate(previous: CatalogItem, successor: CatalogItem) -> RoadPair | None:
+    """The pair entry(t) -> entry(j) a second pass may ask, whatever the first finds: only for a retraceable track."""
     if not isinstance(previous, TrackItem) or previous.entry == previous.exit:
         return None
+    return previous.entry, reached_at(successor)
+
+
+def second_pass_pair(previous: CatalogItem, successor: CatalogItem, legs: LegTable) -> RoadPair | None:
+    """The pair entry(t) -> entry(j) to ask next: only for a retraceable track with no road from its exit."""
     if legs.connected(left_at(previous), reached_at(successor)):
         return None
-    return previous.entry, reached_at(successor)
+    return retrace_candidate(previous, successor)
 
 
 def arc_kind(previous: CatalogItem, successor: CatalogItem, legs: LegTable) -> ArcKind:

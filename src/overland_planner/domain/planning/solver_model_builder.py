@@ -23,7 +23,7 @@ from typing import Any
 from overland_planner.domain.catalog.item import TrackItem
 from overland_planner.domain.catalog.project import Objective
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot, reached_at, road_between
-from overland_planner.domain.planning.retrace_rule import arc_kind, second_pass_pair
+from overland_planner.domain.planning.retrace_rule import arc_kind, retrace_candidate, second_pass_pair
 from overland_planner.domain.routing.road_leg import LegTable, RoadPair
 
 SINGLE_PHASE = "single_phase"  # W1 > W2 > road metres in one search (decision 18); two-phase is slices 06a/06b
@@ -119,6 +119,14 @@ class SolverModelBuilder:
     def required_pairs(self) -> tuple[RoadPair, ...]:
         """The road legs the model needs, one per arc."""
         return tuple(self._pair(origin, destination) for origin, destination in self._arcs())
+
+    def retrace_candidates(self) -> tuple[RoadPair, ...]:
+        """Every pair the second pass may ask, before the first pass is known: entry(t) -> entry(j) for each arc
+        t -> j with t retraceable. Each pair once, in arc order."""
+        asked = (
+            retrace_candidate(self._nodes[origin], self._nodes[destination]) for origin, destination in self._arcs()
+        )
+        return tuple(dict.fromkeys(pair for pair in asked if pair is not None))
 
     def retrace_pairs(self, first_pass: LegTable) -> tuple[RoadPair, ...]:
         """The second pass (ADR-017 section 2): entry(t) -> entry(j) for each arc t -> j whose first pair has no road,

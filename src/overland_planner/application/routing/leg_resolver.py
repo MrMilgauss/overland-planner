@@ -10,8 +10,8 @@ The `LegStore` port is the only memory of the legs found (D346): one batch read 
 road-map call, by `LegKey`, the pair rounded to 5 decimals with the road map's provider_id and profile (D244, D347).
 Only the key is rounded: the road map is asked with the raw coordinates. Within one job two raw pairs with one key
 are each asked, and a stored answer is served to a pair only when no other raw pair of the job has its key: a job's
-second resolve names the first's pairs (`alongside`), so that an answer for one point never stands for another point
-of the same job.
+first resolve names every pair its second may ask, and its second the first's pairs (`alongside`), so that an answer
+for one point never stands for another point of the same job.
 
 A pair the road map answers with no road at any level is kept as such: it is never asked again, and counts as found
 like any other leg. A pair it answers `OffNetwork` counts as found too and is a pair with no road in the table, but is
@@ -90,7 +90,7 @@ class LegResolver:
     ) -> LegTable:
         """A table that covers every pair; a road map failure, or one raised by `progress`, propagates. A job hands
         the `road_map` identity it read once at its start, so that its legs are kept under the identity of its run,
-        the trip's `project_id` for its usage, and on its second resolve the first's pairs (`alongside`); without an
+        the trip's `project_id` for its usage, and the other resolve's pairs (`alongside`); without an
         identity it is read now."""
         road_map = road_map or self.identity()
         roads = [pair for pair in dict.fromkeys(pairs) if _is_road(pair)]

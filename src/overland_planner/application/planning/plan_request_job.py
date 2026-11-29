@@ -318,8 +318,9 @@ class PlanRequestJob:
     def _resolve_legs(self, project: _PlannedProject, progress: PlanJobProgress) -> tuple[LegTable, int, LegsFound]:
         """The legs found so far are noted as they arrive, the cached ones before any road-map call (06-09). The second
         pass asks the retrace pairs once the first has come back (ADR-017 section 2); its pairs join the job's total
-        and its counts the first pass's, so that `new + cached = total` at the end. Answers the legs, the second
-        pass's pairs and both passes' counts."""
+        and its counts the first pass's, so that `new + cached = total` at the end. Each pass names the other's pairs
+        (`alongside`; for the first, every pair a second pass may ask), so that no stored answer of one raw point is
+        served to another point of the job. Answers the legs, the second pass's pairs and both passes' counts."""
         builder = SolverModelBuilder(project.snapshot)
         pairs = builder.required_pairs()
         first_found = LegsFound(0, 0, 0)
@@ -337,8 +338,15 @@ class PlanRequestJob:
             _note_legs(progress, _added(first_found, found))
 
         retries = _Retries(progress)
-        legs = self.legs.resolve(pairs, first_pass_heard, retries, road_map=project.road_map, project_id=project.id)
         known = set(pairs)
+        legs = self.legs.resolve(
+            pairs,
+            first_pass_heard,
+            retries,
+            road_map=project.road_map,
+            project_id=project.id,
+            alongside=builder.retrace_candidates(),  # the one-metre rule both ways (D347, D364)
+        )
         second = tuple(pair for pair in builder.retrace_pairs(legs) if pair not in known)
         if second:
             legs = legs.merged_with(

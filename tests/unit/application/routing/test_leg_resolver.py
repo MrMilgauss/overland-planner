@@ -14,14 +14,18 @@ Test Budget: 6 behaviors (the required legs come from the road map with distance
 asked once; a scripted road map answers its script on listed pairs and straight line x detour factor at 60 km/h
 elsewhere; a row that does not match its targets is refused, so no leg goes missing silently; the legs found are kept
 per road map in the store and reported, the held ones before any call, identical points never counted; a warm store
-answers the same table with nothing asked; the trip's usage of its roads is handed to the store) x 2 = 12; 8 used.
+answers the same table with nothing asked; the trip's usage of its roads is handed to the store; a stored answer is
+never served to a pair of the first look-up whose key a second look-up pair of the job shares, D347, D364) x 2 = 14;
+9 used.
 """
 
 from __future__ import annotations
 
+import hashlib
 import math
 from collections import Counter
 from collections.abc import Callable, Collection, Sequence
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -33,6 +37,8 @@ from overland_planner.application.planning.facade import FingerprintMemo, PlanJo
 from overland_planner.application.ports.routing_provider import RoutingObserver
 from overland_planner.application.routing.facade import LegResolver, LegsFound
 from overland_planner.domain.catalog.coordinate import Coordinate
+from overland_planner.domain.catalog.item import PoiItem, TrackItem
+from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
 from overland_planner.domain.planning.solver_model_builder import SolverModelBuilder
 from overland_planner.domain.routing.leg_key import LegKey
 from overland_planner.domain.routing.road_leg import LegTable, OffNetwork, RoadMeasure, RoadPair
@@ -41,7 +47,15 @@ from tests.common.fakes import FakeClock, InMemoryLegStore
 from tests.common.state_delta import assert_state_delta, set_to
 from tests.unit.application.planning.planning_doubles import InMemoryPlanning, RecordingRoadMap, job_when_ended
 from tests.unit.application.planning.scripted_tour_solver import ScriptedTourSolver
-from tests.unit.domain.planning.trips import POINT_PAIRS, POINTS, PROJECT, Trip, trips
+from tests.unit.domain.planning.trips import (
+    POINT_PAIRS,
+    POINTS,
+    PROJECT,
+    Trip,
+    canonical_file_of,
+    leg_table,
+    trips,
+)
 
 UNIVERSE = {"road_map.asked", "plan.legs"}
 Row = list[RoadMeasure]
@@ -537,3 +551,46 @@ def test_a_trip_resolve_hands_the_store_the_trip_usage_of_every_road_it_served_o
 
     stored = {pair for pair in pairs if pair[0] != pair[1] and not far & set(pair)}
     assert store.usage == {(PROJECT, identity, LegKey.of(identity, pair)) for pair in stored}
+
+
+# ------------------------------------------------------------- the one-metre rule across both look-ups (D347, D364)
+def _track(item_id: str, entry: Coordinate, exit_: Coordinate) -> TrackItem:
+    track = TrackItem(item_id, PROJECT, item_id, None, "original", "", 1, 2, entry, exit_, 5_000.0)
+    return replace(track, canonical_sha256=hashlib.sha256(canonical_file_of(track)).hexdigest())
+
+
+def _near_ends_trip() -> tuple[Trip, RoadPair, RoadPair]:
+    """Track `ridge` ends about 0.4 m from where track `pass` starts, so the road from `ridge`'s exit to the End and
+    the road from `pass`'s entry to the End have one key. No road leaves `pass`'s exit toward the End, so the second
+    look-up asks from `pass`'s entry (a retrace). Answers the trip, the first look-up's pair and the second's."""
+    start = PoiItem("start", PROJECT, "Casa Marco", Coordinate(45.0, 7.0))
+    end = PoiItem("end", PROJECT, "Briancon", Coordinate(45.4, 7.4))
+    pass_ = _track("pass", Coordinate(45.100001, 7.200001), Coordinate(45.3, 7.3))
+    ridge = _track("ridge", Coordinate(45.2, 7.1), Coordinate(45.100004, 7.200004))
+    places = [start.location, end.location, pass_.entry, pass_.exit, ridge.entry, ridge.exit]
+    leg_m = {(a, b): 1_000 + 7 * i for i, (a, b) in enumerate((a, b) for a in places for b in places if a != b)}
+    snapshot = ProjectSnapshot("start", "end", (start, end, pass_, ridge))
+    trip = Trip(snapshot, leg_table(leg_m), leg_m, start, end, (pass_, ridge))
+    return trip, (ridge.exit, end.location), (pass_.entry, end.location)
+
+
+def test_a_stored_answer_is_never_served_to_a_first_look_up_pair_whose_key_a_second_look_up_pair_of_the_job_has() -> (
+    None
+):
+    trip, first_pass_pair, second_pass_pair = _near_ends_trip()
+    pass_ = trip.items[0]
+    assert isinstance(pass_, TrackItem)
+    road_map = RecordingRoadMap(trip.leg_m, no_road=[(pass_.exit, trip.end.location)])
+    identity = (road_map.provider_id, road_map.profile)
+    assert LegKey.of(identity, first_pass_pair) == LegKey.of(identity, second_pass_pair)
+    planning = InMemoryPlanning()
+    planning.add_project(PROJECT, trip.snapshot)
+    resolver = LegResolver(road_map, InMemoryLegStore())
+    _plan_with(planning, trip, resolver, "solver")  # the store now holds the second look-up's answer under the key
+    asked_before = Counter(road_map.asked)
+
+    _plan_with(planning, trip, resolver, "solver")
+
+    asked = Counter(road_map.asked) - asked_before
+    assert asked[second_pass_pair] == 1
+    assert asked[first_pass_pair] == 1, "the first look-up was served the answer of a point 0.4 m away"
