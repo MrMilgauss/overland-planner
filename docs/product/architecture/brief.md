@@ -302,6 +302,7 @@ Tables (Alembic):
 - `leg_cache` (quantised from/to, provider_id, profile, level, reasons, distance_m, duration_s, link_m, levels_tried, geometry nullable, fetched_at)
 - `point_cache` (quantised point, provider_id, profile, snap_class, snap_distance_m, road point)
 - `leg_cache_project` (usage, for per-project clearing)
+- Slice 05 design (D348, migration 0011; ADR-007 Amendment 3, ADR-013 Amendment 6): `leg_cache` keyed (provider_id, profile, from/to as integers of 1e-5 degree) with `no_road`, distance, duration, level, reason; `leg_cache_project`; `leg_cache_clears`; road shapes stay in memory, the `geometry` column is deferred to a later slice (D350, revised D364); `point_cache`, `link_m` and `levels_tried` wait for slice 06b.
 
 Writes:
 - single process-wide write lock;
