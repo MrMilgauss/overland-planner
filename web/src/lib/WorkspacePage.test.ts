@@ -97,9 +97,9 @@ async function typeAPlace(name: string, lat: string, lon: string): Promise<void>
   );
 }
 
-async function setFromTheRow(place: string, choice: 'Set as start' | 'Set as end'): Promise<void> {
-  await fireEvent.click(screen.getByRole('button', { name: `Actions for ${place}` }));
-  await fireEvent.click(screen.getByRole('button', { name: choice }));
+/** The row's S or E disc (D357). */
+async function setFromTheRow(place: string, choice: 'Start' | 'End'): Promise<void> {
+  await fireEvent.click(screen.getByRole('button', { name: `${choice}: ${place}` }));
 }
 
 /** The trip list's entry for `name`. */
@@ -123,9 +123,8 @@ describe('Workspace page', () => {
     render(WorkspacePage, { props: { projectId: 'p1' } });
     await itemNamed('Briancon');
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Actions for Briancon' }));
-    await fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
-    await fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Remove Briancon' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Remove Briancon: yes' }));
 
     await vi.waitFor(() => expect(screen.queryByText('Briancon')).not.toBeInTheDocument());
     expect(writes(calls).map((c) => `${c.method} ${c.url}`)).toEqual([
@@ -197,10 +196,18 @@ describe('Workspace page', () => {
     render(WorkspacePage, { props: { projectId: 'p1' } });
     await itemNamed('Aosta');
 
-    await setFromTheRow('Casa Marco, Torino', 'Set as start');
-    await setFromTheRow('Casa Marco, Torino', 'Set as end');
+    await setFromTheRow('Casa Marco, Torino', 'Start');
+    await setFromTheRow('Casa Marco, Torino', 'End');
 
-    expect(await screen.findByText('End', { selector: '.tag' })).toBeInTheDocument();
+    await vi.waitFor(() =>
+      expect(screen.getByRole('button', { name: 'End: Casa Marco, Torino' })).not.toHaveAttribute(
+        'data-pending',
+      ),
+    );
+    expect(screen.getByRole('button', { name: 'End: Casa Marco, Torino' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     expect(writes(calls).map((c) => [c.method, c.url, JSON.parse(String(c.body))])).toEqual([
       ['PUT', '/api/projects/p1/anchors', { start_item_id: 'i1', end_item_id: 'i1' }],
     ]);
@@ -229,8 +236,8 @@ describe('Workspace page', () => {
       'PUT /api/projects/p1/anchors',
       'Only places (POIs) can be the Start or End',
       async () => {
-        await setFromTheRow('Casa Marco, Torino', 'Set as start');
-        await setFromTheRow('Casa Marco, Torino', 'Set as end');
+        await setFromTheRow('Casa Marco, Torino', 'Start');
+        await setFromTheRow('Casa Marco, Torino', 'End');
       },
     ],
   ])('shows the planner message verbatim when %s is refused', async (_case, call, message, act) => {
@@ -283,11 +290,11 @@ describe('Workspace page: what counts (slice 04, D330)', () => {
       calls.filter((c) => c.url === '/api/projects/p1/plan-runs').length;
     const before = runReads();
 
-    await fireEvent.click(screen.getByRole('switch', { name: 'In plan' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'In plan: Via del Sale' }));
 
     await vi.waitFor(() =>
-      expect(screen.getByRole('switch', { name: 'In plan' })).toHaveAttribute(
-        'aria-checked',
+      expect(screen.getByRole('button', { name: 'In plan: Via del Sale' })).toHaveAttribute(
+        'aria-pressed',
         'false',
       ),
     );
@@ -315,7 +322,9 @@ describe('Workspace page: what counts (slice 04, D330)', () => {
     expect(writes(calls).map((c) => [`${c.method} ${c.url}`, JSON.parse(String(c.body))])).toEqual([
       ['PATCH /api/projects/p1/items', { item_ids: ['i1', 'i2'], included: false }],
     ]);
-    await vi.waitFor(() => expect(screen.getAllByText('Excluded')).toHaveLength(2));
+    await vi.waitFor(() =>
+      expect(screen.getAllByRole('button', { name: /^In plan: /, pressed: false })).toHaveLength(2),
+    );
   });
 
   it("shows the planner's refusal of a list change in its words", async () => {
@@ -621,7 +630,7 @@ describe('Workspace page: coverage', () => {
     // the road map's own order, not the coverage's
     expect(await screen.findByText('Roads loaded for: Italy and Spain')).toBeInTheDocument();
     expect(screen.getByText('Map data: 27 November 2026')).toBeInTheDocument();
-    expect(screen.getByText('Outside road map')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Outside the road map' })).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -637,11 +646,11 @@ describe('Workspace page: coverage', () => {
     await typeAPlace('Chefchaouen', '35.1688', '-5.2636');
 
     expect(await screen.findByRole('alert')).toHaveTextContent(WARNING);
-    expect(screen.getByText('Outside road map')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Outside the road map' })).toBeInTheDocument();
     expect(coverageReads(calls)).toBe(2);
     await fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByText('Outside road map')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Outside the road map' })).toBeInTheDocument();
   });
 
   it('keeps a dismissed warning dismissed when a later reading fails and the next one still has the item outside', async () => {
@@ -661,11 +670,11 @@ describe('Workspace page: coverage', () => {
     await typeAPlace('Chefchaouen', '35.1688', '-5.2636');
     await fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
 
-    await setFromTheRow('Chefchaouen', 'Set as start');
-    await setFromTheRow('Chefchaouen', 'Set as end'); // this reading fails
+    await setFromTheRow('Chefchaouen', 'Start');
+    await setFromTheRow('Chefchaouen', 'End'); // this reading fails
     await vi.waitFor(() => expect(coverageReads(calls)).toBe(3));
-    await setFromTheRow('Chefchaouen', 'Set as start');
-    await setFromTheRow('Chefchaouen', 'Set as end'); // the next one has the item outside again
+    await setFromTheRow('Chefchaouen', 'Start');
+    await setFromTheRow('Chefchaouen', 'End'); // the next one has the item outside again
     await vi.waitFor(() => expect(coverageReads(calls)).toBe(4));
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -685,7 +694,7 @@ describe('Workspace page: coverage', () => {
 
     expect(await screen.findByText('Map coverage unknown')).toBeInTheDocument();
     expect(screen.queryByText(/Roads loaded for/)).not.toBeInTheDocument();
-    expect(screen.queryByText('Outside road map')).not.toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'Outside the road map' })).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -995,7 +1004,7 @@ describe('Workspace page while the road map changes', () => {
 
 // Slice 04 US-08 (D336): the ids the latest failed run could not reach go from the plan panel to the trip list.
 describe('Workspace page: what the last plan could not reach', () => {
-  it('tags the item the failed run names by id, and Exclude it sends one PATCH of that item', async () => {
+  it('marks the item the failed run names by id Not reached, and its in/out circle sends one PATCH of that item', async () => {
     const home = place('i0', 'Casa Marco, Torino', 'start_end');
     const giglio = place('i1', 'Isola del Giglio');
     const considered = [
@@ -1046,12 +1055,12 @@ describe('Workspace page: what the last plan could not reach', () => {
     render(WorkspacePage, { props: { projectId: 'p1' } });
     const list = await screen.findByRole('list', { name: 'Your trip' });
 
-    const exclude = await within(list).findByRole('button', { name: 'Exclude it' });
-    expect(within(list).getAllByText('Not reached')).toHaveLength(1);
-    await fireEvent.click(exclude);
+    expect(await within(list).findAllByRole('img', { name: 'Not reached' })).toHaveLength(1);
+    expect(within(list).queryByRole('button', { name: 'Exclude it' })).toBeNull();
+    await fireEvent.click(within(list).getByRole('button', { name: 'In plan: Isola del Giglio' }));
 
     await vi.waitFor(() =>
-      expect(within(list).queryByRole('button', { name: 'Exclude it' })).toBeNull(),
+      expect(within(list).queryByRole('img', { name: 'Not reached' })).toBeNull(),
     );
     expect(writes(calls).map((c) => [`${c.method} ${c.url}`, JSON.parse(String(c.body))])).toEqual([
       ['PATCH /api/projects/p1/items/i1', { included: false }],

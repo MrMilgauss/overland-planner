@@ -100,15 +100,16 @@ async function addPlaceOnTheForm(
   await expect(tripList(page).getByRole("listitem")).toHaveCount(before + 1);
 }
 
-// The row menu of a place: "Set as start" or "Set as end".
+// The S or E disc of a place's row (D357; was the row menu's "Set as start" / "Set as end").
 async function setFromTheRow(
   page: Page,
   place: string,
   choice: "Set as start" | "Set as end",
 ): Promise<void> {
-  const row = tripList(page).getByRole("listitem").filter({ hasText: place });
-  await row.getByRole("button", { name: `Actions for ${place}` }).click();
-  await page.getByRole("button", { name: choice }).click();
+  const role = choice === "Set as start" ? "Start" : "End";
+  await tripList(page)
+    .getByRole("button", { name: `${role}: ${place}`, exact: true })
+    .click();
 }
 
 async function newProject(
@@ -137,7 +138,7 @@ async function seedTrip(
     if (options.start !== false) {
       await setFromTheRow(page, TORINO, "Set as start");
       await setFromTheRow(page, TORINO, "Set as end");
-      await expect(tripList(page).getByText("not saved yet")).toHaveCount(0);
+      await expect(tripList(page).locator("[data-pending]")).toHaveCount(0);
     }
   }
 }
@@ -241,35 +242,38 @@ test("Start and End are set on a place in the list", async ({
   const row = (name: string): Locator =>
     tripList(page).getByRole("listitem").filter({ hasText: name });
 
+  const startDisc = tripList(page).getByRole("button", {
+    name: `Start: ${TORINO}`,
+  });
+  const endDisc = tripList(page).getByRole("button", {
+    name: `End: ${TORINO}`,
+  });
   await setFromTheRow(page, TORINO, "Set as start");
-  await expect(row(TORINO).getByText("Start", { exact: true })).toBeVisible();
-  await expect(row(TORINO).getByText("not saved yet")).toBeVisible();
+  await expect(startDisc).toHaveAttribute("aria-pressed", "true");
+  await expect(startDisc).toHaveAttribute("data-pending", "true");
   expect(await anchors(), "nothing is sent until both are chosen").toEqual([
     null,
     null,
   ]);
 
   await setFromTheRow(page, TORINO, "Set as end");
-  await expect(row(TORINO).getByText("Start", { exact: true })).toBeVisible();
-  await expect(row(TORINO).getByText("End", { exact: true })).toBeVisible();
-  await expect(row(TORINO).getByText("not saved yet")).toHaveCount(0);
+  await expect(startDisc).toHaveAttribute("aria-pressed", "true");
+  await expect(endDisc).toHaveAttribute("aria-pressed", "true");
+  await expect(row(TORINO).locator("[data-pending]")).toHaveCount(0);
   await expect.poll(anchors).toContain("start_end");
 
-  // A trail has a menu too, with Remove alone: no Start or End.
-  await row("Assietta")
-    .getByRole("button", { name: /^Actions for/ })
-    .click();
-  await expect(page.locator("[id^='actions-']").getByRole("button")).toHaveText(
-    ["Remove"],
-  );
-  await page.keyboard.press("Escape");
+  // A trail has S and E discs that cannot be pressed: no Start or End (D357).
+  for (const role of ["Start", "End"])
+    await expect(
+      row("Assietta").getByRole("button", { name: new RegExp(`^${role}: `) }),
+    ).toHaveAttribute("aria-disabled", "true");
   await expect(
     page.getByRole("button", { name: "Set Start and End" }),
   ).toHaveCount(0);
   await expect(page.getByLabel("Start", { exact: true })).toHaveCount(0);
 });
 
-test("The last row's menu is fully visible and leaves the Plan for switch uncovered", async ({
+test("The last row's buttons are fully visible and leave the Plan for switch uncovered", async ({
   page,
 }, testInfo) => {
   test.setTimeout(120_000);
@@ -278,30 +282,22 @@ test("The last row's menu is fully visible and leaves the Plan for switch uncove
   const lastRow = tripList(page).getByRole("listitem").last();
   await expect(lastRow).toContainText(TORINO);
 
+  // The ⋯ menu went with the grid (D357, D358): the last row's own buttons are what must stay in view.
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    await lastRow
-      .getByRole("button", { name: `Actions for ${TORINO}` })
-      .click();
-    const menu = page.locator("[id^='actions-']");
-    await expect(menu.getByRole("button")).toHaveText([
-      "Set as start",
-      "Set as end",
-      "Remove",
-    ]);
-    await menu.scrollIntoViewIfNeeded();
-    for (const button of await menu.getByRole("button").all())
+    const buttons = lastRow.getByRole("button");
+    await expect(buttons).toHaveCount(4);
+    await lastRow.scrollIntoViewIfNeeded();
+    for (const button of await buttons.all())
       await expect(button, `${width} px`).toBeInViewport({ ratio: 1 });
-    const menuBox = (await menu.boundingBox())!;
+    const rowBox = (await lastRow.boundingBox())!;
     const switchBox = (await page
       .getByRole("group", { name: "Plan for" })
       .boundingBox())!;
     expect(
-      menuBox.y + menuBox.height <= switchBox.y + 0.5,
-      `the menu ends above the Plan for switch at ${width} px`,
+      rowBox.y + rowBox.height <= switchBox.y + 0.5,
+      `the last row ends above the Plan for switch at ${width} px`,
     ).toBe(true);
-    await page.keyboard.press("Escape");
-    await expect(menu).toHaveCount(0);
   }
 });
 
@@ -411,17 +407,17 @@ test("Removing a trail takes it off the list and the map", async ({
     .getByRole("listitem")
     .filter({ hasText: "Assietta" });
 
-  await trail.getByRole("button", { name: /^Actions for/ }).click();
-  await trail.getByRole("button", { name: "Remove", exact: true }).click();
-  await expect(trail).toContainText(
-    "Remove 'Strada dell'Assietta' from the trip?",
-  );
-  await trail.getByRole("button", { name: "Cancel" }).click();
+  // The bin asks in place (D357): Keep leaves the trail, yes removes it.
+  const assiettaBin = trail
+    .getByRole("button", { name: /^Remove Strada/ })
+    .first();
+  await assiettaBin.click();
+  await expect(trail).toContainText("Remove?");
+  await trail.getByRole("button", { name: /^Keep / }).click();
   await expect(trail).toHaveCount(1);
 
-  // Cancel leaves the menu open on its choices.
-  await trail.getByRole("button", { name: "Remove", exact: true }).click();
-  await trail.getByRole("button", { name: "Remove", exact: true }).click();
+  await assiettaBin.click();
+  await trail.getByRole("button", { name: /: yes$/ }).click();
 
   await expect(tripList(page).getByRole("listitem")).toHaveCount(1);
   await expect(tripList(page)).not.toContainText("Assietta");

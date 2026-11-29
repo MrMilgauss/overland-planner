@@ -118,15 +118,16 @@ const ALGARVE_GPX = `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" cr
   .map(([lat, lon]) => `<trkpt lat="${lat}" lon="${lon}"></trkpt>`)
   .join("")}</trkseg></trk></gpx>`;
 
-// The row menu of a place: "Set as start" or "Set as end".
+// The S or E disc of a place's row (D357; was the row menu's "Set as start" / "Set as end").
 async function setFromTheRow(
   page: Page,
   place: string,
   choice: "Set as start" | "Set as end",
 ): Promise<void> {
-  const row = tripList(page).getByRole("listitem").filter({ hasText: place });
-  await row.getByRole("button", { name: `Actions for ${place}` }).click();
-  await page.getByRole("button", { name: choice }).click();
+  const role = choice === "Set as start" ? "Start" : "End";
+  await tripList(page)
+    .getByRole("button", { name: `${role}: ${place}`, exact: true })
+    .click();
 }
 
 const projectIdOf = (url: string): string =>
@@ -541,12 +542,14 @@ test("A trail outside the map is warned at add time and on its row, and kept", a
   await expect(page.getByRole("alert")).toContainText(
     `algarve is outside the planner's road map (${regions})`,
   );
-  // And the trail stays in the list with an "Outside road map" tag on its row
+  // And the trail stays in the list with the "Outside the road map" status icon on its row (D357)
   const row = tripList(page)
     .getByRole("listitem")
     .filter({ hasText: "algarve" });
   await expect(row).toHaveCount(1);
-  await expect(row).toContainText("Outside road map");
+  await expect(
+    row.getByRole("img", { name: "Outside the road map" }),
+  ).toHaveCount(1);
 });
 
 // @US-28 @ui @edge
@@ -599,7 +602,9 @@ test("A place outside the map is warned when added by a click on the map", async
     .getByRole("listitem")
     .filter({ hasText: "Chefchaouen" });
   await expect(row).toHaveCount(1);
-  await expect(row).toContainText("Outside road map");
+  await expect(
+    row.getByRole("img", { name: "Outside the road map" }),
+  ).toHaveCount(1);
 });
 
 // @US-28 @ui @edge
@@ -621,13 +626,17 @@ test("A place outside the map is warned when added by typed coordinates", async 
   );
   const row = tripList(page).getByRole("listitem").filter({ hasText: "Lagos" });
   await expect(row).toHaveCount(1);
-  await expect(row).toContainText("Outside road map");
+  await expect(
+    row.getByRole("img", { name: "Outside the road map" }),
+  ).toHaveCount(1);
   // the warning is shown once: dismissed, it does not come back when another place is added
   await page.getByRole("button", { name: "Dismiss" }).click();
   await expect(page.getByRole("alert")).toHaveCount(0);
   await addPlaceOnTheForm(page, "Cadaques", "42.2889", "3.2776");
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await expect(row).toContainText("Outside road map");
+  await expect(
+    row.getByRole("img", { name: "Outside the road map" }),
+  ).toHaveCount(1);
 });
 
 // @US-28 @ui
@@ -643,7 +652,9 @@ test("A place inside the map shows no warning", async ({ page }, testInfo) => {
   // Then no warning is shown, at add time or on its row
   await expect(page.getByText("Roads loaded for:")).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await expect(page.getByText("Outside road map")).toHaveCount(0);
+  await expect(
+    page.getByRole("img", { name: "Outside the road map" }),
+  ).toHaveCount(0);
 });
 
 // @US-28 @ui @error
@@ -730,7 +741,9 @@ test("Without knowledge of the loaded map the page does not invent warnings", as
   await expect(page.getByText("Roads loaded for")).toHaveCount(0);
   // And it shows no outside-the-map warning or tag for any item
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await expect(page.getByText("Outside road map")).toHaveCount(0);
+  await expect(
+    page.getByRole("img", { name: "Outside the road map" }),
+  ).toHaveCount(0);
 });
 
 // @US-28 @ui @edge
@@ -945,7 +958,9 @@ test("A result outside the road map is added with the warning", async ({
   );
   const row = tripList(page).getByRole("listitem").filter({ hasText: "Lagos" });
   await expect(row).toHaveCount(1);
-  await expect(row).toContainText("Outside road map");
+  await expect(
+    row.getByRole("img", { name: "Outside the road map" }),
+  ).toHaveCount(1);
 });
 
 // @US-29 @ui @edge

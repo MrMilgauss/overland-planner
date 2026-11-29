@@ -1,7 +1,9 @@
 # Slice 04 - the consideration list, nothing silently dropped. US-07a (J-03), US-07b (J-05), US-08 (J-05).
 # Executable SSOT (D140). HC-3, HC-4 (stale part), A-3, FR-4.1-4.5, FR-6.3, FR-8.2 (revised).
-# Words on screen are the owner's (D329): "In plan" / "Excluded", "Select", "Exclude", "Include", "Done", the anchor
-# line, "Unconfirmed roads: N", "Not reached" / "Exclude it", "Find an item". API D330, report D331, numbering D332.
+# Words on screen are the owner's (D329), drawn as the slice 05 grid (D357, D358): the in/out circle ("In plan: <name>",
+# dashed when Excluded), the anchor's lock with the anchor line as its tooltip, "Select", "Exclude", "Include", "Done",
+# "Unconfirmed roads: N", the status icon "Not reached" (the circle excludes it), "Find an item". API D330, report D331,
+# numbering D332.
 # The trip is "Alpi Occidentali giugno 2027": 12 items, 5 tracks and 7 POIs, "Casa Marco, Torino" is Start and End.
 # Binding: test_slice_04.py (every scenario without @ui) and tests/e2e/consideration-list.spec.ts (@ui, test.fixme).
 # Glossary: "Stale" is the planner's word for the screen's "Out of date" (12b, D284).
@@ -26,8 +28,8 @@ Feature: Every item accounted for
   Scenario: Start and End cannot be excluded
     Given "Casa Marco, Torino" is Start and End of "Alpi Occidentali giugno 2027"
     When Marco looks at the row "Casa Marco, Torino"
-    Then it has no "In plan" switch
-    And he sees "Start and End are always in the plan. Set another Start or End to exclude this one."
+    Then it has no in/out circle but the lock
+    And the lock's tooltip reads "Start and End are always in the plan. Set another Start or End to exclude this one."
 
   @US-07a @J-03 @HC-2 @technical @error @driving_port
   Scenario: Excluding Start or End is refused even when asked directly
@@ -102,15 +104,15 @@ Feature: Every item accounted for
     Given "Via del Sale" and "Colle del Sommeiller" are Excluded
     When Marco opens "Build the trip"
     Then the filter reads "All 12", "Trails 5" and "Places 7"
-    And the count line reads "10 of 12 in the plan"
-    And with Trails chosen it reads "3 of 5 trails in the plan"
+    And the count line reads "10 of 12 in plan"
+    And with Trails chosen it reads "3 of 5 trails in plan"
 
   @US-07a @J-03 @HC-4 @ui
   Scenario: The switch takes an item out of the plan and back
     Given plan run #3 of "Alpi Occidentali giugno 2027" is up to date
-    When Marco turns the "In plan" switch of "Via del Sale" off
-    Then the row of "Via del Sale" reads "Excluded"
-    And turning it on again reads "In plan"
+    When Marco presses the in/out circle of "Via del Sale"
+    Then its circle is dashed with the tooltip "Include in the plan"
+    And pressing it again fills it with the tooltip "Exclude from the plan"
 
   @US-07a @J-03 @HC-4 @ui
   Scenario: Marco excludes three trails at once and the bar says so
@@ -118,13 +120,13 @@ Feature: Every item accounted for
     And he has ticked "Colle del Sommeiller", "Maira-Varaita ridge" and "Jafferau loop"
     When he chooses "Exclude"
     Then the bar reads "3 excluded" until he chooses "Done"
-    And the three rows read "Excluded"
+    And the three rows' circles are dashed
     And no other row has changed
 
   @US-07a @J-03 @HC-4 @edge @ui
   Scenario: A change marks the route Out of date and no plan starts
     Given plan run #3 of "Alpi Occidentali giugno 2027" is up to date
-    When Marco turns the "In plan" switch of "Via del Sale" off
+    When Marco presses the in/out circle of "Via del Sale"
     Then the route reads "Out of date" with "Plan the route" as the main action
     And no plan is being made
 
@@ -132,7 +134,7 @@ Feature: Every item accounted for
   Scenario: While a plan is being made the list cannot be changed
     Given Marco has pressed "Plan the route" and the plan is still being made
     When he looks at the item list
-    Then no row has an "In plan" switch
+    Then no row has an in/out circle
     And "Select" is not offered
 
   @US-07a @J-03 @error @ui
@@ -245,7 +247,7 @@ Feature: Every item accounted for
     Given plan run #4 was computed with "Via del Sale" and "Colle del Sommeiller" Excluded
     When Giulia opens "Build the trip" and then "Your route" on her phone
     Then neither page scrolls sideways
-    And every "In plan" switch can be tapped
+    And every in/out circle can be tapped
 
   # ===================== US-08 Unreachable item named (J-05, HC-3, FR-8.2) =====================
 
@@ -313,5 +315,5 @@ Feature: Every item accounted for
   Scenario: An item the last plan could not reach is tagged and excluded with one click
     Given plan run #6 failed because of "Isola del Giglio"
     When Marco opens "Build the trip"
-    Then the row of "Isola del Giglio" carries "Not reached" and the button "Exclude it"
-    And choosing "Exclude it" makes the row read "Excluded" and the route "Out of date"
+    Then the row of "Isola del Giglio" shows the status icon "Not reached"
+    And pressing its in/out circle makes the circle dashed and the route "Out of date"

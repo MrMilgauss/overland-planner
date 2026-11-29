@@ -7,10 +7,11 @@
 // webkit-iphone14 (390 px) against the packaged planner on PLANNER_URL, which plans on the offline road map, as
 // trip-workflow.spec.ts (slice 12b). A test meant for one width skips itself on the other project.
 //
-// Words are the owner's (D329): the switch "In plan" / "Excluded", "Select", "Exclude", "Include", "Done", the bar's
-// "N excluded" / "N included", the anchor line, the filter "All N" / "Trails N" / "Places N", "N of M in the plan",
-// "What this plan included" / "What plan #N considered", "Unconfirmed roads: N", "Find an item", "Not reached" with
-// "Exclude it", "Stop <n>" as the map's discs (D332).
+// Words are the owner's (D329), drawn as the slice 05 grid (D357, D358): the in/out circle "In plan: <name>"
+// (aria-pressed), the anchor's lock with the anchor line as its tooltip, "Select", "Exclude", "Include", "Done", the bulk
+// bar's "N excluded" / "N included", the filter "All N" / "Trails N" / "Places N", "N of M in plan", "What this plan
+// included" / "What plan #N considered", "Unconfirmed roads: N", "Find an item", the status icon "Not reached" (the
+// circle excludes it), "Stop <n>" as the map's discs (D332).
 //
 // Seeding: each test makes its own project through the page and `page.request` to the planner's own API (the 12-item
 // trip of the feature: the five trail files of tests/acceptance/overland_route_planner_mvp/fixtures/gpx and seven
@@ -148,7 +149,7 @@ const tripList = (page: Page): Locator =>
 const rowOf = (page: Page, name: string): Locator =>
   tripList(page).getByRole("listitem").filter({ hasText: name });
 const switchOf = (page: Page, name: string): Locator =>
-  rowOf(page, name).getByRole("switch", { name: "In plan" });
+  tripList(page).getByRole("button", { name: `In plan: ${name}`, exact: true });
 
 // W4 without a race (as trip-workflow.spec.ts): the planner's real answer at `address` is read once now, changed, and
 // every later GET matching `pattern` is fulfilled with that copy; the handler never fetches.
@@ -201,11 +202,14 @@ test("Start and End cannot be excluded", async ({ page }, testInfo) => {
 
   // Given "Casa Marco, Torino" is Start and End of "Alpi Occidentali giugno 2027"
   // When Marco looks at the row "Casa Marco, Torino"
-  // Then it has no "In plan" switch
-  // And he sees ANCHOR_LINE on that row
-  const home = rowOf(page, HOME);
-  await expect(home).toContainText(ANCHOR_LINE);
-  await expect(home.getByRole("switch")).toHaveCount(0);
+  // Then it has no in/out circle but the lock (D357)
+  // And ANCHOR_LINE is the lock's tooltip
+  const lock = tripList(page).getByRole("button", {
+    name: `${HOME}: always in the plan`,
+  });
+  await expect(lock).toHaveAttribute("aria-disabled", "true");
+  await expect(lock).toHaveAccessibleDescription(ANCHOR_LINE);
+  await expect(switchOf(page, HOME)).toHaveCount(0);
   await expect(switchOf(page, "Via del Sale")).toHaveCount(1);
 });
 
@@ -221,8 +225,11 @@ test("Marco filters the list to tracks only", async ({ page }, testInfo) => {
   await page.getByRole("radio", { name: "Trails 5" }).check();
   const rows = tripList(page).getByRole("listitem");
   await expect(rows).toHaveCount(5);
-  for (const row of await rows.all()) await expect(row).toContainText("Trail");
-  await expect(tripList(page)).not.toContainText("Place");
+  for (const row of await rows.all())
+    await expect(row.getByRole("img", { name: "Trail" })).toHaveCount(1);
+  await expect(tripList(page).getByRole("img", { name: "Place" })).toHaveCount(
+    0,
+  );
   await expect(tripList(page)).not.toContainText(HOME);
 });
 
@@ -236,16 +243,16 @@ test("The filter and the count line say how many are in the plan", async ({
   // Given "Via del Sale" and "Colle del Sommeiller" are Excluded
   // When Marco opens "Build the trip"
   // Then the filter reads "All 12", "Trails 5" and "Places 7"
-  // And the count line reads "10 of 12 in the plan"
-  // And with Trails chosen it reads "3 of 5 trails in the plan"
+  // And the count line reads "10 of 12 in plan"
+  // And with Trails chosen it reads "3 of 5 trails in plan"
   await exclude(page, trip, ["Via del Sale", "Colle del Sommeiller"]);
   await openTrip(page, testInfo, trip);
   await expect(page.getByRole("radio", { name: "All 12" })).toBeChecked();
   await expect(page.getByRole("radio", { name: "Trails 5" })).toBeVisible();
   await expect(page.getByRole("radio", { name: "Places 7" })).toBeVisible();
-  await expect(page.getByText("10 of 12 in the plan")).toBeVisible();
+  await expect(page.getByText("10 of 12 in plan")).toBeVisible();
   await page.getByRole("radio", { name: "Trails 5" }).check();
-  await expect(page.getByText("3 of 5 trails in the plan")).toBeVisible();
+  await expect(page.getByText("3 of 5 trails in plan")).toBeVisible();
 });
 
 test("The switch takes an item out of the plan and back", async ({
@@ -257,20 +264,17 @@ test("The switch takes an item out of the plan and back", async ({
   await openTrip(page, testInfo, trip);
 
   // Given plan run #3 of "Alpi Occidentali giugno 2027" is up to date
-  // When Marco turns the "In plan" switch of "Via del Sale" off (role="switch", aria-checked, 44 px target)
-  // Then the row of "Via del Sale" reads "Excluded"
-  // And turning it on again reads "In plan"
+  // When Marco presses the in/out circle of "Via del Sale" (aria-pressed, D357)
+  // Then the circle says "Include in the plan"
+  // And pressing it again says "Exclude from the plan"
   const toggle = switchOf(page, "Via del Sale");
-  await expect(toggle).toHaveAttribute("aria-checked", "true");
-  const box = (await toggle.boundingBox())!;
-  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-checked", "false");
-  await expect(rowOf(page, "Via del Sale")).toContainText("Excluded");
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(toggle).toHaveAccessibleDescription("Include in the plan");
   await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-checked", "true");
-  await expect(rowOf(page, "Via del Sale")).toContainText("In plan");
-  await expect(rowOf(page, "Via del Sale")).not.toContainText("Excluded");
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(toggle).toHaveAccessibleDescription("Exclude from the plan");
 });
 
 test("Marco excludes three trails at once and the bar says so", async ({
@@ -282,10 +286,11 @@ test("Marco excludes three trails at once and the bar says so", async ({
   await openTrip(page, testInfo, trip);
 
   // Given Marco has chosen "Select"
-  // And he has ticked "Colle del Sommeiller", "Maira-Varaita ridge" and "Jafferau loop" (the ticks survive a filter)
+  // And he has ticked "Colle del Sommeiller", "Maira-Varaita ridge" and "Jafferau loop" (the bulk bar takes the
+  //   toolbar's line in Select mode, D357: no filter change while ticking)
   // When he chooses "Exclude"
   // Then the bar reads "3 excluded" until he chooses "Done"
-  // And the three rows read "Excluded"
+  // And the three circles are dashed (aria-pressed false)
   // And no other row has changed
   const three = [
     "Colle del Sommeiller",
@@ -294,24 +299,21 @@ test("Marco excludes three trails at once and the bar says so", async ({
   ];
   await page.getByRole("button", { name: "Select", exact: true }).click();
   await expect(rowOf(page, HOME).getByRole("checkbox")).toHaveCount(0);
-  await rowOf(page, three[0]).getByRole("checkbox").check();
-  await page.getByRole("radio", { name: "Trails 5" }).check();
-  await rowOf(page, three[1]).getByRole("checkbox").check();
-  await rowOf(page, three[2]).getByRole("checkbox").check();
-  await page.getByRole("radio", { name: "All 12" }).check();
+  for (const name of three)
+    await page.getByRole("checkbox", { name: `Select ${name}` }).check();
   await expect(rowOf(page, three[0]).getByRole("checkbox")).toBeChecked();
   await expect(page.getByText("3 selected")).toBeVisible();
   await page.getByRole("button", { name: "Exclude", exact: true }).click();
   await expect(page.getByText("3 excluded")).toBeVisible();
   for (const name of three)
-    await expect(rowOf(page, name)).toContainText("Excluded");
+    await expect(switchOf(page, name)).toHaveAttribute("aria-pressed", "false");
   await expect(
-    tripList(page).getByText("Excluded", { exact: true }),
+    tripList(page).getByRole("button", { name: /^In plan: /, pressed: false }),
   ).toHaveCount(3);
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await expect(page.getByText("3 excluded")).toHaveCount(0);
   await expect(switchOf(page, "Via del Sale")).toHaveAttribute(
-    "aria-checked",
+    "aria-pressed",
     "true",
   );
 });
@@ -326,14 +328,14 @@ test("A change marks the route Out of date and no plan starts", async ({
   await openTrip(page, testInfo, trip, false);
 
   // Given plan run #3 of "Alpi Occidentali giugno 2027" is up to date
-  // When Marco turns the "In plan" switch of "Via del Sale" off
+  // When Marco presses the in/out circle of "Via del Sale"
   // Then the route reads "Out of date" with "Plan the route" as the main action
   // And no plan is being made (the planner's plan runs, read with page.request, are still #1 to #3)
   await page.getByRole("button", { name: "Edit trip" }).click();
   await expect(tripList(page).getByRole("listitem")).toHaveCount(12);
   await switchOf(page, "Via del Sale").click();
   await expect(switchOf(page, "Via del Sale")).toHaveAttribute(
-    "aria-checked",
+    "aria-pressed",
     "false",
   );
   await expect(page.locator("[data-plan-state]")).toHaveText(
@@ -358,17 +360,14 @@ test("While a plan is being made the list cannot be changed", async ({
   // W4: the plan job answers "solving" (read once, rewritten, fulfilled)
   // Given Marco has pressed "Plan the route" and the plan is still being made
   // When he looks at the item list
-  // Then no row has an "In plan" switch
+  // Then no row has an in/out circle (no row button at all, D357)
   // And "Select" is not offered
   await page.getByRole("button", { name: "Plan the route" }).click();
   await expect(page.getByRole("region", { name: "Planning" })).toBeVisible();
   await expect(tripList(page).getByRole("listitem")).toHaveCount(12);
-  await expect(tripList(page).getByRole("switch")).toHaveCount(0);
+  await expect(tripList(page).getByRole("button")).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Select", exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    tripList(page).getByRole("button", { name: /^Actions for/ }),
   ).toHaveCount(0);
 });
 
@@ -379,17 +378,16 @@ test("Cancelling a removal keeps the item", async ({ page }, testInfo) => {
   await openTrip(page, testInfo, trip);
 
   // Given "Colle del Sommeiller" is in the item list of "Alpi Occidentali giugno 2027"
-  // When Marco cancels the removal of "Colle del Sommeiller" (the row menu's confirmation)
+  // When Marco cancels the removal of "Colle del Sommeiller" (the bin's in-place "Remove?", Keep)
   // Then "Colle del Sommeiller" is still in the item list
   const name = "Colle del Sommeiller";
   await rowOf(page, name)
-    .getByRole("button", { name: `Actions for ${name}` })
+    .getByRole("button", { name: `Remove ${name}`, exact: true })
     .click();
-  await rowOf(page, name).getByRole("button", { name: "Remove" }).click();
-  await expect(rowOf(page, name)).toContainText(
-    `Remove '${name}' from the trip?`,
-  );
-  await rowOf(page, name).getByRole("button", { name: "Cancel" }).click();
+  await expect(rowOf(page, name)).toContainText("Remove?");
+  await rowOf(page, name)
+    .getByRole("button", { name: `Keep ${name}` })
+    .click();
   await expect(rowOf(page, name)).toHaveCount(1);
   await expect(tripList(page).getByRole("listitem")).toHaveCount(12);
 });
@@ -558,7 +556,7 @@ test("On a phone the list and the report fit without sideways scrolling", async 
   // Given plan run #4 was computed with "Via del Sale" and "Colle del Sommeiller" Excluded
   // When Giulia opens "Build the trip" and then "Your route" on her 390 px wide iPhone
   // Then neither page scrolls sideways (document scrollWidth <= viewport width)
-  // And every "In plan" switch can be tapped (at least 44 x 44 px)
+  // And every in/out circle can be tapped (at least 36 x 40 px, D357)
   await expect(
     reportOf(page, "What this plan included").getByRole("listitem"),
   ).toHaveCount(12);
@@ -566,11 +564,12 @@ test("On a phone the list and the report fit without sideways scrolling", async 
   await page.getByRole("button", { name: "Edit trip" }).click();
   await expect(tripList(page).getByRole("listitem")).toHaveCount(12);
   await expectNoSidewaysScroll(page);
-  const switches = tripList(page).getByRole("switch", { name: "In plan" });
+  const switches = tripList(page).getByRole("button", { name: /^In plan: / });
   await expect(switches).toHaveCount(11);
   for (const toggle of await switches.all()) {
     const box = (await toggle.boundingBox())!;
-    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    expect(Math.round(box.width)).toBeGreaterThanOrEqual(36);
+    expect(Math.round(box.height)).toBeGreaterThanOrEqual(40);
   }
 });
 
@@ -687,18 +686,20 @@ test("An item the last plan could not reach is tagged and excluded with one clic
   // W4: as above, the latest run names "Isola del Giglio" as unreachable
   // Given plan run #6 failed because of "Isola del Giglio"
   // When Marco opens "Build the trip"
-  // Then the row of "Isola del Giglio" carries "Not reached" and the button "Exclude it"
-  // And choosing "Exclude it" makes the row read "Excluded" and the route "Out of date"
+  // Then the row of "Isola del Giglio" carries the status icon "Not reached" (D357: no "Exclude it" button)
+  // And pressing its in/out circle excludes it and the route reads "Out of date"
   await expect(tripList(page).getByRole("listitem")).toHaveCount(13);
   const island = rowOf(page, ISLAND);
-  await expect(island).toContainText("Not reached");
+  await expect(island.getByRole("img", { name: "Not reached" })).toHaveCount(1);
   await expect(
-    tripList(page).getByText("Not reached", { exact: true }),
+    tripList(page).getByRole("img", { name: "Not reached" }),
   ).toHaveCount(1);
-  await island.getByRole("button", { name: "Exclude it" }).click();
-  await expect(switchOf(page, ISLAND)).toHaveAttribute("aria-checked", "false");
-  await expect(island).toContainText("Excluded");
-  await expect(island).not.toContainText("Not reached");
+  await expect(island.getByRole("button", { name: "Exclude it" })).toHaveCount(
+    0,
+  );
+  await switchOf(page, ISLAND).click();
+  await expect(switchOf(page, ISLAND)).toHaveAttribute("aria-pressed", "false");
+  await expect(island.getByRole("img", { name: "Not reached" })).toHaveCount(0);
   await expect(page.locator("[data-plan-state]")).toHaveText(
     /Out of date, plan again/,
   );

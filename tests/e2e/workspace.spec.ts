@@ -2,7 +2,7 @@
 // NON-SSOT UI regression check: every slice-01a scenario drives the HTTP API; this one has Marco in a browser.
 // Single example by design (E2E level): the trail is the synthetic assietta.gpx of the acceptance fixtures.
 import path from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const ASSIETTA =
   "../acceptance/overland_route_planner_mvp/fixtures/gpx/assietta.gpx";
@@ -29,16 +29,18 @@ async function addPlace(
   await form.getByRole("button", { name: "Add" }).click();
 }
 
+// The S or E disc of the place's row (D357; was the ⋯ menu).
 async function setFromTheRow(
   page: Page,
   place: string,
-  choice: string,
+  role: "Start" | "End",
 ): Promise<void> {
   await itemRow(page, place)
-    .getByRole("button", { name: `Actions for ${place}` })
+    .getByRole("button", { name: `${role}: ${place}`, exact: true })
     .click();
-  await page.getByRole("button", { name: choice }).click();
 }
+const disc = (page: Page, place: string, role: "Start" | "End"): Locator =>
+  itemRow(page, place).getByRole("button", { name: `${role}: ${place}` });
 
 test("Marco creates a project, imports a trail, adds a POI and sets Start and End in the browser", async ({
   page,
@@ -57,7 +59,9 @@ test("Marco creates a project, imports a trail, adds a POI and sets Start and En
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await page.getByRole("button", { name: "Upload GPX trails" }).click();
   await (await chooser).setFiles(path.join(testInfo.project.testDir, ASSIETTA));
-  await expect(itemRow(page, "Strada dell'Assietta")).toContainText("Trail");
+  await expect(
+    itemRow(page, "Strada dell'Assietta").getByRole("img", { name: "Trail" }),
+  ).toHaveCount(1);
 
   await addPlace(page, "Briancon", "144.8990", "6.6430");
   await expect(page.getByRole("alert")).toHaveText(
@@ -67,23 +71,28 @@ test("Marco creates a project, imports a trail, adds a POI and sets Start and En
   await expect(itemRow(page, "Briancon")).toHaveCount(0);
 
   await addPlace(page, "Casa Marco, Torino", "45.0703", "7.6869");
-  await expect(itemRow(page, "Casa Marco, Torino")).toContainText("Place");
+  await expect(
+    itemRow(page, "Casa Marco, Torino").getByRole("img", { name: "Place" }),
+  ).toHaveCount(1);
 
-  await setFromTheRow(page, "Casa Marco, Torino", "Set as start");
-  await setFromTheRow(page, "Casa Marco, Torino", "Set as end");
-  await expect(
-    itemRow(page, "Casa Marco, Torino").getByText("Start", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    itemRow(page, "Casa Marco, Torino").getByText("End", { exact: true }),
-  ).toBeVisible();
+  await setFromTheRow(page, "Casa Marco, Torino", "Start");
+  await setFromTheRow(page, "Casa Marco, Torino", "End");
+  await expect(disc(page, "Casa Marco, Torino", "Start")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(disc(page, "Casa Marco, Torino", "End")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
 
   await page.getByRole("link", { name: "Projects" }).click();
   await expect(page.getByRole("link", { name: projectName })).toBeVisible();
   await page.getByRole("link", { name: projectName }).click();
-  await expect(
-    itemRow(page, "Casa Marco, Torino").getByText("End", { exact: true }),
-  ).toBeVisible();
+  await expect(disc(page, "Casa Marco, Torino", "End")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await expect(
     page.getByRole("list", { name: "Your trip" }).getByRole("listitem"),
   ).toHaveCount(2);

@@ -107,7 +107,12 @@ test("Screenshots of the consideration list", async ({ page }, testInfo) => {
 
     await page.getByRole("button", { name: "Edit trip" }).click();
     await page.getByRole("radio", { name: "Trails 5" }).check();
-    await expect(rowOf(page, EXCLUDED[0])).toContainText("Excluded");
+    await expect(
+      page.getByRole("button", {
+        name: `In plan: ${EXCLUDED[0]}`,
+        exact: true,
+      }),
+    ).toHaveAttribute("aria-pressed", "false"); // the grid's dashed circle (D357)
     await shootBoth(page, testInfo, "build-the-trip", width);
 
     await page.getByRole("radio", { name: "All 12" }).check();
@@ -171,7 +176,9 @@ async function shootCouldntPlan(
       await expect(
         page.getByRole("region", { name: "Not reached" }),
       ).toContainText(name);
-      await expect(rowOf(page, name)).toContainText("Not reached");
+      await expect(
+        rowOf(page, name).getByRole("img", { name: "Not reached" }),
+      ).toHaveCount(1); // the grid's status icon (D357)
     }
     await shootBoth(page, testInfo, "couldnt-plan", width);
   }

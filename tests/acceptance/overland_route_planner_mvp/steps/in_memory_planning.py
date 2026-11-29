@@ -377,7 +377,7 @@ class PlanIteration:
         }
 
     def set_included(self, item_id: str, included: bool) -> str | None:
-        """Marco turns the "In plan" switch of one row."""
+        """Marco presses the in/out circle of one row (the grid, D357)."""
         return self.set_included_many([item_id], included)
 
     def set_included_many(self, item_ids: Sequence[str], included: bool) -> str | None:

@@ -289,7 +289,7 @@ def row_now(world: PlannerWorld, name: str, included: bool) -> tuple[str, str, b
 
 # ======================================================================================== the choices (Whens)
 def set_included(world: PlannerWorld, name: str, included: bool) -> None:
-    """Marco turns the "In plan" switch of one row."""
+    """Marco presses the in/out circle of one row (the grid, D357)."""
     assert world.project_id is not None, "no project is open"
     world.scratch["changed_rows"] = {name: row_now(world, name, included)}
     world.before = trip_view(world)

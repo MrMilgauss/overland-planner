@@ -93,7 +93,7 @@ class PlannerSession:
     def remove_item(self, project_id: str, item_id: str) -> httpx.Response:
         return self._request("DELETE", f"/api/projects/{project_id}/items/{item_id}")
 
-    # --- catalog, slice 04 (D330: the "In plan" switch and the bulk Exclude / Include) ------------------------------
+    # --- catalog, slice 04 (D330: the in/out circle, D357, and the bulk Exclude / Include) --------------------------
     def set_included(self, project_id: str, item_id: str, included: bool) -> httpx.Response:
         return self._request("PATCH", f"/api/projects/{project_id}/items/{item_id}", json={"included": included})
 

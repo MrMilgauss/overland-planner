@@ -56,16 +56,13 @@ async function typeAPlace(
 }
 
 async function setStartAndEnd(page: Page, place: string): Promise<void> {
-  for (const choice of ["Set as start", "Set as end"]) {
+  // The row's S and E discs (D357; was the ⋯ menu).
+  for (const role of ["Start", "End"])
     await page
       .getByRole("list", { name: "Your trip" })
-      .getByRole("listitem")
-      .filter({ hasText: place })
-      .getByRole("button", { name: `Actions for ${place}` })
+      .getByRole("button", { name: `${role}: ${place}`, exact: true })
       .click();
-    await page.getByRole("button", { name: choice }).click();
-  }
-  await expect(page.getByText("not saved yet")).toHaveCount(0);
+  await expect(page.locator("[data-pending]")).toHaveCount(0);
 }
 
 async function makeAPlan(

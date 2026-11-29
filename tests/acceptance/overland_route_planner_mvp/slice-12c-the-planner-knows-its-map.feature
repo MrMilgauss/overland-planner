@@ -282,7 +282,7 @@ Feature: The planner knows its map
     Given Marco is building "Spagna test"
     When he uploads "algarve.gpx", a trail in Portugal
     Then the page says "algarve" is outside the planner's road map and names the regions loaded
-    And the trail stays in the list with an "Outside road map" tag on its row
+    And the trail stays in the list with the "Outside the road map" status icon on its row
 
   @US-28 @ui @edge
   Scenario: A place outside the map is warned when added by a click on the map
@@ -433,7 +433,7 @@ Feature: The planner knows its map
   Scenario: A result outside the road map is added with the warning
     Given after a rebuild from the app the loaded regions are the eight of the served map
     When Marco searches "Lagos" and picks the result in Portugal
-    Then "Lagos" is in the list with the outside-the-map warning of US-28, at add time and as an "Outside road map" tag on its row
+    Then "Lagos" is in the list with the outside-the-map warning of US-28, at add time and as the "Outside the road map" status icon on its row
 
   @US-29 @ui @edge
   Scenario: Pressing Search twice quickly sends one search
