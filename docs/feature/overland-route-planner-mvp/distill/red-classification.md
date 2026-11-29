@@ -414,3 +414,42 @@ Static binding check (scratch script over pytest-bdd's step registry): every ste
 No case is `IMPORT_ERROR`, `FIXTURE_BROKEN`, `SETUP_FAILURE`, `WRONG_ASSERTION` or `OBSERVABLE_NOT_AT_PORT`; none is ALREADY_GREEN (each of #10, #19, #21-#24, whose first Thens hold today, ends on a report check that cannot pass before DELIVER). The 15 `@ui` scenarios are `test.fixme` in `tests/e2e/consideration-list.spec.ts` (`--list`: 15 per project); not run.
 
 Markers: `solver_child` on the 17 scenarios that plan (real OR-Tools child, or the scripted child of W1 for #15 and #16); #2-#3, #5-#6, #9 and #24 never solve. #12 plans in-process; `heavy_property` recommended once measured green at profile ci, set with the CI pin of job 10 (the slice 03b lesson), not now.
+
+## Slice 05 (`slice-05-incremental-recalculation.feature`), DISTILL D365-D369, 2026-11-29
+
+Host: dev-mac (macOS arm64, Python 3.12). Steps: `steps/known_roads_steps.py` (new); the counting spy `tests/common/routing_fakes.py` (new). Small shared edits: the acceptance `conftest.py` (registers the module; `pytest_bdd_before_step` marks the spy at every When of a slice 05 scenario; three unused imports removed), `steps/world.py` (409 `plan_job_active`, the forget refusal in `REFUSALS`), `test_pending_slices.py` (slice 05 removed). Binding `test_slice_05.py`. The feature keeps `@slice-05 @pending`. No RED scaffold: the bindings import no production module that does not exist; nothing under `src/`, `migrations/` or `web/src` changed.
+
+```
+uv run pytest tests/acceptance/overland_route_planner_mvp/test_slice_05.py -q -p no:cacheprovider
+  -> 18 skipped (pending: slice_05 not enabled yet)
+uv run pytest tests/acceptance/overland_route_planner_mvp/test_slice_05.py --run-pending=slice-05 -q -p no:cacheprovider
+  -> 18 failed, 0 passed, 0 errors, about 16 s; exception class of every failure: AssertionError (18)
+uv run pytest tests/acceptance -q --co -p no:cacheprovider -> 362 tests collected
+```
+
+The counts the scenarios rely on (D365, D369) were confirmed where today's planner agrees: 0 new and 90 known after an exclude (D369: identical pair not counted); 22 new and 110 known for a new place, every one touching it; 20 for a place removed and added elsewhere; 110 roads asked after a restart or a rebuild; 20 for "Via del Sale" brought in; the two trips' 110, 12, 6 shared and 116 by the oracle (D365).
+
+| # | Scenario | Class | Where it fails and why |
+|---|---|---|---|
+| 1 | Excluding an item looks up no road | MISSING_FUNCTIONALITY | Then "the planner counted 0 new roads and 90 already known": counted (0, 91, 91), the identical-point pair still counted (D369); 0 roads asked passes today (in-process memory, 06-09); the log line check follows |
+| 2 | Adding one place looks up only the roads to and from it | MISSING_FUNCTIONALITY | Then "counted 22 new and 110 known": (22, 111, 133), the identical pair counted (D369); the 22 roads, all touching Rifugio III Alpini, pass today |
+| 3 | While roads are looked up the planner says how many are still to come | MISSING_FUNCTIONALITY | Then: "while it looked up roads the planner did not say how many": poll `computing_legs`, `legs_total` null, `legs_cached` 111 (D353: noted only at the end today) |
+| 4 | A place added again a metre away reuses its roads | MISSING_FUNCTIONALITY | Then "no road was looked up": 20 roads to and from Briancon asked (raw key today; the rounded key is D347) |
+| 5 | A place added again across a rounding step looks up only its own roads | MISSING_FUNCTIONALITY | Then (log line): (None, None); the 20 Briancon roads pass today |
+| 6 | Including an item again looks up no road | MISSING_FUNCTIONALITY | Then "counted 0 new and 110 known": (0, 111, 111), the identical pair counted (D369); 0 asked passes today |
+| 7 | A trail removed and imported again reuses its roads | MISSING_FUNCTIONALITY | same 404; 0 asked passes today |
+| 8 | Known roads survive a restart | MISSING_FUNCTIONALITY | Then "no road was looked up": 110 roads asked after the restart (no `leg_cache`) |
+| 9 | A place off the road network is asked about again after a restart | MISSING_FUNCTIONALITY | Then (second): "110 of the 112 roads looked up miss 'Isola del Giglio'"; the island asked again passes today |
+| 10 | The same trip planned again after a restart gives the same route | MISSING_FUNCTIONALITY | Then "no road was looked up": 110 roads asked after the restart |
+| 11 | The diagnostics count the switch-only plans that looked up a road | MISSING_FUNCTIONALITY | Then: "the diagnostics say nothing about planning again: k4 = None" |
+| 12 | A switch-only plan that brings in an item never planned before is shown as looking up roads | MISSING_FUNCTIONALITY | Then (last): k4 None; the 20 roads of Via del Sale pass today |
+| 13 | After the road map is rebuilt every road is looked up again | MISSING_FUNCTIONALITY | Then (second, 220 roads of both maps, D369): `GET /api/known-roads` 404; all 110 asked again passes today (provider id in the key, D355) |
+| 14 | Forgetting the roads of one trip looks them all up again | MISSING_FUNCTIONALITY | Then "he is told 110 roads were forgotten": `DELETE /api/projects/{id}/known-roads` 404 |
+| 15 | Forgetting every road looks up every trip's roads again | MISSING_FUNCTIONALITY | `DELETE /api/known-roads` 404 |
+| 16 | Forgetting one trip's roads also forgets the roads it shares with another trip | MISSING_FUNCTIONALITY | the per-trip DELETE 404 |
+| 17 | Forgetting is refused while a plan of another trip is being made | MISSING_FUNCTIONALITY | Then 'he sees': the refusal not shown, Marco saw ['Not found'] (404, not 409 `plan_job_active`); the other trip's plan was held at its first road-map call |
+| 18 | Forgetting when the planner remembers no road changes nothing | MISSING_FUNCTIONALITY | `DELETE /api/known-roads` 404 |
+
+No case is `IMPORT_ERROR`, `FIXTURE_BROKEN`, `SETUP_FAILURE`, `WRONG_ASSERTION` or `OBSERVABLE_NOT_AT_PORT`; none is ALREADY_GREEN (#1, #2, #5-#7, #9, #12, #13, whose first Thens hold on today's in-process memory, end on a check that cannot pass before DELIVER, D368). The 30 `@ui` scenarios are `test.fixme` in `tests/e2e/known-roads.spec.ts` (17) and `tests/e2e/trip-grid.spec.ts` (13); `playwright test --list` (with `NODE_PATH` at `web/node_modules`): 60 on the two CI projects; not run.
+
+Markers: `solver_child` on the 17 scenarios that plan (real OR-Tools child); #18 never solves. Lint: `ruff check`, `ruff format --check` clean on every file added or edited; `mypy` on them reports nothing in them (the 26 errors it prints are in other modules and star imports, as before).

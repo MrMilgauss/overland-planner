@@ -90,11 +90,14 @@ kpis:
     target: 0%
     instruments:
       ci: A-4 acceptance tests with the CountingRoutingProvider (blocking)
-      runtime_event: plan.job.finished (legs_new, points_new, provider_id)
+      runtime_event: plan.job.finished (legs_new, legs_cached, legs_asked, trip_items_sha256, provider_id, profile)
       diagnostics_field: k4.toggle_only_with_requests_pct
       definition: >
-        among done jobs whose points_new = 0 AND provider_id equals the previous job of the project
-        (toggle/remove-only changes), the share with legs_new > 0
+        (D354, D364, D369) a job J of trip P is switch-only when, compared with P's previous logged job on the same
+        road map (provider_id and profile), with no forget of P's roads or of all roads between their starts, J's
+        trip_items_sha256 (the items' ids and e5 coordinates, Start and End, not the in/out flags) is equal; among
+        switch-only jobs, the share with legs_asked > 0 (pairs actually sent to the routing port; pairs of identical
+        points are never counted). Jobs before slice 05 are never switch-only.
     thresholds: {green: 0%, red: "> 0%"}
     alert: red badge; investigate leg-key quantisation (DESIGN open question 5) before anything else
 
@@ -239,9 +242,10 @@ acceptance_links:
     gate: hard
     window: "per Recalculate job (distinct legs requested at the routing port); diagnostics over 30 days"
     scenarios:
-      - {file: slice-05-incremental-recalculation.feature, scenario: "Excluding an item makes zero new routing requests"}
-      - {file: slice-05-incremental-recalculation.feature, scenario: "Adding one POI requests only the legs involving that POI"}
-      - {file: slice-05-incremental-recalculation.feature, scenario: "Diagnostics count toggle-only recalculations that needed the routing engine"}
+      - {file: slice-05-incremental-recalculation.feature, scenario: "Excluding an item looks up no road"}
+      - {file: slice-05-incremental-recalculation.feature, scenario: "Adding one place looks up only the roads to and from it"}
+      - {file: slice-05-incremental-recalculation.feature, scenario: "The diagnostics count the switch-only plans that looked up a road"}
+      - {file: slice-05-incremental-recalculation.feature, scenario: "The diagnostics page shows how planning again went", tags: "@ui"}
   K5:
     gate: "hard via make perf-pi (D96), never in GitHub CI; soft in the diagnostics scenario"
     window: "N=10 runs per gate (max = p95 of 10); diagnostics 30 days"

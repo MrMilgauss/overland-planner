@@ -7,17 +7,16 @@ docs/architecture/atdd-infrastructure-policy.md.
 
 from __future__ import annotations
 
-import os
-import shutil
-import uuid
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from tests.acceptance.overland_route_planner_mvp.steps.catalog_steps import *  # noqa: F403
 from tests.acceptance.overland_route_planner_mvp.steps.consideration_steps import *  # noqa: F403
 from tests.acceptance.overland_route_planner_mvp.steps.direction_steps import *  # noqa: F403
+from tests.acceptance.overland_route_planner_mvp.steps.known_roads_steps import *  # noqa: F403
 from tests.acceptance.overland_route_planner_mvp.steps.map_steps import *  # noqa: F403
 from tests.acceptance.overland_route_planner_mvp.steps.performance_steps import *  # noqa: F403
 from tests.acceptance.overland_route_planner_mvp.steps.plan_steps import *  # noqa: F403
@@ -30,9 +29,19 @@ from tests.acceptance.overland_route_planner_mvp.steps.trip_workflow_steps impor
 from tests.acceptance.overland_route_planner_mvp.steps.ui_foundation_steps import *  # noqa: F403
 from tests.acceptance.overland_route_planner_mvp.steps.world import PlannerWorld
 from tests.common.fakes import FakeClock, FakeMountTable
+from tests.common.routing_fakes import CountingRoutingProvider
 from tests.common.workspace import workspace_data_dir
 
 
+def pytest_bdd_before_step(
+    request: pytest.FixtureRequest, feature: Any, scenario: Any, step: Any, step_func: Any
+) -> None:
+    """Slice 05 (A-4, D186): every When starts a fresh count of the roads the planner looks up."""
+    if step.type != "when" or request.node.get_closest_marker("slice_05") is None:
+        return
+    spy = request.getfixturevalue("world").routing_provider
+    if isinstance(spy, CountingRoutingProvider):
+        spy.mark()
 
 
 @pytest.fixture

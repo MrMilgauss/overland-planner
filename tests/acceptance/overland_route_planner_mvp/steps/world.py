@@ -37,7 +37,7 @@ PLANNING_UNIVERSE = CATALOG_UNIVERSE | {"project.plan_runs"}
 ERROR_CODES = {  # brief ยง5 "HTTP contract" (D130)
     401: {"unauthorized"},
     404: {"not_found"},
-    409: {"job_active"},
+    409: {"job_active", "plan_job_active"},  # plan_job_active: slice 05 (D352)
     413: {"upload_too_large"},
     422: {"validation_error", "missing_anchor", "anchor_always_included"},  # slice 04 (D330)
     503: {"routing_engine_not_ready", "routing_engine_unreachable", "optimizer_unavailable"},
@@ -58,6 +58,8 @@ REFUSALS = {  # what Marco reads -> the status and code of that refusal (brief ย
         422,
         "anchor_always_included",
     ),
+    # slice 05 (D352): a forget while any plan is being made
+    "A plan is being made. Forget the roads when it has finished.": (409, "plan_job_active"),
 }
 
 
@@ -153,7 +155,6 @@ class PlannerWorld:
         return matches[0]
 
 
-
 def item_row(item: dict[str, Any]) -> tuple[str, str, bool, str | None]:
     return (item["type"], item["name"], bool(item["included"]), item.get("anchor"))
 
@@ -163,7 +164,9 @@ def assert_error_envelope(response: httpx.Response) -> None:
     body = response.json()
     assert set(body) >= {"code", "message"}, f"not the error envelope: {body}"
     allowed = ERROR_CODES.get(response.status_code, set())
-    assert body["code"] in allowed, f"status {response.status_code} with code {body['code']!r}, expected one of {allowed}"
+    assert body["code"] in allowed, (
+        f"status {response.status_code} with code {body['code']!r}, expected one of {allowed}"
+    )
 
 
 def _message_of(response: httpx.Response) -> str | None:

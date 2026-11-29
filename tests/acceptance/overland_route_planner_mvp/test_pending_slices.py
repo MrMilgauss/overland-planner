@@ -1,11 +1,10 @@
-"""pytest-bdd binding: scenarios of slices 05-11. All @pending: their step definitions and RED scaffolds are written
+"""pytest-bdd binding: scenarios of slices 06b-11. All @pending: their step definitions and RED scaffolds are written
 when DELIVER reaches each slice (user decision 2026-11-02). Collected here so the Gherkin is parsed in every run.
 """
 
 from pytest_bdd import scenario, scenarios
 
 for _feature in (
-    "slice-05-incremental-recalculation.feature",
     "slice-06b-compromise-legs.feature",
     "slice-07-real-gpx-import.feature",
     "slice-08-input-data-hygiene.feature",
