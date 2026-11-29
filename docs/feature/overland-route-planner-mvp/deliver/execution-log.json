@@ -5482,6 +5482,111 @@
       "s": "EXECUTED",
       "d": "PASS",
       "t": "2026-11-28T14:26:39Z"
+    },
+    {
+      "sid": "15-01",
+      "p": "PREPARE",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-11-29T11:57:49Z"
+    },
+    {
+      "sid": "15-01",
+      "p": "RED_ACCEPTANCE",
+      "s": "SKIPPED",
+      "d": "NOT_APPLICABLE: inner rules; slice 05 scenarios turn green from 15-02 (confirmed 18 RED on assertions: 404 known-roads routes, k4 None)",
+      "t": "2026-11-29T11:58:16Z"
+    },
+    {
+      "sid": "15-06",
+      "p": "PREPARE",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-11-29T11:59:03Z"
+    },
+    {
+      "sid": "15-01",
+      "p": "RED_UNIT",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-11-29T12:02:31Z"
+    },
+    {
+      "sid": "15-06",
+      "p": "RED_UNIT",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-11-29T12:08:05Z"
+    },
+    {
+      "sid": "15-06",
+      "p": "RED_ACCEPTANCE",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-11-29T12:09:14Z"
+    },
+    {
+      "sid": "15-01",
+      "p": "GREEN",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-11-29T12:11:13Z"
+    },
+    {
+      "sid": "15-01",
+      "p": "COMMIT",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-11-29T12:11:20Z"
+    },
+    {
+      "sid": "15-02",
+      "p": "PREPARE",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-11-29T12:13:07Z"
+    },
+    {
+      "sid": "15-02",
+      "p": "RED_ACCEPTANCE",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-11-29T12:13:28Z"
+    },
+    {
+      "sid": "15-02",
+      "p": "RED_UNIT",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-11-29T12:17:06Z"
+    },
+    {
+      "sid": "15-06",
+      "p": "GREEN",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-11-29T16:25:42Z"
+    },
+    {
+      "sid": "15-06",
+      "p": "COMMIT",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-11-29T16:25:46Z"
+    },
+    {
+      "sid": "15-02",
+      "p": "GREEN",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-11-29T16:26:04Z"
+    },
+    {
+      "sid": "15-02",
+      "p": "COMMIT",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-11-29T16:26:10Z"
     }
   ]
 }
