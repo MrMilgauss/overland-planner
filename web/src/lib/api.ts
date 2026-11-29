@@ -120,6 +120,9 @@ export interface PlanRunDetail extends PlanRun {
   estimate: boolean;
   objective?: Objective | null;
   objective_label?: string | null;
+  /** The roads its plan looked up and those it already knew (D353); null for a run stored before they were counted. */
+  legs_new?: number | null;
+  legs_cached?: number | null;
 }
 
 export type PlanJobState =

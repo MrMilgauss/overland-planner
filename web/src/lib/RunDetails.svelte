@@ -1,22 +1,14 @@
 <script lang="ts">
   // The engine's details of a ready run (D285), behind one closed Details at the end of Your route: its number, the
   // provider line, the objective, the planner's own lines verbatim and in its order, and Re-optimise when the plan was
-  // reused. The web neither parses nor rewords a line (D211). It is closed again whenever another run is shown.
+  // reused. The web neither parses nor rewords a line (D211). It is closed again whenever another run is shown. The
+  // Roads row comes from the run's own counts (D353): a run stored before they were counted has none.
   import type { PlanRunDetail } from './api';
-  import { planRunLabel, roadsLine, type LookUpCounts } from './planState';
+  import { planRunLabel, roadsLine } from './planState';
 
-  let {
-    run,
-    roads = undefined,
-    onreoptimise,
-  }: {
-    run: PlanRunDetail;
-    /** The counts of the job that made this run (D353); none for a run without them: no Roads row. */
-    roads?: LookUpCounts;
-    onreoptimise: () => void;
-  } = $props();
+  let { run, onreoptimise }: { run: PlanRunDetail; onreoptimise: () => void } = $props();
 
-  const roadsRow = $derived(roadsLine(roads));
+  const roadsRow = $derived(roadsLine(run));
 </script>
 
 {#key run.id}

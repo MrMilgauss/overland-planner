@@ -120,7 +120,6 @@
   let endedWithoutRun = $state(''); // a job stopped before the solve: what it did, not a problem
   let jobStopped = $state(false); // the last job ended with no run: failed, timed out or stopped (D359)
   let lookUp = $state<LookUpCounts>({}); // the running job's roads, from its poll (D353)
-  let runRoads = $state<{ runId: string; counts: LookUpCounts } | undefined>(); // the counts of the run a job made
 
   let nextPoll: ReturnType<typeof setTimeout> | undefined;
   let gone = false;
@@ -273,7 +272,6 @@
       jobStopped = true;
       endedWithoutRun = job.message ?? '';
     } else if (job.state === 'done') {
-      if (job.plan_run_id) runRoads = { runId: job.plan_run_id, counts: lookUp };
       await showLatestRuns(); // still watching, so that the earlier run's export does not come back meanwhile
       stopWatching();
     } else {
@@ -462,11 +460,7 @@
       {#if !failedRun}
         <ConsideredList run={readyRun} />
       {/if}
-      <RunDetails
-        run={readyRun}
-        roads={runRoads?.runId === readyRun.id ? runRoads.counts : undefined}
-        onreoptimise={() => calculate(true)}
-      />
+      <RunDetails run={readyRun} onreoptimise={() => calculate(true)} />
     {/if}
   </section>
 </div>

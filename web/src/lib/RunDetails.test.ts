@@ -101,9 +101,9 @@ describe('RunDetails', () => {
     expect(container.querySelectorAll('details p')).toHaveLength(1);
   });
 
-  it('has a row Roads saying how the roads of its plan were found (D353)', async () => {
+  it('has a row Roads saying how the roads of its plan were found, from the run itself (D353)', async () => {
     render(RunDetails, {
-      props: { run: run(), roads: { legs_new: 22, legs_cached: 1_110 }, onreoptimise: () => {} },
+      props: { run: run({ legs_new: 22, legs_cached: 1_110 }), onreoptimise: () => {} },
     });
     await fireEvent.click(screen.getByText('Details'));
 
@@ -112,8 +112,10 @@ describe('RunDetails', () => {
     );
   });
 
-  it('has no Roads row for a run without the counts of its job', () => {
-    render(RunDetails, { props: { run: run(), onreoptimise: () => {} } });
+  it('has no Roads row for a run stored before the planner counted its roads', () => {
+    render(RunDetails, {
+      props: { run: run({ legs_new: null, legs_cached: null }), onreoptimise: () => {} },
+    });
 
     expect(screen.queryByText(/^Roads:/)).not.toBeInTheDocument();
   });

@@ -13,6 +13,9 @@ A report names the items of an `unreachable` run (07-05); one stored before read
 `run_time_ms` and `memo_source_run_id` (0008) are written since 06-10; a run stored before reads them null. The detail
 counts the Included items it was planned with from its stored inputs.
 `profile` (0010) is stored on every run; a run stored before reads none.
+The detail reads the roads its plan looked up and those it already knew (`legs_new`, `legs_cached`, D353) from its
+job's `plan_job_log` row, written before the job's end is published; a run whose job noted none, or has no row, reads
+them null.
 """
 
 from __future__ import annotations
@@ -22,7 +25,7 @@ from typing import Any
 
 from sqlalchemy import Connection, RowMapping, func, null, select
 
-from overland_planner.adapters.persistence.tables import plan_runs
+from overland_planner.adapters.persistence.tables import plan_job_log, plan_runs
 from overland_planner.application.ports.plan_run_repository import NewPlanRun, PlanRunDetail
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.project import Objective
@@ -78,7 +81,12 @@ class SqlAlchemyPlanRunRepository:
         ]
 
     def get(self, plan_run_id: str) -> PlanRunDetail | None:
-        query = select(plan_runs).where(plan_runs.c.id == plan_run_id)
+        query = (
+            select(plan_runs, plan_job_log.c.legs_new, plan_job_log.c.legs_cached)
+            .outerjoin(plan_job_log, plan_job_log.c.plan_run_id == plan_runs.c.id)
+            .where(plan_runs.c.id == plan_run_id)
+            .limit(1)
+        )
         return _detail(self._connection.execute(query).mappings().first())
 
     def latest_ready(self, project_id: str, fingerprint: str) -> PlanRunDetail | None:
@@ -146,6 +154,8 @@ def _detail(row: RowMapping | None) -> PlanRunDetail | None:
         provider_id=row["provider_id"],
         profile=row["profile"],
         objective=Objective.TIME if row["objective"] == Objective.TIME else Objective.DISTANCE,
+        legs_new=row.get("legs_new"),
+        legs_cached=row.get("legs_cached"),
     )
 
 

@@ -1343,7 +1343,10 @@ describe('Plan panel: the roads looked up (D353)', () => {
     const counts = { legs_total: 132, legs_cached: 110 };
     stubPlanner({
       [`GET ${RUNS}`]: [NO_RUNS, listed(['r1', 1, 'ready'])],
-      'GET /api/plan-runs/r1': readyRun('r1', 1),
+      'GET /api/plan-runs/r1': readyRun('r1', 1, 'Briancon', null, {
+        legs_new: 22,
+        legs_cached: 110,
+      }),
       [`POST ${RUNS}`]: ACCEPTED,
       [`GET ${JOB}`]: [
         job('computing_legs', { ...counts, legs_new: 5 }),
@@ -1365,6 +1368,20 @@ describe('Plan panel: the roads looked up (D353)', () => {
     await tick();
     await fireEvent.click(screen.getByText('Details'));
     expect(screen.getByText(/^Roads:/)).toHaveTextContent('Roads: 22 looked up, 110 already known');
+  });
+
+  it('shows the Roads row of a route opened later, from the run it serves', async () => {
+    stubPlanner({
+      [`GET ${RUNS}`]: listed(['r1', 1, 'ready']),
+      'GET /api/plan-runs/r1': readyRun('r1', 1, 'Briancon', null, {
+        legs_new: 0,
+        legs_cached: 132,
+      }),
+    });
+    render(PlanPanel, { props: { projectId: 'p1' } });
+
+    await fireEvent.click(await screen.findByText('Details'));
+    expect(screen.getByText(/^Roads:/)).toHaveTextContent('Roads: 0 looked up, 132 already known');
   });
 });
 

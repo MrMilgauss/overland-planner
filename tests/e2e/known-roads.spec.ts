@@ -24,7 +24,7 @@
 // States the packaged planner cannot reach on its own are set by rewriting its answer in this browser (policy waiver
 // W4, D278): the real answer is read ONCE with `page.request` at setup and the route handler only fulfills the
 // rewritten copy (`answerWith`); a handler never calls `route.fetch`. Used for: a plan job in the middle of its
-// look-up, a run with no job line (made before slice 05), a forget refused with 409 `plan_job_active` (the one W4
+// look-up, a run detail with no road counts (made before slice 05), a forget refused with 409 `plan_job_active` (the one W4
 // use that answers a DELETE, D367), a plan job that ended without a run over an Out of date route, an `unreachable`
 // run naming an item inside or outside the served map, and unknown coverage.
 import { readFileSync } from "node:fs";
@@ -365,14 +365,49 @@ test("The route's details say how its roads were found", async ({
   );
 });
 
+test("A route opened again after a reload still says how its roads were found", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(300_000);
+  await serveTheBaseMap(page, testInfo);
+  const trip = await seedAlpi(page, testInfo);
+  await planOnce(page, trip);
+  await addPlaces(page, trip, [newRifugio()]);
+  await openTrip(page, testInfo, trip);
+
+  // Given Marco planned the route and its details say how its roads were found
+  await pressPlan(page);
+  await expect(page.getByRole("link", { name: "Export GPX" })).toBeVisible({
+    timeout: 120_000,
+  });
+  await page.getByText("Details", { exact: true }).click();
+  const roads = page.getByText(/^Roads:/);
+  await expect(roads).toHaveText(
+    /^Roads: [\d,]+ looked up, [\d,]+ already known$/,
+  );
+  const said = await roads.textContent();
+  // When he reloads the page and opens the details of "Your route" again
+  await page.reload();
+  await page.getByText("Details", { exact: true }).click();
+  // Then the row "Roads" still reads as it did
+  await expect(page.getByText(/^Roads:/)).toHaveText(said!);
+});
+
 test("A route made before the planner counted its roads has no Roads row", async ({
   page,
 }, testInfo) => {
   test.setTimeout(300_000);
   await serveTheBaseMap(page, testInfo);
   const trip = await seedAlpi(page, testInfo);
-  // The run detail carries no job counts: a run the page did not see planned is as one made before slice 05
-  await planOnce(page, trip);
+  const { job } = await planOnce(page, trip);
+  // W4: the run's detail is answered as a run stored before the planner counted its roads (no counts)
+  const runId = job.plan_run_id!;
+  await answerWith<Record<string, unknown>>(
+    page,
+    new RegExp(`/api/plan-runs/${runId}$`),
+    `/api/plan-runs/${runId}`,
+    (real) => ({ ...real, legs_new: null, legs_cached: null }),
+  );
   await openTrip(page, testInfo, trip);
 
   // Given plan run #1 of "Alpi Occidentali giugno 2027" was made before the planner counted its roads

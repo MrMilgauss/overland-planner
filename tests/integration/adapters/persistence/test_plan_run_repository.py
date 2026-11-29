@@ -19,9 +19,11 @@ from sqlalchemy import insert, update
 
 from overland_planner.adapters.persistence.database import SqliteDatabase
 from overland_planner.adapters.persistence.migrator import AlembicMigrator, DatabaseStartup
+from overland_planner.adapters.persistence.plan_job_log_repository import SqlAlchemyPlanJobLog
 from overland_planner.adapters.persistence.plan_run_repository import SqlAlchemyPlanRunRepository
 from overland_planner.adapters.persistence.tables import plan_runs, projects
 from overland_planner.adapters.persistence.unit_of_work import SqlAlchemyUnitOfWork
+from overland_planner.application.ports.plan_job_log import PlanJobLogEntry
 from overland_planner.application.ports.plan_run_repository import NewPlanRun
 from overland_planner.application.ports.probe import ProbeResult
 from overland_planner.domain.catalog.coordinate import Coordinate
@@ -213,3 +215,23 @@ def test_a_run_reads_back_the_road_map_and_profile_it_stored_and_one_stored_befo
 
     assert stored is not None and before is not None
     assert [(run.provider_id, run.profile) for run in (stored, before)] == [("mock", "4x4.v1"), ("mock", None)]
+
+
+def test_a_run_reads_back_the_roads_its_job_logged_and_one_with_no_counts_reads_none(database: SqliteDatabase) -> None:
+    with SqlAlchemyUnitOfWork(database) as work:
+        repository = SqlAlchemyPlanRunRepository(work.connection)
+        repository.add(_run(_stops()))
+        repository.add(replace(_run(_stops()), id="r0", number=2))
+        work.commit()
+    log = SqlAlchemyPlanJobLog(database, app_version="test")
+    for job_id, run_id, new, cached in (("j1", "r1", 12, 30), ("j0", "r0", None, None)):
+        columns = {"job_id": job_id, "project_id": "p1", "terminal_state": "done", "memo_hit": False}
+        counts = {"ignore_memo": False, "elapsed_ms": 1, "plan_run_id": run_id, "legs_new": new, "legs_cached": cached}
+        log.append(PlanJobLogEntry(CREATED, CREATED, columns | counts))
+
+    with SqlAlchemyUnitOfWork(database) as work:
+        repository = SqlAlchemyPlanRunRepository(work.connection)
+        stored, before = repository.get("r1"), repository.get("r0")
+
+    assert stored is not None and before is not None
+    assert [(run.legs_new, run.legs_cached) for run in (stored, before)] == [(12, 30), (None, None)]

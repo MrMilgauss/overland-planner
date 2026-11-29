@@ -25,7 +25,8 @@ class PlanRunDetail:
     report listing what it considered (D336); a ready run stored before reads no report. `provider_id` and `profile`
     name the road map the run was planned on; a run stored before 0010 has no profile. `provider_header` is the line
     the results show for them, and `estimate` whether they were the offline road map (D267); the run queries fill
-    both."""
+    both. `legs_new` and `legs_cached` are the roads its plan looked up and those it already knew, pairs of identical
+    points left out (D353, D369), as its job's poll last showed them; a run whose job noted none reads them null."""
 
     id: str
     project_id: str
@@ -47,6 +48,8 @@ class PlanRunDetail:
     profile: str | None = None
     provider_header: str = ""
     estimate: bool = False
+    legs_new: int | None = None
+    legs_cached: int | None = None
 
 
 @dataclass(frozen=True)
