@@ -178,6 +178,7 @@
     grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: center;
     gap: var(--space-2);
+    box-sizing: border-box; /* the bottom border inside the 44 px */
     height: 44px;
     overflow: hidden;
     white-space: nowrap;
