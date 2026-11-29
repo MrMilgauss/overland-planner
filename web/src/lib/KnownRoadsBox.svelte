@@ -22,6 +22,9 @@
   let done = $state('');
   let refusal = $state('');
 
+  /** "1 road", "{n} roads": the box's one way of counting roads. */
+  const roadsText = (n: number): string => `${countText(n)} ${n === 1 ? 'road' : 'roads'}`;
+
   async function read(): Promise<void> {
     try {
       known = await readKnownRoads();
@@ -38,7 +41,7 @@
     try {
       const { forgotten } = trip ? await forgetTripRoads(trip.project_id) : await forgetAllRoads();
       await read(); // the rows and what went are shown together
-      done = trip ? `Forgot ${countText(forgotten)} roads of ${trip.name}` : 'Forgot every road';
+      done = trip ? `Forgot ${roadsText(forgotten)} of ${trip.name}` : 'Forgot every road';
     } catch (error) {
       refusal = failureText(error);
     }
@@ -59,8 +62,8 @@
   <h2>Roads the planner remembers</h2>
   {#if known}
     <p class="sub">
-      {countText(known.roads)} roads between stops, kept so that planning again is quick. Forget them
-      if a route looks wrong after the roads changed.
+      {roadsText(known.roads)} between stops, kept so that planning again is quick. Forget them if a route
+      looks wrong after the roads changed.
     </p>
     {#if known.trips.length > 0}
       <ul aria-label="Trips with known roads">
@@ -86,7 +89,7 @@
                 >
               </span>
             {:else}
-              <span class="count">{countText(trip.roads)} roads</span>
+              <span class="count">{roadsText(trip.roads)}</span>
               <button
                 type="button"
                 class="icon"
@@ -113,7 +116,9 @@
     {#if known.roads > 0}
       <div class="all">
         {#if askingAll}
-          <span>Forget all {countText(known.roads)} roads?</span>
+          <span
+            >{known.roads === 1 ? 'Forget 1 road?' : `Forget all ${roadsText(known.roads)}?`}</span
+          >
           <button type="button" class="danger" disabled={busy} onclick={() => forget(undefined)}
             >Yes</button
           >

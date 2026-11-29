@@ -147,6 +147,32 @@ describe('KnownRoadsBox', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
+  it('says one road, not one roads, in the sub line, the row, Forget all and what went', async () => {
+    const ONE = { project_id: 'p3', name: 'Colle del Nivolet', roads: 1 };
+    planner(
+      [
+        { roads: 1, trips: [ONE] },
+        { roads: 0, trips: [] },
+      ],
+      {
+        'DELETE /api/projects/p3/known-roads': { status: 200, body: { forgotten: 1 } },
+      },
+    );
+    render(KnownRoadsBox);
+    const found = await box();
+
+    expect(found).toHaveTextContent('1 road between stops, kept so that planning again is quick.');
+    expect(within(rowOf(ONE.name)).getByText('1 road')).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole('button', { name: 'Forget all' }));
+    expect(screen.getByText('Forget 1 road?')).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole('button', { name: 'No' }));
+    await fireEvent.click(screen.getByRole('button', { name: `Forget the roads of ${ONE.name}` }));
+    await fireEvent.click(
+      screen.getByRole('button', { name: `Yes, forget the roads of ${ONE.name}` }),
+    );
+    expect(await screen.findByRole('status')).toHaveTextContent(`Forgot 1 road of ${ONE.name}`);
+  });
+
   it('offers no Forget all when nothing is remembered', async () => {
     planner([{ roads: 0, trips: [] }]);
     render(KnownRoadsBox);
