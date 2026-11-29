@@ -54,6 +54,7 @@ from overland_planner.adapters.logging.structlog_event_log import StructlogEvent
 from overland_planner.adapters.persistence.catalog_unit_of_work import SqlAlchemyCatalogUnitOfWork
 from overland_planner.adapters.persistence.database import SqliteDatabase
 from overland_planner.adapters.persistence.diagnostics_reader import SqlAlchemyDiagnosticsReader
+from overland_planner.adapters.persistence.leg_store import SqlAlchemyLegStore
 from overland_planner.adapters.persistence.migrator import AlembicMigrator, DatabaseStartup
 from overland_planner.adapters.persistence.plan_job_log_repository import SqlAlchemyPlanJobLog
 from overland_planner.adapters.persistence.plan_refusal_repository import SqlAlchemyPlanRefusalLog
@@ -92,7 +93,7 @@ from overland_planner.application.ports.routing_provider import RoutingProvider,
 from overland_planner.application.ports.served_map import ServedMap
 from overland_planner.application.ports.tour_solver import SolveLimits, TourSolver
 from overland_planner.application.roadmap.facade import CoverageService, PlaceSearchService, RoadMapService
-from overland_planner.application.routing.facade import LegResolver, ProcessLegStore, ShapeStore
+from overland_planner.application.routing.facade import LegResolver, ShapeStore
 from overland_planner.bootstrap.registry import ProbeRegistry
 from overland_planner.bootstrap.settings import InvalidSettingsError, Settings
 from overland_planner.bootstrap.startup import StartupGate
@@ -134,6 +135,7 @@ class _Wiring:
         self._plan_job_log = SqlAlchemyPlanJobLog(self._database, app_version=settings.planner_git_sha)
         self._plan_refusal_log = SqlAlchemyPlanRefusalLog(self._database, clock)
         self._diagnostics_reader = SqlAlchemyDiagnosticsReader(self._database)  # read-only, never the writer lock
+        self._leg_store = SqlAlchemyLegStore(self._database, event_log=event_log, clock=clock)  # the known roads
         self._started_at = clock.now()
         self._file_store = LocalFileStore(settings.data_dir)
         self._mount_table = ports.mount_table or ProcMountTable()
@@ -174,6 +176,7 @@ class _Wiring:
         registry.register("database", DatabaseStartup(self._database, self.migrator, self._clock))
         registry.register("plan_job_log", self._plan_job_log)  # a write-and-read round trip; fatal like the database
         registry.register("plan_refusal_log", self._plan_refusal_log)  # a write-and-read round trip; fatal too
+        registry.register("leg_store", self._leg_store)  # a rolled-back leg_cache round trip; fatal too (D346)
         registry.register("diagnostics_reader", self._diagnostics_reader)  # one read on an empty window
         registry.register("file_store", self._file_store)
         registry.register("mount_table", self._mount_table)
@@ -216,7 +219,7 @@ class _Wiring:
     def planning_router(self, health: HealthService) -> APIRouter:
         job = PlanRequestJob(
             unit_of_work=self._planning_unit_of_work,
-            legs=LegResolver(self._routing_provider, ProcessLegStore()),  # the SQL store comes in 15-02
+            legs=LegResolver(self._routing_provider, self._leg_store),
             solver=self._tour_solver,
             budget=self._settings.solver_budget,
             clock=self._clock,

@@ -125,6 +125,7 @@ def test_api_health_lists_component_outcomes(data_dir: Path) -> None:
                 "file_store": {"outcome": "ok", "reason": None},
                 "gpx_parser": {"outcome": "ok", "reason": None},
                 "gpx_writer": {"outcome": "ok", "reason": None},
+                "leg_store": {"outcome": "ok", "reason": None},
                 "mount_table": {"outcome": "ok", "reason": None},
                 "plan_job_log": {"outcome": "ok", "reason": None},
                 "place_search": {"outcome": "ok", "reason": None},

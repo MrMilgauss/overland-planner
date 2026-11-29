@@ -1,0 +1,220 @@
+"""`SqlAlchemyLegStore` on SQLite (D346, D348, D349, D364): the known roads kept in `leg_cache` beyond the process.
+
+Integration level, on a real SQLite file at the Alembic head in a workspace data folder (never the OS temp folder,
+D121). The 15-01 `LegStore` contract runs here unchanged against the SQL store (`new_store` hands a store on an
+emptied `leg_cache`); then what only the SQL store has: reads in chunks of at most 500 keys per `SELECT`, upsert and
+`INSERT OR IGNORE`, the fatal start-up probe and its faults, and the two warnings of a failing database that never
+end a job.
+Driving ports: the store's `known`, `keep`, `used`, `probe`, and `LegResolver.resolve`. Driven: the SQLite file and
+the `EventLog` (recording double).
+Test Budget: 6 behaviours (contract, reused: 3 tests; chunked read; two keeps and two usages of one key never fail;
+probe ok and leaves no row; probe faults; read and write failures warn and the job goes on) x 2 = 12; 6 new + 3 reused.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator, Sequence
+from pathlib import Path
+from typing import Any
+
+import pytest
+from sqlalchemy import event, text
+
+from overland_planner.adapters.clock.system_clock import SystemClock
+from overland_planner.adapters.persistence.database import SqliteDatabase
+from overland_planner.adapters.persistence.leg_store import SqlAlchemyLegStore
+from overland_planner.adapters.persistence.migrator import AlembicMigrator, DatabaseStartup
+from overland_planner.application.ports.leg_store import LegStore
+from overland_planner.application.ports.probe import ProbeResult
+from overland_planner.application.ports.routing_provider import RoutingObserver
+from overland_planner.application.routing.facade import LegResolver
+from overland_planner.domain.catalog.coordinate import Coordinate
+from overland_planner.domain.routing.leg_key import LegKey
+from overland_planner.domain.routing.road_leg import OffNetwork, RoadMeasure
+from tests.common.catalog_fakes import RecordingEventLog
+from tests.common.fakes import FakeClock
+from tests.common.workspace import workspace_data_dir
+from tests.unit.application.routing import test_leg_store_contract as contract
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+MIGRATIONS = REPO_ROOT / "migrations"
+ROAD_MAP = contract.ROAD_MAP
+CASA_MARCO, BRIANCON = contract.CASA_MARCO, contract.BRIANCON
+
+# The 15-01 contract, unchanged, collected here against the SQL store (`new_store` below).
+test_an_absent_key_is_unknown_and_a_kept_key_answers_the_last_measure_or_no_road_kept = (
+    contract.test_an_absent_key_is_unknown_and_a_kept_key_answers_the_last_measure_or_no_road_kept
+)
+test_the_roads_of_one_road_map_are_never_known_to_another = (
+    contract.test_the_roads_of_one_road_map_are_never_known_to_another
+)
+test_a_pair_answered_off_the_network_is_never_kept_so_the_next_resolve_on_the_store_asks_it_again = (
+    contract.test_a_pair_answered_off_the_network_is_never_kept_so_the_next_resolve_on_the_store_asks_it_again
+)
+
+
+@pytest.fixture
+def database() -> Iterator[SqliteDatabase]:
+    with workspace_data_dir("integration") as folder:
+        database = SqliteDatabase(folder)
+        assert DatabaseStartup(database, AlembicMigrator(database, MIGRATIONS), SystemClock()).probe().outcome == "ok"
+        try:
+            yield database
+        finally:
+            database.engine.dispose()
+
+
+@pytest.fixture
+def event_log() -> RecordingEventLog:
+    return RecordingEventLog()
+
+
+def _store(database: SqliteDatabase, event_log: RecordingEventLog | None = None) -> SqlAlchemyLegStore:
+    return SqlAlchemyLegStore(database, event_log=event_log or RecordingEventLog(), clock=FakeClock())
+
+
+@pytest.fixture
+def new_store(database: SqliteDatabase) -> Callable[[], LegStore]:
+    """A store on an emptied `leg_cache`: one per Hypothesis example, as the contract's stores are."""
+
+    def emptied() -> LegStore:
+        with database.engine.begin() as connection:
+            connection.execute(text("DELETE FROM leg_cache"))
+        return _store(database)
+
+    return emptied
+
+
+def _rows(database: SqliteDatabase, table: str) -> int:
+    with database.engine.connect() as connection:
+        return int(connection.execute(text(f"SELECT count(*) FROM {table}")).scalar_one())  # noqa: S608 - fixed names
+
+
+def _keys(count: int) -> dict[LegKey, RoadMeasure | None]:
+    """`count` distinct keys of ROAD_MAP, every seventh a pair with no road."""
+    return {
+        LegKey(*ROAD_MAP, 4_500_000 + index, 700_000, 4_490_000, 660_000 + index): (
+            None if index % 7 == 0 else RoadMeasure(1_000 + index, 60 + index, "unconfirmed", "track grade 5")
+        )
+        for index in range(count)
+    }
+
+
+def test_many_keys_are_read_in_chunks_of_at_most_500_per_select(
+    database: SqliteDatabase, event_log: RecordingEventLog
+) -> None:
+    store, kept = _store(database, event_log), _keys(1_201)
+    store.keep(ROAD_MAP, kept)
+    keys_per_select: list[int] = []
+
+    @event.listens_for(database.engine, "before_cursor_execute")
+    def _count(_c: Any, _cursor: Any, statement: str, parameters: Any, _context: Any, _many: bool) -> None:
+        if statement.lstrip().upper().startswith("SELECT") and "leg_cache" in statement:
+            keys_per_select.append(len(parameters) // 6)  # six key columns per key
+
+    known = store.known(ROAD_MAP, kept)
+
+    assert dict(known) == kept
+    assert sorted(keys_per_select) == [201, 500, 500]
+    assert event_log.events == []
+
+
+def test_two_stores_keeping_and_using_one_key_never_fail_and_the_last_answer_holds(
+    database: SqliteDatabase, event_log: RecordingEventLog
+) -> None:
+    key = LegKey.of(ROAD_MAP, (CASA_MARCO, BRIANCON))
+    with database.engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO projects (id, name, objective, settings, revision, created_at) "
+                "VALUES ('p1', 'Alpi Occidentali giugno 2027', 'distance', '{}', 1, '2026-11-29 08:00:00')"
+            )
+        )
+    first_job, second_job = _store(database, event_log), _store(database, event_log)
+
+    first_job.keep(ROAD_MAP, {key: RoadMeasure(98_000, 5_400)})
+    second_job.keep(ROAD_MAP, {key: None})
+    first_job.used("p1", ROAD_MAP, [key])
+    second_job.used("p1", ROAD_MAP, [key])
+
+    assert first_job.known(ROAD_MAP, [key]) == {key: None}
+    assert (_rows(database, "leg_cache"), _rows(database, "leg_cache_project")) == (1, 1)
+    assert event_log.events == []
+
+
+def test_the_probe_is_ok_on_the_head_schema_and_leaves_no_row(database: SqliteDatabase) -> None:
+    store = _store(database)
+
+    assert store.probe() == ProbeResult(outcome="ok")
+    assert (_rows(database, "leg_cache"), _rows(database, "leg_cache_project")) == (0, 0)
+
+
+def _table_missing(database: SqliteDatabase) -> None:
+    with database.engine.begin() as connection:
+        connection.execute(text("DROP TABLE leg_cache"))
+
+
+def _read_only(database: SqliteDatabase) -> None:
+    @event.listens_for(database.engine, "connect")
+    def _query_only(dbapi_connection: Any, _record: Any) -> None:
+        dbapi_connection.execute("PRAGMA query_only = ON").close()
+
+    database.engine.dispose()  # the pooled connections reopen read-only
+
+
+def _value_mangled(database: SqliteDatabase) -> None:
+    with database.engine.begin() as connection:
+        connection.execute(
+            text(
+                "CREATE TRIGGER mangle AFTER INSERT ON leg_cache BEGIN "
+                "UPDATE leg_cache SET distance_m = distance_m + 1 WHERE rowid = NEW.rowid; END"
+            )
+        )
+
+
+@pytest.mark.parametrize("fault", [_table_missing, _read_only, _value_mangled], ids=lambda fault: fault.__name__)
+def test_the_probe_is_fatal_when_leg_cache_cannot_be_written_and_read_back_the_same(
+    database: SqliteDatabase, fault: Callable[[SqliteDatabase], None]
+) -> None:
+    fault(database)
+
+    assert _store(database).probe() == ProbeResult(outcome="fatal", reason="leg_cache_round_trip_failed")
+
+
+class _OneRoadMap:
+    """A road map that answers every pair 98 km, 90 min; `asked` lists every pair asked."""
+
+    provider_id, profile = ROAD_MAP
+
+    def __init__(self) -> None:
+        self.asked: list[tuple[Coordinate, Coordinate]] = []
+
+    def probe(self) -> ProbeResult:
+        return ProbeResult(outcome="ok")
+
+    def matrix(
+        self, sources: Sequence[Coordinate], targets: Sequence[Coordinate], observer: RoutingObserver | None = None
+    ) -> Sequence[Sequence[RoadMeasure | OffNetwork | None]]:
+        self.asked += [(source, target) for source in sources for target in targets]
+        return [[RoadMeasure(98_000, 5_400) for _ in targets] for _ in sources]
+
+
+def test_a_failing_database_warns_on_read_and_write_and_the_job_goes_on_with_the_road_map_s_answers(
+    database: SqliteDatabase, event_log: RecordingEventLog
+) -> None:
+    _table_missing(database)
+    road_map = _OneRoadMap()
+    pairs = [(CASA_MARCO, BRIANCON), (BRIANCON, CASA_MARCO)]
+
+    table = LegResolver(road_map, _store(database, event_log)).resolve(pairs)
+
+    assert [table.distance_m(*pair) for pair in pairs] == [98_000, 98_000]
+    assert road_map.asked == pairs
+    assert event_log.fields_of("leg_cache.read_failed") == [{"keys": 2, "error_class": "OperationalError"}]
+    assert event_log.fields_of("leg_cache.write_failed") == [
+        {"rows": 1, "error_class": "OperationalError"},
+        {"rows": 1, "error_class": "OperationalError"},
+    ]
+    assert set(event_log.levels_of("leg_cache.read_failed") + event_log.levels_of("leg_cache.write_failed")) == {
+        "warning"
+    }

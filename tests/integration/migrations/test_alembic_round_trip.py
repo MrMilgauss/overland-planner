@@ -30,7 +30,9 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 STUB_REVISION = "f1f1f1f1f1f1"
 TABLES_OF_0006 = {"projects", "items", "tracks", "pois", "plan_runs"}
 TABLES_OF_0007 = TABLES_OF_0006 | {"plan_job_log"}
-HEAD_TABLES = TABLES_OF_0007 | {"plan_refusals"}
+TABLES_OF_0010 = TABLES_OF_0007 | {"plan_refusals"}
+LEG_TABLES = {"leg_cache", "leg_cache_project", "leg_cache_clears"}
+HEAD_TABLES = TABLES_OF_0010 | LEG_TABLES
 
 
 @pytest.fixture
@@ -391,7 +393,7 @@ def test_a_0006_release_refuses_a_0007_database(data_dir: Path, tmp_path: Path) 
     shutil.copytree(
         REPO_ROOT / "migrations",
         release_0006,
-        ignore=shutil.ignore_patterns("__pycache__", "0007_*.py", "0008_*.py", "0009_*.py", "0010_*.py"),
+        ignore=shutil.ignore_patterns("__pycache__", "0007_*.py", "0008_*.py", "0009_*.py", "0010_*.py", "0011_*.py"),
     )
     database = SqliteDatabase(data_dir)
     try:
@@ -466,7 +468,7 @@ def test_0009_adds_the_empty_plan_refusals_and_its_downgrade_drops_only_them(
     assert (_trip(file), _plan_runs(file), _tables(file), _revision(file)) == (
         SEEDED_TRIP,
         SEEDED_RUNS,
-        HEAD_TABLES,
+        TABLES_OF_0010,
         ["0009"],
     )
     assert _columns(file, "plan_refusals") == {"id", "created_at", "project_id", "reason", "http_status"}
@@ -487,7 +489,7 @@ def test_0009_adds_the_empty_plan_refusals_and_its_downgrade_drops_only_them(
     )
 
     command.upgrade(config, "0009")
-    assert (_tables(file), _revision(file)) == (HEAD_TABLES, ["0009"])
+    assert (_tables(file), _revision(file)) == (TABLES_OF_0010, ["0009"])
 
 
 @BOTH_DOWNGRADE_PATHS
@@ -503,7 +505,7 @@ def test_0010_adds_the_profile_runs_stored_before_read_none_and_its_downgrade_ke
     assert (_trip(file), _plan_runs(file), _tables(file), _revision(file)) == (
         SEEDED_TRIP,
         SEEDED_RUNS,
-        HEAD_TABLES,
+        TABLES_OF_0010,
         ["0010"],
     )
     with sqlite3.connect(file) as connection:
@@ -514,7 +516,7 @@ def test_0010_adds_the_profile_runs_stored_before_read_none_and_its_downgrade_ke
     assert (_trip(file), _plan_runs(file), _tables(file), _revision(file)) == (
         SEEDED_TRIP,
         SEEDED_RUNS,
-        HEAD_TABLES,
+        TABLES_OF_0010,
         ["0009"],
     )
     assert "profile" not in _columns(file, "plan_runs")
@@ -524,6 +526,86 @@ def test_0010_adds_the_profile_runs_stored_before_read_none_and_its_downgrade_ke
 
     command.upgrade(config, "0010")
     assert (_plan_runs(file), _revision(file)) == (SEEDED_RUNS, ["0010"])
+
+
+JOB_COLUMNS_OF_0011 = {"profile", "trip_items_sha256", "legs_asked"}
+_KEY = ("valhalla-3.9.1", "4x4.v1", 4507020, 768690, 4489915, 664328)
+_INSERT_LEG = (
+    "INSERT INTO leg_cache (provider_id, profile, from_lat_e5, from_lon_e5, to_lat_e5, to_lon_e5, no_road, distance_m, "
+    "duration_s, level, reason, fetched_at) VALUES (?, ?, ?, ?, ?, ?, 0, 98000, 5400, 'confirmed', NULL, '2026-11-29')"
+)
+_INSERT_USAGE = (
+    "INSERT INTO leg_cache_project (project_id, provider_id, profile, from_lat_e5, from_lon_e5, to_lat_e5, to_lon_e5, "
+    "first_used_at) VALUES ('p1', ?, ?, ?, ?, ?, ?, '2026-11-29 08:00:00')"
+)
+
+
+def _job_log(file: Path) -> list[tuple[Any, ...]]:
+    with sqlite3.connect(file) as connection:
+        rows = connection.execute("SELECT job_id, project_id, terminal_state, elapsed_ms FROM plan_job_log").fetchall()
+    connection.close()
+    return rows
+
+
+@BOTH_DOWNGRADE_PATHS
+def test_0011_adds_the_known_roads_and_three_job_columns_and_its_downgrade_drops_exactly_them(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, downgrade: Any
+) -> None:
+    file = database_file(data_dir)
+    config = _config(f"sqlite:///{file}")
+    command.upgrade(config, "0010")
+    _seed_trip_at_head(file)
+    with sqlite3.connect(file) as connection:
+        connection.execute(SEEDED_JOB_ROW)
+    connection.close()
+    job_columns_of_0010 = _columns(file, "plan_job_log")
+    seeded = (SEEDED_TRIP, SEEDED_RUNS, _job_log(file))
+
+    command.upgrade(config, "0011")
+    assert ((_trip(file), _plan_runs(file), _job_log(file)), _tables(file), _revision(file)) == (
+        seeded,
+        HEAD_TABLES,
+        ["0011"],
+    )
+    assert _columns(file, "plan_job_log") == job_columns_of_0010 | JOB_COLUMNS_OF_0011
+    with sqlite3.connect(file) as connection:
+        assert connection.execute("SELECT profile, trip_items_sha256, legs_asked FROM plan_job_log").fetchall() == [
+            (None, None, None)
+        ], "a job logged before 0011 reads null in the new columns"
+        connection.execute(_INSERT_LEG, _KEY)
+        connection.execute(_INSERT_USAGE, _KEY)
+        connection.execute(
+            "INSERT INTO leg_cache_clears (project_id, cleared_at, legs_forgotten) VALUES (NULL, '2026-11-29 09:00', 1)"
+        )
+    connection.close()
+
+    downgrade(config, data_dir, monkeypatch, "0010")
+    assert ((_trip(file), _plan_runs(file), _job_log(file)), _tables(file), _revision(file)) == (
+        seeded,
+        TABLES_OF_0010,
+        ["0010"],
+    )
+    assert _columns(file, "plan_job_log") == job_columns_of_0010
+    with sqlite3.connect(file) as connection:
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+    connection.close()
+
+    command.upgrade(config, "0011")
+    assert ((_trip(file), _plan_runs(file), _job_log(file)), _tables(file), _revision(file)) == (
+        seeded,
+        HEAD_TABLES,
+        ["0011"],
+    )
+    with sqlite3.connect(file) as connection:
+        counts = [connection.execute(f"SELECT count(*) FROM {name}").fetchone() for name in sorted(LEG_TABLES)]  # noqa: S608
+        assert counts == [(0,), (0,), (0,)], "the known roads start empty again"
+        connection.execute("PRAGMA foreign_keys=ON")
+        connection.execute(
+            _INSERT_USAGE, _KEY
+        )  # no foreign key to leg_cache: a trip may use a road whose answer was not kept
+        connection.execute("DELETE FROM projects WHERE id = 'p1'")
+        assert connection.execute("SELECT count(*) FROM leg_cache_project").fetchone() == (0,), "cascade on trip delete"
+    connection.close()
 
 
 def test_plan_runs_are_numbered_once_per_project_and_go_with_their_project(data_dir: Path) -> None:

@@ -1,7 +1,8 @@
-"""Process-local leg store (D346): the `LegStore` the planner uses until the SQL adapter is wired (15-02).
+"""Process-local leg store (D346): the `LegResolver`'s default when it is given no store.
 
-It keeps the roads a road map answered for the planner process's life, as the resolver's own memory did (06-09), so
-a restart forgets them. It records no usage: the counts and the forgetting come with the SQL adapter. Safe across the
+The planner wires the SQL store (`SqlAlchemyLegStore`, 15-02); this one serves the resolver's callers that keep no
+roads beyond their own life (tools and tests). It keeps the roads a road map answered for the process's life, so a
+restart forgets them. It records no usage: the counts and the forgetting come with the SQL adapter. Safe across the
 jobs' threads.
 """
 

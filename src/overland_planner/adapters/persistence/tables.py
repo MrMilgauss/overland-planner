@@ -5,6 +5,8 @@ Each schema change ships as its own Alembic revision with a tested downgrade (DV
 
 from __future__ import annotations
 
+from typing import Any
+
 from sqlalchemy import (
     JSON,
     Boolean,
@@ -144,6 +146,9 @@ plan_job_log = Table(
     Column("provider_id", Text, nullable=True),
     Column("error_class", Text, nullable=True),
     Column("reason", Text, nullable=True),
+    Column("profile", Text, nullable=True),
+    Column("trip_items_sha256", Text, nullable=True),
+    Column("legs_asked", Integer, nullable=True),
 )
 
 # One append-only row per refused plan request (ADR-013 Amendment 4, D248; 0009). No foreign key: it outlives a project.
@@ -155,4 +160,50 @@ plan_refusals = Table(
     Column("project_id", Text, nullable=False),
     Column("reason", Text, nullable=False),
     Column("http_status", Integer, nullable=False),
+)
+
+
+def _leg_key_columns() -> list[Column[Any]]:
+    """A road's key (D347): the road map's identity and the pair's four coordinates as `round(value * 100000)`."""
+    return [
+        Column("provider_id", Text, primary_key=True),
+        Column("profile", Text, primary_key=True),
+        *(Column(name, Integer, primary_key=True) for name in LEG_KEY_E5_COLUMNS),
+    ]
+
+
+LEG_KEY_E5_COLUMNS = ("from_lat_e5", "from_lon_e5", "to_lat_e5", "to_lon_e5")
+
+# The known roads (D346, D348; 0011): the road map's own answers, a measure (`no_road` false, `distance_m`,
+# `duration_s`, `level`, `reason`) or no road (`no_road` true, the measure columns NULL); never an off-network answer.
+leg_cache = Table(
+    "leg_cache",
+    metadata,
+    *_leg_key_columns(),
+    Column("no_road", Boolean, nullable=False),
+    Column("distance_m", Integer, nullable=True),
+    Column("duration_s", Integer, nullable=True),
+    Column("level", Text, nullable=True),
+    Column("reason", Text, nullable=True),
+    Column("fetched_at", DateTime(timezone=True), nullable=False),
+)
+
+# The trips that used a road (D351; 0011), cascade on trip delete; no foreign key to `leg_cache` (a usage row may
+# name a pair whose answer was not kept).
+leg_cache_project = Table(
+    "leg_cache_project",
+    metadata,
+    Column("project_id", Text, ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True),
+    *_leg_key_columns(),
+    Column("first_used_at", DateTime(timezone=True), nullable=False),
+)
+
+# One append-only row per forget (D351, D354; 0011): `project_id` NULL = every trip; no foreign key, it outlives a trip.
+leg_cache_clears = Table(
+    "leg_cache_clears",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("project_id", Text, nullable=True),
+    Column("cleared_at", DateTime(timezone=True), nullable=False),
+    Column("legs_forgotten", Integer, nullable=False),
 )

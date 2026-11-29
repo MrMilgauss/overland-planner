@@ -85,6 +85,28 @@ def test_an_invalid_setting_refuses_start_up_naming_the_setting(capsys: pytest.C
     assert "ROUTING_PROVIDER" in line["reason"]
 
 
+def test_a_leg_store_that_reads_back_another_value_refuses_the_next_start(
+    data_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The known roads' fatal probe (D346) is wired after the database's: a mangled `leg_cache` stops the start."""
+    create_app({"DATA_DIR": str(data_dir)}, external=ExternalPorts(tour_solver=UnavailableTourSolver()))
+    connection = sqlite3.connect(database_file(data_dir))
+    connection.execute(
+        "CREATE TRIGGER mangle AFTER INSERT ON leg_cache BEGIN "
+        "UPDATE leg_cache SET duration_s = duration_s + 1 WHERE rowid = NEW.rowid; END"
+    )
+    connection.commit()
+    connection.close()
+    capsys.readouterr()
+
+    with pytest.raises(StartupRefusedError) as refused:
+        create_app({"DATA_DIR": str(data_dir)}, external=ExternalPorts(tour_solver=UnavailableTourSolver()))
+
+    assert (refused.value.component, refused.value.reason) == ("leg_store", "leg_cache_round_trip_failed")
+    refusals = [line for line in _json_lines(capsys.readouterr().out) if line["event"] == "health.startup.refused"]
+    assert [(line["component"], line["reason"]) for line in refusals] == [("leg_store", "leg_cache_round_trip_failed")]
+
+
 def test_every_event_is_one_json_line_with_utc_timestamp(capsys: pytest.CaptureFixture[str], data_dir: Path) -> None:
     clock = FakeClock(datetime(2026, 11, 2, 19, 30, 15, 250_000, tzinfo=UTC))
 
@@ -129,7 +151,7 @@ def test_each_start_logs_one_app_started_line(data_dir: Path) -> None:
         assert started[0]["app_version"] == "0123456789ab"
         assert started[0]["routing_provider"] == "mock"
         assert started[0]["python_version"] == platform.python_version()
-        assert started[0]["alembic_revision"] == "0010"
+        assert started[0]["alembic_revision"] == "0011"
 
 
 def _planner(data_dir: Path) -> TestClient:
