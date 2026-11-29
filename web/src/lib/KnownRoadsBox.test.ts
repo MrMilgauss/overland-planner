@@ -15,7 +15,8 @@ const REFUSED = 'A plan is being made. Forget the roads when it has finished.';
 
 type Answer = { status: number; body: unknown };
 
-function planner(lists: unknown[], forgets: Record<string, Answer> = {}) {
+/** `lists` are the answers to GET /api/known-roads in turn ('fail': a 500); a forget may be a pending promise. */
+function planner(lists: unknown[], forgets: Record<string, Answer | Promise<Answer>> = {}) {
   const calls: string[] = [];
   let read = 0;
   vi.stubGlobal(
@@ -26,9 +27,13 @@ function planner(lists: unknown[], forgets: Record<string, Answer> = {}) {
       if (key === 'GET /api/known-roads') {
         const body = lists[Math.min(read, lists.length - 1)];
         read += 1;
+        if (body === 'fail') return new Response('{}', { status: 500 });
         return new Response(JSON.stringify(body));
       }
-      const answer = forgets[key] ?? { status: 404, body: { code: 'not_found', message: key } };
+      const answer = (await forgets[key]) ?? {
+        status: 404,
+        body: { code: 'not_found', message: key },
+      };
       return new Response(JSON.stringify(answer.body), { status: answer.status });
     }),
   );
@@ -171,6 +176,59 @@ describe('KnownRoadsBox', () => {
       screen.getByRole('button', { name: `Yes, forget the roads of ${ONE.name}` }),
     );
     expect(await screen.findByRole('status')).toHaveTextContent(`Forgot 1 road of ${ONE.name}`);
+  });
+
+  it('holds every control still while a forget is on its way', async () => {
+    let answer: (a: Answer) => void = () => {};
+    const pending = new Promise<Answer>((resolve) => (answer = resolve));
+    planner(
+      [
+        { roads: 4_116, trips: [ALPI, VALLE] },
+        { roads: 12, trips: [VALLE] },
+      ],
+      {
+        'DELETE /api/projects/p1/known-roads': pending,
+      },
+    );
+    render(KnownRoadsBox);
+    const found = await box();
+
+    await fireEvent.click(screen.getByRole('button', { name: `Forget the roads of ${ALPI.name}` }));
+    await fireEvent.click(
+      screen.getByRole('button', { name: `Yes, forget the roads of ${ALPI.name}` }),
+    );
+
+    const buttons = within(found).getAllByRole('button');
+    expect(buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual([
+      `Yes, forget the roads of ${ALPI.name}`,
+      'Keep them',
+      `Forget the roads of ${VALLE.name}`,
+      'Forget all',
+    ]);
+    for (const b of buttons) expect(b).toBeDisabled();
+    answer({ status: 200, body: { forgotten: 4_104 } });
+    expect(await screen.findByRole('status')).toHaveTextContent('Forgot 4,104 roads');
+    for (const b of within(found).getAllByRole('button')) expect(b).toBeEnabled();
+  });
+
+  it('shows no old rows when the rows cannot be read again after a forget', async () => {
+    planner([{ roads: 4_116, trips: [ALPI, VALLE] }, 'fail'], {
+      'DELETE /api/projects/p1/known-roads': { status: 200, body: { forgotten: 4_104 } },
+    });
+    render(KnownRoadsBox);
+    const found = await box();
+
+    await fireEvent.click(screen.getByRole('button', { name: `Forget the roads of ${ALPI.name}` }));
+    await fireEvent.click(
+      screen.getByRole('button', { name: `Yes, forget the roads of ${ALPI.name}` }),
+    );
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      `Forgot 4,104 roads of ${ALPI.name}`,
+    );
+    expect(found).toHaveTextContent('The planner could not say which roads it remembers.');
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+    expect(within(found).queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('offers no Forget all when nothing is remembered', async () => {

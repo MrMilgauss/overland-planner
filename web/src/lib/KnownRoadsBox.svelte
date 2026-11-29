@@ -2,7 +2,8 @@
   // The box "Roads the planner remembers" on the Road map screen (D356, D363): the total in its sub line, one 44 px row
   // per trip with known roads (the name cut with CutName, "{n} roads", a bin that turns in place into "Forget?" with yes
   // and "Keep them"), and "Forget all", confirmed in place. After a forget the box says what went and reads the rows
-  // again; a refusal (409 while a plan is being made) is the planner's own message, and nothing is forgotten.
+  // again; a refusal (409 while a plan is being made) is the planner's own message, and nothing is forgotten. While a
+  // forget is on its way every control of the box is disabled; when the rows cannot be read again, none are shown.
   import { onMount } from 'svelte';
   import CutName from './CutName.svelte';
   import { countText } from './planState';
@@ -30,6 +31,7 @@
       known = await readKnownRoads();
       unreadable = false;
     } catch {
+      known = undefined; // no old rows under what went
       unreadable = true;
     }
   }
@@ -94,6 +96,7 @@
                 type="button"
                 class="icon"
                 aria-label={`Forget the roads of ${trip.name}`}
+                disabled={busy}
                 onclick={() => {
                   stopAsking();
                   asking = trip.project_id;
@@ -127,6 +130,7 @@
           <button
             type="button"
             class="danger"
+            disabled={busy}
             onclick={() => {
               stopAsking();
               askingAll = true;
