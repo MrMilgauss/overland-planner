@@ -2,7 +2,7 @@
   "roadmap": {
     "project_id": "overland-route-planner-mvp",
     "created_at": "2026-11-02T19:53:04Z",
-    "total_steps": 151
+    "total_steps": 158
   },
   "phases": [
     {
@@ -5075,6 +5075,282 @@
             "docs/feature/overland-route-planner-mvp/feature-delta.md"
           ],
           "implementation_notes": "Slice 04. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slice 04 consideration list (2026-11-28)' including 'Revision 1' (D336, it wins where it differs), decisions D329-D336, 'Wave: DISTILL / [REF] Slice 04 scenarios (2026-11-28)'; tests/acceptance/overland_route_planner_mvp/slice-04-consideration-list.feature and steps/consideration_steps.py. Activate a scenario by binding it to run without the pending flag only at 14-07; in this step run them with `--run-pending=slice-04`. Disk on the Mac is tight: targeted runs only, chromium only for Playwright, never webkit locally. Precedent: step 13-30 and tests/e2e/slice-12b-screenshots.spec.ts. Local checks targeted only; the orchestrator runs the full suite, mutation and the Pi gate.",
+          "agent": "nw-software-crafter"
+        }
+      ]
+    },
+    {
+      "id": "15",
+      "name": "Slice 05: planning again reuses the roads the planner already knows",
+      "status": "APPROVED 2026-11-29 (orchestrator)",
+      "description": "US-09a, US-09b (J-03) and the owner's D343 additions (the trip-list grid D357, the no-run card D359, the unreachable line D360); design D346-D364, DISTILL D365-D368, orchestrator resolutions D369. Checks: pytest-bdd test_slice_05.py (18 scenarios, the counting spy CountingRoutingProvider at the routing port), Playwright tests/e2e/known-roads.spec.ts (17 @ui) and tests/e2e/trip-grid.spec.ts (13 @ui), the LegStore port contract test on the fake and on SQLite, Hypothesis D347 property (empty store = raw-key reference) and the warm-store determinism check in 15-01, migration 0011 round trip, vitest + jsdom; no Tier B, no @property scenario (D366). OUT: road shapes stay in memory (D350, slice 11), the geocoding cache (FR-7.3), run diff (10), 06b columns. Golden pin and order unchanged (D347). ESTIMATE: 27 h over 7 steps against a brief of 1 day at risk (48 scenarios and the grid against the brief's leg cache). Scenario coverage: 18 of 18 pytest scenarios in 15-02 (4), 15-03 (8), 15-04 (6); 30 of 30 @ui in 15-05 (17, known-roads.spec.ts) and 15-06 (13, trip-grid.spec.ts); 15-01 and 15-07 own none.",
+      "steps": [
+        {
+          "id": "15-01",
+          "name": "The resolver remembers roads through a LegStore port, keyed to 5 decimals",
+          "deps": [
+            "14-07"
+          ],
+          "estimated_hours": 4,
+          "description": "Domain value object LegKey in domain/routing (provider_id, profile, the four coordinates as `round(value * 100000)`, D347); driven port application/ports/leg_store.py `LegStore(Probeable, Protocol)` with known(road_map, keys), keep(road_map, kept) and used(project_id, road_map, keys) (D346, D351); InMemoryLegStore fake in tests/common/fakes.py; LegResolver(provider, store) loses its `_known` dict and reads and writes only the port: road map still asked with raw coordinates, one origin per call (D246), OffNetwork answers used for the request and never handed to keep (D245, D364 blocker), answers before a failure kept (D248), the in-job collision rule (a stored row served to a pair only when no other raw pair of the job has its key). Pairs of identical points are left out of every count (D369); the resolver counts `asked`, the distinct pairs it actually sent to the routing port (D354). Production wiring and the SQL adapter come in 15-02.",
+          "criteria": [
+            "LegKey: pytest cases for rounding (Python `round`, one float one key, a point 1 m away same key, across a step a different key) and for provider_id and profile in the key (D355).",
+            "LegStore port contract test, run against InMemoryLegStore here and reused unchanged for SqlAlchemyLegStore in 15-02: an absent key is unknown, a key kept with None is a no-road answer, keep never receives an OffNetwork cell (resolver test with a far place: it is asked again by the next resolve on the same store).",
+            "Hypothesis property (D347, D366): for random trips with points also drawn within one rounding step of each other, a resolver on an empty store answers the same LegTable as a raw-key reference resolver; the identical-point pair is 0 m and never stored nor counted (D369).",
+            "Warm-store determinism check (D347, D364): resolve a trip, build a new resolver on the same store (the restart), resolve it again with no change: the same LegTable and 0 pairs asked of the provider; pytest at unit level.",
+            "`asked` counts only the distinct pairs sent to the routing port, not the pairs of a far place answered by the request-local memory; legs_new, legs_cached and legs_total exclude identical-point pairs (the 12-item trip counts 110, 90 with Via del Sale Excluded; D365, D369); the existing resolver and 06-09 counting tests that count the identical pair are updated on purpose and named in the commit body.",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "`uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass (D347: the pin builds its legs without the resolver, the golden order plans on an empty store); if either fails, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10, slow-properties; D221), with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/unit/application/routing/test_leg_resolver.py",
+          "scenario_name": "NOT_APPLICABLE: inner rules and the D347 property; the scenarios that need the store turn green from 15-02 on",
+          "files_to_modify": [
+            "src/overland_planner/domain/routing/leg_key.py",
+            "src/overland_planner/application/ports/leg_store.py",
+            "src/overland_planner/application/routing/leg_resolver.py",
+            "src/overland_planner/application/planning/plan_request_job.py",
+            "tests/common/fakes.py",
+            "tests/unit/domain/routing/test_leg_key.py",
+            "tests/unit/application/routing/test_leg_resolver.py",
+            "tests/unit/application/routing/test_leg_store_contract.py",
+            "tests/unit/application/routing/test_leg_resolver_equivalence.py"
+          ],
+          "implementation_notes": "Slice 05; D346, D347, D354, D364, D369. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slice 05 (2026-11-29)' (paragraphs marked 'revised after review, D364' hold; its last block lists the scenarios and steps), decisions D345-D369 (D369 wins on the counts: no identical-point pair counted anywhere, remembered roads across every road map), 'Wave: DISTILL / [REF] Slice 05 scenarios (2026-11-29)'; tests/acceptance/overland_route_planner_mvp/slice-05-incremental-recalculation.feature, test_slice_05.py and steps/known_roads_steps.py; distill/red-classification.md 'Slice 05'. Activate a scenario by binding it to run without the pending flag only at 15-07; in this step run them with `--run-pending=slice-05`. Disk on the Mac is tight: targeted runs only, chromium only for Playwright, never webkit locally. domain/routing stays pure (import-linter contracts in pyproject.toml). Until 15-02 wires the SQL adapter, the composition root may hand the resolver a process-local store of the same port so the app keeps today's in-process behaviour; say which in the commit body. The ShapeStore is unchanged (D350).",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "15-02",
+          "name": "Known roads survive a restart: SQL leg store, migration 0011, startup probe",
+          "deps": [
+            "15-01"
+          ],
+          "estimated_hours": 4,
+          "description": "Migration migrations/versions/0011_leg_cache.py (revises 0010): tables leg_cache, leg_cache_project (FK to projects ON DELETE CASCADE, no FK to leg_cache) and leg_cache_clears (append-only), and plan_job_log columns profile, trip_items_sha256, legs_asked (nullable; written in 15-04) (D348). Adapter adapters/persistence/leg_store.py SqlAlchemyLegStore(database): known in chunks of at most 500 keys per SELECT on its own connection without the writer lock; keep and used under the single writer_lock, upsert / INSERT OR IGNORE, the lock never held while the road map is asked; a failed read logs leg_cache.read_failed and treats every pair as unknown; a failed write logs leg_cache.write_failed and the job goes on with the answers in hand (D349). probe(): one transaction writes a leg_cache row under ('__probe__', '__probe__'), reads it back and rolls back, no usage row; fatal like the database's (health.startup.refused) (D346). bootstrap wires SqlAlchemyLegStore for the resolver.",
+          "criteria": [
+            "Bound and green with --run-pending=slice-05: 'A place added again a metre away reuses its roads', 'Known roads survive a restart', 'A place off the road network is asked about again after a restart', 'The same trip planned again after a restart gives the same route'.",
+            "The 15-01 LegStore contract test runs against SqlAlchemyLegStore on SQLite (tests/integration/adapters/persistence) and passes unchanged; chunking proved with more than 500 keys; two keeps of the same key never fail (upsert).",
+            "tests/integration/migrations/test_alembic_round_trip.py: upgrade, downgrade to 0010 and upgrade again round trip (ADR-006 DV-5); downgrade drops the three columns (batch mode) and the three tables, nothing else; old plan_job_log rows keep null in the new columns.",
+            "Probe: integration tests for the faults it must report (table missing, database read-only, a value read back different) and that it leaves no row; read and write failures give the two warning events and never end a job (unit tests with a failing store).",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "`uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass (D347: the pin builds its legs without the resolver, the golden order plans on an empty store); if either fails, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10, slow-properties; D221), with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/acceptance/overland_route_planner_mvp/test_slice_05.py",
+          "scenario_name": "Known roads survive a restart (and the three others listed in the criteria)",
+          "files_to_modify": [
+            "migrations/versions/0011_leg_cache.py",
+            "src/overland_planner/adapters/persistence/tables.py",
+            "src/overland_planner/adapters/persistence/leg_store.py",
+            "src/overland_planner/bootstrap/app_factory.py",
+            "src/overland_planner/bootstrap/startup.py",
+            "tests/integration/adapters/persistence/test_leg_store.py",
+            "tests/integration/migrations/test_alembic_round_trip.py",
+            "tests/integration/bootstrap/test_composition_root.py",
+            "tests/acceptance/overland_route_planner_mvp/test_slice_05.py",
+            "tests/acceptance/overland_route_planner_mvp/steps/known_roads_steps.py"
+          ],
+          "implementation_notes": "Slice 05; D346, D348, D349, D364. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slice 05 (2026-11-29)' (paragraphs marked 'revised after review, D364' hold; its last block lists the scenarios and steps), decisions D345-D369 (D369 wins on the counts: no identical-point pair counted anywhere, remembered roads across every road map), 'Wave: DISTILL / [REF] Slice 05 scenarios (2026-11-29)'; tests/acceptance/overland_route_planner_mvp/slice-05-incremental-recalculation.feature, test_slice_05.py and steps/known_roads_steps.py; distill/red-classification.md 'Slice 05'. Activate a scenario by binding it to run without the pending flag only at 15-07; in this step run them with `--run-pending=slice-05`. Disk on the Mac is tight: targeted runs only, chromium only for Playwright, never webkit locally. WAL readers and the single writer per ADR-018 (database.py writer_lock). Precedent for a fatal probe: the SQLite probe (tests/integration/adapters/persistence/test_sqlite_probe.py). No 06b columns (link_m, levels_tried), no shape table (D350).",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "15-03",
+          "name": "Marco sees and forgets the roads the planner remembers",
+          "deps": [
+            "15-02"
+          ],
+          "estimated_hours": 4,
+          "description": "Usage rows: PlanRequestJob hands the project id to the resolver (resolve(..., project_id=...)), which writes one `used` for the keys known at the start of the request and one with each keep (D351). Application service for the counts and the forgetting (application/routing/known_roads_service.py): counts across every road map identity (D369); forgetting a trip deletes every leg_cache row its usage names, shared ones included, the usage rows of those keys for every trip, and appends a leg_cache_clears row; forgetting all deletes every row and appends a clears row with project_id null; one transaction under the writer_lock, refused while any plan job is active. PlanJobRegistry.start takes the writer_lock around its active-job check and registration; lock order writer lock then registry lock, never the other way (D352). Routes: GET /api/known-roads {roads, trips[{project_id, name, roads}]} in trip-name order; DELETE /api/projects/{project_id}/known-roads and DELETE /api/known-roads answer 200 {forgotten}; 404 unknown trip; 409 plan_job_active 'A plan is being made. Forget the roads when it has finished.' in the error map; the trip's revision does not change. The remote golden check forgets all on planner-perf first.",
+          "criteria": [
+            "Bound and green with --run-pending=slice-05: 'Including an item again looks up no road', 'A trail removed and imported again reuses its roads', 'After the road map is rebuilt every road is looked up again', 'Forgetting the roads of one trip looks them all up again', 'Forgetting every road looks up every trip's roads again', 'Forgetting one trip's roads also forgets the roads it shares with another trip', 'Forgetting is refused while a plan of another trip is being made', 'Forgetting when the planner remembers no road changes nothing'.",
+            "Unit tests of the service (InMemoryLegStore and a registry fake): shared roads forgotten, counts of every road map, 409 while any job of any trip is active, nothing deleted on a refusal; a concurrency test proves no job registers between the check and the delete (registry start under the writer_lock); deleting a trip removes its usage rows and keeps the legs.",
+            "Contract tests (tests/contract/http) for the three routes and plan_job_active; tests/contract/http/openapi.json snapshot updated; Basic auth applies as to every route.",
+            "tests/golden/test_golden_remote_mode.py: the remote check calls DELETE /api/known-roads first and stops unless it answers 200; its stub planner answers that route (D347).",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "`uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass (D347: the pin builds its legs without the resolver, the golden order plans on an empty store); if either fails, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10, slow-properties; D221), with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/acceptance/overland_route_planner_mvp/test_slice_05.py",
+          "scenario_name": "Forgetting the roads of one trip looks them all up again (and the seven others listed in the criteria)",
+          "files_to_modify": [
+            "src/overland_planner/application/routing/leg_resolver.py",
+            "src/overland_planner/application/routing/known_roads_service.py",
+            "src/overland_planner/application/ports/leg_store.py",
+            "src/overland_planner/adapters/persistence/leg_store.py",
+            "src/overland_planner/application/planning/plan_request_job.py",
+            "src/overland_planner/application/planning/plan_job_registry.py",
+            "src/overland_planner/adapters/http/road_map_routes.py",
+            "src/overland_planner/adapters/http/catalog_routes.py",
+            "src/overland_planner/adapters/http/schemas.py",
+            "src/overland_planner/adapters/http/errors.py",
+            "src/overland_planner/bootstrap/app_factory.py",
+            "tests/common/fakes.py",
+            "tests/unit/application/routing/test_known_roads_service.py",
+            "tests/unit/application/planning/test_plan_job_registry.py",
+            "tests/integration/adapters/persistence/test_leg_store.py",
+            "tests/contract/http/test_known_roads_contract.py",
+            "tests/contract/http/openapi.json",
+            "tests/golden/test_golden_remote_mode.py",
+            "tests/perf/perf_pi.py",
+            "tests/acceptance/overland_route_planner_mvp/test_slice_05.py",
+            "tests/acceptance/overland_route_planner_mvp/steps/known_roads_steps.py"
+          ],
+          "implementation_notes": "Slice 05; D351, D352, D355, D369. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slice 05 (2026-11-29)' (paragraphs marked 'revised after review, D364' hold; its last block lists the scenarios and steps), decisions D345-D369 (D369 wins on the counts: no identical-point pair counted anywhere, remembered roads across every road map), 'Wave: DISTILL / [REF] Slice 05 scenarios (2026-11-29)'; tests/acceptance/overland_route_planner_mvp/slice-05-incremental-recalculation.feature, test_slice_05.py and steps/known_roads_steps.py; distill/red-classification.md 'Slice 05'. Activate a scenario by binding it to run without the pending flag only at 15-07; in this step run them with `--run-pending=slice-05`. Disk on the Mac is tight: targeted runs only, chromium only for Playwright, never webkit locally. The error map is adapters/http/errors.py (anchor_always_included of 14-02 is the latest precedent). Put the routes in the existing routers (DESIGN: no new router needed); file paths of tests are suggestions, use the existing files that test these modules.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "15-04",
+          "name": "Every job records how its roads were found; the diagnostics count switch-only plans",
+          "deps": [
+            "15-03"
+          ],
+          "estimated_hours": 3.5,
+          "description": "Job facts (D353, D354): the job notes legs_total at the first progress of the look-up (first pass total) and raises it at the second pass's first progress, final value unchanged; it notes legs_asked (the resolver's `asked`) and trip_items_sha256 (sha256 of the snapshot's items sorted by id, each id with its e5 point coordinates, plus the Start and End ids, not the in/out flags) and profile; plan.run.completed gains legs_new and legs_cached; plan_job_log writes and reads profile, trip_items_sha256, legs_asked (0011 columns); the poll's PlanJob carries legs_total, legs_new, legs_cached. DiagnosticsService computes k4 (PINs D368): toggle_only_jobs, toggle_only_asked, toggle_only_with_requests_pct, legs_known, legs_total, legs_known_share: switch-only = same trip_items_sha256 as the trip's previous logged job on the same provider_id and profile with no forget of that trip or of all between (leg_cache_clears); asked = legs_asked > 0; jobs before this slice never switch-only.",
+          "criteria": [
+            "Bound and green with --run-pending=slice-05: 'Excluding an item looks up no road', 'Adding one place looks up only the roads to and from it', 'While roads are looked up the planner says how many are still to come', 'A place added again across a rounding step looks up only its own roads', 'The diagnostics count the switch-only plans that looked up a road', 'A switch-only plan that brings in an item never planned before is shown as looking up roads'.",
+            "Unit tests: the items hash ignores the flags and changes with an item's coordinates (e5) or the anchors; legs_total noted early and raised at the second pass; the switch-only rule (same hash, other road map, a forget between, a job before the slice) and the K4 percentage with 0 jobs (no division by zero).",
+            "Integration test of plan_job_log_repository and diagnostics_reader with the new columns; contract test of GET /api/diagnostics k4 and of the poll fields; openapi.json snapshot updated; docs/product/kpi-contracts.yaml K4 matches the fields.",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "`uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass (D347: the pin builds its legs without the resolver, the golden order plans on an empty store); if either fails, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10, slow-properties; D221), with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/acceptance/overland_route_planner_mvp/test_slice_05.py",
+          "scenario_name": "Excluding an item looks up no road (and the five others listed in the criteria)",
+          "files_to_modify": [
+            "src/overland_planner/application/planning/plan_request_job.py",
+            "src/overland_planner/application/planning/plan_job_registry.py",
+            "src/overland_planner/application/ports/plan_job_log.py",
+            "src/overland_planner/adapters/persistence/plan_job_log_repository.py",
+            "src/overland_planner/application/ports/diagnostics_reader.py",
+            "src/overland_planner/adapters/persistence/diagnostics_reader.py",
+            "src/overland_planner/application/platform/diagnostics_service.py",
+            "src/overland_planner/adapters/http/schemas.py",
+            "tests/unit/application/planning/test_plan_request_job.py",
+            "tests/unit/application/planning/test_plan_job_stage_timings.py",
+            "tests/unit/application/platform/test_diagnostics_service.py",
+            "tests/integration/adapters/persistence/test_plan_job_log_repository.py",
+            "tests/integration/adapters/persistence/test_diagnostics_reader.py",
+            "tests/contract/http/openapi.json",
+            "tests/acceptance/overland_route_planner_mvp/test_slice_05.py",
+            "tests/acceptance/overland_route_planner_mvp/steps/known_roads_steps.py"
+          ],
+          "implementation_notes": "Slice 05; D353, D354, D364, D368, D369. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slice 05 (2026-11-29)' (paragraphs marked 'revised after review, D364' hold; its last block lists the scenarios and steps), decisions D345-D369 (D369 wins on the counts: no identical-point pair counted anywhere, remembered roads across every road map), 'Wave: DISTILL / [REF] Slice 05 scenarios (2026-11-29)'; tests/acceptance/overland_route_planner_mvp/slice-05-incremental-recalculation.feature, test_slice_05.py and steps/known_roads_steps.py; distill/red-classification.md 'Slice 05'. Activate a scenario by binding it to run without the pending flag only at 15-07; in this step run them with `--run-pending=slice-05`. Disk on the Mac is tight: targeted runs only, chromium only for Playwright, never webkit locally. Today legs_total is noted only after the second pass (PlanRequestJob._resolve_legs); the log line (plan.job.finished, plan_job_log) already records legs_new and legs_cached (D130). Known limit recorded, not fixed: a trip with an off-network place asks it on every plan (D245) and shows as asking in K4.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "15-05",
+          "name": "The screens say how many roads were looked up, and the Road map screen forgets them",
+          "deps": [
+            "15-04"
+          ],
+          "estimated_hours": 4.5,
+          "description": "Web (Svelte 5), words as D353, D356, D359, D360, D363: api.ts PlanJob gains legs_total, legs_new, legs_cached and calls for the three known-roads routes; PlanPanel's planning line 'Looking up roads: {done} of {new} new, {known} already known' then '{new} new, {known} already known' in place of 'Computing legs'; RunDetails row 'Roads' with '{new} looked up, {known} already known' (no row without a job line); RoadMapPage box 'Roads the planner remembers' with its sub line, one 44 px row per trip (CutName, '{n} roads', bin turning in place into 'Forget?' with yes and 'Keep them'), 'Forget all' confirmed in place, 'Forgot {n} roads of {trip}' / 'Forgot every road', the 409 message in the box; the D359 card (planState Out of date with the sentence and 'Plan the route' when a job ends with no run over a stale route); the D360 unreachable lines from the coverage (inside, outside with regions, two outside, coverage unknown); DiagnosticsPage section 'Planning again'. en-GB thousands separators. CutName.svelte is written here for the box rows (D357) and reused by 15-06.",
+          "criteria": [
+            "vitest + jsdom cases for every rule above (PlanPanel, planState, RunDetails, RouteCard, RoadMapPage, DiagnosticsPage, CutName, api), RED first.",
+            "The 17 tests of tests/e2e/known-roads.spec.ts turned from test.fixme into tests and green on chromium locally (`npx playwright test tests/e2e/known-roads.spec.ts --project=chromium -g '<title>'`): 'Planning again says that no road needs looking up', 'The planning line counts the new roads as they are found', \"The route's details say how its roads were found\", 'A route made before the planner counted its roads has no Roads row', 'The diagnostics page shows how planning again went', 'The Road map screen lists the roads the planner remembers', 'Marco forgets the roads of one trip from its row', 'Keeping the roads leaves the row as it was', 'Marco forgets every road from the box', 'The box refuses to forget while a plan is being made', 'On a phone the box rows stay one line', 'A plan that stopped without a new route offers to plan again', 'A plan that stopped without a new route over an up-to-date route keeps the card as it was', 'A place inside the road map that no road reaches is not told to move inside it', 'A place outside the road map that no road reaches is named with the regions', 'Two places outside the road map are named together', 'Without knowing the road map the line makes no claim about it'. Webkit runs in CI only.",
+            "D358 rows changed on purpose in this commit: web/src/lib/PlanPanel.test.ts :1169 (the D342 tail, now the D360 lines), :261 ('Computing legs', now 'Looking up roads: ...') and the planState cases for a job ended with no run over a stale route (now Out of date with 'Plan the route'); `make test-web` (or `npm run check && npx vitest run` in web/) green; eslint, prettier, svelte-check green.",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "`uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass (D347: the pin builds its legs without the resolver, the golden order plans on an empty store); if either fails, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10, slow-properties; D221), with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/e2e/known-roads.spec.ts",
+          "scenario_name": "The Road map screen lists the roads the planner remembers (and the sixteen others listed in the criteria)",
+          "files_to_modify": [
+            "web/src/lib/api.ts",
+            "web/src/lib/PlanPanel.svelte",
+            "web/src/lib/PlanPanel.test.ts",
+            "web/src/lib/planState.ts",
+            "web/src/lib/planState.test.ts",
+            "web/src/lib/RouteCard.svelte",
+            "web/src/lib/RouteCard.test.ts",
+            "web/src/lib/RunDetails.svelte",
+            "web/src/lib/RunDetails.test.ts",
+            "web/src/lib/RoadMapPage.svelte",
+            "web/src/lib/RoadMapPage.test.ts",
+            "web/src/lib/KnownRoadsBox.svelte",
+            "web/src/lib/KnownRoadsBox.test.ts",
+            "web/src/lib/CutName.svelte",
+            "web/src/lib/CutName.test.ts",
+            "web/src/lib/DiagnosticsPage.svelte",
+            "web/src/lib/DiagnosticsPage.test.ts",
+            "web/src/lib/WorkspacePage.svelte",
+            "tests/e2e/known-roads.spec.ts"
+          ],
+          "implementation_notes": "Slice 05; D353, D356, D357 (CutName), D359, D360, D363, D367. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slice 05 (2026-11-29)' (paragraphs marked 'revised after review, D364' hold; its last block lists the scenarios and steps), decisions D345-D369 (D369 wins on the counts: no identical-point pair counted anywhere, remembered roads across every road map), 'Wave: DISTILL / [REF] Slice 05 scenarios (2026-11-29)'; tests/acceptance/overland_route_planner_mvp/slice-05-incremental-recalculation.feature, test_slice_05.py and steps/known_roads_steps.py; distill/red-classification.md 'Slice 05'. Activate a scenario by binding it to run without the pending flag only at 15-07; in this step run them with `--run-pending=slice-05`. Disk on the Mac is tight: targeted runs only, chromium only for Playwright, never webkit locally. Approved sketches: https://claude.ai/artifact/FpJBoDw3yuRQpnCdimttVt (owner-private page). Tokens only from web/src/app.css; no hex in components. W4 rule for e2e (D278, D367): read once with page.request, the route handler only fulfills (answerWith, which takes the method for the 409 DELETE). PlanPanel gets outsideIds and whether the coverage is known through WorkspacePage. Build web/dist (`npx vite build` in web/) before acceptance runs that serve it.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "15-06",
+          "name": "The trip list becomes a grid of one-line rows",
+          "deps": [
+            "15-05"
+          ],
+          "estimated_hours": 5,
+          "description": "Web, the D343 grid as D357: TripList.svelte keeps the data, filter, Select state, pending anchors and calls; new TripRow.svelte (CSS grid [type 32px] [name 1fr] [status 28px] [in/out] [S] [E] [bin], 44 px fixed, nothing wraps), TripIcons.svelte (inline SVG, no icon library) and CutName from 15-05 (tooltip on hover, focus and tap only when cut, ResizeObserver, no native title). Type tag icon (tick box in Select mode, anchors keep the tag); toolbar of one 40 px line (segmented All / Trails / Places, 'N of M in plan', Select; the bulk bar on the same line); one status icon ('Not reached' over 'Outside the road map'); the in/out toggle (aria-pressed) or the anchor lock (aria-disabled, the D329 line as tooltip); S and E disc toggles with the half-filled pending state, aria-disabled on trails; the bin with in-place 'Remove?' yes/no and today's focus rules; refusals on one role=alert line under the toolbar; read-only while planning (buttons not drawn, cells kept); touch 36 x 40 px buttons, all four kept at 390 px. 'Exclude it' and the ⋯ menu go.",
+          "criteria": [
+            "vitest + jsdom cases for TripRow, CutName in a row, TripIcons and TripList (every rule above, the accessible names and tooltips exactly as D357), RED first.",
+            "The 13 tests of tests/e2e/trip-grid.spec.ts turned from test.fixme into tests and green on chromium locally: 'Every row of the trip list is one line of the same height', 'A cut name shows in full on hover, focus and tap', 'The in/out circle takes an item out of the plan and back', 'Start and End carry a lock instead of the circle', 'The S and E discs of a place set the Start and the End', 'A trail cannot be the Start or the End', 'The bin asks in place and Keep leaves the item', 'Confirming the bin removes the item', \"Select turns the type tags into tick boxes and the bulk bar takes the toolbar's place\", 'One status icon says what the last plan found, and the circle excludes it', 'A refusal is told on one line under the toolbar', 'While a plan is being made the row buttons are not drawn', 'On a phone every row keeps its four buttons'.",
+            "D358 rows changed on purpose in this commit (red-classification.md and DISTILL tables): web/src/lib/TripList.test.ts, WorkspacePage.test.ts; e2e consideration-list.spec.ts, trip-workflow.spec.ts, road-map.spec.ts, workspace.spec.ts, ui-foundation.spec.ts, run-map.spec.ts (every use of the switch, the ⋯ menu, 'Exclude it', 'Outside road map'); the slice-04 feature's @ui scenarios and header comment named in D358 and slice-12c-the-planner-knows-its-map.feature :285 and :436 (the grid's words, behaviour unchanged); the docstrings of steps/consideration_steps.py, steps/in_memory_planning.py, steps/planner.py. The 422 anchor_always_included message is unchanged; slice-04-screenshots.spec.ts opens no menu (unchanged, or fixed if it breaks). `make test-web`, eslint, prettier, svelte-check green.",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "`uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass (D347: the pin builds its legs without the resolver, the golden order plans on an empty store); if either fails, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10, slow-properties; D221), with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/e2e/trip-grid.spec.ts",
+          "scenario_name": "Every row of the trip list is one line of the same height (and the twelve others listed in the criteria)",
+          "files_to_modify": [
+            "web/src/lib/TripList.svelte",
+            "web/src/lib/TripList.test.ts",
+            "web/src/lib/TripRow.svelte",
+            "web/src/lib/TripRow.test.ts",
+            "web/src/lib/TripIcons.svelte",
+            "web/src/lib/CutName.svelte",
+            "web/src/lib/WorkspacePage.svelte",
+            "web/src/lib/WorkspacePage.test.ts",
+            "tests/e2e/trip-grid.spec.ts",
+            "tests/e2e/consideration-list.spec.ts",
+            "tests/e2e/trip-workflow.spec.ts",
+            "tests/e2e/road-map.spec.ts",
+            "tests/e2e/workspace.spec.ts",
+            "tests/e2e/ui-foundation.spec.ts",
+            "tests/e2e/run-map.spec.ts",
+            "tests/acceptance/overland_route_planner_mvp/slice-04-consideration-list.feature",
+            "tests/acceptance/overland_route_planner_mvp/slice-12c-the-planner-knows-its-map.feature",
+            "tests/acceptance/overland_route_planner_mvp/steps/consideration_steps.py",
+            "tests/acceptance/overland_route_planner_mvp/steps/in_memory_planning.py",
+            "tests/acceptance/overland_route_planner_mvp/steps/planner.py"
+          ],
+          "implementation_notes": "Slice 05; D343, D357, D358. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slice 05 (2026-11-29)' (paragraphs marked 'revised after review, D364' hold; its last block lists the scenarios and steps), decisions D345-D369 (D369 wins on the counts: no identical-point pair counted anywhere, remembered roads across every road map), 'Wave: DISTILL / [REF] Slice 05 scenarios (2026-11-29)'; tests/acceptance/overland_route_planner_mvp/slice-05-incremental-recalculation.feature, test_slice_05.py and steps/known_roads_steps.py; distill/red-classification.md 'Slice 05'. Activate a scenario by binding it to run without the pending flag only at 15-07; in this step run them with `--run-pending=slice-05`. Disk on the Mac is tight: targeted runs only, chromium only for Playwright, never webkit locally. Approved grid sketch (D343) and the slice 05 sketches (link in 15-05). Owner feedback: fixed-height icon grid, truncated names with tooltip, no switch, no ⋯ menu, rows never grow. Tokens only from web/src/app.css; no hex in components. The pending-anchor logic and the bulk calls stay in TripList; only drawing moves to TripRow. W4 rule for e2e as 15-05.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "15-07",
+          "name": "Slice 05 blocking in CI; gate screenshots spec; docs as built",
+          "deps": [
+            "15-04",
+            "15-06"
+          ],
+          "estimated_hours": 2,
+          "description": "The feature loses its @pending; PENDING_FLAGS gains slice-05 as 14-07 did for 04; no test.fixme left in known-roads.spec.ts and trip-grid.spec.ts; a screenshots spec tests/e2e/slice-05-screenshots.spec.ts for the Pi gate like slice-04-screenshots.spec.ts (the trip grid at rest, in Select mode and with a cut name's tooltip, the planning line, the route's Details with the Roads row, the Road map screen's box with its Forget? state, the diagnostics 'Planning again' section, at 1440, 768, 390, light and dark, opt-in by SLICE_05_SCREENSHOTS, never in CI) that follows the real planner's answer (D341); feature-delta gets the slice 05 DELIVER notes.",
+          "criteria": [
+            "The slice-05 feature's tag line becomes `@slice-05` (no `@pending`); no scenario's words change; PENDING_FLAGS in .github/workflows/ci.yml gains `--run-pending=slice-05` (with the 15-07 comment as 14-07's); pins in tests/ci/test_ci_workflow.py prove both, and no test.fixme in either spec, as 14-07's do; the 18 pytest scenarios block in CI job 2 and the 30 @ui tests per project in job 7 (job 7's spec list extended if it names specs).",
+            "`uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_05.py` passes without a flag; test_slice_02.py phone check run on its own and green.",
+            "Screenshots spec present, skipped unless SLICE_05_SCREENSHOTS is set, no address or secret in it (pin as test_slice_04_screenshots_run_only_when_asked_and_hold_no_address_or_secret); it plans for real and shoots what the planner answered (D341), using a W4 rewrite only for a state the real answer did not reach; markdownlint green on feature-delta.md.",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "`uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass (D347: the pin builds its legs without the resolver, the golden order plans on an empty store); if either fails, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10, slow-properties; D221), with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/ci/test_ci_workflow.py",
+          "scenario_name": "NOT_APPLICABLE: wiring and docs",
+          "files_to_modify": [
+            "tests/acceptance/overland_route_planner_mvp/slice-05-incremental-recalculation.feature",
+            ".github/workflows/ci.yml",
+            "tests/ci/test_ci_workflow.py",
+            "tests/e2e/known-roads.spec.ts",
+            "tests/e2e/trip-grid.spec.ts",
+            "tests/e2e/slice-05-screenshots.spec.ts",
+            "docs/feature/overland-route-planner-mvp/feature-delta.md"
+          ],
+          "implementation_notes": "Slice 05. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slice 05 (2026-11-29)' (paragraphs marked 'revised after review, D364' hold; its last block lists the scenarios and steps), decisions D345-D369 (D369 wins on the counts: no identical-point pair counted anywhere, remembered roads across every road map), 'Wave: DISTILL / [REF] Slice 05 scenarios (2026-11-29)'; tests/acceptance/overland_route_planner_mvp/slice-05-incremental-recalculation.feature, test_slice_05.py and steps/known_roads_steps.py; distill/red-classification.md 'Slice 05'. Activate a scenario by binding it to run without the pending flag only at 15-07; in this step run them with `--run-pending=slice-05`. Disk on the Mac is tight: targeted runs only, chromium only for Playwright, never webkit locally. Precedent: step 14-07 and tests/e2e/slice-04-screenshots.spec.ts (copy its pattern: PLANNER_URL, optional Basic auth from the environment, its own demo project, .data/e2e/slice-05/ gitignored, D341). Local checks targeted only; the orchestrator runs the full suite, mutation and the Pi gate.",
           "agent": "nw-software-crafter"
         }
       ]
