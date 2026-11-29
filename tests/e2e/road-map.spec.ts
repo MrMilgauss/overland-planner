@@ -694,6 +694,9 @@ test("Planning is not blocked by an outside item and says why it fails", async (
   const runs = (await (
     await page.request.get(`/api/projects/${id}/plan-runs`)
   ).json()) as { id: string }[];
+  const items = (await (
+    await page.request.get(`/api/projects/${id}/items`)
+  ).json()) as { id: string; name: string; type: "poi" | "track" }[];
   await answerWith<Record<string, unknown>>(
     page,
     /\/api\/plan-runs\/[^/]+$/,
@@ -704,16 +707,31 @@ test("Planning is not blocked by an outside item and says why it fails", async (
       failure_reason: "unreachable",
       stops: [],
       totals: null,
-      report: null,
+      report: {
+        reason: null,
+        items: ["Chefchaouen"],
+        considered: items.map((item) => ({
+          item_id: item.id,
+          name: item.name,
+          type: item.type,
+          status: item.name === "Chefchaouen" ? "failed" : "included",
+          positions: [],
+          reason: null,
+        })),
+        unconfirmed_legs: null,
+      },
       estimate: false,
       messages: [line],
     }),
   );
   await page.reload();
   await expect(page.getByText(line)).toBeVisible();
-  // And the page names the regions with roads, as the row warning already did
+  // And the page says why (D360): the failed place is outside the road map, named with the regions with roads
   await expect(
-    page.getByText(`The planner's road map covers ${regions}`),
+    page.getByText(
+      `No road reaches these from your other stops. Chefchaouen is outside the road map (${regions}): ` +
+        "add its region on the Road map screen, or exclude it.",
+    ),
   ).toBeVisible();
 });
 
