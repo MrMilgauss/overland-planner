@@ -24,6 +24,7 @@ from overland_planner.application.roadmap.facade import (
     ServedMapView,
     TripCoverage,
 )
+from overland_planner.application.routing.facade import KnownRoads
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.item import CatalogItem, ItemType, TrackItem
 from overland_planner.domain.catalog.poi import AnchorRole
@@ -139,6 +140,31 @@ class CoverageBody(BaseModel):
             outside_item_ids=list(coverage.outside_item_ids),
             groups=[TripGroupBody(regions=list(g.regions), item_ids=list(g.item_ids)) for g in coverage.groups],
         )
+
+
+class KnownRoadsTripBody(BaseModel):
+    project_id: str
+    name: str
+    roads: int
+
+
+class KnownRoadsBody(BaseModel):
+    """The roads the planner remembers (D352, D369): every stored road of every road map, and per trip with any the
+    stored roads it used, in trip-name order."""
+
+    roads: int
+    trips: list[KnownRoadsTripBody]
+
+    @classmethod
+    def of(cls, known: KnownRoads) -> KnownRoadsBody:
+        trips = [KnownRoadsTripBody(project_id=t.project_id, name=t.name, roads=t.roads) for t in known.trips]
+        return cls(roads=known.roads, trips=trips)
+
+
+class ForgottenBody(BaseModel):
+    """How many roads a forget removed (D352)."""
+
+    forgotten: int
 
 
 class ChangePreviewRequest(BaseModel):
@@ -702,6 +728,10 @@ ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     404: {"model": ErrorEnvelope, "description": "not_found"},
     422: {"model": ErrorEnvelope, "description": "validation_error"},
 }
+FORGET_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
+    409: {"model": ErrorEnvelope, "description": "plan_job_active (a plan of any trip is being made)"},
+}
+FORGET_TRIP_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {**ERROR_RESPONSES, **FORGET_ERROR_RESPONSES}
 INCLUSION_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     **ERROR_RESPONSES,
     422: {"model": ErrorEnvelope, "description": "anchor_always_included, validation_error"},

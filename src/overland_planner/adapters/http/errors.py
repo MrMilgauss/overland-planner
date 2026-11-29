@@ -6,7 +6,8 @@ Codes are enumerated per status; FastAPI's request validation body becomes `vali
 that never echoes the exception (D197) and records one `http.unhandled_error` event naming only its class.
 A refused Calculate answers the status and code of its pre-check: the table's 422 `missing_anchor`, 409 `job_active`,
 503 `routing_engine_unreachable`, 503 `routing_engine_not_ready` or 503 `optimizer_unavailable`. Excluding the Start or
-End answers 422 `anchor_always_included` with the anchor line as its message (D330).
+End answers 422 `anchor_always_included` with the anchor line as its message (D330). A forget of the known roads while a
+plan job is active answers 409 `plan_job_active` (D352).
 Paths outside /api (/healthz, the web page) keep their bodies.
 """
 
@@ -23,6 +24,7 @@ from overland_planner.application.catalog.facade import ItemNotFoundError, Proje
 from overland_planner.application.export.facade import FailedRunExportError, TrackDataInconsistentError
 from overland_planner.application.planning.facade import PlanRefusedError, PlanRunNotFoundError
 from overland_planner.application.ports.event_log import EventLog
+from overland_planner.application.routing.facade import PlanJobActiveError
 from overland_planner.domain.catalog.anchors import AnchorNotAPlaceError
 from overland_planner.domain.catalog.coordinate import CoordinateOutOfRangeError
 from overland_planner.domain.catalog.inclusion import AnchorAlwaysIncludedError
@@ -42,6 +44,7 @@ _CODE_BY_STATUS = {
     500: "internal_error",
 }
 _NOT_FOUND = 404
+_CONFLICT = 409
 _NO_SUCH_OPERATION = 405  # no such operation on this path: the same answer as an unknown path
 _TOO_LARGE = 413
 _INVALID = 422
@@ -65,6 +68,7 @@ _REFUSED_WITH_REASON: dict[type[Exception], int] = {
 # Refusals with their own code (not the status's), answered with their own message as the reason.
 _REFUSED_WITH_CODE: dict[type[Exception], tuple[int, str]] = {
     AnchorAlwaysIncludedError: (_INVALID, "anchor_always_included"),
+    PlanJobActiveError: (_CONFLICT, "plan_job_active"),
 }
 # Unknown ids: a fixed message that never echoes the id.
 _NOT_FOUND_MESSAGES: dict[type[Exception], str] = {

@@ -7,12 +7,14 @@ work raises, SystemExit too, since a job without an ending would hold its projec
 reason null (ADR-015 fixes the codes and none covers it) and a fixed message. It is logged and the thread then ends.
 `refused` arrives with the look-up-side limit.
 
-A project has one active job: `start` checks and registers under one lock. One solver child runs at a time (D133): a job
-that reaches the solve stage while the slot is busy shows `waiting_for_optimizer`, holding neither a lock of this
-registry nor the writer lock, and every ending of a solve frees the slot. "Max 2 jobs overall" is not enforced: ADR-015
-names no answer for a third project, so its job is accepted and waits for the slot like the second. The wait gives up
-on Stop (`cancelled`) and at the work's feasibility limit counted from the job's start (`timed_out`); neither stores a
-run, and both end with words and a reason (`stopped`, `timeout`).
+A project has one active job: `start` checks and registers under one lock, itself taken under the database writer lock
+(lock order writer lock, then registry lock, never the other way), so that a forget of the known roads, which checks
+`has_any_active_job` and deletes under that writer lock, never lets a job register in between (D352, D364). One solver
+child runs at a time (D133): a job that reaches the solve stage while the slot is busy shows `waiting_for_optimizer`,
+holding neither a lock of this registry nor the writer lock, and every ending of a solve frees the slot. "Max 2 jobs
+overall" is not enforced: ADR-015 names no answer for a third project, so its job is accepted and waits for the slot
+like the second. The wait gives up on Stop (`cancelled`) and at the work's feasibility limit counted from the job's
+start (`timed_out`); neither stores a run, and both end with words and a reason (`stopped`, `timeout`).
 
 Stop (US-06b, ADR-015 state table, D136) is idempotent and answers the current poll: `stop` is `None` only for an
 unknown or expired job. The poll shows `stoppable` true in every state before `finalising` and false from then on; a
@@ -401,8 +403,17 @@ def _fact[T](facts: dict[str, object], name: str, kind: type[T]) -> T | None:
 
 
 class PlanJobRegistry:
-    def __init__(self, clock: Clock, work: PlanWork, event_log: EventLog, *, job_log: PlanJobLog | None = None) -> None:
+    def __init__(
+        self,
+        clock: Clock,
+        work: PlanWork,
+        event_log: EventLog,
+        *,
+        job_log: PlanJobLog | None = None,
+        writer_lock: AbstractContextManager[object] | None = None,
+    ) -> None:
         self._job_log = job_log
+        self._writer_lock = writer_lock if writer_lock is not None else threading.Lock()
         self._clock = clock
         self._work = work
         self._event_log = event_log
@@ -413,6 +424,11 @@ class PlanJobRegistry:
     def has_active_job(self, project_id: str) -> bool:
         with self._lock:
             return self._active_in(project_id)
+
+    def has_any_active_job(self) -> bool:
+        """Any trip's job not ended yet (a forget is refused while one is, D352)."""
+        with self._lock:
+            return any(job.is_active() for job in self._jobs.values())
 
     def start(self, project_id: str, *, ignore_memo: bool = False) -> str | None:
         """Start the job on its own thread and answer at once with its id; `None` if the project has an active job."""
@@ -426,7 +442,7 @@ class PlanJobRegistry:
             ignore_memo=ignore_memo,
             feasibility_s=feasibility_s,
         )
-        with self._lock:
+        with self._writer_lock, self._lock:  # lock order: writer lock, then registry lock (D352, D364)
             if self._active_in(project_id):
                 return None
             self._forget_expired()

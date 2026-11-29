@@ -10,23 +10,35 @@ road map is asked: slower, never wrong); a failed write logs `leg_cache.write_fa
 answers in hand, asked again next time. The probe writes one `leg_cache` row under the reserved identity
 `("__probe__", "__probe__")`, reads it back and rolls back, no usage row: a table missing, a read-only database or a
 value read back different refuses the start like the database (fatal).
+
+The ledger (D351, D352, D369): `remembered` counts every `leg_cache` row, of every road map, and per trip the rows its
+usage names. `forget` is one transaction under the writer lock: it asks `refuse` first (any plan job active) and
+changes nothing when it says yes; else it deletes the rows the trip's usage names and every trip's usage rows of those
+keys (or every row of both tables) and appends one `leg_cache_clears` row. A trip deleted takes its usage rows with it
+(cascade) and leaves the roads.
 """
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from datetime import UTC, datetime
 from itertools import batched
 from typing import Any
 
-from sqlalchemy import Connection, Row, select, tuple_
+from sqlalchemy import Connection, Row, delete, func, select, tuple_
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.exc import SQLAlchemyError
 
 from overland_planner.adapters.persistence.database import SqliteDatabase
-from overland_planner.adapters.persistence.tables import LEG_KEY_E5_COLUMNS, leg_cache, leg_cache_project
+from overland_planner.adapters.persistence.tables import (
+    LEG_KEY_E5_COLUMNS,
+    leg_cache,
+    leg_cache_clears,
+    leg_cache_project,
+)
 from overland_planner.application.ports.clock import Clock
 from overland_planner.application.ports.event_log import EventLog
+from overland_planner.application.ports.leg_store import RoadsRemembered
 from overland_planner.application.ports.probe import ProbeCheck, ProbeResult, first_failure
 from overland_planner.domain.routing.leg_key import LegKey, RoadMapKey
 from overland_planner.domain.routing.road_leg import RoadMeasure
@@ -44,6 +56,10 @@ def _key_of(key: LegKey) -> dict[str, object]:
 
 def _key_tuple(key: LegKey) -> tuple[str, str, int, int, int, int]:
     return key.provider_id, key.profile, key.from_lat_e5, key.from_lon_e5, key.to_lat_e5, key.to_lon_e5
+
+
+def _key_columns(table: Any) -> list[Any]:
+    return [table.c[name] for name in _KEY_COLUMNS]
 
 
 def _measure_columns(measure: RoadMeasure | None) -> dict[str, object]:
@@ -94,6 +110,48 @@ class SqlAlchemyLegStore:
         ]
         if rows:
             self._write(rows, self._insert_usage)
+
+    def remembered(self) -> RoadsRemembered:
+        stored = _key_columns(leg_cache)
+        used = _key_columns(leg_cache_project)
+        per_trip = (
+            select(leg_cache_project.c.project_id, func.count())
+            .join(leg_cache, tuple_(*used) == tuple_(*stored))
+            .group_by(leg_cache_project.c.project_id)
+        )
+        with self._database.engine.connect() as connection:
+            roads = connection.execute(select(func.count()).select_from(leg_cache)).scalar_one()
+            by_trip = {project_id: count for project_id, count in connection.execute(per_trip)}
+        return RoadsRemembered(roads, by_trip)
+
+    def forget(self, project_id: str | None, *, refuse: Callable[[], bool]) -> int | None:
+        with self._database.writer_lock, self._database.engine.begin() as connection:
+            if refuse():
+                return None
+            forgotten = self._forget_trip(connection, project_id) if project_id else self._forget_all(connection)
+            connection.execute(
+                leg_cache_clears.insert().values(
+                    project_id=project_id, cleared_at=self._clock.now(), legs_forgotten=forgotten
+                )
+            )
+            return forgotten
+
+    @staticmethod
+    def _forget_trip(connection: Connection, project_id: str) -> int:
+        named = select(*_key_columns(leg_cache_project)).where(leg_cache_project.c.project_id == project_id)
+        keys = [tuple(row) for row in connection.execute(named)]
+        forgotten = 0
+        for chunk in batched(keys, READ_CHUNK):
+            forgotten += connection.execute(
+                delete(leg_cache).where(tuple_(*_key_columns(leg_cache)).in_(chunk))
+            ).rowcount
+            connection.execute(delete(leg_cache_project).where(tuple_(*_key_columns(leg_cache_project)).in_(chunk)))
+        return forgotten
+
+    @staticmethod
+    def _forget_all(connection: Connection) -> int:
+        connection.execute(delete(leg_cache_project))
+        return int(connection.execute(delete(leg_cache)).rowcount)
 
     def probe(self) -> ProbeResult:
         check = ProbeCheck("leg_cache_round_trip_failed", self._round_trip)

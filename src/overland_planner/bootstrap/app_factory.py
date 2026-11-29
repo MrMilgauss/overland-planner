@@ -93,7 +93,7 @@ from overland_planner.application.ports.routing_provider import RoutingProvider,
 from overland_planner.application.ports.served_map import ServedMap
 from overland_planner.application.ports.tour_solver import SolveLimits, TourSolver
 from overland_planner.application.roadmap.facade import CoverageService, PlaceSearchService, RoadMapService
-from overland_planner.application.routing.facade import LegResolver, ShapeStore
+from overland_planner.application.routing.facade import KnownRoadsService, LegResolver, ShapeStore
 from overland_planner.bootstrap.registry import ProbeRegistry
 from overland_planner.bootstrap.settings import InvalidSettingsError, Settings
 from overland_planner.bootstrap.startup import StartupGate
@@ -136,6 +136,7 @@ class _Wiring:
         self._plan_refusal_log = SqlAlchemyPlanRefusalLog(self._database, clock)
         self._diagnostics_reader = SqlAlchemyDiagnosticsReader(self._database)  # read-only, never the writer lock
         self._leg_store = SqlAlchemyLegStore(self._database, event_log=event_log, clock=clock)  # the known roads
+        self._jobs: PlanJobRegistry | None = None
         self._started_at = clock.now()
         self._file_store = LocalFileStore(settings.data_dir)
         self._mount_table = ports.mount_table or ProcMountTable()
@@ -216,8 +217,20 @@ class _Wiring:
     def _planning_unit_of_work(self) -> SqlAlchemyPlanningUnitOfWork:
         return SqlAlchemyPlanningUnitOfWork(self._database, self._event_log)
 
-    def planning_router(self, health: HealthService) -> APIRouter:
-        job = PlanRequestJob(
+    def _plan_jobs(self) -> PlanJobRegistry:
+        """The one registry of plan jobs: the planning routes start them, a forget of the known roads checks them."""
+        if self._jobs is None:
+            self._jobs = PlanJobRegistry(
+                self._clock,
+                self._plan_request_job(),
+                self._event_log,
+                job_log=self._plan_job_log,
+                writer_lock=self._database.writer_lock,
+            )
+        return self._jobs
+
+    def _plan_request_job(self) -> PlanRequestJob:
+        return PlanRequestJob(
             unit_of_work=self._planning_unit_of_work,
             legs=LegResolver(self._routing_provider, self._leg_store),
             solver=self._tour_solver,
@@ -228,7 +241,9 @@ class _Wiring:
             memo=FingerprintMemo(self._tour_solver.identity),
             limits=SolveLimits(self._settings.feasibility_limit_s, self._settings.optimisation_limit_s),
         )
-        jobs = PlanJobRegistry(self._clock, job, self._event_log, job_log=self._plan_job_log)
+
+    def planning_router(self, health: HealthService) -> APIRouter:
+        jobs = self._plan_jobs()
         provider = self._routing_provider
         runs = PlanRunQueries(self._planning_unit_of_work)
         return planning_routes(
@@ -261,7 +276,13 @@ class _Wiring:
             max_gb=self._settings.road_map_max_gb,
         )
         projects = ProjectService(self._catalog_unit_of_work, self._clock)
-        return road_map_routes(road_map, CoverageService(projects.items, road_map.served))
+        known_roads = KnownRoadsService(
+            self._leg_store,
+            self._plan_jobs(),
+            lambda: {trip.id: trip.name.value for trip in projects.list()},
+            projects.open,
+        )
+        return road_map_routes(road_map, CoverageService(projects.items, road_map.served), known_roads)
 
     def place_router(self) -> APIRouter:
         return place_routes(PlaceSearchService(self._place_search))

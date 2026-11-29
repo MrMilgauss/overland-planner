@@ -1,8 +1,9 @@
 """Remote mode of the golden-order check without a Pi (slice 03-ops; D175, step 06-05 runs it on planner-perf).
 
 PLANNER_PERF_URL points at a fake planner: a local stub server answering the HTTP API calls the check makes
-(brief §5) with a scripted stop order. The check must seed a '__perf golden' project there, plan only GOLDEN_INSTANCE,
-pass on the golden sha and fail naming the instance and both hashes on any other.
+(brief §5) with a scripted stop order. The check must first make that planner forget every known road (D347: the golden
+order is planned on an empty store) and stop unless it answers 200, then seed a '__perf golden' project there, plan
+only GOLDEN_INSTANCE, pass on the golden sha and fail naming the instance and both hashes on any other.
 """
 
 from __future__ import annotations
@@ -35,9 +36,16 @@ class StubPlanner:
     projects: dict[str, dict[str, Any]] = field(default_factory=dict)
     calculations: list[dict[str, list[str]]] = field(default_factory=list)
     ids: Iterator[int] = field(default_factory=lambda: itertools.count(1))
+    forget_status: int = 200
+    calls: list[tuple[str, str]] = field(default_factory=list)
 
     def answer(self, method: str, path: str, query: dict[str, list[str]], body: bytes) -> tuple[int, Any]:
         parts = path.strip("/").split("/")
+        self.calls.append((method, path))
+        if (method, parts) == ("DELETE", ["api", "known-roads"]):
+            if self.forget_status != 200:
+                return self.forget_status, {"code": "plan_job_active", "message": "A plan is being made."}
+            return 200, {"forgotten": 116}
         if (method, parts) == ("GET", ["healthz"]):
             return 200, {"status": "ok"}
         if parts[:2] == ["api", "projects"] and len(parts) == 2:
@@ -98,7 +106,7 @@ def _handler(stub: StubPlanner) -> type[BaseHTTPRequestHandler]:
             self.end_headers()
             self.wfile.write(data)
 
-        do_GET = do_POST = do_PUT = _serve
+        do_GET = do_POST = do_PUT = do_DELETE = _serve
 
         def log_message(self, format: str, *args: Any) -> None:
             return
@@ -141,6 +149,8 @@ def test_remote_mode_seeds_a_perf_project_plans_only_the_named_instance_and_pass
     names = [p["name"] for p in stub.projects.values()]
     assert len(names) == 1 and re.fullmatch(rf"__perf golden {I2_SPARSE} \d{{8}}-\d{{6}}", names[0]), names
     assert stub.calculations == [{"ignore_memo": ["true"]}]
+    api_calls = [call for call in stub.calls if call[1].startswith("/api/")]
+    assert api_calls[0] == ("DELETE", "/api/known-roads"), "the known roads are not forgotten first"
     shown = summary.read_text(encoding="utf-8")
     assert order_sha256(golden_i2) in shown and "advisory" in shown and "4.2 (elapsed_s)" in shown
 
@@ -158,3 +168,16 @@ def test_remote_mode_fails_naming_the_instance_and_both_hashes_on_a_different_or
     message = str(failed.value)
     assert I2_SPARSE in message and order_sha256(golden_i2) in message and order_sha256(different) in message
     assert "DIFFERENT" in (tmp_path / "summary.md").read_text(encoding="utf-8"), "the summary is written first"
+
+
+def test_remote_mode_stops_before_planning_unless_the_planner_forgot_every_known_road(
+    golden_i2: list[str], tmp_path: Path
+) -> None:
+    # bypass: one refusal (409 while a plan is being made) stands for every answer but 200.
+    stub = StubPlanner(order=golden_i2, forget_status=409)
+
+    with pytest.raises(AssertionError) as stopped, _serve(stub) as url:
+        check_golden_orders(_remote(url, tmp_path / "summary.md"))
+
+    assert "known roads" in str(stopped.value) and "409" in str(stopped.value)
+    assert (stub.projects, stub.calculations) == ({}, []), "the check planned on a planner that remembers roads"

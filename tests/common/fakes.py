@@ -6,11 +6,12 @@ These are test doubles, not scaffolds: they are complete and honour the producti
 from __future__ import annotations
 
 import threading
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from overland_planner.application.ports.host import MountTableUnreadableError
+from overland_planner.application.ports.leg_store import RoadsRemembered
 from overland_planner.application.ports.probe import ProbeResult
 from overland_planner.domain.routing.leg_key import LegKey, RoadMapKey
 from overland_planner.domain.routing.road_leg import RoadMeasure
@@ -75,15 +76,18 @@ class FakeMountTable:
 
 
 class InMemoryLegStore:
-    """`LegStore` port double (D346): the roads a road map answered, by key, for the store's life. A key absent from
-    `known` is unknown, a key present with `None` is a road the map said does not exist. `keeps` lists every batch
-    handed to `keep`, `usage` every (project_id, road_map, key) handed to `used`. Safe across the jobs' threads."""
+    """`LegStore` and `KnownRoadsLedger` port double (D346, D351): the roads a road map answered, by key, for the
+    store's life. A key absent from `known` is unknown, a key present with `None` is a road the map said does not exist.
+    `keeps` lists every batch handed to `keep`, `usage` every (project_id, road_map, key) handed to `used`, `clears`
+    every forget done (project_id or None, roads forgotten). `forget` asks `refuse` under the store's lock, as the SQL
+    store asks it under the writer lock. Safe across the jobs' threads."""
 
     def __init__(self) -> None:
         self._rows: dict[LegKey, RoadMeasure | None] = {}
         self._lock = threading.Lock()
         self.keeps: list[dict[LegKey, RoadMeasure | None]] = []
         self.usage: set[tuple[str, RoadMapKey, LegKey]] = set()
+        self.clears: list[tuple[str | None, int]] = []
 
     def known(self, road_map: RoadMapKey, keys: Collection[LegKey]) -> Mapping[LegKey, RoadMeasure | None]:
         with self._lock:
@@ -97,6 +101,26 @@ class InMemoryLegStore:
     def used(self, project_id: str, road_map: RoadMapKey, keys: Collection[LegKey]) -> None:
         with self._lock:
             self.usage.update((project_id, road_map, key) for key in keys)
+
+    def remembered(self) -> RoadsRemembered:
+        with self._lock:
+            by_trip: dict[str, int] = {}
+            for project_id, _, key in self.usage:
+                if key in self._rows:
+                    by_trip[project_id] = by_trip.get(project_id, 0) + 1
+            return RoadsRemembered(len(self._rows), by_trip)
+
+    def forget(self, project_id: str | None, *, refuse: Callable[[], bool]) -> int | None:
+        with self._lock:
+            if refuse():
+                return None
+            named = {key for trip, _, key in self.usage if project_id in (None, trip)}
+            gone = set(self._rows) if project_id is None else named & set(self._rows)
+            for key in gone:
+                del self._rows[key]
+            self.usage = {row for row in self.usage if row[2] not in named and project_id is not None}
+            self.clears.append((project_id, len(gone)))
+            return len(gone)
 
     def probe(self) -> ProbeResult:
         return ProbeResult(outcome="ok")

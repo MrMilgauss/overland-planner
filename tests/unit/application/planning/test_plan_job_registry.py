@@ -16,7 +16,8 @@ the values of its line, a refusal none, and a failing write changes nothing else
 state table names and answers the current payload; a job waiting for the optimizer gives up at the feasibility limit;
 a Stop or the feasibility limit during the road look-up ends the job at once, with no run and the legs found kept;
 an engine failure during the look-up ends the job failed with the engine's reason and words, no run, the legs answered
-kept; a look-up that heard a retry shows `retried` in its poll and row) x 2 = 28; 20 used.
+kept; a look-up that heard a retry shows `retried` in its poll and row; a job registers only under the writer
+lock, and an active job of any trip is seen, D352) x 2 = 30; 21 used.
 """
 
 from __future__ import annotations
@@ -721,6 +722,7 @@ PROJECTS = ("project-1", "project-2", "project-3")  # three: D133 does not refus
 DESK_UNIVERSE = {"plan_runs", "jobs", "refusals_logged"}
 JOB_ACTIVE = ("job_active", 409, "A plan is already being calculated for this project")
 WORKING_STATES = {"solving", "waiting_for_optimizer"}
+WRITER_HELD_S = 0.3  # how long the writer lock is held while a press waits for it
 
 
 class SolverOnCue:
@@ -850,7 +852,9 @@ class PlanDesk:
         }
 
 
-def _plan_desk(trip: Trip, health: HealthService | None = None) -> PlanDesk:
+def _plan_desk(
+    trip: Trip, health: HealthService | None = None, *, writer_lock: threading.Lock | None = None
+) -> PlanDesk:
     planning = InMemoryPlanning()
     for project_id in PROJECTS:
         planning.add_project(project_id, trip.snapshot)
@@ -861,7 +865,7 @@ def _plan_desk(trip: Trip, health: HealthService | None = None) -> PlanDesk:
     trip.seed_canonical_files(files)
     road_map = RecordingRoadMap(trip.leg_m)
     job = PlanRequestJob(planning.unit_of_work, LegResolver(road_map), solver, BUDGET, clock, log, files)
-    registry = PlanJobRegistry(clock, job, log)
+    registry = PlanJobRegistry(clock, job, log, writer_lock=writer_lock)
     service = PlanRequestService(planning.unit_of_work, health or _optimizer(), log, registry)
     return PlanDesk(planning, solver, clock, log, registry, service, PlanRunQueries(planning.unit_of_work))
 
@@ -1633,3 +1637,28 @@ def test_a_look_up_that_heard_a_retry_shows_retried_in_its_poll_and_its_row_and_
     assert (ended.state, ended.retried, ended.second_pass_pairs) == ("done", True, 0)
     assert (row["terminal_state"], row["retried"], row["second_pass_pairs"]) == ("done", True, 0)
     assert desk.log.fields_of("plan.job.finished")[0]["retried"] is True
+
+
+@settings(deadline=None, max_examples=3)
+@given(trip=trips())
+def test_a_job_registers_only_under_the_writer_lock_and_an_active_job_of_any_trip_is_seen(trip: Trip) -> None:
+    """D352, D364: a forget holds the writer lock from its check to its delete, so no job registers in between."""
+    writer_lock = threading.Lock()
+    desk = _plan_desk(trip, writer_lock=writer_lock)
+    pressed: queue.SimpleQueue[str | PlanRefusedError] = queue.SimpleQueue()
+    assert not desk.registry.has_any_active_job()
+
+    with writer_lock:  # as a forget between its check and its delete
+        press = threading.Thread(target=lambda: pressed.put(desk.press("project-2")), daemon=True)
+        press.start()
+        press.join(timeout=WRITER_HELD_S)
+        assert press.is_alive(), "Calculate answered while the writer lock was held"
+        assert not desk.registry.has_any_active_job(), "a job registered while the writer lock was held"
+
+    job_id = pressed.get(timeout=MAX_WAIT_S)
+    assert isinstance(job_id, str)
+    desk.until_settled()
+    assert desk.registry.has_any_active_job(), "the job of another trip is not seen"
+    desk.solver.cue(None)
+    desk.until_ended(job_id)
+    assert not desk.registry.has_any_active_job()

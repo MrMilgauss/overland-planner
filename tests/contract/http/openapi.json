@@ -476,6 +476,20 @@
         "title": "EstimateBody",
         "type": "object"
       },
+      "ForgottenBody": {
+        "description": "How many roads a forget removed (D352).",
+        "properties": {
+          "forgotten": {
+            "title": "Forgotten",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "forgotten"
+        ],
+        "title": "ForgottenBody",
+        "type": "object"
+      },
       "G4Resource": {
         "description": "Plan requests refused for a routing engine that was unreachable or not ready, over the window asked for.",
         "properties": {
@@ -808,6 +822,51 @@
           "runs_per_project_day"
         ],
         "title": "K7Resource",
+        "type": "object"
+      },
+      "KnownRoadsBody": {
+        "description": "The roads the planner remembers (D352, D369): every stored road of every road map, and per trip with any the\nstored roads it used, in trip-name order.",
+        "properties": {
+          "roads": {
+            "title": "Roads",
+            "type": "integer"
+          },
+          "trips": {
+            "items": {
+              "$ref": "#/components/schemas/KnownRoadsTripBody"
+            },
+            "title": "Trips",
+            "type": "array"
+          }
+        },
+        "required": [
+          "roads",
+          "trips"
+        ],
+        "title": "KnownRoadsBody",
+        "type": "object"
+      },
+      "KnownRoadsTripBody": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          },
+          "roads": {
+            "title": "Roads",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id",
+          "name",
+          "roads"
+        ],
+        "title": "KnownRoadsTripBody",
         "type": "object"
       },
       "LandGroupBody": {
@@ -2362,6 +2421,50 @@
         "summary": "Api Health"
       }
     },
+    "/api/known-roads": {
+      "delete": {
+        "operationId": "forget_every_road_api_known_roads_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForgottenBody"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "plan_job_active (a plan of any trip is being made)"
+          }
+        },
+        "summary": "Forget Every Road"
+      },
+      "get": {
+        "operationId": "remembered_roads_api_known_roads_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnownRoadsBody"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Remembered Roads"
+      }
+    },
     "/api/places/search": {
       "get": {
         "operationId": "search_api_places_search_get",
@@ -3219,6 +3322,65 @@
           }
         },
         "summary": "Set Item Included"
+      }
+    },
+    "/api/projects/{project_id}/known-roads": {
+      "delete": {
+        "operationId": "forget_trip_roads_api_projects__project_id__known_roads_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForgottenBody"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "plan_job_active (a plan of any trip is being made)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Forget Trip Roads"
       }
     },
     "/api/projects/{project_id}/plan-runs": {

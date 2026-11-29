@@ -5,10 +5,13 @@ D121). The 15-01 `LegStore` contract runs here unchanged against the SQL store (
 emptied `leg_cache`); then what only the SQL store has: reads in chunks of at most 500 keys per `SELECT`, upsert and
 `INSERT OR IGNORE`, the fatal start-up probe and its faults, and the two warnings of a failing database that never
 end a job.
-Driving ports: the store's `known`, `keep`, `used`, `probe`, and `LegResolver.resolve`. Driven: the SQLite file and
+Driving ports: the store's `known`, `keep`, `used`, `probe`, `remembered`, `forget`, and `LegResolver.resolve`.
+Driven: the SQLite file and
 the `EventLog` (recording double).
-Test Budget: 6 behaviours (contract, reused: 3 tests; chunked read; two keeps and two usages of one key never fail;
-probe ok and leaves no row; probe faults; read and write failures warn and the job goes on) x 2 = 12; 6 new + 3 reused.
+Test Budget: 9 behaviours (contract, reused: 3 tests; chunked read; two keeps and two usages of one key never fail;
+probe ok and leaves no row; probe faults; read and write failures warn and the job goes on; the ledger counts and
+forgets as the service's rules say; a forget asks under the writer lock and a refusal changes nothing; a trip deleted
+takes its usage rows and leaves the roads, 15-03) x 2 = 18; 9 new + 3 reused.
 """
 
 from __future__ import annotations
@@ -24,7 +27,7 @@ from overland_planner.adapters.clock.system_clock import SystemClock
 from overland_planner.adapters.persistence.database import SqliteDatabase
 from overland_planner.adapters.persistence.leg_store import SqlAlchemyLegStore
 from overland_planner.adapters.persistence.migrator import AlembicMigrator, DatabaseStartup
-from overland_planner.application.ports.leg_store import LegStore
+from overland_planner.application.ports.leg_store import LegStore, RoadsRemembered
 from overland_planner.application.ports.probe import ProbeResult
 from overland_planner.application.ports.routing_provider import RoutingObserver
 from overland_planner.application.routing.facade import LegResolver
@@ -218,3 +221,80 @@ def test_a_failing_database_warns_on_read_and_write_and_the_job_goes_on_with_the
     assert set(event_log.levels_of("leg_cache.read_failed") + event_log.levels_of("leg_cache.write_failed")) == {
         "warning"
     }
+
+
+# ---------------------------------------------------------------------------------- the ledger (15-03, D351, D352)
+def _trips(database: SqliteDatabase, *project_ids: str) -> None:
+    with database.engine.begin() as connection:
+        for project_id in project_ids:
+            connection.execute(
+                text(
+                    "INSERT INTO projects (id, name, objective, settings, revision, created_at) "
+                    "VALUES (:id, :id, 'shortest_time', '{}', 1, '2026-11-29 10:00:00')"
+                ),
+                {"id": project_id},
+            )
+
+
+def _kept_and_used(store: SqlAlchemyLegStore, used: dict[str, list[LegKey]]) -> None:
+    for project_id, keys in used.items():
+        for road_map in {key.road_map for key in keys}:
+            on_map = [key for key in keys if key.road_map == road_map]
+            store.keep(road_map, dict.fromkeys(on_map, RoadMeasure(1_000, 60)))
+            store.used(project_id, road_map, on_map)
+
+
+def _clears(database: SqliteDatabase) -> list[tuple[str | None, int]]:
+    with database.engine.connect() as connection:
+        rows = connection.execute(text("SELECT project_id, legs_forgotten FROM leg_cache_clears ORDER BY id"))
+        return [(row[0], row[1]) for row in rows]
+
+
+def test_the_ledger_counts_every_road_map_and_forgets_a_trips_roads_shared_ones_too_then_all(
+    database: SqliteDatabase,
+) -> None:
+    # bypass: the rules are the service's properties (InMemoryLegStore); here one example proves the SQL says the same.
+    _trips(database, "alpi", "valle")
+    store, rebuilt = _store(database), ("valhalla-3.9.2", "auto")
+    alpi = [*_keys(4), LegKey(*rebuilt, 1, 1, 2, 2)]
+    shared, own = alpi[:2], [LegKey(*ROAD_MAP, 9, 9, 8, 8)]
+    _kept_and_used(store, {"alpi": alpi, "valle": [*shared, *own]})
+
+    assert store.remembered() == RoadsRemembered(6, {"alpi": 5, "valle": 3}), "both road maps counted"
+    assert store.forget("alpi", refuse=lambda: False) == 5
+    assert store.remembered() == RoadsRemembered(1, {"valle": 1}), "valle's shared roads forgotten with alpi's"
+    assert (_rows(database, "leg_cache_project"), store.known(ROAD_MAP, own)) == (1, {own[0]: RoadMeasure(1_000, 60)})
+    assert store.forget(None, refuse=lambda: False) == 1
+    assert store.forget(None, refuse=lambda: False) == 0
+    assert (store.remembered(), _rows(database, "leg_cache_project")) == (RoadsRemembered(0, {}), 0)
+    assert _clears(database) == [("alpi", 5), (None, 1), (None, 0)]
+
+
+@pytest.mark.parametrize("project_id", ["alpi", None])
+def test_a_forget_asks_under_the_writer_lock_and_a_refusal_changes_nothing(
+    database: SqliteDatabase, project_id: str | None
+) -> None:
+    _trips(database, "alpi")
+    store = _store(database)
+    _kept_and_used(store, {"alpi": list(_keys(3))})
+    asked_locked: list[bool] = []
+
+    def refuse() -> bool:
+        asked_locked.append(database.writer_lock.locked())
+        return True
+
+    assert store.forget(project_id, refuse=refuse) is None
+    assert asked_locked == [True]
+    assert (store.remembered(), _clears(database)) == (RoadsRemembered(3, {"alpi": 3}), [])
+
+
+def test_deleting_a_trip_removes_its_usage_rows_and_keeps_its_roads(database: SqliteDatabase) -> None:
+    _trips(database, "alpi")
+    store = _store(database)
+    _kept_and_used(store, {"alpi": list(_keys(3))})
+
+    with database.engine.begin() as connection:
+        connection.execute(text("DELETE FROM projects WHERE id = 'alpi'"))
+
+    assert store.remembered() == RoadsRemembered(3, {})
+    assert _rows(database, "leg_cache_project") == 0

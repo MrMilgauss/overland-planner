@@ -14,7 +14,8 @@ search short on a slow runner), so there the wall clock from Calculate to done i
 
 Remote mode (06-05, D175: the same check on the production arch and image): with PLANNER_PERF_URL set the check plans
 against that planner instead, seeding a project named '__perf golden <instance> <timestamp>' (outside K1/K7), and
-GOLDEN_INSTANCE=i1 or i2 names the instance whose road map that planner was started with.
+GOLDEN_INSTANCE=i1 or i2 names the instance whose road map that planner was started with. It first forgets every
+known road there (`DELETE /api/known-roads`, D347) and stops unless that answers 200.
 """
 
 from __future__ import annotations
@@ -83,9 +84,18 @@ def plan_remotely(url: str, kind: str, trip: TripData) -> PlannedOrder:
     world.planner = planner
     planner.start()
     try:
+        forget_every_known_road(world)
         return plan_on(world, f"__perf golden {kind} {time.strftime('%Y%m%d-%H%M%S')}", trip)
     finally:
         world.shutdown()
+
+
+def forget_every_known_road(world: PlannerWorld) -> None:
+    """D347: the golden order is planned on an empty leg store; a planner that cannot forget is not checked."""
+    answer = world.marco().call("DELETE", "/api/known-roads")
+    assert answer.status_code == 200, (
+        f"the planner did not forget its known roads ({answer.status_code} {answer.text[:200]}): golden check stopped"
+    )
 
 
 def solve_seconds(planned: PlannedOrder) -> tuple[float, str]:

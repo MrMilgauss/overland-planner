@@ -2,7 +2,9 @@
 limits; `GET /api/road-map/catalogue?q=` searches the free list of regions by name (two letters at least);
 `POST /api/road-map/change/preview` summarises a change without writing it; `POST /api/road-map/change` keeps it ready
 for the helper and `DELETE /api/road-map/change` cancels it while the helper has not taken it;
-`GET /api/projects/{id}/coverage` judges a trip against the served map."""
+`GET /api/projects/{id}/coverage` judges a trip against the served map. The roads the planner remembers (D352):
+`GET /api/known-roads` counts them, `DELETE /api/projects/{id}/known-roads` and `DELETE /api/known-roads` forget a
+trip's or every one, answering `{forgotten}`; 409 `plan_job_active` while any plan is being made."""
 
 from __future__ import annotations
 
@@ -17,11 +19,15 @@ from overland_planner.adapters.http.schemas import (
     CATALOGUE_ERROR_RESPONSES,
     CHANGE_ERROR_RESPONSES,
     ERROR_RESPONSES,
+    FORGET_ERROR_RESPONSES,
+    FORGET_TRIP_ERROR_RESPONSES,
     PREVIEW_ERROR_RESPONSES,
     CatalogueBody,
     ChangePreviewRequest,
     ChangeSummaryBody,
     CoverageBody,
+    ForgottenBody,
+    KnownRoadsBody,
     RoadMapBody,
     RoadMapChangeBody,
     RoadMapLimitsBody,
@@ -35,6 +41,7 @@ from overland_planner.application.roadmap.facade import (
     RoadMapService,
     SearchTooShortError,
 )
+from overland_planner.application.routing.facade import KnownRoadsService
 from overland_planner.domain.roadmap.estimate import BYTES_PER_GB
 
 
@@ -66,7 +73,7 @@ def _catalogue_unavailable() -> JSONResponse:
     )
 
 
-def road_map_routes(service: RoadMapService, coverage: CoverageService) -> APIRouter:
+def road_map_routes(service: RoadMapService, coverage: CoverageService, known_roads: KnownRoadsService) -> APIRouter:
     router = APIRouter()
 
     @router.get("/api/road-map")
@@ -135,5 +142,17 @@ def road_map_routes(service: RoadMapService, coverage: CoverageService) -> APIRo
     @router.get("/api/projects/{project_id}/coverage", responses=ERROR_RESPONSES)
     def trip_coverage(project_id: str) -> CoverageBody:
         return CoverageBody.of(coverage.of(project_id))
+
+    @router.get("/api/known-roads")
+    def remembered_roads() -> KnownRoadsBody:
+        return KnownRoadsBody.of(known_roads.remembered())
+
+    @router.delete("/api/known-roads", responses=FORGET_ERROR_RESPONSES)
+    def forget_every_road() -> ForgottenBody:
+        return ForgottenBody(forgotten=known_roads.forget_all())
+
+    @router.delete("/api/projects/{project_id}/known-roads", responses=FORGET_TRIP_ERROR_RESPONSES)
+    def forget_trip_roads(project_id: str) -> ForgottenBody:
+        return ForgottenBody(forgotten=known_roads.forget_trip(project_id))
 
     return router
