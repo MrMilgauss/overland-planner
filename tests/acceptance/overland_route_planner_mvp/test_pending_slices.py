@@ -28,6 +28,6 @@ def test_marco_reviews_the_route_with_its_warnings_on_the_map_and_exports_it() -
     """Waits for slice 08 (D256)."""
 
 
-@scenario(SLICE_09, "A POI clicked next to an existing POI is flagged as a possible duplicate")
-def test_a_poi_clicked_next_to_an_existing_poi_is_flagged_as_a_possible_duplicate() -> None:
+@scenario(SLICE_09, "A POI added next to an existing POI is flagged as a possible duplicate")
+def test_a_poi_added_next_to_an_existing_poi_is_flagged_as_a_possible_duplicate() -> None:
     """Waits for slice 08 (D256)."""
