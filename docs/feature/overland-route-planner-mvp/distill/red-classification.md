@@ -459,3 +459,62 @@ Markers: `solver_child` on the 17 scenarios that plan (real OR-Tools child); #18
 The 13 `test.fixme` of `tests/e2e/trip-grid.spec.ts` became `test` with their bodies; RED on chromium before the grid: 12 failed, all on a missing grid element or word (`element(s) not found` for "In plan: <name>", "<name>: always in the plan", "Start: <name>", "Remove <name>", the "Trip list tools" group, the `Not reached` icon, `.cut-name`; row heights not 44 px), none on setup; the phone test skips itself on chromium (webkit-iphone14 only). One deviation from its Gherkin: "The S and E discs of a place set the Start and the End" runs on the trip with no Start or End saved, as the pending-anchor rule (kept) sends the pair at the first disc when "Casa Marco, Torino" is saved as both, so the half-filled state is only seen without anchors.
 
 D358 rows done in the same commit: `web/src/lib/TripList.test.ts` (rewritten for the grid), `web/src/lib/WorkspacePage.test.ts` (discs, the circle, the bin, the status icons); e2e `consideration-list.spec.ts`, `trip-workflow.spec.ts` (the last row's menu test became "The last row's buttons are fully visible and leave the Plan for switch uncovered"), `road-map.spec.ts`, `workspace.spec.ts`, `ui-foundation.spec.ts`, `run-map.spec.ts`, and `slice-04-screenshots.spec.ts` (two row checks: "Excluded" and "Not reached" as words, now the circle and the icon); the slice 04 `@ui` scenarios and header, `slice-12c` :285 and :436, the three step docstrings. Not changed: the 422 `anchor_always_included` message; `PlanPanel`'s "Set a Start: open ⋯ on a place and choose Set as start." (outside the step's files: left for the step that edits PlanPanel).
+
+## Slices 07 and 08 (`slice-07-real-gpx-import.feature`, `slice-08-input-data-hygiene.feature`), DISTILL D403-D410, 2026-11-30
+
+Host: dev-mac (macOS arm64, Python 3.12). Steps: `steps/gpx_corpus.py` (synthetic GPX built in test code, D403), `steps/gpx_import_steps.py` and `steps/input_hygiene_steps.py` (new). Bindings `test_slice_07.py`, `test_slice_08.py` (new), `test_slice_09.py` (+ "The map follows a reversed track", D378/D407). Small shared edits: the acceptance `conftest.py` (registers the two modules), `test_pending_slices.py` (slices 07 and 08 removed; slice 09 binds only the 06b-waiting export scenario), `tests/ci/test_ci_workflow.py` (`DEFERRED_09` two entries). Both features keep `@slice-07 @pending` / `@slice-08 @pending`. No RED scaffold: nothing under `src/`, `migrations/` or `web/src` changed; the bindings call routes that answer 404, or 422 for fields the PATCH routes do not take yet.
+
+```
+uv run pytest tests/acceptance/overland_route_planner_mvp/test_slice_0{7,8,9}.py .../test_pending_slices.py -q -p no:cacheprovider
+  -> 10 passed (slice 09 as before), 86 skipped
+uv run pytest .../test_slice_07.py --run-pending=slice-07 -q -p no:cacheprovider
+  -> 34 failed, 0 passed, 0 errors, about 11 s; exception class of every failure: AssertionError (34)
+uv run pytest .../test_slice_08.py .../test_slice_09.py --run-pending=slice-08 --run-pending=slice-09 -q -p no:cacheprovider
+  -> 24 failed (23 slice 08 + "The map follows a reversed track"), 10 passed (slice 09 as before), 1 skipped
+     ("The results list Unconfirmed legs under Warnings": slice_06b not enabled, D379); every failure AssertionError
+uv run pytest tests/acceptance --co -q -> 384 tests collected; uv run pytest tests/ci -q -> 119 passed
+```
+
+The figures the scenarios rely on were computed with the test's own oracles over the synthetic files (`gpx_corpus.py`): Assietta 34.2 km, +441 / -558 m (5 m dead band), 2h17 at 15 km/h, FROM the north-east end (1,650 m) TO the south-west end (1,530 m); Via del Sale parts 9.3 and 9.6 km, merged 19.8 km; Jafferau loop ends 119.9 m apart, clockwise, both ends "north"; descent east (1,030 m) to west (2,800 m); Lombarda 29.7 km with the 14.8 km step between points 214 and 215; forum tracks 2.0 km steps and one 5.1 km step between points 6 and 7; Briancon centro 30.0 / 80.0 m north.
+
+| # | Scenario | Class | Where it fails and why |
+|---|---|---|---|
+| 07-1 | Several files are imported at once with their stats | MISSING_FUNCTIONALITY | the 3 trails are added today (state delta passes); "the planner said it added []": the answer is a bare list, not `{added, refused}` (D387); the details follow |
+| 07-2 | One bad file among several does not stop the others | MISSING_FUNCTIONALITY | state delta: nothing added (all or nothing, against D149) |
+| 07-3 | A file with two segments becomes two trails | MISSING_FUNCTIONALITY | state delta: one "Via del Sale" added (the parser keeps the first segment) |
+| 07-4 | The original file is kept unmodified | MISSING_FUNCTIONALITY | the kept original passes today; "Via del Sale · part 1" not found (no parts, no `source_file_name`) |
+| 07-5 | A file without elevation still imports | MISSING_FUNCTIONALITY | the details route answers 404 |
+| 07-6 | Entry and exit are the first and last recorded points | MISSING_FUNCTIONALITY | entry/exit pass today; the details (FROM/TO with side and height) 404 |
+| 07-7 | More files than the upload limit at once are refused | MISSING_FUNCTIONALITY | told "An upload can hold at most 50 files", not "At most 50 files can be imported at once" (D387) |
+| 07-8..12 | Two segments merged; merged in file order; reversed part kept; different files; a trail and a place | MISSING_FUNCTIONALITY | "Via del Sale · part 1/2" not found (in the When or the reverse Given) |
+| 07-13 | The same part of a file cannot be merged twice | MISSING_FUNCTIONALITY | "Via del Sale · part 1" not found |
+| 07-14 | A loop trail is labelled and keeps its direction | MISSING_FUNCTIONALITY | Given: the trip's loop distance is None (no `loop_distance_m`, D389) |
+| 07-15 | A stricter loop distance changes the label | MISSING_FUNCTIONALITY | the PATCH of the trip refuses `loop_distance_m`; the details 404 |
+| 07-16, 17 | A loop distance outside 10 to 2,000 m is refused (5, 2500) | MISSING_FUNCTIONALITY | told "Give the objective or the off-road speed to change" |
+| 07-18 | The trip's own loop distance and gap warning survive an import | MISSING_FUNCTIONALITY | Given: the trip settings PATCH 422 (unknown fields) |
+| 07-19 | A duration of his own replaces the estimate in the totals | MISSING_FUNCTIONALITY | Given (after a real plan): the details 404 (no `estimated_min`) |
+| 07-20..23 | Visit counts; Start/End visit not counted; no road looked up; retrace length time | MISSING_FUNCTIONALITY | Given: the item PATCH 422 "included: Field required" (no `visit_min` / `duration_override_min`) |
+| 07-24..29 | Only the details the route uses make it out of date (6 examples) | MISSING_FUNCTIONALITY | Then: the item PATCH 422 "included: Field required" |
+| 07-30 | Marco records difficulty and notes for a trail | MISSING_FUNCTIONALITY | Then: the item PATCH 422 |
+| 07-31, 32 | A difficulty outside 1 to 5 is refused (0, 6) | MISSING_FUNCTIONALITY | Given "saved difficulty 3": the item PATCH 422 |
+| 07-33 | A trail cannot be left without a name | MISSING_FUNCTIONALITY | told "Invalid request - included: Field required", not "Give the item a name" |
+| 07-34 | Marco categorises a place | MISSING_FUNCTIONALITY | Then: the item PATCH 422 |
+| 08-1, 2, 4 | Descent reversed; loop reversed; outdated dialog refused | MISSING_FUNCTIONALITY | Given: the details 404 (no direction, no `direction_version`) |
+| 08-3 | Nothing but the explicit action changes a trail's direction | MISSING_FUNCTIONALITY | Given: rename and note PATCH 422 |
+| 08-5 | A trail out of the plan can be reversed | MISSING_FUNCTIONALITY | When: the details 404 (the reverse reads the version first) |
+| 08-6 | Loop distance and gap warning survive a reverse | MISSING_FUNCTIONALITY | Given: the trip settings PATCH 422 |
+| 08-7 | A reverse interrupted by a crash leaves the trail as it was | MISSING_FUNCTIONALITY | the W6 Given and the restart pass (v2 left, v1 kept); Then: the details 404 |
+| 08-8 | A trail reversed while a plan is being made | MISSING_FUNCTIONALITY | the plan is held at its first road-map call; When: the details 404; the held plan is released at teardown and ends |
+| 08-9, 15 | Huge jump flagged; sparse tracks not flagged | MISSING_FUNCTIONALITY | the trail is added; the answer is a bare list, no `added` with `warnings` |
+| 08-10, 11 | Single point flagged and added; a single point planned | MISSING_FUNCTIONALITY | refused 422 "sommeiller-stub.gpx has no usable track" (D388: import it) |
+| 08-12 | The same file imported twice is flagged | MISSING_FUNCTIONALITY | added as "Strada dell'Assietta" again, no "(2)", no warning |
+| 08-13, 14 | Places close to an existing place (30 m, 80 m) | MISSING_FUNCTIONALITY | the added place carries no `warnings` (80 m too: the field is missing, not empty) |
+| 08-16 | A new gap warning leaves the warnings already given | MISSING_FUNCTIONALITY | the trip PATCH 422; Then: the details 404 |
+| 08-17 | A new gap warning applies to the files added after it | MISSING_FUNCTIONALITY | Given: the trip settings PATCH 422 |
+| 08-18, 19 | A gap warning outside 0.5 to 100 km is refused (0.4, 101) | MISSING_FUNCTIONALITY | told "Give the objective or the off-road speed to change" |
+| 08-20..23 | Warnings listed; resolved one gone; dismissed one gone; Excluded not listed | MISSING_FUNCTIONALITY | after a real plan: "the route has no Warnings section" (`report` without `warnings`, D394) |
+| 09 | The map follows a reversed track | MISSING_FUNCTIONALITY | Given (after a real plan): the details 404 before the reverse |
+
+No case is `IMPORT_ERROR`, `FIXTURE_BROKEN`, `SETUP_FAILURE`, `WRONG_ASSERTION` or `OBSERVABLE_NOT_AT_PORT`; none is ALREADY_GREEN (07-1, 07-4, 07-6 and 08-7 hold their first Thens today and end on a check that cannot pass before DELIVER). Several fail in a Given that needs the new routes (the item PATCH fields, the details, the trip's import rules): the Given is the slice's own behaviour, so the failure is the missing functionality, as slice 05's #7. The 15 `@ui` scenarios are `test.fixme` in `tests/e2e/gpx-import.spec.ts` (8) and `tests/e2e/input-hygiene.spec.ts` (7); prettier clean; not run here (Playwright is left to CI job 7: the Mac's disk is too small).
+
+Markers: `solver_child` on the 16 scenarios that plan (07: 6, the outline counted once; 08: 9; 09: 1). Lint: `ruff check`, `ruff format --check` clean on every file added or edited.

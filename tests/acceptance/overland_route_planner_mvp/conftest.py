@@ -16,6 +16,8 @@ import pytest
 from tests.acceptance.overland_route_planner_mvp.steps.catalog_steps import *  # noqa: F403
 from tests.acceptance.overland_route_planner_mvp.steps.consideration_steps import *  # noqa: F403
 from tests.acceptance.overland_route_planner_mvp.steps.direction_steps import *  # noqa: F403
+from tests.acceptance.overland_route_planner_mvp.steps.gpx_import_steps import *  # noqa: F403
+from tests.acceptance.overland_route_planner_mvp.steps.input_hygiene_steps import *  # noqa: F403
 from tests.acceptance.overland_route_planner_mvp.steps.known_roads_steps import *  # noqa: F403
 from tests.acceptance.overland_route_planner_mvp.steps.map_steps import *  # noqa: F403
 from tests.acceptance.overland_route_planner_mvp.steps.performance_steps import *  # noqa: F403

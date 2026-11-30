@@ -65,7 +65,7 @@ Feature: Direction on the map, and POIs added with the Add dialog
     Then the planner refuses to start
     And the planner log names the part that failed and the reason
 
-  @US-15 @US-14 @US-18b @J-02 @ui @driving_adapter @slice-08 @pending
+  @US-15 @US-14 @US-18b @J-02 @ui @driving_adapter @slice-06b @pending
   Scenario: Marco reviews the route with its warnings on the map and exports it
     Given Marco's project "Alpi Occidentali giugno 2027" with its 12 items is open in his desktop browser
     And one trail entry is 1.2 km from the nearest road
@@ -78,6 +78,7 @@ Feature: Direction on the map, and POIs added with the Add dialog
   # ===================== US-16 Add a POI (J-01) =====================
   # D375 (2026-11-30): the owner dropped "Click on the map". A POI is added with the Add dialog (search, coordinates or a
   # GPX file); the click scenarios became coordinate ones and the entry-marker snap went with the click.
+  # D378 (2026-11-30): the duplicate-place check belongs to US-14 S4 (slice 08); the copy here was retired.
 
   @US-16 @J-01 @FR-3.1 @ui
   Scenario: Marco adds a trailhead POI by its coordinates
@@ -90,12 +91,6 @@ Feature: Direction on the map, and POIs added with the Add dialog
     Given the trip "Alpi Occidentali giugno 2027" is open with a plan
     When he cancels the Add dialog
     Then no POI is added
-
-  @US-16 @US-14 @J-01 @FR-8.3 @edge @slice-08 @pending
-  Scenario: A POI added next to an existing POI is flagged as a possible duplicate
-    Given POI "Briancon" at 44.8990, 6.6430 exists
-    When he adds the POI "Briancon centro" 30 m from "Briancon" with the Add dialog
-    Then a duplicate warning is shown
 
   @US-16 @J-01 @HC-4
   Scenario: A POI added with the Add dialog marks the plan stale
