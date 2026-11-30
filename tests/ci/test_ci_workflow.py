@@ -1203,7 +1203,7 @@ FEATURE_09 = "tests/acceptance/overland_route_planner_mvp/slice-09-directional-m
 DEFERRED_09 = (
     "The map follows a reversed track",
     "Marco reviews the route with its warnings on the map and exports it",
-    "A POI clicked next to an existing POI is flagged as a possible duplicate",
+    "A POI added next to an existing POI is flagged as a possible duplicate",
 )
 
 
