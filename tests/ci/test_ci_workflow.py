@@ -787,6 +787,13 @@ def test_weekly_workflow_rescans_audits_and_reports_without_gating_deploys() -> 
     assert re.search(r"ZAP_IMAGE: \S+@sha256:[0-9a-f]{64}", text), "ZAP image pinned by digest"
     assert any("--project=firefox --project=webkit-desktop" in s for s in _runs(stack[0]))
     assert len(deep) == 1, "one job runs the deep property profile"
+    # D377: the deep profile runs one test folder per runner, so a starved runner hides only its own folder; the
+    # compose stack runs only the home page, as the other specs stub the planner or need the road-map helper.
+    folders = deep[0]["strategy"]["matrix"]["folder"]
+    assert deep[0]["strategy"]["fail-fast"] is False, "each folder reports on its own"
+    assert {"tests/unit", "tests/property", "tests/acceptance"} <= set(folders)
+    assert any("${{ matrix.folder }}" in s and "--durations" in s for s in _runs(deep[0]))
+    assert any("playwright test home.spec.ts " in s for s in _runs(stack[0])), "only the home page on the bare stack"
     assert "workflow_run" not in _triggers(_workflow()), "ci.yml (and so publish) never waits for the weekly run"
     refs = [(m["ref"], m["comment"]) for m in USES.finditer(text)]
     assert [r for r, c in refs if not (PINNED.match(r) and TAG_COMMENT.search(c))] == []
