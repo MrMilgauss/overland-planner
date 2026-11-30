@@ -101,3 +101,6 @@ Review findings R-04, R-07, R-13, R-14, R-17 and user decision UD-3 / orchestrat
 
 ## Amendment (DEVOPS re-review, DV-12 / D177) — 2026-11-02
 - **K5 gate and reporting.** The authoritative claim gate is `make perf-pi` on cold plans with exactly 60 items (62 stops). Diagnostics additionally report p95 per size band (<=30, 31-59, 60, 61-70). Done, failed and cancelled jobs are all counted (elapsed time as a lower bound) and shown separately; memo hits are shown separately because they are not cold plans. No silent exclusions (UD-3).
+
+## Amendment 3 (slices 07 and 08, D392) — 2026-11-30
+- **Section 5, inputs not hashed:** a track's duration override, a POI's visit duration, names, notes, difficulty and category are not fingerprint inputs (scheme stays fp2). The objective is road metres or road seconds and a retrace arc costs entry to entry only, so these change the totals, never the order (FR-5.3). A plan after such an edit is a memo hit whose stops and totals are built from the current snapshot; it is still a new numbered run (HC-4). A reverse changes `direction_version` and `canonical_sha256`, so it misses, as before. A retrace's time stays length-based and never uses the override (D401).

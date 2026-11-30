@@ -32,3 +32,10 @@ Accepted (user decision, 2026-11-01). **Partly superseded by ADR-018**, which re
 
 ## Amendment (DEVOPS, D90/D94) — 2026-11-02
 DV-4 and DV-5, accepted by the user. Additive schema: `items.created_at`, `projects.created_at`, `plan_runs.first_exported_at`, `plan_runs.export_count`, `plan_runs.geometry_completed_at`, `plan_runs.geometry_ms`, plus the `plan_job_log` table (ADR-015 amendment). Every Alembic revision implements `downgrade()`, tested in CI by upgrade -> downgrade -> upgrade on a seeded fixture DB, so a rollback to the previous image digest is possible (DEVOPS D90). Migrations still run at start-up as decided above.
+
+## Amendment 2 (slices 07 and 08, D388, D393, D394, D398) — 2026-11-30
+- **Data fills outside Alembic.** A fill that needs the planner's files or parser (the 0012 elevation and source backfill) is an application service run once at start-up after the migrations, idempotent and limited to columns that are null; Alembic revisions stay schema-only and never read `/data/files`.
+- **Downgrade of 0012 loses owner data** (difficulty, duration override, category, visit time, warnings, history); a rollback that must keep it restores the pre-migration copy (ADR-018 D129).
+- **`projects.settings` is rewritten whole** on every project update, so every per-trip key (off-road speed, loop distance, jump threshold) is carried by `Project` and written by the repository each time (D401).
+- **Read-time values are not stored:** the Loop label (per-trip loop distance) and the estimated duration (per-trip off-road speed) are computed on read; brief section 9's `is_loop` is not built.
+- **Plan run warnings** (named above) are stored in `report.warnings`: the unresolved import warnings of the run's Included items at the snapshot.
