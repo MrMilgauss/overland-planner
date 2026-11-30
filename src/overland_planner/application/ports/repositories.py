@@ -2,12 +2,49 @@
 
 from __future__ import annotations
 
+import builtins
 from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol
 
 from overland_planner.application.ports.unit_of_work import UnitOfWork
-from overland_planner.domain.catalog.item import CatalogItem
+from overland_planner.domain.catalog.history_entry import MergedEntry, ReversedEntry
+from overland_planner.domain.catalog.import_warning import ImportWarning
+from overland_planner.domain.catalog.item import CatalogItem, TrackItem
 from overland_planner.domain.catalog.project import Project
+
+HistoryEntry = ReversedEntry | MergedEntry
+
+
+@dataclass(frozen=True)
+class StoredWarning:
+    """An import warning of an item as stored (D393); `id` names it for a dismissal."""
+
+    id: int
+    item_id: str
+    warning: ImportWarning
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class StoredHistory:
+    """One row of a track's history (D397): the item's name when it was written, its time and what was done."""
+
+    item_name: str
+    at: datetime
+    entry: HistoryEntry
+
+
+@dataclass(frozen=True)
+class TrackStatsFill:
+    """What the start-up backfill computed for a track (D398); only the columns still null take these values."""
+
+    elevation_gain_m: float | None
+    elevation_loss_m: float | None
+    source_segments: tuple[tuple[int, int], ...]
+    source_name: str
+    stats_version: int
 
 
 class ProjectRepository(Protocol):
@@ -41,6 +78,36 @@ class ItemRepository(Protocol):
 
     def set_included(self, item_ids: Sequence[str], included: bool) -> None:
         """Set the `included` flag of these items."""
+        ...
+
+    def tracks_awaiting_stats(self) -> builtins.list[TrackItem]:
+        """Every track of every trip whose `stats_version` is null, by trip then position (D398)."""
+        ...
+
+    def fill_track_stats(self, item_id: str, fill: TrackStatsFill) -> None:
+        """Write `fill` into the track's columns that are null, only while its `stats_version` is null (D401)."""
+        ...
+
+    def add_warning(self, project_id: str, item_id: str, warning: ImportWarning, created_at: datetime) -> None: ...
+
+    def unresolved_warnings(self, project_id: str) -> builtins.list[StoredWarning]:
+        """The trip's warnings not dismissed whose cause is still there (D393), in the order they were stored."""
+        ...
+
+    def dismiss_warning(self, warning_id: int, at: datetime) -> None:
+        """Mark the warning dismissed at `at`; a dismissed warning keeps its first dismissal."""
+        ...
+
+    def append_history(
+        self, project_id: str, item_id: str, item_name: str, entry: HistoryEntry, at: datetime
+    ) -> None: ...
+
+    def history(self, item_id: str) -> builtins.list[StoredHistory]:
+        """The item's history, newest first; it outlives the item."""
+        ...
+
+    def copy_history(self, from_item_ids: Sequence[str], to_item_id: str) -> None:
+        """Copy every history row of these items to another item (a merge, D396)."""
         ...
 
 

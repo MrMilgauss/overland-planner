@@ -10,6 +10,7 @@ from typing import Any
 from sqlalchemy import (
     JSON,
     Boolean,
+    CheckConstraint,
     Column,
     DateTime,
     Float,
@@ -20,6 +21,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     false,
+    text,
     true,
 )
 
@@ -53,7 +55,8 @@ items = Table(
 )
 
 # The track details of a `track` item (brief §9, ADR-018): hashes address files/originals/{original_sha256}.gpx and
-# files/tracks/{item_id}/canonical.v{direction_version}.json. Elevation totals are filled by a later slice.
+# files/tracks/{item_id}/canonical.v{direction_version}.json. 0012 (D384): the source, the owner's difficulty and
+# duration override, and `stats_version` (null until the start-up backfill fills gain, loss and source, D398).
 tracks = Table(
     "tracks",
     metadata,
@@ -70,15 +73,26 @@ tracks = Table(
     Column("length_m", Float, nullable=False),
     Column("elevation_gain_m", Float, nullable=True),
     Column("elevation_loss_m", Float, nullable=True),
+    Column("source_file_name", Text, nullable=True),
+    Column("source_name", Text, nullable=True),
+    Column("source_segments", JSON(none_as_null=True), nullable=True),  # None is SQL NULL, so the backfill fills it
+    Column("difficulty", Integer, nullable=True),
+    Column("duration_override_s", Integer, nullable=True),
+    Column("stats_version", Integer, nullable=True),
+    CheckConstraint("difficulty BETWEEN 1 AND 5", name="ck_tracks_difficulty"),
+    CheckConstraint("duration_override_s > 0", name="ck_tracks_duration_override_s"),
 )
 
-# The location of a `poi` item (brief §9), decimal degrees as added (US-02c).
+# The location of a `poi` item (brief §9), decimal degrees as added (US-02c); its category and visit time (0012).
 pois = Table(
     "pois",
     metadata,
     Column("item_id", Text, ForeignKey("items.id", ondelete="CASCADE"), primary_key=True),
     Column("lat", Float, nullable=False),
     Column("lon", Float, nullable=False),
+    Column("category", Text, nullable=True),
+    Column("visit_s", Integer, nullable=False, server_default=text("0")),
+    CheckConstraint("visit_s >= 0", name="ck_pois_visit_s"),
 )
 
 # One row per numbered plan run (brief §9); a job still running has none. `totals` is NULL for a Failed run and for one
@@ -206,4 +220,32 @@ leg_cache_clears = Table(
     Column("project_id", Text, nullable=True),
     Column("cleared_at", DateTime(timezone=True), nullable=False),
     Column("legs_forgotten", Integer, nullable=False),
+)
+
+# One row per import warning of an item (D393; 0012), cascade with the trip and the item. Unresolved = `dismissed_at`
+# NULL and its cause still there (decided on read).
+import_warnings = Table(
+    "import_warnings",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("project_id", Text, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False),
+    Column("item_id", Text, ForeignKey("items.id", ondelete="CASCADE"), nullable=False, index=True),
+    Column("kind", Text, nullable=False),
+    Column("detail", JSON, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("dismissed_at", DateTime(timezone=True), nullable=True),
+)
+
+# What was done to a track (D397; 0012), append-only, cascade with the trip; `item_id` has no foreign key, so a row
+# outlives its item.
+project_history = Table(
+    "project_history",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("project_id", Text, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True),
+    Column("item_id", Text, nullable=True),
+    Column("item_name", Text, nullable=False),
+    Column("kind", Text, nullable=False),
+    Column("detail", JSON, nullable=False),
+    Column("at", DateTime(timezone=True), nullable=False),
 )

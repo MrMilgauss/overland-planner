@@ -14,7 +14,7 @@ import os
 import uuid
 from pathlib import Path
 
-from overland_planner.application.ports.file_store import CanonicalPointsMissing
+from overland_planner.application.ports.file_store import CanonicalPointsMissing, OriginalMissing
 from overland_planner.application.ports.probe import ProbeCheck, ProbeResult, first_failure
 
 
@@ -36,6 +36,13 @@ class LocalFileStore:
             return (self._files / "tracks" / track_id / f"canonical.v{direction_version}.json").read_bytes()
         except FileNotFoundError:
             return CanonicalPointsMissing()
+
+    def read_original(self, sha256: str) -> bytes | OriginalMissing:
+        """Not probed at start-up (D401): only the backfill reads originals, and handles a missing one."""
+        try:
+            return (self._files / "originals" / f"{sha256}.gpx").read_bytes()
+        except FileNotFoundError:
+            return OriginalMissing()
 
     def _write_atomically(self, target: Path, content: bytes) -> None:
         written = self._scratch / f"{uuid.uuid4().hex}.part"

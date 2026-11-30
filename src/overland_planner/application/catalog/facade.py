@@ -14,6 +14,7 @@ from overland_planner.application.catalog.track_import_service import (
     parse_canonical_points_file,
     reversed_points_sha256,
 )
+from overland_planner.application.catalog.track_stats_backfill import TrackStatsBackfill
 
 __all__ = [
     "MIB",
@@ -26,6 +27,7 @@ __all__ = [
     "TrackFile",
     "TrackFilesRefusedError",
     "TrackImportService",
+    "TrackStatsBackfill",
     "canonical_file_sha256",
     "canonical_points_file",
     "parse_canonical_points_file",

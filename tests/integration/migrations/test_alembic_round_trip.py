@@ -32,7 +32,9 @@ TABLES_OF_0006 = {"projects", "items", "tracks", "pois", "plan_runs"}
 TABLES_OF_0007 = TABLES_OF_0006 | {"plan_job_log"}
 TABLES_OF_0010 = TABLES_OF_0007 | {"plan_refusals"}
 LEG_TABLES = {"leg_cache", "leg_cache_project", "leg_cache_clears"}
-HEAD_TABLES = TABLES_OF_0010 | LEG_TABLES
+TABLES_OF_0011 = TABLES_OF_0010 | LEG_TABLES
+DETAIL_TABLES = {"import_warnings", "project_history"}
+HEAD_TABLES = TABLES_OF_0011 | DETAIL_TABLES
 
 
 @pytest.fixture
@@ -393,7 +395,7 @@ def test_a_0006_release_refuses_a_0007_database(data_dir: Path, tmp_path: Path) 
     shutil.copytree(
         REPO_ROOT / "migrations",
         release_0006,
-        ignore=shutil.ignore_patterns("__pycache__", "0007_*.py", "0008_*.py", "0009_*.py", "0010_*.py", "0011_*.py"),
+        ignore=shutil.ignore_patterns("__pycache__", *(f"00{n:02d}_*.py" for n in range(7, 13))),
     )
     database = SqliteDatabase(data_dir)
     try:
@@ -564,7 +566,7 @@ def test_0011_adds_the_known_roads_and_three_job_columns_and_its_downgrade_drops
     command.upgrade(config, "0011")
     assert ((_trip(file), _plan_runs(file), _job_log(file)), _tables(file), _revision(file)) == (
         seeded,
-        HEAD_TABLES,
+        TABLES_OF_0011,
         ["0011"],
     )
     assert _columns(file, "plan_job_log") == job_columns_of_0010 | JOB_COLUMNS_OF_0011
@@ -593,7 +595,7 @@ def test_0011_adds_the_known_roads_and_three_job_columns_and_its_downgrade_drops
     command.upgrade(config, "0011")
     assert ((_trip(file), _plan_runs(file), _job_log(file)), _tables(file), _revision(file)) == (
         seeded,
-        HEAD_TABLES,
+        TABLES_OF_0011,
         ["0011"],
     )
     with sqlite3.connect(file) as connection:
@@ -644,3 +646,94 @@ def test_without_a_url_alembic_uses_the_database_under_data_dir(
     command.upgrade(_config(), "head")
 
     assert _tables(data_dir / "db" / "planner.sqlite") == HEAD_TABLES
+
+
+TRACK_COLUMNS_OF_0012 = {
+    "source_file_name",
+    "source_name",
+    "source_segments",
+    "difficulty",
+    "duration_override_s",
+    "stats_version",
+}
+POI_COLUMNS_OF_0012 = {"category", "visit_s"}
+
+
+def _schema(file: Path) -> dict[str, set[str]]:
+    """Every table with its columns, so a downgrade that touched anything else shows up."""
+    return {table: _columns(file, table) for table in _tables(file)}
+
+
+@BOTH_DOWNGRADE_PATHS
+def test_0012_adds_the_track_details_warnings_and_history_and_its_downgrade_drops_exactly_them(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, downgrade: Any
+) -> None:
+    file = database_file(data_dir)
+    config = _config(f"sqlite:///{file}")
+    command.upgrade(config, "0011")
+    _seed_trip_at_head(file)
+    schema_of_0011 = _schema(file)
+    seeded = (_trip(file), _plan_runs(file))
+
+    command.upgrade(config, "0012")
+    assert (_trip(file), _plan_runs(file)) == seeded
+    assert (_tables(file), _revision(file)) == (HEAD_TABLES, ["0012"])
+    assert _columns(file, "tracks") == schema_of_0011["tracks"] | TRACK_COLUMNS_OF_0012
+    assert _columns(file, "pois") == schema_of_0011["pois"] | POI_COLUMNS_OF_0012
+    with sqlite3.connect(file) as connection:
+        assert connection.execute(
+            "SELECT source_file_name, source_name, source_segments, difficulty, duration_override_s, stats_version,"
+            " elevation_gain_m, elevation_loss_m FROM tracks"
+        ).fetchall() == [(None,) * 8], "a track stored before 0012 reads null in the new columns"
+        assert connection.execute("SELECT category, visit_s FROM pois").fetchall() == [(None, 0)], "a visit of 0"
+        for refused in ("difficulty = 0", "difficulty = 6", "duration_override_s = 0"):
+            with pytest.raises(sqlite3.IntegrityError):
+                connection.execute(f"UPDATE tracks SET {refused}")  # noqa: S608 - fixed text
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute("UPDATE pois SET visit_s = -1")
+        connection.execute("UPDATE tracks SET difficulty = 5, duration_override_s = 1, elevation_gain_m = 12.5")
+        connection.execute(
+            "INSERT INTO import_warnings (project_id, item_id, kind, detail, created_at)"
+            " VALUES ('p1', 'i1', 'jump', '{}', '2026-11-30 08:00:00')"
+        )
+        connection.execute(
+            "INSERT INTO project_history (project_id, item_id, item_name, kind, detail, at)"
+            " VALUES ('p1', 'gone', 'Assietta', 'reversed', '{}', '2026-11-30 08:00:00')"
+        )
+    connection.close()
+
+    downgrade(config, data_dir, monkeypatch, "0011")
+    assert (_schema(file), _revision(file)) == (schema_of_0011, ["0011"])
+    assert (_trip(file), _plan_runs(file)) == seeded
+    with sqlite3.connect(file) as connection:
+        assert connection.execute("SELECT elevation_gain_m FROM tracks").fetchall() == [(12.5,)], "older column kept"
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+    connection.close()
+
+    command.upgrade(config, "0012")
+    assert (_tables(file), _revision(file)) == (HEAD_TABLES, ["0012"])
+    with sqlite3.connect(file) as connection:
+        assert connection.execute("SELECT difficulty, duration_override_s FROM tracks").fetchall() == [(None, None)]
+        connection.execute("PRAGMA foreign_keys=ON")
+        connection.execute(
+            "INSERT INTO import_warnings (project_id, item_id, kind, detail, created_at)"
+            " VALUES ('p1', 'i1', 'jump', '{}', '2026-11-30 08:00:00')"
+        )
+        connection.execute(
+            "INSERT INTO project_history (project_id, item_id, item_name, kind, detail, at)"
+            " VALUES ('p1', 'no-such-item', 'Assietta', 'reversed', '{}', '2026-11-30 08:00:00')"
+        )  # no foreign key to items: the history outlives its item
+        connection.execute("DELETE FROM items WHERE id = 'i1'")
+        assert connection.execute("SELECT count(*) FROM import_warnings").fetchone() == (0,), "cascade on item delete"
+        connection.execute("DELETE FROM projects WHERE id = 'p1'")
+        assert connection.execute("SELECT count(*) FROM project_history").fetchone() == (0,), "cascade on trip delete"
+    connection.close()
+
+
+def test_the_0012_downgrade_says_it_loses_the_owners_details_warnings_and_history() -> None:
+    script = ScriptDirectory.from_config(_config()).get_revision("0012")
+    assert script is not None
+    downgrade_doc = " ".join((script.module.downgrade.__doc__ or "").split())
+    for lost in ("difficulties", "duration overrides", "categories", "visit times", "warnings", "history"):
+        assert lost in downgrade_doc
+    assert "pre-migration copy" in downgrade_doc

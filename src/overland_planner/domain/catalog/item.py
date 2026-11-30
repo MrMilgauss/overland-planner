@@ -18,7 +18,13 @@ ItemType = Literal["track", "poi"]
 
 @dataclass(frozen=True)
 class TrackItem:
-    """An imported track. `anchor` is always `None`: a track is never an anchor (D6)."""
+    """An imported track. `anchor` is always `None`: a track is never an anchor (D6).
+
+    Details of slices 07 and 08 (0012, D384): `source_name` (the `<trk>` name or file stem, a merge names its result
+    from it), `source_segments` (`(track_index, segment_index)` pairs of the original, in file order), the owner's
+    `difficulty` (1-5) and `duration_override_s`, gain and loss (None = n/a), and `stats_version` (None until the
+    start-up backfill or an import computed them, D398).
+    """
 
     id: str
     project_id: str
@@ -33,6 +39,15 @@ class TrackItem:
     length_m: float
     included: bool = True
     anchor: AnchorRole | None = None
+    notes: str | None = None
+    source_file_name: str | None = None
+    source_name: str | None = None
+    source_segments: tuple[tuple[int, int], ...] | None = None
+    difficulty: int | None = None
+    duration_override_s: int | None = None
+    elevation_gain_m: float | None = None
+    elevation_loss_m: float | None = None
+    stats_version: int | None = None
 
     @property
     def type(self) -> ItemType:

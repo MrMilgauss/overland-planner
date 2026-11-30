@@ -23,7 +23,8 @@ class PoiNameRequiredError(ValueError):
 
 @dataclass(frozen=True)
 class PoiItem:
-    """A POI of a project. `anchor` is its role in the trip, set by `Anchors.marked`."""
+    """A POI of a project. `anchor` is its role in the trip, set by `Anchors.marked`; `category` and `visit_s` (time
+    spent there, 0 by default) are the owner's details (0012, D384)."""
 
     id: str
     project_id: str
@@ -31,6 +32,9 @@ class PoiItem:
     location: Coordinate
     included: bool = True
     anchor: AnchorRole | None = None
+    notes: str | None = None
+    category: str | None = None
+    visit_s: int = 0
 
     @classmethod
     def named(cls, poi_id: str, project_id: str, name: str, location: Coordinate) -> PoiItem:

@@ -120,6 +120,16 @@ def test_every_event_is_one_json_line_with_utc_timestamp(capsys: pytest.CaptureF
         assert record["ts"].endswith("Z") or record["ts"].endswith("+00:00")
 
 
+def test_the_track_stats_backfill_runs_once_per_start_after_the_probes_and_before_serving(
+    capsys: pytest.CaptureFixture[str], data_dir: Path
+) -> None:
+    create_app({"DATA_DIR": str(data_dir)}, external=ExternalPorts(tour_solver=UnavailableTourSolver()))
+
+    events = [record["event"] for record in _json_lines(capsys.readouterr().out)]
+    assert events.count("track.backfill.done") == 1
+    assert events.index("track.backfill.done") < events.index("app.started")
+
+
 def _start_server_once(environ: dict[str, str]) -> str:
     """Run the production command until the app has started, stop it, and return its whole stdout."""
     process = subprocess.Popen(
@@ -151,7 +161,7 @@ def test_each_start_logs_one_app_started_line(data_dir: Path) -> None:
         assert started[0]["app_version"] == "0123456789ab"
         assert started[0]["routing_provider"] == "mock"
         assert started[0]["python_version"] == platform.python_version()
-        assert started[0]["alembic_revision"] == "0011"
+        assert started[0]["alembic_revision"] == "0012"
 
 
 def _planner(data_dir: Path) -> TestClient:

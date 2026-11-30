@@ -12,7 +12,7 @@ from dataclasses import dataclass, field, replace
 from types import TracebackType
 from typing import Self
 
-from overland_planner.application.ports.file_store import CanonicalPointsMissing
+from overland_planner.application.ports.file_store import CanonicalPointsMissing, OriginalMissing
 from overland_planner.application.ports.probe import ProbeResult
 from overland_planner.domain.catalog.item import CatalogItem
 from overland_planner.domain.catalog.project import Project
@@ -106,6 +106,10 @@ class InMemoryFileStore:
         assert direction_version >= 1, "direction versions are numbered from 1"
         content = self.files.get(self._canonical_path(track_id, direction_version))
         return CanonicalPointsMissing() if content is None else content
+
+    def read_original(self, sha256: str) -> bytes | OriginalMissing:
+        content = self.files.get(f"originals/{sha256}.gpx")
+        return OriginalMissing() if content is None else content
 
     def lose_canonical_points(self, track_id: str, direction_version: int) -> None:
         """The file vanishes behind the planner's back."""

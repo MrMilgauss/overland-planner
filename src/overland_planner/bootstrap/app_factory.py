@@ -8,11 +8,12 @@ Order: settings -> the `MOCK_PLAN` road map, read once (a bad file refuses the s
 first; then the `plan_job_log` and `plan_refusals` write-and-read round trips, the diagnostics read, the file store
 round trip, the mount table, the `DATA_DIR` persistence verdict (D121), the GPX parser's embedded-sample and
 billion-laughs check, the GPX writer's write and re-parse, the road map's known pair and the tileset store's listing)
--> mount routes (API and health first, then the built web page, D162) -> log `app.started`. uvicorn serves only
-once the factory returns, so no request is answered before every component has reported its probe outcome. Invalid
-settings or the first fatal component refuse the start (`bootstrap/startup.py`: one `health.startup.refused` line,
-exit non-zero, no `app.started`); each degraded component gets one `health.startup.degraded` line {component, reason}
-before `app.started`. The OR-Tools probe runs in a short-lived child process.
+-> the start-up track stats backfill (D398) -> mount routes (API and health first, then the built web page, D162)
+-> log `app.started`. uvicorn serves only once the factory returns, so no request is answered before every
+component has reported its probe outcome. Invalid settings or the first fatal component refuse the start
+(`bootstrap/startup.py`: one `health.startup.refused` line, exit non-zero, no `app.started`); each degraded component
+gets one `health.startup.degraded` line {component, reason} before `app.started`. The OR-Tools probe runs in a
+short-lived child process.
 The shared household password (brief §12, D98), when both PLANNER_BASIC_AUTH_* keys are set, guards every path but
 `/healthz`; when off, every start logs one `security.auth.disabled` warning. The event log redacts the password.
 
@@ -70,7 +71,13 @@ from overland_planner.adapters.routing.mock_routing_provider import (
 )
 from overland_planner.adapters.routing.valhalla_routing_provider import ValhallaRoutingProvider
 from overland_planner.adapters.solver.ortools_tour_solver import OrToolsTourSolver
-from overland_planner.application.catalog.facade import AnchorService, PoiService, ProjectService, TrackImportService
+from overland_planner.application.catalog.facade import (
+    AnchorService,
+    PoiService,
+    ProjectService,
+    TrackImportService,
+    TrackStatsBackfill,
+)
 from overland_planner.application.export.facade import GpxExportService
 from overland_planner.application.planning.facade import (
     FingerprintMemo,
@@ -198,6 +205,12 @@ class _Wiring:
 
     def _catalog_unit_of_work(self) -> SqlAlchemyCatalogUnitOfWork:
         return SqlAlchemyCatalogUnitOfWork(self._database, self._event_log)
+
+    def backfill_track_stats(self) -> None:
+        """Once per start, after the migrations and probes, before serving (D398)."""
+        TrackStatsBackfill(
+            self._catalog_unit_of_work, self._file_store, self._gpx_parser, self._event_log, self._clock
+        ).run()
 
     def catalog_router(self) -> APIRouter:
         use_cases = CatalogUseCases(
@@ -358,6 +371,7 @@ def create_app(
     wiring = _Wiring(settings, clock, event_log, ports, _road_map(settings, gate))
     health = gate.probe_in_order(wiring.probe_registry().components(), clock=clock, reprobed=("routing_provider",))
     _log_degraded(health, event_log)
+    wiring.backfill_track_stats()
 
     logging.getLogger("uvicorn.access").disabled = True
     app = FastAPI(title="Overland Route Planner", version=settings.planner_git_sha)
