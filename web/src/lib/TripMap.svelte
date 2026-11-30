@@ -6,8 +6,7 @@
   // again whenever the trip changes.
   import 'maplibre-gl/dist/maplibre-gl.css';
   import { untrack } from 'svelte';
-  import { addPlace, failureText, readMapConfig, readRunGeometry, type Item } from './api';
-  import PoiClickForm from './PoiClickForm.svelte';
+  import { failureText, readMapConfig, readRunGeometry, type Item } from './api';
   import { estimateMarker } from './planState';
   import { TerrainChoice } from './terrainChoice';
   import type { StyleSpecification } from 'maplibre-gl';
@@ -23,44 +22,30 @@
     stopBounds,
     stopOpacity,
     TERRAIN_LAYER,
-    placeClicked,
     placeRetraceLabel,
     type ScreenBox,
     type MapConfig,
     type MapOverlay,
-    type Place,
   } from './runMap';
 
-  // `projectId` turns on the "Click on map to add" mode (the page's Add menu may put the map in it: `clickMode`);
-  // `onplaceadded` tells the workspace to list the new place.
   let {
     planRunId,
     items = [],
-    projectId,
     estimate = false,
     selectedStop = undefined,
     onselectstop,
-    onplaceadded,
-    canAdd = true,
-    clickMode = $bindable(false),
   }: {
     planRunId?: string;
     items?: Item[];
-    projectId?: string;
     estimate?: boolean;
     /** The stop selected on the page (D286): the map goes to it, rings its number and dims the other lines. */
     selectedStop?: number | undefined;
     /** A number marker pressed, or 'Show whole route' (undefined). */
     onselectstop?: (stop: number | undefined) => void;
-    onplaceadded?: () => void;
-    /** False while the trip is planned (it is read-only then): no "Click on map to add", clicks on the map add nothing. */
-    canAdd?: boolean;
-    clickMode?: boolean;
   } = $props();
 
   let container = $state<HTMLDivElement | undefined>();
   let problem = $state('');
-  let clicked = $state<(Place & { x: number; y: number }) | undefined>();
   let settings: Promise<MapConfig> | undefined;
   let select: ((stop: number | undefined, fit: boolean) => void) | undefined; // the drawn map's, once it is drawn
 
@@ -197,25 +182,6 @@
       frame.dataset.zoom = String(map.getZoom());
     };
     map.on('move', publish);
-    map.on(
-      'click',
-      (event: { point: { x: number; y: number }; lngLat: { lng: number; lat: number } }) => {
-        if (!clickMode || !canAdd) return;
-        if (clicked) {
-          clicked = undefined; // a click elsewhere closes the form
-          return;
-        }
-        const entriesAndExits = plan.overlays
-          .filter((overlay) => overlay.kind === 'entry' || overlay.kind === 'exit')
-          .map((overlay) => ({ ...map.project(overlay.lngLat), lngLat: overlay.lngLat }));
-        const place = placeClicked(
-          event.point,
-          [event.lngLat.lng, event.lngLat.lat],
-          entriesAndExits,
-        );
-        clicked = { ...place, x: event.point.x, y: event.point.y };
-      },
-    );
     if (plan.bounds)
       map.fitBounds(plan.bounds, {
         padding: geometry ? FIT_PADDING : ITEMS_FIT_PADDING,
@@ -314,23 +280,6 @@
     };
   }
 
-  async function addClicked(name: string): Promise<void> {
-    if (!clicked || !projectId) return;
-    await addPlace(projectId, { name, lat: clicked.lat, lon: clicked.lon });
-    onplaceadded?.();
-  }
-
-  function toggleClickMode(): void {
-    clickMode = !clickMode;
-    clicked = undefined;
-  }
-
-  $effect(() => {
-    if (canAdd) return;
-    clickMode = false; // read-only now: no mode and no name form left open
-    clicked = undefined;
-  });
-
   $effect(() => {
     const stop = selectedStop;
     select?.(stop, true);
@@ -344,7 +293,6 @@
     const tripItems = untrack(() => $state.snapshot(items)) as Item[];
     let active = true;
     problem = '';
-    clicked = undefined;
     const drawn = draw(id, tripItems, frame, () => active).catch((error: unknown) => {
       if (active) problem = failureText(error);
       return () => {};
@@ -373,21 +321,7 @@
           >Show whole route</button
         >
       {/if}
-      {#if projectId && canAdd && !problem}
-        <button type="button" class="click-mode" aria-pressed={clickMode} onclick={toggleClickMode}
-          >Click on map to add</button
-        >
-      {/if}
     </div>
-    {#if clicked}
-      <div
-        class="name-form"
-        style:left="max(0px, min({clicked.x}px, 100% - 15rem))"
-        style:top="min({clicked.y + 8}px, 100% - 9rem)"
-      >
-        <PoiClickForm add={addClicked} close={() => (clicked = undefined)} />
-      </div>
-    {/if}
   </div>
 </section>
 
@@ -401,10 +335,6 @@
     position: relative;
     flex: 1;
     min-height: 0;
-  }
-  .name-form {
-    position: absolute;
-    z-index: 2;
   }
   .overlay {
     position: absolute;

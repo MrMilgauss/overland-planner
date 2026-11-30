@@ -21,8 +21,8 @@ async function addPlace(
   lon: string,
 ): Promise<void> {
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  await page.getByRole("button", { name: "Type coordinates" }).click();
-  const form = page.getByRole("form", { name: "Type coordinates" });
+  await page.getByRole("button", { name: /^Enter coordinates/ }).click();
+  const form = page.getByRole("form", { name: "Enter coordinates" });
   await form.getByLabel("Name").fill(name);
   await form.getByLabel("Latitude").fill(lat);
   await form.getByLabel("Longitude").fill(lon);
@@ -55,10 +55,13 @@ test("Marco creates a project, imports a trail, adds a POI and sets Start and En
     page.getByRole("heading", { level: 1, name: projectName }),
   ).toBeVisible();
 
-  const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  await page.getByRole("button", { name: "Upload GPX trails" }).click();
-  await (await chooser).setFiles(path.join(testInfo.project.testDir, ASSIETTA));
+  await page.getByRole("button", { name: /^Add a GPX file/ }).click();
+  await page
+    .getByRole("dialog")
+    .getByLabel("GPX files")
+    .setInputFiles(path.join(testInfo.project.testDir, ASSIETTA));
+  await page.getByRole("dialog").getByRole("button", { name: /^Add/ }).click();
   await expect(
     itemRow(page, "Strada dell'Assietta").getByRole("img", { name: "Trail" }),
   ).toHaveCount(1);

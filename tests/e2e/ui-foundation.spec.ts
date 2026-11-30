@@ -28,13 +28,16 @@ const ASSIETTA =
   "../acceptance/overland_route_planner_mvp/fixtures/gpx/assietta.gpx";
 const HOME = "Casa Marco, Torino";
 
-// The page's own controls (12-04): Add -> "Upload GPX trails" opens the file chooser, Add -> "Type coordinates" opens
-// the form, the row menu of a place sets Start and End.
+// The page's own controls (12-04): Add -> "Add a GPX file" takes the file, Add -> "Enter coordinates" opens
+// the form (the Add dialog, D375), the row menu of a place sets Start and End.
 async function uploadTheTrail(page: Page, testDir: string): Promise<void> {
-  const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  await page.getByRole("button", { name: "Upload GPX trails" }).click();
-  await (await chooser).setFiles(path.join(testDir, ASSIETTA));
+  await page.getByRole("button", { name: /^Add a GPX file/ }).click();
+  await page
+    .getByRole("dialog")
+    .getByLabel("GPX files")
+    .setInputFiles(path.join(testDir, ASSIETTA));
+  await page.getByRole("dialog").getByRole("button", { name: /^Add/ }).click();
 }
 
 async function typeAPlace(
@@ -44,8 +47,8 @@ async function typeAPlace(
   lon: string,
 ): Promise<void> {
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  await page.getByRole("button", { name: "Type coordinates" }).click();
-  const form = page.getByRole("form", { name: "Type coordinates" });
+  await page.getByRole("button", { name: /^Enter coordinates/ }).click();
+  const form = page.getByRole("form", { name: "Enter coordinates" });
   await form.getByLabel("Name").fill(name);
   await form.getByLabel("Latitude").fill(lat);
   await form.getByLabel("Longitude").fill(lon);

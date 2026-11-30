@@ -84,17 +84,26 @@ async function fill(label: string, value: string): Promise<void> {
   await fireEvent.input(screen.getByLabelText(label), { target: { value } });
 }
 
+/** One of the three ways of the Add dialog (D375). */
+async function chooseWay(way: string): Promise<void> {
+  await fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
+  await fireEvent.click(
+    within(screen.getByRole('dialog')).getByRole('button', { name: new RegExp(`^${way}`) }),
+  );
+}
+
 async function typeAPlace(name: string, lat: string, lon: string): Promise<void> {
-  await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-  await fireEvent.click(screen.getByRole('button', { name: 'Type coordinates' }));
+  await chooseWay('Enter coordinates');
   await fill('Name', name);
   await fill('Latitude', lat);
   await fill('Longitude', lon);
-  await fireEvent.click(
-    within(screen.getByRole('form', { name: 'Type coordinates' })).getByRole('button', {
-      name: 'Add',
-    }),
-  );
+  await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add' }));
+}
+
+async function uploadFiles(files: File[]): Promise<void> {
+  await chooseWay('Add a GPX file');
+  await fireEvent.change(screen.getByLabelText('GPX files'), { target: { files } });
+  await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^Add/ }));
 }
 
 /** The row's S or E disc (D357). */
@@ -172,7 +181,7 @@ describe('Workspace page', () => {
     await screen.findByRole('button', { name: 'Plan the route' }); // Build the trip shows once the runs are read
     const file = new File(['<gpx/>'], 'assietta.gpx', { type: 'application/gpx+xml' });
 
-    await fireEvent.change(screen.getByLabelText('GPX files'), { target: { files: [file] } });
+    await uploadFiles([file]);
 
     expect(await screen.findByText("Strada dell'Assietta")).toBeInTheDocument();
     const [upload] = writes(calls);
@@ -228,7 +237,7 @@ describe('Workspace page', () => {
       'notes.gpx is not a valid GPX file',
       async () => {
         const notes = new File(['hello'], 'notes.gpx');
-        await fireEvent.change(screen.getByLabelText('GPX files'), { target: { files: [notes] } });
+        await uploadFiles([notes]);
       },
     ],
     [
@@ -427,41 +436,8 @@ describe('Workspace page: the map as the main column', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('puts the map in its click mode when the Add menu says so', async () => {
-    stubPlanner([[]]);
-    render(WorkspacePage, { props: { projectId: 'p1' } });
-    await screen.findByRole('button', { name: 'Add' });
-    await vi.waitFor(() => expect(map.props?.clickMode).toBe(false));
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-    await fireEvent.click(screen.getByRole('button', { name: 'Click on the map' }));
-
-    await vi.waitFor(() => expect(map.props?.clickMode).toBe(true));
-  });
-
-  it('lets the map add places on Build the trip and on Your route, not while the trip is planned', async () => {
+  it('draws the ready run the panel shows', async () => {
     stubPlanner([[]], {
-      'GET /api/projects/p1/plan-runs': RUN_LIST,
-      'GET /api/plan-runs/r1': RUN,
-      'POST /api/projects/p1/plan-runs': { status: 202, body: { job_id: 'j1' } },
-      'GET /api/plan-jobs/j1': {
-        status: 200,
-        body: { state: 'solving', reason: null, message: null, plan_run_id: null, elapsed_s: 1 },
-      },
-    });
-    render(WorkspacePage, { props: { projectId: 'p1' } });
-    await vi.waitFor(() => expect(map.props?.planRunId).toBe('r1'));
-    expect(map.props?.canAdd, 'Your route').toBe(true);
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Edit trip' }));
-    await vi.waitFor(() => expect(map.props?.canAdd, 'Build the trip').toBe(true));
-
-    await fireEvent.click(screen.getByRole('button', { name: 'Plan the route' }));
-    await vi.waitFor(() => expect(map.props?.canAdd, 'Planning').toBe(false));
-  });
-
-  it('draws the ready run the panel shows, and reads items and runs again when a place is added on the map', async () => {
-    const calls = stubPlanner([[], [place('i1', 'Susa')]], {
       'GET /api/projects/p1/plan-runs': RUN_LIST,
       'GET /api/plan-runs/r1': RUN,
     });
@@ -470,17 +446,6 @@ describe('Workspace page: the map as the main column', () => {
     expect(
       screen.queryByText('The map shows the plan once one is computed.'),
     ).not.toBeInTheDocument();
-    const runReads = () => calls.filter((c) => c.url === '/api/projects/p1/plan-runs').length;
-    expect(runReads()).toBe(1);
-
-    map.props?.onplaceadded?.();
-
-    await itemNamed('Susa');
-    await vi.waitFor(() => expect(runReads()).toBe(2));
-    expect(
-      map.props?.planRunId,
-      'the map shows the items while the trip is edited',
-    ).toBeUndefined();
   });
 });
 
@@ -709,7 +674,7 @@ describe('Workspace page: coverage', () => {
     await screen.findByText('Roads loaded for: Italy and Spain');
     const files = ['algarve.gpx', 'lisboa.gpx'].map((n) => new File(['<gpx/>'], n));
 
-    await fireEvent.change(screen.getByLabelText('GPX files'), { target: { files } });
+    await uploadFiles(files);
 
     const alerts = await screen.findAllByRole('alert');
     expect(alerts.map((a) => a.textContent)).toEqual([
@@ -759,33 +724,39 @@ describe('Workspace page: search for a place (US-29)', () => {
       place_search,
     },
   });
-  const entries = async (): Promise<(string | null)[]> => {
+  const ways = async (): Promise<[string | null | undefined, boolean][]> => {
     await fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
-    return within(document.getElementById('add-options')!)
-      .getAllByRole('button')
-      .map((b) => b.textContent);
+    return within(screen.getByRole('dialog'))
+      .getAllByRole('listitem')
+      .map((item) => within(item).getByRole('button'))
+      .map((b) => [b.querySelector('.way')?.textContent, (b as HTMLButtonElement).disabled]);
   };
 
-  it('offers four ways to add when the map settings say place search is on', async () => {
+  it('offers the three ways to add, search on, when the map settings say place search is on', async () => {
     stubPlanner([[]], { 'GET /api/config/map': settings(true) });
     render(WorkspacePage, { props: { projectId: 'p1' } });
 
-    expect(await entries()).toEqual([
-      'Upload GPX trails',
-      'Click on the map',
-      'Type coordinates',
-      'Search for a place',
-    ]);
+    await vi.waitFor(async () => {
+      expect(await ways()).toEqual([
+        ['Search for a place', false],
+        ['Enter coordinates', false],
+        ['Add a GPX file', false],
+      ]);
+    });
   });
 
-  it('offers the three ways to add when the map settings say place search is off', async () => {
+  it('shows search greyed when the map settings say place search is off', async () => {
     stubPlanner([[]], { 'GET /api/config/map': settings(false) });
     render(WorkspacePage, { props: { projectId: 'p1' } });
 
-    expect(await entries()).toEqual(['Upload GPX trails', 'Click on the map', 'Type coordinates']);
+    expect(await ways()).toEqual([
+      ['Search for a place', true],
+      ['Enter coordinates', false],
+      ['Add a GPX file', false],
+    ]);
   });
 
-  it('adds a found place through the add-place call, the form staying open', async () => {
+  it('adds a found place through the add-place call, and the dialog closes: no search is left on the page', async () => {
     const calls = stubPlanner([[], [place('i1', 'Gorges du Verdon')]], {
       'GET /api/config/map': settings(true),
       'GET /api/places/search?q=Gorges%20du%20Verdon': {
@@ -803,8 +774,11 @@ describe('Workspace page: search for a place (US-29)', () => {
       'POST /api/projects/p1/pois': { status: 201, body: place('i1', 'Gorges du Verdon') },
     });
     render(WorkspacePage, { props: { projectId: 'p1' } });
-    await entries();
-    await fireEvent.click(screen.getByRole('button', { name: 'Search for a place' }));
+    await screen.findByRole('button', { name: 'Plan the route' });
+    await vi.waitFor(async () => {
+      await chooseWay('Search for a place');
+      expect(screen.getByLabelText('Place name')).toBeInTheDocument();
+    });
     await fireEvent.input(screen.getByLabelText('Place name'), {
       target: { value: 'Gorges du Verdon' },
     });
@@ -817,7 +791,8 @@ describe('Workspace page: search for a place (US-29)', () => {
     expect(writes(calls).map((c) => JSON.parse(c.body as string))).toEqual([
       { name: 'Gorges du Verdon', lat: 43.7686, lon: 6.3322 },
     ]);
-    expect(screen.getByRole('form', { name: 'Search for a place' })).toBeVisible();
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.queryByLabelText('Place name')).not.toBeInTheDocument();
   });
 });
 

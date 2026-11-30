@@ -6,8 +6,8 @@
 // Runs in CI job 7 on chromium (Desktop Chrome; 1440 x 900 set per test with `page.setViewportSize`) and
 // webkit-iphone14 (390 px) against the packaged planner on PLANNER_URL, which plans on the offline road map. A test
 // meant for one width skips itself on the other project (`test.skip(testInfo.project.name !== ...)`), as slice 12.
-// Seeding follows ui-foundation.spec.ts with the 12b controls: the page itself (New project, "Add" -> "Upload GPX
-// trails" / "Type coordinates" / "Click on the map", the row menu "Set as start" / "Set as end", "Plan the route") and
+// Seeding follows ui-foundation.spec.ts with the 12b controls: the page itself (New project, the Add dialog (D375) ->
+// "Add a GPX file" / "Enter coordinates" / "Search for a place", the row menu "Set as start" / "Set as end", "Plan the route") and
 // `page.request` to the planner's own API. Each test creates its own project (both projects run at once).
 //
 // The base map never comes from the internet (CI has no network for it):
@@ -70,19 +70,20 @@ const tripList = (page: Page): Locator =>
 const addButton = (page: Page): Locator =>
   page.getByRole("button", { name: "Add", exact: true });
 
-// Add -> "Upload GPX trails": the file chooser the menu item opens answers with the Assietta trail.
+// Add -> "Add a GPX file": the dialog takes the Assietta trail.
 async function uploadTheTrail(page: Page, testInfo: TestInfo): Promise<void> {
   const before = await tripList(page).getByRole("listitem").count();
-  const chooser = page.waitForEvent("filechooser");
   await addButton(page).click();
-  await page.getByRole("button", { name: "Upload GPX trails" }).click();
-  await (
-    await chooser
-  ).setFiles(path.join(testInfo.project.testDir, ASSIETTA_FILE));
+  await page.getByRole("button", { name: /^Add a GPX file/ }).click();
+  await page
+    .getByRole("dialog")
+    .getByLabel("GPX files")
+    .setInputFiles(path.join(testInfo.project.testDir, ASSIETTA_FILE));
+  await page.getByRole("dialog").getByRole("button", { name: /^Add/ }).click();
   await expect(tripList(page).getByRole("listitem")).toHaveCount(before + 1);
 }
 
-// Add -> "Type coordinates": a place of this name and these decimal degrees, listed.
+// Add -> "Enter coordinates": a place of this name and these decimal degrees, listed.
 async function addPlaceOnTheForm(
   page: Page,
   name: string,
@@ -91,8 +92,8 @@ async function addPlaceOnTheForm(
 ): Promise<void> {
   const before = await tripList(page).getByRole("listitem").count();
   await addButton(page).click();
-  await page.getByRole("button", { name: "Type coordinates" }).click();
-  const form = page.getByRole("form", { name: "Type coordinates" });
+  await page.getByRole("button", { name: /^Enter coordinates/ }).click();
+  const form = page.getByRole("form", { name: "Enter coordinates" });
   await form.getByLabel("Name").fill(name);
   await form.getByLabel("Latitude").fill(lat);
   await form.getByLabel("Longitude").fill(lon);
@@ -197,16 +198,14 @@ test("Every way to add a stop is in one Add control and lands in the one list", 
   await uploadTheTrail(page, testInfo);
 
   await addButton(page).click();
-  await expect(addButton(page)).toHaveAttribute("aria-expanded", "true");
-  await expect(page.locator("#add-options").getByRole("button")).toHaveText([
-    "Upload GPX trails",
-    "Click on the map",
-    "Type coordinates",
-    "Search for a place", // the fourth way, offered when PLACE_SEARCH is on (the default; three when it is off)
+  const dialog = page.getByRole("dialog", { name: "Add to your trip" });
+  await expect(dialog.locator(".way")).toHaveText([
+    "Search for a place", // offered when PLACE_SEARCH is on (the default; greyed when it is off)
+    "Enter coordinates",
+    "Add a GPX file",
   ]);
   await page.keyboard.press("Escape");
-  await expect(addButton(page)).toHaveAttribute("aria-expanded", "false");
-  await expect(page.locator("#add-options")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(addButton(page)).toBeFocused();
 
   await addPlaceOnTheForm(page, "Lago del Moncenisio", "45.2280", "6.9420");
@@ -301,7 +300,7 @@ test("The last row's buttons are fully visible and leave the Plan for switch unc
   }
 });
 
-test("On an empty trip every Add menu item is fully visible and the menu ends above the Plan for switch", async ({
+test("On an empty trip the Add dialog shows its three ways in full at every width, and Cancel leaves nothing", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "chromium", "the laptop browser only");
@@ -312,28 +311,15 @@ test("On an empty trip every Add menu item is fully visible and the menu ends ab
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await addButton(page).click();
-    await expect(addButton(page)).toHaveAttribute("aria-expanded", "true");
-    const menu = page.locator("#add-options");
-    await expect(menu.getByRole("button")).toHaveText([
-      "Upload GPX trails",
-      "Click on the map",
-      "Type coordinates",
-      "Search for a place",
-    ]);
-    await menu.scrollIntoViewIfNeeded();
-    for (const button of await menu.getByRole("button").all())
-      await expect(button, `${width} px`).toBeInViewport({ ratio: 1 });
-    const menuBox = (await menu.boundingBox())!;
-    const switchBox = (await page
-      .getByRole("group", { name: "Plan for" })
-      .boundingBox())!;
-    expect(
-      menuBox.y + menuBox.height <= switchBox.y + 0.5,
-      `the menu ends above the Plan for switch at ${width} px`,
-    ).toBe(true);
-    await page.keyboard.press("Escape");
-    await expect(menu).toHaveCount(0);
+    const dialog = page.getByRole("dialog", { name: "Add to your trip" });
+    const ways = dialog.getByRole("listitem").getByRole("button");
+    await expect(ways).toHaveCount(3);
+    for (const way of await ways.all())
+      await expect(way, `${width} px`).toBeInViewport({ ratio: 1 });
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(addButton(page)).toBeFocused();
+    await expect(tripList(page).getByRole("listitem")).toHaveCount(0);
   }
 });
 
@@ -463,10 +449,6 @@ test("While planning, the trip is read-only and nothing is exported", async ({
     page.getByRole("button", { name: "Add", exact: true }),
   ).toHaveCount(0);
   await expect(page.getByRole("link", { name: /Export GPX/ })).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "Click on map to add" }),
-    "the map adds nothing while the trip is planned",
-  ).toHaveCount(0);
 });
 
 // The planner's own file name for a run's export, from its Content-Disposition header (D268).
@@ -598,18 +580,7 @@ test("Edit trip goes back to building and the shown route goes out of date", asy
   });
   await expect(map.locator(".run-marker.place")).toHaveCount(1); // the items, not the route
 
-  await addButton(page).click();
-  await page.getByRole("button", { name: "Click on the map" }).click();
-  const toggle = map.getByRole("button", { name: "Click on map to add" });
-  await expect(toggle).toHaveAttribute("aria-pressed", "true");
-  const frame = (await map.locator("canvas.maplibregl-canvas").boundingBox())!;
-  await page.mouse.click(
-    frame.x + frame.width * 0.8,
-    frame.y + frame.height * 0.75,
-  );
-  const form = page.getByRole("form", { name: "Add a place here" });
-  await form.getByLabel("Name").fill("Lago del Moncenisio");
-  await form.getByRole("button", { name: "Add" }).click();
+  await addPlaceOnTheForm(page, "Lago del Moncenisio", "45.2280", "6.9420");
 
   const panel = page.getByRole("region", { name: "Build the trip" });
   await expect(panel).toBeVisible();

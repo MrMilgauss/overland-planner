@@ -434,21 +434,13 @@ describe('TripMap with a run', () => {
       expect(maps.markers.at(-1)!.element.textContent).toBe('2'); // the run's stop number
     });
 
-    it('adds a place by a click on the map without a run', async () => {
-      planner({
-        '/api/config/map': { status: 200, body: CONFIG },
-        '/api/projects/p1/pois': { status: 201, body: { id: 'n' } },
-      });
-      const added = vi.fn();
-      render(TripMap, { items: [SUSA], projectId: 'p1', onplaceadded: added });
+    it('offers no way to add on the map: places are added with the Add dialog (D375)', async () => {
+      planner({ '/api/config/map': { status: 200, body: CONFIG } });
+      render(TripMap, { items: [SUSA] });
       await waitFor(() => expect(maps.fitted).toHaveLength(1));
 
-      await fireEvent.click(screen.getByRole('button', { name: 'Click on map to add' }));
-      maps.handlers.click({ point: { x: 50, y: 60 }, lngLat: { lng: 7.0486001, lat: 45.1376004 } });
-      await fireEvent.input(await screen.findByLabelText('Name'), { target: { value: 'Lago' } });
-      await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-
-      await waitFor(() => expect(added).toHaveBeenCalledTimes(1));
+      expect(screen.queryByRole('button', { name: /Click on map/ })).not.toBeInTheDocument();
+      expect(maps.handlers.click).toBeUndefined();
     });
   });
 
@@ -458,107 +450,6 @@ describe('TripMap with a run', () => {
     it("has a pressed rule that outranks the control group's hover rule", () => {
       const source = readFileSync(path.join(__dirname, 'TripMap.svelte'), 'utf8');
       expect(source).toMatch(/button\.terrain-button\[aria-pressed='true'\]:not\(:disabled\)/);
-    });
-  });
-
-  describe('the "Click on map" mode (step 10-05)', () => {
-    const click = (x: number, y: number, lng: number, lat: number) =>
-      maps.handlers.click({ point: { x, y }, lngLat: { lng, lat } });
-
-    async function drawn() {
-      const added = vi.fn();
-      const view = render(TripMap, { planRunId: 'r1', projectId: 'p1', onplaceadded: added });
-      await waitFor(() => expect(maps.fitted).toHaveLength(1));
-      return { added, view };
-    }
-
-    function acceptingPlaces() {
-      planner({
-        '/api/config/map': { status: 200, body: CONFIG },
-        '/api/plan-runs/r1/geometry': { status: 200, body: GEOMETRY },
-        '/api/projects/p1/pois': { status: 201, body: { id: 'n' } },
-      });
-    }
-
-    it('opens a name form at a click and adds the place at the clicked coordinates', async () => {
-      acceptingPlaces();
-      const { added } = await drawn();
-      click(50, 60, 7.0486001, 45.1376004); // not in the mode: no form
-      expect(screen.queryByRole('form', { name: 'Add a place here' })).not.toBeInTheDocument();
-      await fireEvent.click(screen.getByRole('button', { name: 'Click on map to add' }));
-      expect(screen.getByRole('button', { name: 'Click on map to add' })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      );
-      click(50, 60, 7.0486001, 45.1376004);
-      await fireEvent.input(await screen.findByLabelText('Name'), {
-        target: { value: 'Susa trailhead' },
-      });
-      await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-      await waitFor(() => expect(added).toHaveBeenCalledTimes(1));
-      const post = vi.mocked(fetch).mock.calls.find(([url]) => url === '/api/projects/p1/pois')!;
-      expect(JSON.parse(String((post[1] as RequestInit).body))).toEqual({
-        name: 'Susa trailhead',
-        lat: 45.1376,
-        lon: 7.0486,
-      });
-      expect(screen.queryByRole('form', { name: 'Add a place here' })).not.toBeInTheDocument();
-    });
-
-    it('closes the form on a click elsewhere and adds nothing', async () => {
-      acceptingPlaces();
-      await drawn();
-      await fireEvent.click(screen.getByRole('button', { name: 'Click on map to add' }));
-      click(703, 4505, 7.03, 45.05);
-      expect(await screen.findByRole('form', { name: 'Add a place here' })).toBeInTheDocument();
-      click(10, 10, 6.5, 44.5);
-      await waitFor(() =>
-        expect(screen.queryByRole('form', { name: 'Add a place here' })).not.toBeInTheDocument(),
-      );
-      expect(vi.mocked(fetch).mock.calls.some(([url]) => url === '/api/projects/p1/pois')).toBe(
-        false,
-      );
-    });
-  });
-
-  describe('a map that may not add (the trip is being planned)', () => {
-    const SUSA = {
-      id: 'susa',
-      type: 'poi' as const,
-      name: 'Susa, piazza',
-      included: true,
-      anchor: null,
-      location: { lat: 45.14, lon: 7.05 },
-      entry: null,
-      exit: null,
-      length_m: null,
-    };
-
-    it('offers no "Click on map to add" and ignores a click', async () => {
-      planner({
-        '/api/config/map': { status: 200, body: CONFIG },
-        '/api/projects/p1/pois': { status: 201, body: { id: 'n' } },
-      });
-      render(TripMap, { items: [SUSA], projectId: 'p1', canAdd: false, clickMode: true });
-      await waitFor(() => expect(maps.fitted).toHaveLength(1));
-
-      expect(screen.queryByRole('button', { name: 'Click on map to add' })).not.toBeInTheDocument();
-      maps.handlers.click({ point: { x: 50, y: 60 }, lngLat: { lng: 7.0486, lat: 45.1376 } });
-      expect(screen.queryByRole('form', { name: 'Add a place here' })).not.toBeInTheDocument();
-    });
-
-    it('closes the open name form and the mode when adding stops being allowed', async () => {
-      planner({ '/api/config/map': { status: 200, body: CONFIG } });
-      const { rerender } = render(TripMap, { items: [SUSA], projectId: 'p1' });
-      await waitFor(() => expect(maps.fitted).toHaveLength(1));
-      await fireEvent.click(screen.getByRole('button', { name: 'Click on map to add' }));
-      maps.handlers.click({ point: { x: 50, y: 60 }, lngLat: { lng: 7.0486, lat: 45.1376 } });
-      expect(await screen.findByRole('form', { name: 'Add a place here' })).toBeInTheDocument();
-
-      await rerender({ items: [SUSA], projectId: 'p1', canAdd: false });
-
-      expect(screen.queryByRole('form', { name: 'Add a place here' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Click on map to add' })).not.toBeInTheDocument();
     });
   });
 

@@ -41,12 +41,12 @@ Feature: The planner follows the trip
     And no summary card, itinerary, "Export GPX" or "Details" is shown
 
   # trip-workflow.spec.ts: "Every way to add a stop is in one Add control and lands in the one list" (chromium; real).
-  # Inner: AddMenu.test.ts, TripMap (items mode, D288).
+  # Inner: AddDialog.test.ts (D375), TripMap (items mode, D288).
   @US-23 @J-01 @ui
   Scenario: Every way to add a stop is in one Add control and lands in the one list
     Given Marco is building "Assietta weekend"
     When he opens "Add"
-    Then he can upload a GPX file, click on the map, type coordinates, or search for a place
+    Then a dialog offers three ways: search for a place, enter coordinates, or add a GPX file (D375)
     And after he types "Lago del Moncenisio" at 45.2280, 6.9420 the place is in the same list as "Strada dell'Assietta"
 
   # trip-workflow.spec.ts: "Start and End are set on a place in the list" (chromium; real: the anchors call).
@@ -81,11 +81,11 @@ Feature: The planner follows the trip
     And "Details" shows the planner's line "not fully optimised (stopped)" word for word
 
   # trip-workflow.spec.ts: "Edit trip goes back to building and the shown route goes out of date" (chromium; real: a
-  # ready route on the offline road map, then "Click on the map to add"). D259, D288.
+  # ready route on the offline road map, then the Add dialog's "Enter coordinates"). D259, D288, D375.
   @US-23 @US-16 @J-01 @HC-4 @ui @edge
   Scenario: Edit trip goes back to building and the shown route goes out of date
     Given the route of "Alpi Occidentali giugno 2027" is ready on real roads
-    When Marco presses "Edit trip" and adds "Lago del Moncenisio" by clicking on the map
+    When Marco presses "Edit trip" and adds "Lago del Moncenisio" with the Add dialog
     Then the page shows "Build the trip" with "Lago del Moncenisio" in the list
     And the status reads "Out of date, plan again"
     And the main action is "Plan the route"

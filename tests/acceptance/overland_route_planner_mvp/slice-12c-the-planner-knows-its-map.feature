@@ -284,11 +284,7 @@ Feature: The planner knows its map
     Then the page says "algarve" is outside the planner's road map and names the regions loaded
     And the trail stays in the list with the "Outside the road map" status icon on its row
 
-  @US-28 @ui @edge
-  Scenario: A place outside the map is warned when added by a click on the map
-    Given Marco is building "Spagna test"
-    When he adds "Chefchaouen" in Morocco by a click on the map
-    Then it is kept and shows the warning when added and the tag on its row
+  # D375: "A place outside the map is warned when added by a click on the map" retired with the map click.
 
   @US-28 @ui @edge
   Scenario: A place outside the map is warned when added by typed coordinates

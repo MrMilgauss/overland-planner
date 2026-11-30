@@ -187,27 +187,24 @@ class PhoneMapJourney:
 
 
 @dataclass(frozen=True)
-class PoiClickView:
-    """What the run map showed of a click (slice 09, step 10-05, `tests/e2e/run-map.spec.ts`): whether the click opened
-    the name form, whether the form was gone afterwards, whether the new place shows in the trip list
-    ("Your trip"), and what the "Click on map to add" control looked like."""
+class PoiAddView:
+    """What the Add dialog showed (US-16, D375; `tests/e2e/run-map.spec.ts`): whether its "Enter coordinates" form was
+    shown, whether the dialog was gone afterwards, and whether the new place shows in the trip list ("Your trip")."""
 
     form_shown: bool
     form_gone: bool
     listed: bool
-    mode_seen: str
-    metres_per_pixel: float
 
 
-class PoiClickJourney:
-    """Marco clicks the map of a project's plan run: `click` (at a place, then names it), `entry` (on an entry marker,
-    then names it) or `cancel` (at a place, then Cancel). The browser is a 1280 px wide Chromium."""
+class PoiAddJourney:
+    """Marco uses the Add dialog on a project with a plan run: `add` (types a name and degrees, then Add) or `cancel`
+    (then Cancel). The browser is a 1280 px wide Chromium."""
 
     def __init__(self, project_id: str, workdir: Path) -> None:
         self._project_id = project_id
         self._workdir = workdir
 
-    def run(self, planner_url: str, action: str, name: str, at: tuple[float, float]) -> PoiClickView:
+    def run(self, planner_url: str, action: str, name: str, at: tuple[float, float]) -> PoiAddView:
         _require_playwright()
         _require_current_web_page()
         self._workdir.mkdir(parents=True, exist_ok=True)
@@ -239,8 +236,6 @@ class PoiClickJourney:
         result = subprocess.run(
             command, cwd=WEB_DIR, env=env, capture_output=True, text=True, timeout=RUN_TIMEOUT_S, check=False
         )
-        assert result.returncode == 0, f"Marco could not click the map:\n{(result.stdout + result.stderr)[-1500:]}"
+        assert result.returncode == 0, f"Marco could not use the Add dialog:\n{(result.stdout + result.stderr)[-1500:]}"
         seen: dict[str, Any] = json.loads((self._workdir / "result.json").read_text())
-        return PoiClickView(
-            seen["form_shown"], seen["form_gone"], seen["listed"], seen["mode_seen"], seen["metres_per_pixel"]
-        )
+        return PoiAddView(seen["form_shown"], seen["form_gone"], seen["listed"])

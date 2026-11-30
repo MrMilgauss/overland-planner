@@ -112,8 +112,6 @@ const MIDDLE = 0.5; // half way along a line, by length
 /** Where along a retrace line its label may stand, in the order tried: the middle, then a quarter, then three quarters. */
 export const RETRACE_FRACTIONS = [MIDDLE, 0.25, 0.75];
 const DISPLAY_DECIMALS = 1e6;
-/** A click this close to an entry or exit marker (inclusive) means that marker's place. */
-export const SNAP_PIXELS = 12;
 
 const is = (property: string, value: string): ExpressionSpecification => [
   '==',
@@ -492,32 +490,6 @@ export function adoptBaseStyle(
     sources: { ...uncredited, ...own.sources },
     layers: [...base.layers.filter((layer) => !kept.has(layer.id)), ...ours],
   };
-}
-
-export interface ScreenPoint {
-  x: number;
-  y: number;
-}
-
-/** An entry or exit marker as the screen has it now: where it is drawn and where it stands. */
-export interface MarkerSpot extends ScreenPoint {
-  lngLat: LngLat;
-}
-
-export interface Place {
-  lat: number;
-  lon: number;
-}
-
-/** The place a click on the map stands for: the exact place of the nearest entry or exit marker within SNAP_PIXELS of
- * the click, else the clicked place to 6 decimals (about 0.1 m). */
-export function placeClicked(click: ScreenPoint, clickedAt: LngLat, markers: MarkerSpot[]): Place {
-  const gap = (marker: MarkerSpot): number => Math.hypot(marker.x - click.x, marker.y - click.y);
-  const near = markers
-    .filter((marker) => gap(marker) <= SNAP_PIXELS)
-    .sort((a, b) => gap(a) - gap(b))[0];
-  if (near) return { lat: near.lngLat[1], lon: near.lngLat[0] };
-  return { lat: rounded(clickedAt[1]), lon: rounded(clickedAt[0]) };
 }
 
 /** A box on the screen, in pixels. */

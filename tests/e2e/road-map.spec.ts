@@ -94,13 +94,11 @@ async function addPlaceOnTheForm(
 ): Promise<void> {
   // The page is ready when its map is drawn: it is the last thing to mount after the trip, the coverage and the runs are
   // read, and on webkit its start-up work can swallow a click made before.
-  await expect(
-    page.getByRole("button", { name: "Click on map to add" }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Terrain" })).toBeVisible();
   const before = await tripList(page).getByRole("listitem").count();
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  await page.getByRole("button", { name: "Type coordinates" }).click();
-  const form = page.getByRole("form", { name: "Type coordinates" });
+  await page.getByRole("button", { name: /^Enter coordinates/ }).click();
+  const form = page.getByRole("form", { name: "Enter coordinates" });
   await form.getByLabel("Name").fill(name);
   await form.getByLabel("Latitude").fill(lat);
   await form.getByLabel("Longitude").fill(lon);
@@ -528,16 +526,17 @@ test("A trail outside the map is warned at add time and on its row, and kept", a
   await newProject(page, testInfo);
   await expect(page.getByText("Roads loaded for:")).toBeVisible();
   // When he uploads "algarve.gpx", a trail in Portugal
-  const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  await page.getByRole("button", { name: "Upload GPX trails" }).click();
-  await (
-    await chooser
-  ).setFiles({
-    name: "algarve.gpx",
-    mimeType: "application/gpx+xml",
-    buffer: Buffer.from(ALGARVE_GPX),
-  });
+  await page.getByRole("button", { name: /^Add a GPX file/ }).click();
+  await page
+    .getByRole("dialog")
+    .getByLabel("GPX files")
+    .setInputFiles({
+      name: "algarve.gpx",
+      mimeType: "application/gpx+xml",
+      buffer: Buffer.from(ALGARVE_GPX),
+    });
+  await page.getByRole("dialog").getByRole("button", { name: /^Add/ }).click();
   // Then the page says "algarve" is outside the planner's road map and names the regions loaded
   await expect(page.getByRole("alert")).toContainText(
     `algarve is outside the planner's road map (${regions})`,
@@ -546,61 +545,6 @@ test("A trail outside the map is warned at add time and on its row, and kept", a
   const row = tripList(page)
     .getByRole("listitem")
     .filter({ hasText: "algarve" });
-  await expect(row).toHaveCount(1);
-  await expect(
-    row.getByRole("img", { name: "Outside the road map" }),
-  ).toHaveCount(1);
-});
-
-// @US-28 @ui @edge
-test("A place outside the map is warned when added by a click on the map", async ({
-  page,
-}, testInfo) => {
-  test.setTimeout(120_000);
-  await page.setViewportSize(AT_LAPTOP);
-  await serveTheBaseMap(page, testInfo);
-  // Given Marco is building "Spagna test"
-  const regions = await servedRegions(page);
-  await newProject(page, testInfo);
-  await expect(page.getByText("Roads loaded for:")).toBeVisible();
-  // the map's own hook (?e2e=1) puts Morocco under the middle of the map, so that the click lands there
-  await page.goto(page.url().replace("/#/", "/?e2e=1#/"));
-  const map = page.getByRole("region", { name: "Map of the trip" });
-  await expect(map.locator("canvas.maplibregl-canvas")).toBeVisible({
-    timeout: 60_000,
-  });
-  await page.waitForFunction(
-    () =>
-      !!(window as unknown as { __overlandRunMap?: unknown }).__overlandRunMap,
-  );
-  await page.evaluate(() => {
-    const drawn = (
-      window as unknown as {
-        __overlandRunMap: {
-          jumpTo: (view: { center: number[]; zoom: number }) => void;
-        };
-      }
-    ).__overlandRunMap;
-    drawn.jumpTo({ center: [-5.2636, 35.1688], zoom: 9 });
-  });
-  // When he adds "Chefchaouen" in Morocco by a click on the map
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  await page.getByRole("button", { name: "Click on the map" }).click();
-  await expect(
-    map.getByRole("button", { name: "Click on map to add" }),
-  ).toHaveAttribute("aria-pressed", "true");
-  const frame = (await map.locator("canvas.maplibregl-canvas").boundingBox())!;
-  await page.mouse.click(frame.x + frame.width / 2, frame.y + frame.height / 2);
-  const form = page.getByRole("form", { name: "Add a place here" });
-  await form.getByLabel("Name").fill("Chefchaouen");
-  await form.getByRole("button", { name: "Add" }).click();
-  // Then it is kept and shows the warning when added and the tag on its row
-  await expect(page.getByRole("alert")).toContainText(
-    `Chefchaouen is outside the planner's road map (${regions})`,
-  );
-  const row = tripList(page)
-    .getByRole("listitem")
-    .filter({ hasText: "Chefchaouen" });
   await expect(row).toHaveCount(1);
   await expect(
     row.getByRole("img", { name: "Outside the road map" }),
@@ -828,7 +772,7 @@ async function sentWords(page: Page): Promise<string[]> {
 
 async function openTheSearch(page: Page): Promise<Locator> {
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  await page.getByRole("button", { name: "Search for a place" }).click();
+  await page.getByRole("button", { name: /^Search for a place/ }).click();
   const form = page.getByRole("form", { name: "Search for a place" });
   await expect(form).toBeVisible();
   return form;
@@ -861,7 +805,8 @@ test("A place is found by name and joins the trip", async ({
     hasText: "Gorges du Verdon Provence-Alpes-Côte d'Azur, France",
   });
   await expect(result).toHaveCount(1);
-  // And after he picks it, it is in the list as a place, with no warning (the map covers it); the form stays open
+  // And after he picks it, it is in the list as a place, once, with no warning (the map covers it); the Add dialog
+  // closes and no search is left on the page (D375)
   await result.getByRole("button", { name: "Add" }).click();
   await expect(
     tripList(page)
@@ -869,7 +814,8 @@ test("A place is found by name and joins the trip", async ({
       .filter({ hasText: "Gorges du Verdon" }),
   ).toHaveCount(1);
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await expect(form).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByLabel("Place name")).toHaveCount(0);
 });
 
 // @US-29 @ui @edge
@@ -1001,7 +947,7 @@ test("Pressing Search twice quickly sends one search", async ({
 });
 
 // @US-29 @ui @phone @edge
-test("On a phone the search form fits and opens in the page flow", async ({
+test("On a phone the Add dialog fits the screen", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "webkit-iphone14", "the phone only");
@@ -1010,48 +956,23 @@ test("On a phone the search form fits and opens in the page flow", async ({
   await serveTheBaseMap(page, testInfo);
   // Given Marco opens "Add" on his 390 px wide iPhone
   await newProject(page, testInfo, "Assietta weekend");
-  const add = page.getByRole("button", { name: "Add", exact: true }).first(); // the menu's own, before any result
-  // When he chooses "Search for a place"
+  // When he chooses "Search for a place" and searches
   const form = await openTheSearch(page);
   await searchFor(form, "Gorges du Verdon");
   await expect(form.getByRole("listitem")).toHaveCount(1);
-  // Then the form and results open under the heading bar in the page flow, not covering "Plan the route"
-  const positions = await form.evaluate((node) => {
-    const found: string[] = [];
-    for (let at: Element | null = node; at; at = at.parentElement)
-      found.push(getComputedStyle(at).position);
-    return found;
-  });
-  expect(positions.filter((p) => p === "absolute" || p === "fixed")).toEqual(
-    [],
-  );
-  const formBox = (await form.boundingBox())!;
-  const addBox = (await add.boundingBox())!;
-  expect(formBox.y).toBeGreaterThanOrEqual(addBox.y + addBox.height - 0.5);
-  // "Plan the route" is pinned to the bottom of the screen: nothing of the form is above it in the stacking order, so
-  // the button is still the element under its own centre
-  const plan = page.getByRole("button", { name: "Plan the route" });
-  await expect(plan).toBeVisible();
-  expect(
-    await plan.evaluate((node) => {
-      const box = node.getBoundingClientRect();
-      const top = document.elementFromPoint(
-        box.x + box.width / 2,
-        box.y + box.height / 2,
-      );
-      return top === node || node.contains(top);
-    }),
-    "the form does not cover Plan the route",
-  ).toBe(true);
-  // the form fits: no sideways scroll, and it ends inside the screen's width
+  // Then the dialog stands over the page inside the screen, with no sideways scroll (D375)
+  const dialog = page.getByRole("dialog");
+  const box = (await dialog.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(-0.5);
+  expect(box.x + box.width).toBeLessThanOrEqual(AT_PHONE.width + 0.5);
+  expect(box.y + box.height).toBeLessThanOrEqual(AT_PHONE.height + 0.5);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
-  expect(formBox.x + formBox.width).toBeLessThanOrEqual(AT_PHONE.width + 0.5);
   // And every control is at least 44 px high and wide
-  for (const control of await form.locator("button, input").all()) {
+  for (const control of await dialog.locator("button, input").all()) {
     const box = (await control.boundingBox())!;
     expect(box.height).toBeGreaterThanOrEqual(43.5);
     expect(box.width).toBeGreaterThanOrEqual(43.5);

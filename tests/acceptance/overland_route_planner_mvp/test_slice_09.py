@@ -68,27 +68,20 @@ def test_a_map_tile_address_carrying_a_private_access_key_stops_the_planner_at_s
 
 @pytest.mark.solver_child
 @pytest.mark.wiring_e2e
-@scenario(FEATURE, "Marco adds a trailhead POI by clicking the map")
-def test_marco_adds_a_trailhead_poi_by_clicking_the_map() -> None:
-    """The run map in Chromium: "Click on map", a click at Susa, the name form, Add: the POI is where he clicked."""
+@scenario(FEATURE, "Marco adds a trailhead POI by its coordinates")
+def test_marco_adds_a_trailhead_poi_by_its_coordinates() -> None:
+    """Chromium: Add, "Enter coordinates", Susa's degrees, Add: the dialog closes, the POI is exactly there (D375)."""
 
 
 @pytest.mark.solver_child
 @pytest.mark.wiring_e2e
-@scenario(FEATURE, "A POI at a trail entry can become the Start")
-def test_a_poi_at_a_trail_entry_can_become_the_start() -> None:
-    """A click next to an entry marker takes the marker's own coordinates; the planner takes that POI as the Start."""
+@scenario(FEATURE, "Cancelling the Add dialog adds nothing")
+def test_cancelling_the_add_dialog_adds_nothing() -> None:
+    """Cancel closes the dialog and the planner holds no new place."""
 
 
 @pytest.mark.solver_child
 @pytest.mark.wiring_e2e
-@scenario(FEATURE, "Cancelling the name prompt adds nothing")
-def test_cancelling_the_name_prompt_adds_nothing() -> None:
-    """Cancel closes the name form and the planner holds no new place."""
-
-
-@pytest.mark.solver_child
-@pytest.mark.wiring_e2e
-@scenario(FEATURE, "A POI added on the map marks the plan stale")
-def test_a_poi_added_on_the_map_marks_the_plan_stale() -> None:
-    """The plan run computed before the click is Stale after it (the existing revision rule)."""
+@scenario(FEATURE, "A POI added with the Add dialog marks the plan stale")
+def test_a_poi_added_with_the_add_dialog_marks_the_plan_stale() -> None:
+    """The plan run computed before the add is Stale after it (the existing revision rule)."""

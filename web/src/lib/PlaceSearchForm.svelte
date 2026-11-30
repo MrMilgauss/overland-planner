@@ -1,8 +1,8 @@
 <script lang="ts">
-  // "Search for a place" of the Add menu (US-29): the typed words go to the planner's place search only when Marco
-  // presses Search or Enter, never while typing. Up to five results, each with its region; Add hands the place to the
-  // add-place call (the page's) and the form stays open for the next one. A refusal of the add shows beside the
-  // results. Search pressed twice in a row sends one search.
+  // "Search for a place" of the Add dialog (US-29, D375): the typed words go to the planner's place search only when
+  // Marco presses Search or Enter, never while typing. Up to five results, each with its region; Add hands the place to
+  // `add` (the dialog's, which closes once the planner took it). A refusal of the add shows beside the results. Search
+  // pressed twice in a row sends one search; Add pressed twice adds one place.
   import { failureText, searchPlaces, type NewPlace, type PlaceHit } from './api';
 
   let { add, close }: { add: (place: NewPlace) => Promise<unknown>; close: () => void } = $props();
@@ -16,6 +16,7 @@
   let searched = $state(''); // the words the results are for
   let problem = $state('');
   let busy = $state(false);
+  let adding = $state(false);
   let lastSent = { words: '', at: 0 };
 
   // The second line: county, region, country; an empty or repeated part is left out.
@@ -45,16 +46,18 @@
   }
 
   async function addHit(hit: PlaceHit): Promise<void> {
+    if (adding) return;
+    adding = true;
     problem = '';
     try {
       await add({ name: hit.name, lat: hit.lat, lon: hit.lon });
     } catch (error) {
       problem = failureText(error);
+    } finally {
+      adding = false;
     }
   }
 </script>
-
-<svelte:window onkeydown={(event) => event.key === 'Escape' && close()} />
 
 <form aria-label="Search for a place" onsubmit={search}>
   <label>
@@ -64,14 +67,14 @@
   </label>
   <span class="buttons">
     <button type="submit" disabled={busy}>Search</button>
-    <button type="button" onclick={close}>Close</button>
+    <button type="button" onclick={close} disabled={adding}>Cancel</button>
   </span>
   {#if problem}
     <p role="alert">{problem}</p>
   {/if}
   {#if results && results.length === 0}
     <p role="status">
-      No place found for '{searched}'. Try another spelling or add it by clicking on the map.
+      No place found for '{searched}'. Try another spelling, or go Back and enter its coordinates.
     </p>
   {/if}
   {#if results && results.length > 0}
@@ -83,7 +86,7 @@
             <span class="name">{hit.name}</span>
             <span class="detail">{where(hit)}</span>
           </span>
-          <button type="button" onclick={() => addHit(hit)}>Add</button>
+          <button type="button" disabled={adding} onclick={() => addHit(hit)}>Add</button>
         </li>
       {/each}
     </ul>
@@ -95,12 +98,7 @@
   form {
     display: grid;
     gap: var(--space-2);
-    box-sizing: border-box;
     width: 100%;
-    padding: var(--space-3);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-bg);
   }
   label {
     display: grid;

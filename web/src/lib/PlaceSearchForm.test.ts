@@ -1,5 +1,5 @@
-// The place search form of the Add menu (slice 12c, US-29): nothing is sent while typing, only on Search or Enter; a
-// press twice sends one search; up to five results each with Add (the add-place call, the form stays open); the two
+// The place search form of the Add dialog (slice 12c, US-29; D375): nothing is sent while typing, only on Search or
+// Enter; a press twice sends one search; up to five results each with Add (the dialog's add, one per press); the two
 // errors. The fetch stub stands in for GET /api/places/search (the port of the form).
 // bypass: no Hypothesis in the web stack (EXEMPT FROM PARADIGM, step 03-10); one test per behaviour.
 import '@testing-library/jest-dom/vitest';
@@ -106,36 +106,36 @@ describe('Place search form', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(1);
   });
 
-  it('shows five results at most, each with Add that adds the place and keeps the form open', async () => {
+  it('shows five results at most, each with Add that hands the place to the dialog once', async () => {
     const six = Array.from({ length: 6 }, (_, i) => ({
       ...VERDON,
       name: `Verdon ${i}`,
       lat: 43 + i,
     }));
     stubSearch({ status: 200, body: six });
-    const { add, close } = open();
+    const { add, close } = open(vi.fn(() => new Promise<void>(() => {}))); // the planner is still adding it
     await type('Verdon');
     await fireEvent.click(searchButton());
     const rows = await screen.findAllByRole('listitem');
     expect(rows).toHaveLength(5);
 
     await fireEvent.click(within(rows[1]).getByRole('button', { name: 'Add' }));
+    await fireEvent.click(within(rows[1]).getByRole('button', { name: 'Add' }));
 
     await waitFor(() =>
       expect(add).toHaveBeenCalledExactlyOnceWith({ name: 'Verdon 1', lat: 44, lon: 6.3322 }),
     );
-    expect(close).not.toHaveBeenCalled();
-    expect(screen.getByRole('form', { name: 'Search for a place' })).toBeVisible();
+    expect(close).not.toHaveBeenCalled(); // closing is the dialog's, once the planner took it
   });
 
-  it('says no place was found, with a hint to add it on the map', async () => {
+  it('says no place was found, with a hint to enter its coordinates', async () => {
     stubSearch({ status: 200, body: [] });
     open();
     await type('Zxqvbn');
     await fireEvent.click(searchButton());
 
     expect(await screen.findByRole('status')).toHaveTextContent(
-      "No place found for 'Zxqvbn'. Try another spelling or add it by clicking on the map.",
+      "No place found for 'Zxqvbn'. Try another spelling, or go Back and enter its coordinates.",
     );
   });
 
@@ -175,10 +175,10 @@ describe('Place search form', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Type at least two letters');
   });
 
-  it('closes on Close', async () => {
+  it('cancels on Cancel', async () => {
     const { close } = open();
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
     expect(close).toHaveBeenCalledTimes(1);
   });

@@ -1,10 +1,10 @@
-# Slice 09 - see direction on the map and drop POIs by clicking. US-15 (J-02), US-16 (J-01). HC-1 (visual),
+# Slice 09 - see direction on the map and add POIs (by map click until D375, now with the Add dialog). US-15 (J-02), US-16 (J-01). HC-1 (visual),
 # FR-6.5, FR-3.1. Executable SSOT (D140). Map facts are checked through the run's map data (road shapes, styles,
 # markers) at the HTTP API; @ui scenarios run in Playwright (tests/e2e/). DESIGN D20, D28, D52.
 
 @slice-09
-Feature: Direction on the map, and POIs by map click
-  As Marco, I want the map to show which way every trail is driven and to let me drop places by clicking,
+Feature: Direction on the map, and POIs added with the Add dialog
+  As Marco, I want the map to show which way every trail is driven and to let me add places by their coordinates,
   so that I can see at a glance that no trail runs the wrong way.
 
   # ===================== US-15 Direction on the map (J-02, HC-1) =====================
@@ -75,39 +75,30 @@ Feature: Direction on the map, and POIs by map click
     And the Warnings section shows the Unconfirmed leg with "check on the ground"
     And a GPX file of the run is downloaded
 
-  # ===================== US-16 Add a POI by map click (J-01) =====================
+  # ===================== US-16 Add a POI (J-01) =====================
+  # D375 (2026-11-30): the owner dropped "Click on the map". A POI is added with the Add dialog (search, coordinates or a
+  # GPX file); the click scenarios became coordinate ones and the entry-marker snap went with the click.
 
   @US-16 @J-01 @FR-3.1 @ui
-  Scenario: Marco adds a trailhead POI by clicking the map
-    Given the map of "Alpi Occidentali giugno 2027" is open in "Click on map" mode
-    And Marco has clicked the map at 45.1376, 7.0486
-    When he names the POI "Susa trailhead"
+  Scenario: Marco adds a trailhead POI by its coordinates
+    Given the trip "Alpi Occidentali giugno 2027" is open with a plan
+    When he adds the POI "Susa trailhead" at 45.1376, 7.0486 with the Add dialog
     Then POI "Susa trailhead" is added at 45.1376, 7.0486
 
-  @US-16 @J-01 @D-6 @ui
-  Scenario: A POI at a trail entry can become the Start
-    Given track "Strada dell'Assietta" has its entry at Pian dell'Alpe
-    And Marco has added POI "Assietta trailhead" by clicking the entry marker
-    When he sets "Assietta trailhead" as Start
-    Then "Assietta trailhead" is the Start at the entry coordinates of "Strada dell'Assietta"
-
   @US-16 @J-01 @error @ui
-  Scenario: Cancelling the name prompt adds nothing
-    Given the map of "Alpi Occidentali giugno 2027" is open in "Click on map" mode
-    And Marco has clicked the map
-    When he cancels the name prompt
+  Scenario: Cancelling the Add dialog adds nothing
+    Given the trip "Alpi Occidentali giugno 2027" is open with a plan
+    When he cancels the Add dialog
     Then no POI is added
 
   @US-16 @US-14 @J-01 @FR-8.3 @edge @slice-08 @pending
-  Scenario: A POI clicked next to an existing POI is flagged as a possible duplicate
+  Scenario: A POI added next to an existing POI is flagged as a possible duplicate
     Given POI "Briancon" at 44.8990, 6.6430 exists
-    And the map of "Alpi Occidentali giugno 2027" is open in "Click on map" mode
-    And Marco has clicked the map 30 m from "Briancon"
-    When he names the POI "Briancon centro"
+    When he adds the POI "Briancon centro" 30 m from "Briancon" with the Add dialog
     Then a duplicate warning is shown
 
   @US-16 @J-01 @HC-4
-  Scenario: A POI added on the map marks the plan stale
+  Scenario: A POI added with the Add dialog marks the plan stale
     Given plan run #4 is up to date
-    When Marco adds "Susa trailhead" by clicking the map
+    When Marco adds "Susa trailhead" with the Add dialog
     Then the plan is marked Stale

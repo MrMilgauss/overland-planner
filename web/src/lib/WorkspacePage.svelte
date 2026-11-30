@@ -3,7 +3,7 @@
   // trails with its Add menu (upload GPX trails, click on the map, type coordinates), Start and End from a place's row
   // menu, and the "Plan for" switch. Every refusal of the planner is shown with its own message, verbatim.
   import { onDestroy } from 'svelte';
-  import AddMenu from './AddMenu.svelte';
+  import AddDialog from './AddDialog.svelte';
   import CoverageBox, { joinedNames } from './CoverageBox.svelte';
   import { alertTextOutside, newlyOutside } from './coverageAlerts';
   import PlanPanel from './PlanPanel.svelte';
@@ -38,11 +38,9 @@
   let itemsRead = $state(false); // the trip is known and the panel has read the runs: the map draws once, not first empty
   let runsRead = $state(false);
   let problem = $state('');
-  let clickMode = $state(false); // the map's "Click on map to add", also put on by the Add menu
   let shownRunId = $state<string | undefined>(); // the ready run the panel shows (Your route): the map draws it
   let shownRunIsEstimate = $state(false); // its roads are the offline road map: the map's chip says so
   let selectedStop = $state<number | undefined>(); // the itinerary step or the map's number marker picked, on the shown run
-  let planning = $state(false); // the panel is on Planning: the trip is read-only
   let coverage = $state<TripCoverage | undefined>(); // undefined until read; unreadable counts as unknown, never as a guess
   let servedDate = $state<string | null>(null); // the served map's day: after a rebuild it is the new one
   let servedNames = $state<string[]>([]); // the loaded regions in the road map's own order (the coverage lists them by name)
@@ -175,9 +173,13 @@
     itemsRead = true;
   }
 
-  const upload = (files: File[]): Promise<boolean> => attempt(() => importTracks(projectId, files));
+  /** A refusal goes to the Add dialog, which shows it, not to the page. */
+  async function upload(files: File[]): Promise<void> {
+    await importTracks(projectId, files);
+    await changed();
+  }
 
-  /** A refusal goes to the form that asks (AddMenu shows it), not to the page. */
+  /** A refusal goes to the Add dialog, which shows it, not to the page. */
   async function typedPlace(place: NewPlace): Promise<void> {
     await addPlace(projectId, place);
     await changed();
@@ -215,13 +217,6 @@
   }
 
   /** A place added on the map changes the project: the item list and the panel's runs (now Stale) are read again. */
-  async function placeAddedOnMap(): Promise<void> {
-    await refresh();
-    await readCoverageOfTrip(true);
-    panel?.edit();
-    await panel?.reload();
-  }
-
   readMapConfig()
     .then((config) => (placeSearch = config.place_search === true))
     .catch(() => {});
@@ -253,13 +248,9 @@
         <TripMap
           planRunId={shownRunId}
           {items}
-          {projectId}
-          canAdd={!planning}
           estimate={shownRunIsEstimate}
           {selectedStop}
           onselectstop={(stop) => (selectedStop = stop)}
-          onplaceadded={placeAddedOnMap}
-          bind:clickMode
         />
       {/if}
     </div>
@@ -278,7 +269,6 @@
           shownRunIsEstimate = estimate;
           runsRead = true;
         }}
-        onphase={(phase) => (planning = phase === 'planning')}
         onunreached={(ids) => (unreachedIds = ids)}
         {outsideIds}
         coverageKnown={coverage?.known === true}
@@ -323,12 +313,7 @@
     onswitch={switchItem}
     onmany={switchMany}
   >
-    <AddMenu
-      onupload={upload}
-      onplace={typedPlace}
-      onclickmap={() => (clickMode = true)}
-      {placeSearch}
-    />
+    <AddDialog onupload={upload} onplace={typedPlace} {placeSearch} />
   </TripList>
   <div class="switch" role="group" aria-label="Plan for">
     <span class="label">Plan for</span>
