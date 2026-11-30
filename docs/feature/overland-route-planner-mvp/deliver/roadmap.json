@@ -2,7 +2,7 @@
   "roadmap": {
     "project_id": "overland-route-planner-mvp",
     "created_at": "2026-11-02T19:53:04Z",
-    "total_steps": 158
+    "total_steps": 167
   },
   "phases": [
     {
@@ -5351,6 +5351,389 @@
             "docs/feature/overland-route-planner-mvp/feature-delta.md"
           ],
           "implementation_notes": "Slice 05. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slice 05 (2026-11-29)' (paragraphs marked 'revised after review, D364' hold; its last block lists the scenarios and steps), decisions D345-D369 (D369 wins on the counts: no identical-point pair counted anywhere, remembered roads across every road map), 'Wave: DISTILL / [REF] Slice 05 scenarios (2026-11-29)'; tests/acceptance/overland_route_planner_mvp/slice-05-incremental-recalculation.feature, test_slice_05.py and steps/known_roads_steps.py; distill/red-classification.md 'Slice 05'. Activate a scenario by binding it to run without the pending flag only at 15-07; in this step run them with `--run-pending=slice-05`. Disk on the Mac is tight: targeted runs only, chromium only for Playwright, never webkit locally. Precedent: step 14-07 and tests/e2e/slice-04-screenshots.spec.ts (copy its pattern: PLANNER_URL, optional Basic auth from the environment, its own demo project, .data/e2e/slice-05/ gitignored, D341). Local checks targeted only; the orchestrator runs the full suite, mutation and the Pi gate.",
+          "agent": "nw-software-crafter"
+        }
+      ]
+    },
+    {
+      "id": "16",
+      "name": "Slices 07 and 08: real GPX import with trustworthy stats, and broken input fixed or flagged",
+      "status": "APPROVED 2026-11-30 (orchestrator)",
+      "description": "US-11a, US-11b, US-12 (slice 07, J-01) and US-13, US-14 (slice 08, J-02), plus slice 09's 'The map follows a reversed track' (D378, D407); DISCUSS gap check D377-D384, design D385-D402 (D401 architecture review, 15 findings resolved; D402 owner-approved sketches and orchestrator rulings), DISTILL D403-D410; orchestrator ruling on D409's open item: the gap-warning refusal reads the screen's words \"Gap warning must be 0.5 to 100 km\" (16-04). Checks: pytest-bdd test_slice_07.py (27 scenarios, 34 tests) and test_slice_08.py (21 scenarios, 23 tests), 16 of them `solver_child`, and test_slice_09.py (+1); Playwright tests/e2e/gpx-import.spec.ts (8 @ui) and tests/e2e/input-hygiene.spec.ts (7 @ui) on chromium and webkit-iphone14 in CI; the D401 unit and integration list (settings survive an import and a reverse, reverse version checks before any write and inside the writer lock, writer-lock race, merge keeps a reversed part's direction, history copied, identical-file resolution on a merged trail, retrace length-based, tampered visit caught by the guard, one-point trail plans, jump threshold for later imports only, no-revision edits, backfill idempotent and NULL-only, migration 0012 round trip, Vitest pins of the FROM/TO texts); the Hypothesis elevation property and the parser probe samples (16-01); vitest + jsdom; no Tier B, no @property scenario, no scaffold (D410). OUT: US-14 S7 'The results list Unconfirmed legs under Warnings' stays `@slice-06b @pending` and is owned by no step (D379, D408); slice 09's warnings-and-export scenario waits for 06b (D407); the orphan-file sweep and FilePinRegistry (ADR-018 Amendment 3: no track file is deleted in this phase); editing points in the app; run diff (10); road shapes on disk (11); 06b columns. Golden pin and order unchanged (D392: an override and a visit are not fingerprint inputs). ESTIMATE: 46.5 h over 9 steps against the briefs' 2 days (about 16 h): at risk, about three times the brief, as phases 14 and 15 ran (64 scenarios, a migration with a start-up backfill, two write paths under the writer lock with crash consistency, eight new web components). Risks: CI job 2 already takes 16 to 25+ min of its 40 (D374) and gains 57 tests, 16 of them solving (16-09 measures and stops rather than raise the limit); job 7 (25 min) gains 15 tests per project; the backfill is the first start-up write over household data (NULL-only, after the pre-migration copy, D398); webkit-iphone14 layout is seen only in CI. Scenario coverage: 48 of 48 bound pytest scenarios (57 tests) in 16-03 (6: slice 07 3, slice 08 3; 6 tests), 16-04 (17: slice 07 12, slice 08 5; 21 tests), 16-05 (12: slice 07 6, slice 08 6; 17 tests), 16-06 (13: slice 07 6, slice 08 7; 13 tests), plus slice 09's reversed track in 16-06 (1); 15 of 15 @ui in 16-07 (9: gpx-import.spec.ts 3, input-hygiene.spec.ts 6) and 16-08 (6: gpx-import.spec.ts 5, input-hygiene.spec.ts 1); 16-01, 16-02 and 16-09 own none; US-14 S7 owned by none (pending on 06b).",
+      "steps": [
+        {
+          "id": "16-01",
+          "name": "The parser answers every segment; elevation, checks, orientation and details rules as pure domain",
+          "deps": [
+            "15-07"
+          ],
+          "estimated_hours": 5,
+          "description": "Port application/ports/track_file_parser.py: `parse` answers ParsedFile(segments) of ParsedSegment (base name = the `<trk>` name else the file stem, description, track_index, segment_index, points in recorded order) or InvalidTrackFile / NoUsableTrack (\"{file} has no track points\"); every `<trk>`/`<trkseg>` with at least 1 point is a segment, empty segments skipped, routes and waypoints not read; MINIMUM_POINTS leaves the parser (D386). Item names: the base name, or \"{track name} · part {i}\" (i from 1 in file order) when one `<trk>` gives several segments. New pure modules in domain/catalog (D385): elevation.py (5 m dead band from the first point with an elevation, points without one skipped, null under 2 elevations; a domain constant, not a setting, D388), import_checks.py (jump: the largest step above a given threshold, points numbered from 1 along the item's own points, 'and {n} more'; single point; identical file by original_sha256 with the lowest free ' (2)' name; near POI at most 50 m great circle, Start and End included, the nearest named), import_warning.py (kinds and their sentences, D393, no file prefix), item_details.py (D390 ranges, sentences and the difficulty words), history_entry.py (reversed and merged texts, D397), track_orientation.py (8-point compass side from the centre of the points' bounding box, end height in whole metres or absent, turning from the sign of the shoelace area). Stats accept 1 point (entry = exit, length 0); estimated duration and the Loop label on read (never for 1 point). The parser's start-up probe gains two embedded samples (D401 Earned Trust): a 2-segment file with a 1-point segment (both back, in order) and a file without `<ele>` (elevation None, not 0).",
+          "criteria": [
+            "Hypothesis property (D388, D410): for random point sequences, with and without elevations, |(gain - loss) - (last - first elevation of the points that have one)| < 5 m; gain and loss null when fewer than 2 points have an elevation; a 1-point track has entry = exit, length 0, gain and loss null and is never a Loop.",
+            "Parser unit tests on synthetic GPX (2 segments of one track, 2 tracks, an empty segment, no elevation, a 14.8 km glitch, 1 point, no track point at all = NoUsableTrack): segments in file order with track_index and segment_index; 'Via del Sale · part 1' and '· part 2' only when one `<trk>` gives several segments; base name the `<trk>` name else the file stem.",
+            "import_checks unit tests: the jump numbered from 1 along the item's own points (a part's numbers are not the file's), the largest step named, 'and {n} more'; 2 km steps pass and a 5.1 km step is flagged at 5 km; near POI 30 m flagged and 80 m not, the nearest named, Start and End counted; ' (2)' the lowest free number, also for a part ('Via del Sale · part 1 (2)').",
+            "item_details and track_orientation unit tests: every D390 range with its sentence ('Difficulty is a whole number from 1 to 5', 'Give the item a name', notes at most 2,000, override 1-2,880 min, visit 0-1,440 min, the seven categories); the 8 compass sides, whole-metre heights or absent, clockwise and anticlockwise from the sign; history texts as D397.",
+            "Parser probe: both new samples answered as required; a lying parser fake (missing `<ele>` read as 0, a 1-point segment dropped) makes start-up refuse with health.startup.refused (unit tests at the composition root).",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "`uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass (D392: a duration override and a visit are not fingerprint inputs, fp2 and the order unchanged); if either fails, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10, slow-properties; D221), with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/unit/domain/catalog/test_elevation.py",
+          "scenario_name": "NOT_APPLICABLE: parser, domain rules, the elevation property and the probe samples; the scenarios that need them turn green from 16-03 on",
+          "files_to_modify": [
+            "src/overland_planner/application/ports/track_file_parser.py",
+            "src/overland_planner/adapters/gpx/gpxpy_parser.py",
+            "src/overland_planner/domain/catalog/track_stats_calculator.py",
+            "src/overland_planner/domain/catalog/elevation.py",
+            "src/overland_planner/domain/catalog/import_checks.py",
+            "src/overland_planner/domain/catalog/import_warning.py",
+            "src/overland_planner/domain/catalog/item_details.py",
+            "src/overland_planner/domain/catalog/history_entry.py",
+            "src/overland_planner/domain/catalog/track_orientation.py",
+            "src/overland_planner/application/catalog/track_import_service.py",
+            "src/overland_planner/bootstrap/startup.py",
+            "tests/unit/domain/catalog/test_elevation.py",
+            "tests/unit/domain/catalog/test_import_checks.py",
+            "tests/unit/domain/catalog/test_item_details.py",
+            "tests/unit/domain/catalog/test_track_orientation.py",
+            "tests/unit/adapters/gpx/test_gpxpy_parser.py"
+          ],
+          "implementation_notes": "Slices 07 and 08; D385, D386, D388, D390, D393, D397, D401. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slices 07 and 08 (2026-11-30)' (paragraphs marked 'Revised after review, D401' hold; its step plan 16-01 to 16-09 is this phase) with ADR-006 Amendment 2, ADR-014 Amendment 3 and ADR-018 Amendment 3, decisions D377-D410 (D402 owner rulings and the D409 PINs hold; D409's open item is ruled at 16-04), 'Wave: DISTILL / [REF] Slices 07 and 08 scenarios (2026-11-30)'; tests/acceptance/overland_route_planner_mvp/slice-07-real-gpx-import.feature, slice-08-input-data-hygiene.feature, test_slice_07.py, test_slice_08.py, steps/gpx_corpus.py, steps/gpx_import_steps.py and steps/input_hygiene_steps.py; distill/red-classification.md 'Slices 07 and 08'. Activate a scenario by binding it to run without the pending flag only at 16-09; in this step run them with `--run-pending=slice-07 --run-pending=slice-08`. Disk on the Mac is tight: targeted runs only; Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally. Never read or copy the owner's GPX files (D380, D403): synthetic files only, built in test code or committed under tests/fixtures/ (the only tracked GPX folder besides the acceptance fixtures, D178). domain/catalog stays pure (import-linter contracts in pyproject.toml); no new driven port (D385). Until 16-03 the import service keeps today's behaviour on the new parser answer (one item from the first segment of 2 or more points), so nothing changes for the owner between commits; say how in the commit body.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "16-02",
+          "name": "Migration 0012, the new fields, warnings and history stored, and the start-up backfill",
+          "deps": [
+            "16-01"
+          ],
+          "estimated_hours": 4.5,
+          "description": "Migration migrations/versions/0012_track_details_warnings.py (revises 0011, batch mode, D384 as DESIGN): tracks + source_file_name, source_name, source_segments (JSON, [[track_index, segment_index], ...] in file order), difficulty (check 1-5), duration_override_s (check > 0), stats_version; pois + category, visit_s (not null, server default 0, check >= 0); tables import_warnings (project and item FKs cascade, item indexed, kind, detail JSON, created_at, dismissed_at) and project_history (project FK cascade and indexed, item_id without FK, item_name, kind, detail JSON, at). Persistence reads and writes the new fields, stores warnings with the unresolved-by-cause read and the dismissal, appends and copies history (newest first), through the existing catalog repositories (no new driven port, D385). FileStore gains `read_original` (backfill only, D401). TrackStatsBackfill (application/catalog) runs once per start-up after the migrations and probes, before serving (D398): every track with stats_version null gets gain and loss from its current canonical file, source_segments and source_name from its re-parsed original (the first `<trk>`/`<trkseg>` with 2 or more points, the rule it was imported with) and stats_version 1.",
+          "criteria": [
+            "tests/integration/migrations/test_alembic_round_trip.py: upgrade, downgrade to 0011 and upgrade again round trip (ADR-006 DV-5); downgrade drops the two tables and the eight columns, nothing else; items stored before read null (and visit 0) in the new columns; the migration's docstring says the downgrade loses the owner's details, warnings and history (D401).",
+            "Backfill integration tests on a temporary data folder only (D401: never /data, never a household copy): only tracks with stats_version null are touched; only NULL columns are written (elevation_gain_m, elevation_loss_m, source_segments, source_name, stats_version); length, entry, exit, direction_version, name, revision and every run unchanged; a second start does nothing (idempotent); a missing or unreadable file keeps stats_version null, logs track.backfill.skipped (track_id, reason) and is tried again at the next start; track.backfill.done (tracks, skipped, ms); gain and loss come from the current canonical file (a reversed track's driven direction).",
+            "Repository integration tests: the new fields round trip; a warning is unresolved until dismissed or its cause goes (item removed: cascade; identical_file: no other item of the trip with the same original_sha256; near_poi: the named POI removed); a dismissal of a dismissed warning changes nothing; history is append-only, newest first and outlives its item (no FK).",
+            "LocalFileStore.read_original integration test: the original's bytes; a missing file is an outcome the caller handles, never a crash; not part of the start-up probe (D401).",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "`uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass (D392: a duration override and a visit are not fingerprint inputs, fp2 and the order unchanged); if either fails, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10, slow-properties; D221), with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/integration/migrations/test_alembic_round_trip.py",
+          "scenario_name": "NOT_APPLICABLE: storage, migration and the backfill; the scenarios that need them turn green from 16-03 on",
+          "files_to_modify": [
+            "migrations/versions/0012_track_details_warnings.py",
+            "src/overland_planner/adapters/persistence/tables.py",
+            "src/overland_planner/adapters/persistence/item_repository.py",
+            "src/overland_planner/application/ports/file_store.py",
+            "src/overland_planner/adapters/files/local_file_store.py",
+            "src/overland_planner/application/catalog/track_stats_backfill.py",
+            "src/overland_planner/bootstrap/startup.py",
+            "src/overland_planner/bootstrap/app_factory.py",
+            "tests/common/fakes.py",
+            "tests/integration/migrations/test_alembic_round_trip.py",
+            "tests/integration/adapters/persistence/test_item_repository.py",
+            "tests/integration/adapters/files/test_local_file_store.py",
+            "tests/integration/application/catalog/test_track_stats_backfill.py"
+          ],
+          "implementation_notes": "Slices 07 and 08; D384, D385, D398, D401. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slices 07 and 08 (2026-11-30)' (paragraphs marked 'Revised after review, D401' hold; its step plan 16-01 to 16-09 is this phase) with ADR-006 Amendment 2, ADR-014 Amendment 3 and ADR-018 Amendment 3, decisions D377-D410 (D402 owner rulings and the D409 PINs hold; D409's open item is ruled at 16-04), 'Wave: DISTILL / [REF] Slices 07 and 08 scenarios (2026-11-30)'; tests/acceptance/overland_route_planner_mvp/slice-07-real-gpx-import.feature, slice-08-input-data-hygiene.feature, test_slice_07.py, test_slice_08.py, steps/gpx_corpus.py, steps/gpx_import_steps.py and steps/input_hygiene_steps.py; distill/red-classification.md 'Slices 07 and 08'. Activate a scenario by binding it to run without the pending flag only at 16-09; in this step run them with `--run-pending=slice-07 --run-pending=slice-08`. Disk on the Mac is tight: targeted runs only; Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally. Rejected (D398): an Alembic data step (frozen migrations must not import the parser nor read /data) and a lazy backfill on read. The pre-migration copy (ADR-018, D129) runs before the backfill. Writes under the single writer_lock (ADR-018 database.py). No is_loop column (Loop is read-time). File paths of tests are suggestions: use the existing files that test these modules.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "16-03",
+          "name": "Import per D149: every file on its own, refusals named, warnings stored, one commit",
+          "deps": [
+            "16-02"
+          ],
+          "estimated_hours": 4.5,
+          "description": "TrackImportService.import_files as D149 (D387, replaces the all-or-nothing code): the size cap still refuses the whole request before parsing (413); each file is parsed alone; a refused file adds nothing and a file is all its segments or none; the accepted files are kept (originals, then canonical v1 per segment item) and committed in one transaction with one revision raise; the answer is ImportOutcome(added: items with their warnings, refused: (file name, reason)). Every file refused: 422 invalid_track_file with one message per file, nothing added. A failed file write before the commit fails the request with nothing added (orphans harmless, ADR-018). Warnings (single_point, jump at the trip's threshold at that time, identical_file across the trip and earlier in the same request, never between the parts of one file) are written in the transaction that adds the item; ' (2)' names. Upload count wording \"At most 50 files can be imported at once\" (upload_limits.py). `POST /api/projects/{id}/tracks` answers 201 {added: [ItemResource], refused: [{file, reason}]} with reason the whole sentence (D409); api.ts, the only client, reads the new shape and the Add dialog keeps working as today until 16-07 builds the result step. Log events import.track (+ segment, warnings), import.file.refused (project_id, reason, no file content), import.warning (D400).",
+          "criteria": [
+            "Bound and green with --run-pending=slice-07 --run-pending=slice-08 (6 scenarios, 6 tests): slice 07 'One bad file among several does not stop the others', 'A file with two segments becomes two trails', 'More files than the upload limit at once are refused'; slice 08 'A huge jump between points is flagged on import', 'The same file imported twice is flagged as a duplicate', 'Sparse tracks are not flagged as jumps'.",
+            "Integration tests with real files through the service and the route: one commit and one revision raise per request; all refused = 422 with one message per file and nothing added; 413 size cap before parsing; a failed file write before the commit adds nothing; a file is all its segments or none; identical_file within one request; the parts of one file are not each other's duplicate.",
+            "Jump threshold for later imports only (D393, D401): the service reads the trip's threshold at import time (a Project value in the test; the trip setting arrives at 16-04) and a stored warning's text is never recomputed.",
+            "Contract tests (tests/contract/http) for the new 201 shape, 422 and 413; tests/contract/http/openapi.json snapshot updated; vitest for api.ts reading {added, refused}; `make test-web` green.",
+            "Log events as D400; a caplog test proves no item name, note or file content is logged.",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "`uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass (D392: a duration override and a visit are not fingerprint inputs, fp2 and the order unchanged); if either fails, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10, slow-properties; D221), with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/acceptance/overland_route_planner_mvp/test_slice_07.py",
+          "scenario_name": "One bad file among several does not stop the others (and the five others listed in the criteria)",
+          "files_to_modify": [
+            "src/overland_planner/application/catalog/track_import_service.py",
+            "src/overland_planner/adapters/persistence/item_repository.py",
+            "src/overland_planner/adapters/http/catalog_routes.py",
+            "src/overland_planner/adapters/http/schemas.py",
+            "src/overland_planner/adapters/http/upload_limits.py",
+            "src/overland_planner/adapters/http/errors.py",
+            "web/src/lib/api.ts",
+            "web/src/lib/AddDialog.svelte",
+            "web/src/lib/AddDialog.test.ts",
+            "tests/unit/application/catalog/test_track_import_service.py",
+            "tests/integration/application/catalog/test_track_import.py",
+            "tests/contract/http/test_catalog_contract.py",
+            "tests/contract/http/openapi.json",
+            "tests/acceptance/overland_route_planner_mvp/test_slice_07.py",
+            "tests/acceptance/overland_route_planner_mvp/test_slice_08.py",
+            "tests/acceptance/overland_route_planner_mvp/steps/gpx_import_steps.py",
+            "tests/acceptance/overland_route_planner_mvp/steps/input_hygiene_steps.py"
+          ],
+          "implementation_notes": "Slices 07 and 08; D149, D382, D386, D387, D393, D400. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slices 07 and 08 (2026-11-30)' (paragraphs marked 'Revised after review, D401' hold; its step plan 16-01 to 16-09 is this phase) with ADR-006 Amendment 2, ADR-014 Amendment 3 and ADR-018 Amendment 3, decisions D377-D410 (D402 owner rulings and the D409 PINs hold; D409's open item is ruled at 16-04), 'Wave: DISTILL / [REF] Slices 07 and 08 scenarios (2026-11-30)'; tests/acceptance/overland_route_planner_mvp/slice-07-real-gpx-import.feature, slice-08-input-data-hygiene.feature, test_slice_07.py, test_slice_08.py, steps/gpx_corpus.py, steps/gpx_import_steps.py and steps/input_hygiene_steps.py; distill/red-classification.md 'Slices 07 and 08'. Activate a scenario by binding it to run without the pending flag only at 16-09; in this step run them with `--run-pending=slice-07 --run-pending=slice-08`. Disk on the Mac is tight: targeted runs only; Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally. The old slice 07 cap line in earlier features is kept (DESIGN). Earlier slices' import scenarios and e2e that read the bare list (slice 01b, 03, 12b, 04) are updated on purpose in this commit and named in its body. Existing tests changed by the per-file rule (the old all-or-nothing tests) are named in the commit body. File paths of tests are suggestions: use the existing files that test these modules.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "16-04",
+          "name": "Item details, per-trip loop distance and gap warning, near places and dismissal",
+          "deps": [
+            "16-03"
+          ],
+          "estimated_hours": 6,
+          "description": "Trip settings (D389): Project gains loop_distance and jump_threshold (value objects with the ranges) and with_import_rules (no revision raise); project_repository `_project` reads both keys (absent or invalid: the default, invalid logs catalog.settings.invalid) and `_settings` writes all three (D401 blocker); `PATCH /api/projects/{id}` takes loop_distance_m and jump_threshold_km, ProjectResource shows both; log project.import_rules.changed. Details (D390, D391): TrackDetailsService with item_details rules; `PATCH /api/projects/{id}/items/{item_id}` with any of included, name, notes, difficulty, duration_override_min, category, visit_min, read from the fields set (absent unchanged, null clears), all or nothing, 422 validation_error with the rule's sentence, 422 field_not_for_item_type, 422 anchor_always_included as today, 404; the revision rule: only included, duration_override_min and visit_min raise it here. ItemResource gains the DESIGN fields; `GET /api/projects/{id}/items/{item_id}` answers it plus history and, for a track, orientation (null when the file cannot be read). PoiService.add runs the near-POI check for every Add way and `POST .../pois` answers the POI with its warnings. ImportWarningService and `POST /api/projects/{id}/warnings/{warning_id}/dismiss`: 204, idempotent, no revision, 404 unknown or another trip's. D409 open item, orchestrator ruling 2026-11-30: the gap-warning refusal uses the screen's words, \"Gap warning must be 0.5 to 100 km\" (not DESIGN's 'Jump threshold must ...'); the loop sentence 'Loop distance must be 10 to 2,000 m' is unchanged.",
+          "criteria": [
+            "Bound and green with --run-pending=slice-07 --run-pending=slice-08 (17 scenarios, 21 tests): slice 07 'Several files are imported at once with their stats', 'The original file is kept unmodified', 'A file without elevation still imports', 'Entry and exit are the first and last recorded points', 'A loop trail is labelled and keeps its direction', 'A stricter loop distance changes the label', 'A loop distance outside 10 to 2,000 m is refused' (2 examples), \"The trip's own loop distance and gap warning survive an import\", 'Marco records difficulty and notes for a trail', 'A difficulty outside 1 to 5 is refused' (2 examples), 'A trail cannot be left without a name', 'Marco categorises a place'; slice 08 'A trail with a single point is flagged and still added', 'Places close to an existing place are flagged' (2 examples), 'A new gap warning leaves the warnings already given as they were', 'A new gap warning applies to the files added after it', 'A gap warning outside 0.5 to 100 km is refused' (2 examples).",
+            "D401 blocker, settings survive an import: integration test on SqlAlchemyProjectRepository: set the loop distance and the jump threshold, import a file, add a place, change the off-road speed: both values still set; an invalid stored value reads the default with catalog.settings.invalid (the after-a-reverse case is 16-06's).",
+            "No-revision edits (D391, D401): unit and contract tests that a PATCH of only name, notes, difficulty or category, a dismiss, and a change of loop distance or jump threshold each leave the revision as it was and the route not Out of date, while duration_override_min and visit_min raise it; one bad field in a PATCH changes nothing; null and absent differ.",
+            "Jump threshold for later imports only: integration test that a warning stored at 5 km keeps its text after the threshold becomes 20 km and a file imported after it is checked at 20 km; dismiss answers 204 twice and the second changes nothing; 404 for an unknown warning or another trip's.",
+            "D409 ruling: the refusal reads \"Gap warning must be 0.5 to 100 km\"; slice-08-input-data-hygiene.feature line 172 and the DISTILL PIN line of feature-delta.md are changed in the same commit and named in its body (the only scenario words changed in this phase).",
+            "Contract tests for PATCH and GET item (orientation null when the file is unreadable), POST pois with warnings, dismiss and PATCH project; openapi.json snapshot updated; error map entries; Basic auth applies; log events item.details.changed (fields, revised), import.warning.dismissed, project.import_rules.changed with no name or note logged.",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "`uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass (D392: a duration override and a visit are not fingerprint inputs, fp2 and the order unchanged); if either fails, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10, slow-properties; D221), with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/acceptance/overland_route_planner_mvp/test_slice_07.py",
+          "scenario_name": "Several files are imported at once with their stats (and the sixteen others listed in the criteria)",
+          "files_to_modify": [
+            "src/overland_planner/domain/catalog/project.py",
+            "src/overland_planner/domain/catalog/item.py",
+            "src/overland_planner/domain/catalog/poi.py",
+            "src/overland_planner/adapters/persistence/project_repository.py",
+            "src/overland_planner/adapters/persistence/item_repository.py",
+            "src/overland_planner/application/catalog/track_details_service.py",
+            "src/overland_planner/application/catalog/import_warning_service.py",
+            "src/overland_planner/application/catalog/poi_service.py",
+            "src/overland_planner/application/catalog/track_import_service.py",
+            "src/overland_planner/adapters/http/catalog_routes.py",
+            "src/overland_planner/adapters/http/schemas.py",
+            "src/overland_planner/adapters/http/errors.py",
+            "src/overland_planner/bootstrap/app_factory.py",
+            "tests/unit/domain/catalog/test_project.py",
+            "tests/unit/application/catalog/test_track_details_service.py",
+            "tests/unit/application/catalog/test_import_warning_service.py",
+            "tests/unit/application/catalog/test_poi_service.py",
+            "tests/integration/adapters/persistence/test_project_repository.py",
+            "tests/contract/http/test_catalog_contract.py",
+            "tests/contract/http/openapi.json",
+            "tests/acceptance/overland_route_planner_mvp/slice-08-input-data-hygiene.feature",
+            "tests/acceptance/overland_route_planner_mvp/test_slice_07.py",
+            "tests/acceptance/overland_route_planner_mvp/test_slice_08.py",
+            "tests/acceptance/overland_route_planner_mvp/steps/gpx_import_steps.py",
+            "tests/acceptance/overland_route_planner_mvp/steps/input_hygiene_steps.py",
+            "docs/feature/overland-route-planner-mvp/feature-delta.md"
+          ],
+          "implementation_notes": "Slices 07 and 08; D389, D390, D391, D393, D401, D402, D409. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slices 07 and 08 (2026-11-30)' (paragraphs marked 'Revised after review, D401' hold; its step plan 16-01 to 16-09 is this phase) with ADR-006 Amendment 2, ADR-014 Amendment 3 and ADR-018 Amendment 3, decisions D377-D410 (D402 owner rulings and the D409 PINs hold; D409's open item is ruled in this step), 'Wave: DISTILL / [REF] Slices 07 and 08 scenarios (2026-11-30)'; tests/acceptance/overland_route_planner_mvp/slice-07-real-gpx-import.feature, slice-08-input-data-hygiene.feature, test_slice_07.py, test_slice_08.py, steps/gpx_corpus.py, steps/gpx_import_steps.py and steps/input_hygiene_steps.py; distill/red-classification.md 'Slices 07 and 08'. Activate a scenario by binding it to run without the pending flag only at 16-09; in this step run them with `--run-pending=slice-07 --run-pending=slice-08`. Disk on the Mac is tight: targeted runs only; Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally. The blocker: project_repository.py:55 and :85 rewrite the whole settings JSON from `_settings(project)`, which today holds only the speed. No environment setting (brief section 13's LOOP_DISTANCE_M is dropped). The API keeps `jump_threshold_km`; only the refusal sentence uses the screen's 'Gap warning'. A rename shows the new name in the list and the old one in existing runs until the next plan (D402). History stays empty until 16-06 writes it. File paths of tests are suggestions: use the existing files that test these modules.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "16-05",
+          "name": "The plan counts own durations and visits, and stores the run's warnings",
+          "deps": [
+            "16-04"
+          ],
+          "estimated_hours": 5,
+          "description": "Durations (D392): `offroad_of(track, speed)` answers the override when set, else length at speed; a retrace always uses `length_time_of(track, speed)` (the time without the override, D401), and the guard's retrace check uses the same function; `visit_of` gives a POI stop's visit, never at the Start or the End; PlanStop.visit_s (null on tracks and retraces), cumulative_s includes the visit, Totals.stop_s and total_s = road + off-road + stop; the InvariantGuard checks each POI stop's visit_s against the snapshot (one definition). Neither is a fingerprint input: an edit is a memo hit, 0 roads looked up, a new numbered run with the new totals (HC-4; the memo hit builds its stops from the current snapshot). Warnings in the run (D394): the snapshot reader reads the unresolved warnings of the Included items in the same read and the job stores them in report.warnings [{item_id, name, text}] for every stored run; runs stored before read visit_s and stop_s as 0 and report.warnings null. PlanRunDetailResource shows stops visit_s, totals stop_s, report.warnings. A trip holding a one-point track plans.",
+          "criteria": [
+            "Bound and green with --run-pending=slice-07 --run-pending=slice-08 (12 scenarios, 17 tests): slice 07 'A duration of his own replaces the estimate in the totals', \"A place's visit time counts in the trip time\", 'A visit at the Start and End is not counted', 'Editing details needs no road to be looked up', 'A retraced trail keeps the time of its length on the way back', 'Only the details the route uses make it out of date' (6 examples); slice 08 \"Nothing but the explicit action changes a trail's direction\", 'A trail of a single point can be planned', 'The results list unresolved import warnings for the run', 'A resolved warning disappears from the next run', 'A dismissed warning is gone and the route stays up to date', 'The warnings of a trail out of the plan are not listed'.",
+            "Guard unit tests: a stop with a tampered visit_s is refused; a retraced track with an override shows the override on its stop and the length-based time on its retrace, and a retrace carrying the override is refused.",
+            "Unit tests: no visit at the Start or the End; cumulative and total include the stops; fp2 unchanged by an override or a visit; a run stored before this slice reads visit_s and stop_s 0 and report.warnings null.",
+            "Memo-hit test (integration, CountingRoutingProvider): after an override edit, no solver run, 0 roads looked up, a new numbered run with the new totals; a plan of a trip holding a one-point track succeeds with 0.0 km off-road and passes the guard.",
+            "Contract test of the run detail (stops visit_s, totals stop_s, report.warnings); openapi.json snapshot updated.",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "`uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass (D392: a duration override and a visit are not fingerprint inputs, fp2 and the order unchanged); if either fails, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10, slow-properties; D221), with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/acceptance/overland_route_planner_mvp/test_slice_07.py",
+          "scenario_name": "A duration of his own replaces the estimate in the totals (and the eleven others listed in the criteria)",
+          "files_to_modify": [
+            "src/overland_planner/domain/planning/plan_run.py",
+            "src/overland_planner/domain/planning/invariant_guard.py",
+            "src/overland_planner/application/ports/project_snapshot_reader.py",
+            "src/overland_planner/adapters/persistence/project_snapshot_reader.py",
+            "src/overland_planner/application/planning/plan_request_job.py",
+            "src/overland_planner/adapters/persistence/plan_run_repository.py",
+            "src/overland_planner/adapters/http/schemas.py",
+            "tests/unit/domain/planning/test_plan_run.py",
+            "tests/unit/domain/planning/test_invariant_guard.py",
+            "tests/unit/application/planning/test_plan_request_job.py",
+            "tests/integration/adapters/persistence/test_project_snapshot_reader.py",
+            "tests/integration/adapters/persistence/test_plan_run_repository.py",
+            "tests/contract/http/openapi.json",
+            "tests/acceptance/overland_route_planner_mvp/test_slice_07.py",
+            "tests/acceptance/overland_route_planner_mvp/test_slice_08.py",
+            "tests/acceptance/overland_route_planner_mvp/steps/gpx_import_steps.py",
+            "tests/acceptance/overland_route_planner_mvp/steps/input_hygiene_steps.py"
+          ],
+          "implementation_notes": "Slices 07 and 08; D392, D394, D401. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slices 07 and 08 (2026-11-30)' (paragraphs marked 'Revised after review, D401' hold; its step plan 16-01 to 16-09 is this phase) with ADR-006 Amendment 2, ADR-014 Amendment 3 and ADR-018 Amendment 3, decisions D377-D410 (D402 owner rulings and the D409 PINs hold; D409's open item is ruled at 16-04), 'Wave: DISTILL / [REF] Slices 07 and 08 scenarios (2026-11-30)'; tests/acceptance/overland_route_planner_mvp/slice-07-real-gpx-import.feature, slice-08-input-data-hygiene.feature, test_slice_07.py, test_slice_08.py, steps/gpx_corpus.py, steps/gpx_import_steps.py and steps/input_hygiene_steps.py; distill/red-classification.md 'Slices 07 and 08'. Activate a scenario by binding it to run without the pending flag only at 16-09; in this step run them with `--run-pending=slice-07 --run-pending=slice-08`. Disk on the Mac is tight: targeted runs only; Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally. Anchors: invariant_guard.py:140 (track stop check), solver_model_builder.py:7-11 (a retrace arc costs entry to entry only), plan_request_job.py:267 (memo hit builds stops from the current snapshot). The golden checks are the gate of this step above all: STOP on any change, never bless. US-14 S7 stays pending (D379): nothing fakes an Unconfirmed leg.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "16-06",
+          "name": "Marco reverses a trail and merges the parts of one file, safely under the writer lock",
+          "deps": [
+            "16-05"
+          ],
+          "estimated_hours": 7,
+          "description": "Reverse (D395, D401): `POST /api/projects/{id}/items/{item_id}/reverse` {direction_version: n}; TrackReverseService runs the whole use case under the single writer lock: first, before any read or write, the item's direction_version is compared with n (409 direction_changed, nothing read or written); then canonical v{n} is read and its sha256 verified; v{n+1} with the points reversed is written atomically only when none exists or the one there is byte-identical, else 409 track_file_changed (a committed v{n+1} is never overwritten); in the transaction the version is compared again (409 and rollback when it moved) before direction_version n+1, new canonical_sha256, entry and exit swapped, gain and loss recomputed, a `reversed` history row, revision raised. An Excluded trail can be reversed; 422 not_a_track; 404. The original is never touched; no file is deleted. Merge (D396, D401, D402): `POST /api/projects/{id}/merges` {item_ids} 2 to 50; TrackMergeService joins each part's current canonical points (verified), ordered by file order; stats with gaps counted and the jump warning at the trip's threshold; writes canonical v1 of the new item and in one transaction under the writer lock adds it at the first part's position (no renumbering), deletes the parts, copies their history and writes a `merged` row, raises the revision; name = the first part's source_name, source = every segment in file order, Included when any part was, notes joined in file order, highest difficulty, no override; an unresolved identical_file warning of a part is copied. Refusals: 404 item_not_found (any id unknown or of another trip), 422 validation_error over 50 ids, merge_needs_two, merge_not_tracks, merge_different_files, merge_repeated_segment, merge_source_unknown, 409 track_file_changed; all or nothing. Log events track.reversed, track.merged, track.file_changed (error).",
+          "criteria": [
+            "Bound and green with --run-pending=slice-07 --run-pending=slice-08 (13 scenarios, 13 tests): slice 07 'Two segments of one trail are merged', 'Merged segments follow the order of the file', 'A part Marco reversed keeps its direction in the merged trail', 'Trails from different files cannot be merged', 'A trail and a place cannot be merged', 'The same part of a file cannot be merged twice'; slice 08 'Marco fixes a descent recorded uphill', 'Reversing a loop flips its driving direction', 'A reverse confirmed from an outdated dialog is refused', 'A trail out of the plan can be reversed and stays out of the plan', \"The trip's own loop distance and gap warning survive a reverse\", 'A reverse interrupted by a crash leaves the trail as it was' (waiver W6, D406), 'A trail reversed while a plan is being made keeps that plan on the old direction'; and slice 09 'The map follows a reversed track' in test_slice_09.py (1, run with --run-pending=slice-08 --run-pending=slice-09).",
+            "Reverse integration tests (D401): the version is checked before any read or write (a file-store spy sees no call on a 409) and again inside the transaction under the writer lock (rollback when it moved); the writer-lock race: two reverses with the same n sent at the same instant from two threads, one succeeds, the other answers 409 and v{n+1} is unchanged; a different v{n+1} already there gives 409 track_file_changed and an error log, a byte-identical leftover is used; the ADR-018 crash test: a failure injected between the file write and the commit leaves v{n} current and v{n+1} unused; a plan running on v{n} keeps it; settings survive a reverse (D401 blocker, third case); reverse back writes v{n+2} and looks up 0 roads (CountingRoutingProvider) but is a memo miss.",
+            "Merge integration tests (D401): a reversed part merged keeps its driven direction (its points appear reversed inside the merged trail); file order whatever the selection order; the first part's position, no renumbering; the parts' history shown on the merged trail plus the `merged` row; notes joined, highest difficulty, no override, Included when any part was; the identical-file warning copied from a part and resolved once no item outside the merged trail comes from the same file; every refusal code above changes nothing.",
+            "Contract tests (tests/contract/http) for reverse and merges with every code; openapi.json snapshot updated; error map entries ('Only trails can be merged', 'Only segments of the same file can be merged', 'These include the same part of the file twice').",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "`uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass (D392: a duration override and a visit are not fingerprint inputs, fp2 and the order unchanged); if either fails, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10, slow-properties; D221), with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/acceptance/overland_route_planner_mvp/test_slice_08.py",
+          "scenario_name": "Marco fixes a descent recorded uphill (and the thirteen others listed in the criteria)",
+          "files_to_modify": [
+            "src/overland_planner/application/catalog/track_reverse_service.py",
+            "src/overland_planner/application/catalog/track_merge_service.py",
+            "src/overland_planner/adapters/persistence/item_repository.py",
+            "src/overland_planner/adapters/files/local_file_store.py",
+            "src/overland_planner/adapters/http/catalog_routes.py",
+            "src/overland_planner/adapters/http/schemas.py",
+            "src/overland_planner/adapters/http/errors.py",
+            "src/overland_planner/bootstrap/app_factory.py",
+            "tests/unit/application/catalog/test_track_reverse_service.py",
+            "tests/unit/application/catalog/test_track_merge_service.py",
+            "tests/integration/application/catalog/test_track_reverse.py",
+            "tests/integration/application/catalog/test_track_merge.py",
+            "tests/contract/http/test_catalog_contract.py",
+            "tests/contract/http/openapi.json",
+            "tests/acceptance/overland_route_planner_mvp/test_slice_07.py",
+            "tests/acceptance/overland_route_planner_mvp/test_slice_08.py",
+            "tests/acceptance/overland_route_planner_mvp/test_slice_09.py",
+            "tests/acceptance/overland_route_planner_mvp/steps/gpx_import_steps.py",
+            "tests/acceptance/overland_route_planner_mvp/steps/input_hygiene_steps.py"
+          ],
+          "implementation_notes": "Slices 07 and 08; D395, D396, D397, D401, D402, D406. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slices 07 and 08 (2026-11-30)' (paragraphs marked 'Revised after review, D401' hold; its step plan 16-01 to 16-09 is this phase) with ADR-006 Amendment 2, ADR-014 Amendment 3 and ADR-018 Amendment 3, decisions D377-D410 (D402 owner rulings and the D409 PINs hold; D409's open item is ruled at 16-04), 'Wave: DISTILL / [REF] Slices 07 and 08 scenarios (2026-11-30)'; tests/acceptance/overland_route_planner_mvp/slice-07-real-gpx-import.feature, slice-08-input-data-hygiene.feature, test_slice_07.py, test_slice_08.py, steps/gpx_corpus.py, steps/gpx_import_steps.py and steps/input_hygiene_steps.py; distill/red-classification.md 'Slices 07 and 08'. Activate a scenario by binding it to run without the pending flag only at 16-09; in this step run them with `--run-pending=slice-07 --run-pending=slice-08`. Disk on the Mac is tight: targeted runs only; Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally. Writer lock: database.py writer_lock (ADR-018); plan jobs keep reading through WAL; the lock may be held during a file write of a few MB (DESIGN), never during a road-map call. No file is deleted in this phase (the sweep and FilePinRegistry come later together). A track whose backfill was skipped has no source and answers merge_source_unknown. The writer-lock race and the merged identical-file resolution are integration tests on purpose (D405); the acceptance double-reverse is sequential. Precedent for the 409 under the lock: 15-03's forget refusal.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "16-07",
+          "name": "Web A: the GPX result step, the details dialogs, the reverse dialog and the row's warning",
+          "deps": [
+            "16-06"
+          ],
+          "estimated_hours": 6,
+          "description": "Web (Svelte 5), D399 as the owner-approved sketch (D402): api.ts calls and types for the item, details, reverse, dismiss and import shapes; AddDialog: after 'Add a GPX file' a result step (ImportResult.svelte) listing per trail its name, length, climb, duration, Loop and warnings ('{file}: {warning}') and per refused file its reason, with 'Done' as its only button (nothing can be added twice, D375 intent); a place added by Search or Coordinates closes the dialog as today with or without a near-POI warning (D375, D402). TripRow: the name becomes a button opening the details (full name on hover and focus; the tap tooltip of D357 goes, on touch the dialog shows it); the status slot gains the warning icon 'Check this: {first warning}', shown only when neither 'Not reached' nor 'Outside the road map' is; rows stay one 44 px line (D343). TrackDetailsDialog: length, FROM and TO in the ReverseDialog's words, climb '+441 / -558 m' or 'n/a', estimated duration (or '3h00, set by you; estimate 2h17'), Loop, source file and segment, editable name, notes, difficulty (word labels), duration; warnings with 'Dismiss'; history newest first; 'Reverse direction'. PlaceDetailsDialog: name, notes, category, visit, warnings. Save sends one PATCH with the changed fields. ReverseDialog: '{name} will be driven FROM the {side} end ({height} m) TO the {side} end ({height} m). Your route will be out of date.', the compass side alone when an end has no height, a loop '{name} will be driven anticlockwise, starting and ending at the {side} end'; Reverse / Cancel (Cancel calls nothing); a 409 direction_changed reloads the dialog.",
+          "criteria": [
+            "vitest + jsdom cases for every rule above, RED first, including the Vitest pins of the FROM/TO texts (D401): both heights, no heights (compass side only), a loop's new turning, and the details stating the current direction in the same words; en-GB thousands separators; Save sends only the changed fields; Cancel calls nothing; ImportResult's only button is Done; the warning icon's precedence; a row stays one line.",
+            "The 9 tests turned from test.fixme into tests and green on chromium locally (`npx playwright test <spec> --project=chromium --workers=1 --trace=off -g '<title>'`): gpx-import.spec.ts 'The Add dialog shows what each GPX file brought', 'The name of a trail opens its details', 'On a phone the details of a trail fit the screen'; input-hygiene.spec.ts 'The reverse dialog says which way the trail will be driven', 'Cancelling the reverse dialog changes nothing', 'The reverse dialog of a loop states its new turning', 'An end with no height is named by its compass side only', \"A warning shows as the row's status icon and in the details with Dismiss\", 'A place added next to another closes the Add dialog and its row shows the warning'. Webkit-iphone14 (390 px: the phone details and the one-line rows) runs in CI job 7 only and is checked there.",
+            "E2e rules: after any Add a test waits for the Add dialog to be hidden before the next 'Add' (Playwright strict mode fails on two dialogs or two 'Add' buttons); the GPX files are built in the spec from the corpus figures and handed to setInputFiles as buffers, or committed under tests/fixtures/ (a .gpx under tests/e2e/ is git-ignored by the D178 rule), never the owner's files; the trip is seeded through page.request; the W4 rule (D278, D367).",
+            "Existing tests changed on purpose in this commit and named in its body: AddDialog.test.ts (the GPX path ends on the result step), TripRow.test.ts and trip-grid.spec.ts 'A cut name shows in full on hover, focus and tap' (a tap now opens the details), and every e2e that adds a GPX file and expected the dialog to close (now presses Done); `make test-web`, eslint, prettier, svelte-check green.",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "`uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass (D392: a duration override and a visit are not fingerprint inputs, fp2 and the order unchanged); if either fails, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10, slow-properties; D221), with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/e2e/input-hygiene.spec.ts",
+          "scenario_name": "The reverse dialog says which way the trail will be driven (and the eight others listed in the criteria)",
+          "files_to_modify": [
+            "web/src/lib/api.ts",
+            "web/src/lib/AddDialog.svelte",
+            "web/src/lib/AddDialog.test.ts",
+            "web/src/lib/ImportResult.svelte",
+            "web/src/lib/ImportResult.test.ts",
+            "web/src/lib/TripRow.svelte",
+            "web/src/lib/TripRow.test.ts",
+            "web/src/lib/TripIcons.svelte",
+            "web/src/lib/TrackDetailsDialog.svelte",
+            "web/src/lib/TrackDetailsDialog.test.ts",
+            "web/src/lib/PlaceDetailsDialog.svelte",
+            "web/src/lib/PlaceDetailsDialog.test.ts",
+            "web/src/lib/ReverseDialog.svelte",
+            "web/src/lib/ReverseDialog.test.ts",
+            "web/src/lib/TripList.svelte",
+            "web/src/lib/WorkspacePage.svelte",
+            "tests/e2e/gpx-import.spec.ts",
+            "tests/e2e/input-hygiene.spec.ts",
+            "tests/e2e/trip-grid.spec.ts"
+          ],
+          "implementation_notes": "Slices 07 and 08; D343, D357, D375, D381, D399, D401, D402. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slices 07 and 08 (2026-11-30)' (paragraphs marked 'Revised after review, D401' hold; its step plan 16-01 to 16-09 is this phase) with ADR-006 Amendment 2, ADR-014 Amendment 3 and ADR-018 Amendment 3, decisions D377-D410 (D402 owner rulings and the D409 PINs hold; D409's open item is ruled at 16-04), 'Wave: DISTILL / [REF] Slices 07 and 08 scenarios (2026-11-30)'; tests/acceptance/overland_route_planner_mvp/slice-07-real-gpx-import.feature, slice-08-input-data-hygiene.feature, test_slice_07.py, test_slice_08.py, steps/gpx_corpus.py, steps/gpx_import_steps.py and steps/input_hygiene_steps.py; distill/red-classification.md 'Slices 07 and 08'. Activate a scenario by binding it to run without the pending flag only at 16-09; in this step run them with `--run-pending=slice-07 --run-pending=slice-08`. Disk on the Mac is tight: targeted runs only; Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally. Approved sketches: https://claude.ai/artifact/BtuadiHFKT8nVkpPzRfMAA (owner-private page). Owner feedback holds: rows one line of fixed height, no switch, no ⋯ menu, rows never grow (D343); Add is the modal dialog only, no map click-to-add (D375). Tokens only from web/src/app.css; no hex in components; inline SVG icons (TripIcons), no icon library. Build web/dist (`npx vite build` in web/) before acceptance runs that serve it.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "16-08",
+          "name": "Web B: Merge in the Select bar, Trip settings, and Your route shows visits, own durations and warnings",
+          "deps": [
+            "16-07"
+          ],
+          "estimated_hours": 5.5,
+          "description": "Web, D399: 'Merge' joins the Select bulk bar (enabled for 2 or more trails, on the toolbar's one 40 px line, D357); MergeDialog lists the parts in file order, says 'One trail, joined in the order of the file', shows refusals inside the dialog and leaves the trip list unchanged on a refusal. A settings button in the trip toolbar opens TripSettingsDialog: off-road speed (the API exists, no screen today), loop distance, gap warning, each with its one-line explanation and its refusal sentence inline ('Loop distance must be 10 to 2,000 m', 'Gap warning must be 0.5 to 100 km'); no Out of date after a change. Your route: RunWarnings.svelte, the 'Warnings' section from report.warnings, one line '{name}: {text}', hidden when empty or null; Itinerary: a POI stop shows 'visit 2h00', a track with an override its duration marked 'set by you'; the totals line shows 'stops 2h00' when above 0 and the total includes it.",
+          "criteria": [
+            "vitest + jsdom cases for MergeDialog, the bulk bar's Merge (disabled under 2 trails, places not counted), TripSettingsDialog, RunWarnings (hidden when null or empty), Itinerary (visit, 'set by you') and the totals line, RED first.",
+            "The 6 tests turned from test.fixme into tests and green on chromium locally (`--project=chromium --workers=1 --trace=off`): gpx-import.spec.ts 'Merge waits in the Select bar and lists the parts in the order of the file', 'A refused merge is told inside the dialog', 'Marco sets the loop distance and the gap warning in the trip settings', 'Marco edits a trail in its details and the itinerary marks his own duration', \"A place's visit time shows on its stop and in the totals\"; input-hygiene.spec.ts 'Your route lists its warnings, and shows no Warnings section when there are none'. The toolbar with Merge and the settings button stays one line at 390 px and trip-grid.spec.ts stays green (webkit-iphone14 checked in CI job 7).",
+            "E2e rules as 16-07 (wait for the Add dialog to close before the next 'Add'; files built in the spec; seeded through page.request; W4 rule). Existing vitest and e2e changed on purpose (RouteCard/Itinerary totals, the bulk bar) named in the commit body; `make test-web`, eslint, prettier, svelte-check green.",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "`uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass (D392: a duration override and a visit are not fingerprint inputs, fp2 and the order unchanged); if either fails, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10, slow-properties; D221), with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/e2e/gpx-import.spec.ts",
+          "scenario_name": "Merge waits in the Select bar and lists the parts in the order of the file (and the five others listed in the criteria)",
+          "files_to_modify": [
+            "web/src/lib/api.ts",
+            "web/src/lib/MergeDialog.svelte",
+            "web/src/lib/MergeDialog.test.ts",
+            "web/src/lib/TripList.svelte",
+            "web/src/lib/TripList.test.ts",
+            "web/src/lib/TripSettingsDialog.svelte",
+            "web/src/lib/TripSettingsDialog.test.ts",
+            "web/src/lib/RunWarnings.svelte",
+            "web/src/lib/RunWarnings.test.ts",
+            "web/src/lib/Itinerary.svelte",
+            "web/src/lib/Itinerary.test.ts",
+            "web/src/lib/RouteCard.svelte",
+            "web/src/lib/RouteCard.test.ts",
+            "web/src/lib/WorkspacePage.svelte",
+            "tests/e2e/gpx-import.spec.ts",
+            "tests/e2e/input-hygiene.spec.ts"
+          ],
+          "implementation_notes": "Slices 07 and 08; D343, D357, D389, D392, D394, D399, D402, D409. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slices 07 and 08 (2026-11-30)' (paragraphs marked 'Revised after review, D401' hold; its step plan 16-01 to 16-09 is this phase) with ADR-006 Amendment 2, ADR-014 Amendment 3 and ADR-018 Amendment 3, decisions D377-D410 (D402 owner rulings and the D409 PINs hold; D409's open item is ruled at 16-04), 'Wave: DISTILL / [REF] Slices 07 and 08 scenarios (2026-11-30)'; tests/acceptance/overland_route_planner_mvp/slice-07-real-gpx-import.feature, slice-08-input-data-hygiene.feature, test_slice_07.py, test_slice_08.py, steps/gpx_corpus.py, steps/gpx_import_steps.py and steps/input_hygiene_steps.py; distill/red-classification.md 'Slices 07 and 08'. Activate a scenario by binding it to run without the pending flag only at 16-09; in this step run them with `--run-pending=slice-07 --run-pending=slice-08`. Disk on the Mac is tight: targeted runs only; Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally. Approved sketches as 16-07. The screen says 'gap warning', the API `jump_threshold_km`. The result step after GPX has only Done (D399); unchanged here. Tokens only from web/src/app.css; no hex in components. Build web/dist before acceptance runs that serve it.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "16-09",
+          "name": "Slices 07 and 08 blocking in CI; gate screenshots spec; docs as built",
+          "deps": [
+            "16-06",
+            "16-08"
+          ],
+          "estimated_hours": 3,
+          "description": "The two features lose their @pending (US-14 S7 keeps `@slice-06b @pending`, D408); slice 09's 'The map follows a reversed track' loses its `@pending` (the warnings-and-export scenario keeps `@slice-06b @pending`, D407) and DEFERRED_09 keeps one entry; PENDING_FLAGS gains `--run-pending=slice-07 --run-pending=slice-08` as 15-07 did for 05; any test.fixme left in gpx-import.spec.ts and input-hygiene.spec.ts becomes a test (none expected after 16-07 and 16-08); CI enable checks as test_slice_05_is_enabled_in_ci_and_its_playwright_specs_have_no_fixme_left. A screenshots spec tests/e2e/slice-07-08-screenshots.spec.ts for the Pi gate like slice-05-screenshots.spec.ts (the Add dialog's result step with a warning and a refused file, the track details with FROM/TO, climb, warnings and history, the reverse dialog with heights and for a loop, the merge dialog, the trip settings, a row's warning icon, Your route with the Warnings section, a visit and an own duration, at 1440, 768, 390, light and dark; opt-in by SLICE_07_08_SCREENSHOTS, never in CI; its demo data only in a project whose name starts with '__demo'; .data/e2e/slice-07-08/ gitignored) that follows the real planner's answer (D341). Docs: feature-delta gets the slices 07 and 08 DELIVER notes; README 'Using the planner' says what the planner now does with GPX files (every segment, the result step, details, reverse, merge, trip settings, warnings).",
+          "criteria": [
+            "The feature tag lines become `@slice-07` and `@slice-08` (no `@pending`); S7 keeps `@slice-06b @pending`; no scenario's words change (16-04's D409 line excepted); PENDING_FLAGS in .github/workflows/ci.yml gains `--run-pending=slice-07 --run-pending=slice-08` (with the 16-09 comment as 15-07's); pins in tests/ci/test_ci_workflow.py prove both, the slice 09 check holds one deferred scenario, and no test.fixme is left in either spec; the 48 bound pytest scenarios (57 tests) and slice 09's reversed track block in CI job 2 and the 15 @ui tests per project in job 7 (job 7's spec list extended if it names specs).",
+            "`uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_07.py tests/acceptance/overland_route_planner_mvp/test_slice_08.py tests/acceptance/overland_route_planner_mvp/test_slice_09.py` passes without a flag (S7 and slice 09's 06b scenario skipped); test_slice_02.py phone check run on its own and green.",
+            "CI job 2 budget (40 min, D374: 16 to 25+ min before this phase): the three files above run locally with `--durations=20`, their total and the 16 `solver_child` times in the commit body with the projected job 2 time; if the projection passes 32 min (80 % of the limit), STOP and report to the orchestrator; timeout-minutes is not raised in this step.",
+            "Screenshots spec present, skipped unless SLICE_07_08_SCREENSHOTS is set, its project name starting with '__demo', no address or secret in it (pin as test_slice_05_screenshots_run_only_when_asked_and_hold_no_address_or_secret); it plans for real and shoots what the planner answered (D341), using a W4 rewrite only for a state the real answer did not reach; its files are the synthetic corpus, never the owner's; markdownlint green on feature-delta.md and README.md.",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "`uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass (D392: a duration override and a visit are not fingerprint inputs, fp2 and the order unchanged); if either fails, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10, slow-properties; D221), with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/ci/test_ci_workflow.py",
+          "scenario_name": "NOT_APPLICABLE: wiring and docs",
+          "files_to_modify": [
+            "tests/acceptance/overland_route_planner_mvp/slice-07-real-gpx-import.feature",
+            "tests/acceptance/overland_route_planner_mvp/slice-08-input-data-hygiene.feature",
+            "tests/acceptance/overland_route_planner_mvp/slice-09-directional-map.feature",
+            ".github/workflows/ci.yml",
+            "tests/ci/test_ci_workflow.py",
+            "tests/e2e/gpx-import.spec.ts",
+            "tests/e2e/input-hygiene.spec.ts",
+            "tests/e2e/slice-07-08-screenshots.spec.ts",
+            ".gitignore",
+            "README.md",
+            "docs/feature/overland-route-planner-mvp/feature-delta.md"
+          ],
+          "implementation_notes": "Slices 07 and 08; D378, D379, D407, D408. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slices 07 and 08 (2026-11-30)' (paragraphs marked 'Revised after review, D401' hold; its step plan 16-01 to 16-09 is this phase) with ADR-006 Amendment 2, ADR-014 Amendment 3 and ADR-018 Amendment 3, decisions D377-D410 (D402 owner rulings and the D409 PINs hold; D409's open item is ruled at 16-04), 'Wave: DISTILL / [REF] Slices 07 and 08 scenarios (2026-11-30)'; tests/acceptance/overland_route_planner_mvp/slice-07-real-gpx-import.feature, slice-08-input-data-hygiene.feature, test_slice_07.py, test_slice_08.py, steps/gpx_corpus.py, steps/gpx_import_steps.py and steps/input_hygiene_steps.py; distill/red-classification.md 'Slices 07 and 08'. Activate a scenario by binding it to run without the pending flag only at 16-09; in this step it happens. Disk on the Mac is tight: targeted runs only; Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally. Precedent: step 15-07 and tests/e2e/slice-05-screenshots.spec.ts (copy its pattern: PLANNER_URL, optional Basic auth from the environment, its own '__demo screenshots slices 07 08 (...)' project, the output folder gitignored, D341). README's 'CI budget' section changes only if job 2 or job 7 times change. Local checks targeted only; the orchestrator runs the full suite, mutation and the Pi gate, and the owner's dogfood on his own files (DoD 5) stays off the repository.",
           "agent": "nw-software-crafter"
         }
       ]
