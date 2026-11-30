@@ -108,7 +108,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        folder: [tests/unit, tests/property, tests/integration tests/contract, tests/acceptance]
+        folder: [tests/unit, tests/acceptance, tests/integration tests/contract, tests/ci tests/deploy tests/golden tests/perf]
     env:
       HYPOTHESIS_PROFILE: deep
       PLANNER_TEST_WORKSPACE: ${{ github.workspace }}/.data/ci

@@ -791,7 +791,10 @@ def test_weekly_workflow_rescans_audits_and_reports_without_gating_deploys() -> 
     # compose stack runs only the home page, as the other specs stub the planner or need the road-map helper.
     folders = deep[0]["strategy"]["matrix"]["folder"]
     assert deep[0]["strategy"]["fail-fast"] is False, "each folder reports on its own"
-    assert {"tests/unit", "tests/property", "tests/acceptance"} <= set(folders)
+    # Every folder that holds tests runs once (tests/property holds none: pytest would exit 5 on it).
+    covered = {folder for entry in folders for folder in entry.split()}
+    held = {f"tests/{p.relative_to(REPO_ROOT / 'tests').parts[0]}" for p in (REPO_ROOT / "tests").rglob("test_*.py")}
+    assert covered == held - {"tests/e2e"}, f"deep folders {sorted(covered)} != {sorted(held)}"
     assert any("${{ matrix.folder }}" in s and "--durations" in s for s in _runs(deep[0]))
     assert any("playwright test home.spec.ts " in s for s in _runs(stack[0])), "only the home page on the bare stack"
     assert "workflow_run" not in _triggers(_workflow()), "ci.yml (and so publish) never waits for the weekly run"
