@@ -6,7 +6,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from overland_planner.adapters.gpx.gpxpy_parser import GpxpyParser
-from overland_planner.application.ports.track_file_parser import InvalidTrackFile, ParsedTrack
+from overland_planner.application.ports.track_file_parser import InvalidTrackFile, ParsedFile
 
 _names = st.text(alphabet=st.characters(categories=("L", "N"), max_codepoint=0x24F), min_size=1, max_size=12)
 _points = st.lists(
@@ -31,5 +31,5 @@ def test_any_gpx_with_a_doctype_is_an_invalid_file(name: str, points: list[tuple
     )
     valid = document.replace(doctype, "")
 
-    assert isinstance(GpxpyParser().parse(valid.encode(), "t.gpx"), ParsedTrack)
+    assert isinstance(GpxpyParser().parse(valid.encode(), "t.gpx"), ParsedFile)
     assert isinstance(GpxpyParser().parse(document.encode(), "t.gpx"), InvalidTrackFile)

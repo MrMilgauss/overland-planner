@@ -7,7 +7,8 @@ Observable universe = what the driving ports and driven-port boundaries expose: 
 items and revision, the files kept under `files/`, the logged events and (for refusals) the files handed to the parser.
 Test Budget: 6 behaviors (import adds one track with its files and event; same bytes keep one original; a refused
 file adds nothing; a file above the upload cap is refused before any parsing; an unknown project adds nothing; files
-are written before the commit, so a failed write commits nothing) x 2 = 12; 6 used.
+are written before the commit, so a failed write commits nothing; until 16-03, the first segment of 2 or more
+points is the item) x 2 = 14; 7 used.
 """
 
 from __future__ import annotations
@@ -31,7 +32,8 @@ from overland_planner.application.catalog.facade import (
 from overland_planner.application.ports.track_file_parser import (
     InvalidTrackFile,
     NoUsableTrack,
-    ParsedTrack,
+    ParsedFile,
+    ParsedSegment,
     TrackFileOutcome,
 )
 from overland_planner.domain.catalog.track import TrackPoint
@@ -52,9 +54,11 @@ POINT = st.builds(
     st.none() | st.floats(-400.0, 4800.0),
 )
 TRACK = st.builds(
-    ParsedTrack,
+    ParsedSegment,
     name=st.text(min_size=1, max_size=30),
     description=st.none() | st.text(max_size=30),
+    track_index=st.just(0),
+    segment_index=st.just(0),
     points=st.lists(POINT, min_size=2, max_size=25).map(tuple),
 )
 CONTENT = st.binary(min_size=1, max_size=64)
@@ -70,7 +74,8 @@ class ScriptedParser:
 
     def parse(self, content: bytes, file_name: str) -> TrackFileOutcome:
         self.parsed.append(file_name)
-        return self._outcomes[content]
+        outcome = self._outcomes[content]
+        return ParsedFile((outcome,)) if isinstance(outcome, ParsedSegment) else outcome
 
     def probe(self) -> Any:
         raise NotImplementedError
@@ -105,7 +110,7 @@ class Planner:
 
 @given(track=TRACK, content=CONTENT, file_name=FILE_NAME)
 def test_an_import_adds_one_included_track_in_recorded_order_with_its_files_kept_and_logged(
-    track: ParsedTrack, content: bytes, file_name: str
+    track: ParsedSegment, content: bytes, file_name: str
 ) -> None:
     planner = Planner({content: track})
     before = planner.view()
@@ -149,7 +154,7 @@ def test_an_import_adds_one_included_track_in_recorded_order_with_its_files_kept
 
 @given(track=TRACK, content=CONTENT)
 def test_importing_the_same_file_twice_keeps_one_original_and_lists_two_tracks(
-    track: ParsedTrack, content: bytes
+    track: ParsedSegment, content: bytes
 ) -> None:
     planner = Planner({content: track})
     planner.imports.import_files(planner.project_id, [TrackFile("first.gpx", content)])
@@ -181,7 +186,7 @@ def test_importing_the_same_file_twice_keeps_one_original_and_lists_two_tracks(
     ),
 )
 def test_when_any_file_is_refused_nothing_is_added_and_each_refused_file_is_named(
-    track: ParsedTrack, refused: tuple[TrackFileOutcome, str]
+    track: ParsedSegment, refused: tuple[TrackFileOutcome, str]
 ) -> None:
     outcome, message = refused
     file_name = message.split(" ", 1)[0]
@@ -202,7 +207,7 @@ def test_when_any_file_is_refused_nothing_is_added_and_each_refused_file_is_name
     position=st.integers(min_value=0, max_value=3),
 )
 def test_a_file_above_the_upload_cap_is_refused_before_any_file_is_parsed(
-    track: ParsedTrack, over_by: int, at_limit: int, position: int
+    track: ParsedSegment, over_by: int, at_limit: int, position: int
 ) -> None:
     limit = FILE_LIMIT_MB * MIB
     companions = [TrackFile(f"edge{n}.gpx", bytes([n]) * limit) for n in range(at_limit)]  # exactly at the cap: fine
@@ -221,7 +226,7 @@ def test_a_file_above_the_upload_cap_is_refused_before_any_file_is_parsed(
 
 @given(track=TRACK, content=CONTENT, unknown=st.uuids().map(lambda u: u.hex))
 def test_an_import_into_an_unknown_project_is_not_found_and_adds_nothing(
-    track: ParsedTrack, content: bytes, unknown: str
+    track: ParsedSegment, content: bytes, unknown: str
 ) -> None:
     planner = Planner({content: track})
     before = planner.view()
@@ -233,7 +238,7 @@ def test_an_import_into_an_unknown_project_is_not_found_and_adds_nothing(
 
 
 @given(track=TRACK, content=CONTENT)
-def test_when_the_files_cannot_be_written_the_track_is_not_committed(track: ParsedTrack, content: bytes) -> None:
+def test_when_the_files_cannot_be_written_the_track_is_not_committed(track: ParsedSegment, content: bytes) -> None:
     planner = Planner({content: track}, failing_files=True)
     before = planner.view()
 
@@ -241,3 +246,21 @@ def test_when_the_files_cannot_be_written_the_track_is_not_committed(track: Pars
         planner.imports.import_files(planner.project_id, [TrackFile("assietta.gpx", content)])
 
     assert_state_delta(before, planner.view(), UNIVERSE, {}, strict=True)
+
+
+@given(stub=POINT, kept=TRACK, content=CONTENT)
+def test_until_every_segment_is_imported_the_first_segment_of_two_points_is_the_item(
+    stub: TrackPoint, kept: ParsedSegment, content: bytes
+) -> None:
+    # The parser answers every segment (D386); until 16-03 the owner keeps today's single item.
+    one_point = ParsedSegment("Stub", None, 0, 0, (stub,))
+    planner = Planner({content: one_point, b"two": one_point})
+    planner.parser._outcomes[content] = ParsedFile((one_point, kept))
+    planner.parser._outcomes[b"two"] = ParsedFile((one_point,))
+
+    (item,) = planner.imports.import_files(planner.project_id, [TrackFile("sale.gpx", content)])
+    with pytest.raises(TrackFilesRefusedError) as raised:
+        planner.imports.import_files(planner.project_id, [TrackFile("stub.gpx", b"two")])
+
+    assert (item.name, item.point_count, item.entry) == (kept.name, len(kept.points), kept.points[0].coordinate)
+    assert raised.value.messages == ("stub.gpx has no usable track",)

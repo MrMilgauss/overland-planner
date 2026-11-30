@@ -5,6 +5,10 @@ written. A file above the per-file upload cap (MAX_UPLOAD_FILE_MB, MB = MiB) is 
 For each accepted file the original is kept under its sha256 and the canonical points (direction version 1,
 recorded order, HC-1) are written before the one database commit that adds the track items and
 increments the project revision once. Each imported track logs `import.track` after the commit.
+
+Bridge until 16-03 (D386 parser, D149 import still to come): the parser answers every segment of a file, and this
+service keeps the rule the owner has today - one item from the first segment of at least two points, named after its
+`<trk>` (else the file stem); a file without such a segment is refused as having no usable track.
 """
 
 from __future__ import annotations
@@ -22,7 +26,7 @@ from overland_planner.application.ports.repositories import CatalogUnitOfWork
 from overland_planner.application.ports.track_file_parser import (
     InvalidTrackFile,
     NoUsableTrack,
-    ParsedTrack,
+    ParsedSegment,
     TrackFileParser,
 )
 from overland_planner.domain.catalog.item import TrackItem
@@ -30,6 +34,7 @@ from overland_planner.domain.catalog.track import TrackPoint
 from overland_planner.domain.catalog.track_stats_calculator import TrackStatsCalculator, UnusableTrack
 
 FIRST_DIRECTION_VERSION = 1
+_TODAY_MINIMUM_POINTS = 2  # the first segment of at least 2 points becomes the item, until 16-03
 MIB = 1024 * 1024  # MB in every upload cap (MAX_UPLOAD_*_MB) means MiB
 
 
@@ -56,7 +61,7 @@ class TrackFilesRefusedError(ValueError):
 @dataclass(frozen=True)
 class _Accepted:
     file: TrackFile
-    track: ParsedTrack
+    track: ParsedSegment
 
 
 class TrackImportService:
@@ -116,14 +121,18 @@ class TrackImportService:
             elif isinstance(outcome, NoUsableTrack):
                 refusals.append(f"{upload.name} has no usable track")
             else:
-                accepted.append(_Accepted(upload, outcome))
+                first = next((s for s in outcome.segments if len(s.points) >= _TODAY_MINIMUM_POINTS), None)
+                if first is None:
+                    refusals.append(f"{upload.name} has no usable track")
+                else:
+                    accepted.append(_Accepted(upload, first))
         if refusals:
             raise TrackFilesRefusedError(refusals)
         return accepted
 
     def _keep_files(self, project_id: str, upload: _Accepted) -> TrackItem:
         stats = self._stats.calculate(upload.track.points)
-        if isinstance(stats, UnusableTrack):  # the parser already refuses these; never trust it silently
+        if isinstance(stats, UnusableTrack):  # `_parse_all` already refuses these; never trust it silently
             raise TrackFilesRefusedError([f"{upload.file.name} has no usable track"])
         track_id = uuid.uuid4().hex
         original_sha256 = _sha256(upload.file.content)

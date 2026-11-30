@@ -18,7 +18,8 @@ from overland_planner.application.ports.probe import ProbeResult
 from overland_planner.application.ports.track_file_parser import (
     InvalidTrackFile,
     NoUsableTrack,
-    ParsedTrack,
+    ParsedFile,
+    ParsedSegment,
     TrackFileParser,
 )
 from overland_planner.bootstrap import app_factory
@@ -81,25 +82,30 @@ def test_waypoints_only_file_has_no_usable_track() -> None:
     assert _parse("waypoints-only.gpx") == NoUsableTrack("waypoints-only.gpx")
 
 
-def test_tracks_with_fewer_than_two_points_in_total_are_no_usable_track() -> None:
-    lonely = _gpx('<trk><name>One</name><trkseg><trkpt lat="45.0" lon="7.0"/></trkseg></trk><trk><trkseg/></trk>')
+def test_tracks_without_any_point_are_no_usable_track() -> None:
+    empty = _gpx("<trk><name>One</name><trkseg/></trk><trk><trkseg/></trk>")
 
-    assert PARSER.parse(lonely, "lonely.gpx") == NoUsableTrack("lonely.gpx")
+    assert PARSER.parse(empty, "empty.gpx") == NoUsableTrack("empty.gpx")
 
 
-def test_assietta_yields_first_usable_track() -> None:
+def test_assietta_yields_its_one_segment() -> None:
     outcome = _parse("assietta.gpx")
 
-    assert isinstance(outcome, ParsedTrack)
-    assert (outcome.name, outcome.description) == ("Strada dell'Assietta", None)
-    assert (len(outcome.points), outcome.points[0], outcome.points[-1]) == (
+    assert isinstance(outcome, ParsedFile)
+    (segment,) = outcome.segments
+    assert (segment.name, segment.description, outcome.item_names) == (
+        "Strada dell'Assietta",
+        None,
+        ("Strada dell'Assietta",),
+    )
+    assert (len(segment.points), segment.points[0], segment.points[-1]) == (
         601,  # every <trkpt> of the fixture's single segment, Pian dell'Alpe first, Sestriere last (HC-1)
         TrackPoint.at(45.056, 7.041, 1650.0),
         TrackPoint.at(44.958, 6.879, 1530.0),
     )
 
 
-def test_first_usable_track_wins_and_is_named_after_the_file_when_unnamed() -> None:
+def test_every_segment_comes_back_and_an_unnamed_track_is_named_after_the_file() -> None:
     content = _gpx(
         '<trk><name>Too short</name><trkseg><trkpt lat="44.0" lon="6.0"/></trkseg></trk>'
         '<trk><desc>Colle delle Finestre</desc><trkseg><trkpt lat="45.1" lon="7.0"/></trkseg>'
@@ -107,10 +113,15 @@ def test_first_usable_track_wins_and_is_named_after_the_file_when_unnamed() -> N
         '<trk><name>Later</name><trkseg><trkpt lat="46.0" lon="8.0"/><trkpt lat="46.1" lon="8.1"/></trkseg></trk>'
     )
 
-    assert PARSER.parse(content, "finestre.gpx") == ParsedTrack(
-        name="finestre",
-        description="Colle delle Finestre",
-        points=(TrackPoint.at(45.2, 7.1), TrackPoint.at(45.3, 7.2)),
+    assert PARSER.parse(content, "finestre.gpx") == ParsedFile(
+        (
+            ParsedSegment("Too short", None, 0, 0, (TrackPoint.at(44.0, 6.0),)),
+            ParsedSegment("finestre", "Colle delle Finestre", 1, 0, (TrackPoint.at(45.1, 7.0),)),
+            ParsedSegment(
+                "finestre", "Colle delle Finestre", 1, 1, (TrackPoint.at(45.2, 7.1), TrackPoint.at(45.3, 7.2))
+            ),
+            ParsedSegment("Later", None, 2, 0, (TrackPoint.at(46.0, 8.0), TrackPoint.at(46.1, 8.1))),
+        )
     )
 
 

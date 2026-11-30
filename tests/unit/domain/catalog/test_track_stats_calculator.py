@@ -3,7 +3,7 @@
 Driving port: the pure domain service `TrackStatsCalculator.calculate(points)` and the `TrackPoint.at(...)` value
 constructor (their signatures are the public interface; wiring into import is proved at 03-05).
 Test Budget: 5 behaviors (great-circle length, length invariants under reversal and split, entry/exit in recorded
-order, out-of-range refusal, short track unusable) x 2 = 10; 7 property tests used.
+order, out-of-range refusal, empty track unusable) x 2 = 10; 7 property tests used.
 """
 
 from __future__ import annotations
@@ -174,9 +174,9 @@ def test_out_of_range_point_is_refused(
     )
 
 
-@given(points=st.lists(ALPINE_POINT, max_size=1))
-def test_fewer_than_two_points_is_unusable(points: list[TrackPoint]) -> None:
-    result = TrackStatsCalculator().calculate(points)
+def test_a_track_without_points_is_unusable() -> None:
+    # One point is a track since D401 (entry = exit, length 0: test_elevation.py); none is not.
+    result = TrackStatsCalculator().calculate([])
     assert not isinstance(result, TrackStats)
-    assert (result.point_count, result.reason) == (len(points), "A track needs at least two points")
-    assert_state_delta(NOT_YET_CALCULATED, _stats(points), STATS_UNIVERSE, {"usable": set_to(False)}, strict=True)
+    assert (result.point_count, result.reason) == (0, "A track needs at least one point")
+    assert_state_delta(NOT_YET_CALCULATED, _stats([]), STATS_UNIVERSE, {"usable": set_to(False)}, strict=True)
