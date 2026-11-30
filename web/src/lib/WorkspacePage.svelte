@@ -176,13 +176,20 @@
   /** A refusal goes to the Add dialog, which shows it, not to the page. */
   async function upload(files: File[]): Promise<void> {
     await importTracks(projectId, files);
-    await changed();
+    readAgain();
   }
 
   /** A refusal goes to the Add dialog, which shows it, not to the page. */
   async function typedPlace(place: NewPlace): Promise<void> {
     await addPlace(projectId, place);
-    await changed();
+    readAgain();
+  }
+
+  /** The planner took the item: the Add dialog closes at once and the page reads the trip again behind it; a failed read
+   * shows on the page. */
+  function readAgain(): void {
+    problem = '';
+    changed().catch((error: unknown) => (problem = failureText(error)));
   }
 
   const chooseStartAndEnd = (startId: string, endId: string): Promise<boolean> =>

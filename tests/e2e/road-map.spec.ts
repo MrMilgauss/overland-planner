@@ -103,6 +103,7 @@ async function addPlaceOnTheForm(
   await form.getByLabel("Latitude").fill(lat);
   await form.getByLabel("Longitude").fill(lon);
   await form.getByRole("button", { name: "Add" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(tripList(page).getByRole("listitem")).toHaveCount(before + 1);
 }
 
@@ -537,6 +538,7 @@ test("A trail outside the map is warned at add time and on its row, and kept", a
       buffer: Buffer.from(ALGARVE_GPX),
     });
   await page.getByRole("dialog").getByRole("button", { name: /^Add/ }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   // Then the page says "algarve" is outside the planner's road map and names the regions loaded
   await expect(page.getByRole("alert")).toContainText(
     `algarve is outside the planner's road map (${regions})`,
@@ -852,9 +854,9 @@ test("No result gives a clear message", async ({ page }, testInfo) => {
   const form = await openTheSearch(page);
   // When Marco searches "Zxqvbn" and nothing is found
   await searchFor(form, "Zxqvbn");
-  // Then he reads that nothing was found with a hint to add the place on the map
+  // Then he reads that nothing was found with a hint to enter its coordinates instead (D375)
   await expect(form).toContainText(
-    "No place found for 'Zxqvbn'. Try another spelling or add it by clicking on the map.",
+    "No place found for 'Zxqvbn'. Try another spelling, or go Back and enter its coordinates.",
   );
   // And the trip is unchanged
   await expect(tripList(page).getByRole("listitem")).toHaveCount(0);
@@ -892,6 +894,10 @@ test("An unreachable or busy search service leaves the trip unchanged", async ({
   }
   // And the trip is unchanged, and the other ways to add still work
   await expect(tripList(page).getByRole("listitem")).toHaveCount(0);
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Cancel" })
+    .click();
   await addPlaceOnTheForm(page, "Lago del Moncenisio", "45.2280", "6.9420");
   await expect(tripList(page).getByRole("listitem")).toHaveCount(1);
 });

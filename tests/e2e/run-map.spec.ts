@@ -41,6 +41,7 @@ async function uploadTheTrail(page: Page, testDir: string): Promise<void> {
     .getByLabel("GPX files")
     .setInputFiles(path.join(testDir, ASSIETTA));
   await page.getByRole("dialog").getByRole("button", { name: /^Add/ }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 }
 
 async function typeAPlace(
@@ -56,6 +57,7 @@ async function typeAPlace(
   await form.getByLabel("Latitude").fill(lat);
   await form.getByLabel("Longitude").fill(lon);
   await form.getByRole("button", { name: "Add" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 }
 
 async function setStartAndEnd(page: Page, place: string): Promise<void> {
