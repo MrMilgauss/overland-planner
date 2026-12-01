@@ -16,11 +16,13 @@ export function kmText(lengthM: number): string {
   return `${km} km`;
 }
 
-/** "+441 / -558 m", or "n/a" when the file has no heights. */
+/** "+441 / -558 m" (a sign only on a whole metre above zero: "+1,770 / 0 m"), or "n/a" when the file has no heights. */
 export function climbText(item: Pick<Item, 'elevation_gain_m' | 'elevation_loss_m'>): string {
   const { elevation_gain_m: gain, elevation_loss_m: loss } = item;
   if (gain == null || loss == null) return 'n/a';
-  return `+${whole(gain)} / -${whole(loss)} m`;
+  const signed = (sign: string, value: number): string =>
+    Math.round(value) > 0 ? `${sign}${whole(value)}` : '0';
+  return `${signed('+', gain)} / ${signed('-', loss)} m`;
 }
 
 /** "2h17"; with Marco's own duration "3h00, set by you; estimate 2h17"; "n/a" with neither. */
