@@ -9,11 +9,14 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from types import TracebackType
 from typing import Self
 
 from overland_planner.application.ports.file_store import CanonicalPointsMissing, OriginalMissing
 from overland_planner.application.ports.probe import ProbeResult
+from overland_planner.application.ports.repositories import StoredWarning
+from overland_planner.domain.catalog.import_warning import ImportWarning
 from overland_planner.domain.catalog.item import CatalogItem
 from overland_planner.domain.catalog.project import Project
 
@@ -22,6 +25,7 @@ from overland_planner.domain.catalog.project import Project
 class InMemoryCatalog:
     projects: dict[str, Project] = field(default_factory=dict)
     items: list[CatalogItem] = field(default_factory=list)
+    warnings: list[StoredWarning] = field(default_factory=list)
     commits: int = 0
 
     def unit_of_work(self) -> InMemoryCatalogUnitOfWork:
@@ -46,8 +50,9 @@ class _Projects:
 
 
 class _Items:
-    def __init__(self, rows: list[CatalogItem]) -> None:
+    def __init__(self, rows: list[CatalogItem], warnings: list[StoredWarning]) -> None:
         self._rows = rows
+        self._warnings = warnings
 
     def add(self, item: CatalogItem) -> None:
         self._rows.append(item)
@@ -64,18 +69,31 @@ class _Items:
     def set_included(self, item_ids: Sequence[str], included: bool) -> None:
         self._rows[:] = [replace(item, included=included) if item.id in item_ids else item for item in self._rows]
 
+    def add_warning(self, project_id: str, item_id: str, warning: ImportWarning, created_at: datetime) -> int:
+        assert self.get(item_id) is not None, "a warning belongs to an item added before it"
+        warning_id = max((w.id for w in self._warnings), default=0) + 1
+        self._warnings.append(StoredWarning(warning_id, item_id, warning, created_at))
+        return warning_id
+
+    def unresolved_warnings(self, project_id: str) -> list[StoredWarning]:
+        """Every stored warning of an item of the project (nothing dismisses one in these doubles)."""
+        ids = {item.id for item in self.list(project_id)}
+        return [w for w in self._warnings if w.item_id in ids]
+
 
 class InMemoryCatalogUnitOfWork:
     def __init__(self, catalog: InMemoryCatalog) -> None:
         self._catalog = catalog
         self._projects: dict[str, Project] = {}
         self._items: list[CatalogItem] = []
+        self._warnings: list[StoredWarning] = []
         self.projects = _Projects(self._projects)
-        self.items = _Items(self._items)
+        self.items = _Items(self._items, self._warnings)
 
     def __enter__(self) -> Self:
         self._projects.update(self._catalog.projects)
         self._items.extend(self._catalog.items)
+        self._warnings.extend(self._catalog.warnings)
         return self
 
     def __exit__(
@@ -83,10 +101,12 @@ class InMemoryCatalogUnitOfWork:
     ) -> None:
         self._projects.clear()
         self._items.clear()
+        self._warnings.clear()
 
     def commit(self) -> None:
         self._catalog.projects = dict(self._projects)
         self._catalog.items = list(self._items)
+        self._catalog.warnings = list(self._warnings)
         self._catalog.commits += 1
 
 

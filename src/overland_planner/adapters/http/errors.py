@@ -112,7 +112,9 @@ def install_error_handlers(app: FastAPI, event_log: EventLog) -> None:
 
     @app.exception_handler(TrackFilesRefusedError)
     async def on_refused_track_files(request: Request, error: TrackFilesRefusedError) -> Response:
-        return _coded(_TOO_LARGE if error.too_large else _INVALID, str(error))
+        if error.too_large:
+            return _coded(_TOO_LARGE, str(error))
+        return envelope(_INVALID, "invalid_track_file", str(error))
 
     @app.exception_handler(PlanRefusedError)
     async def on_refused_plan(request: Request, error: PlanRefusedError) -> Response:

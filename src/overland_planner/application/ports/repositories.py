@@ -88,7 +88,9 @@ class ItemRepository(Protocol):
         """Write `fill` into the track's columns that are null, only while its `stats_version` is null (D401)."""
         ...
 
-    def add_warning(self, project_id: str, item_id: str, warning: ImportWarning, created_at: datetime) -> None: ...
+    def add_warning(self, project_id: str, item_id: str, warning: ImportWarning, created_at: datetime) -> int:
+        """Stores the warning of an item added before it in this unit of work; answers the id that names it."""
+        ...
 
     def unresolved_warnings(self, project_id: str) -> builtins.list[StoredWarning]:
         """The trip's warnings not dismissed whose cause is still there (D393), in the order they were stored."""

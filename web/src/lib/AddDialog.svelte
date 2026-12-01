@@ -66,14 +66,25 @@
     busy = true;
     problem = '';
     try {
-      await onupload(files);
+      const refused = refusedReasons(await onupload(files));
       busy = false;
-      close();
+      if (refused.length === 0) close();
+      else {
+        // Until the result step (16-07): the trails added are in the trip; the files refused stay in the dialog.
+        problem = refused.join('; ');
+        files = [];
+      }
     } catch (error) {
       problem = failureText(error);
     } finally {
       busy = false;
     }
+  }
+
+  /** The whole sentence of each file an import refused while it added the others (D149, D409). */
+  function refusedReasons(outcome: unknown): string[] {
+    const refused = (outcome as { refused?: { reason: string }[] } | undefined)?.refused ?? [];
+    return refused.map((r) => r.reason);
   }
 
   // Tab stays inside the dialog while it is open.

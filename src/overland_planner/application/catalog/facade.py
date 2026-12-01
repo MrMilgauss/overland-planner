@@ -5,7 +5,10 @@ from overland_planner.application.catalog.poi_service import PoiService
 from overland_planner.application.catalog.project_service import ProjectNotFoundError, ProjectService
 from overland_planner.application.catalog.track_import_service import (
     MIB,
+    AddedTrack,
+    ImportOutcome,
     InvalidCanonicalPointsFileError,
+    RefusedFile,
     TrackFile,
     TrackFilesRefusedError,
     TrackImportService,
@@ -18,12 +21,15 @@ from overland_planner.application.catalog.track_stats_backfill import TrackStats
 
 __all__ = [
     "MIB",
+    "AddedTrack",
     "AnchorService",
+    "ImportOutcome",
     "InvalidCanonicalPointsFileError",
     "ItemNotFoundError",
     "PoiService",
     "ProjectNotFoundError",
     "ProjectService",
+    "RefusedFile",
     "TrackFile",
     "TrackFilesRefusedError",
     "TrackImportService",

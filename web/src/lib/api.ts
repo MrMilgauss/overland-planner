@@ -30,6 +30,36 @@ export interface Item {
   entry: Point | null;
   exit: Point | null;
   length_m: number | null;
+  /** Its unresolved import warnings (D393); the sentence has no file prefix. */
+  warnings?: ItemWarning[];
+}
+
+export interface ItemWarning {
+  id: number;
+  kind: string;
+  text: string;
+}
+
+/** A file of an import that added nothing; `reason` is the whole sentence ("notes.gpx is not a valid GPX file"). */
+export interface RefusedFile {
+  file: string;
+  reason: string;
+}
+
+/** What one import added (each trail with its warnings) and the files it refused (D149, D387). */
+export interface ImportOutcome {
+  added: Item[];
+  refused: RefusedFile[];
+}
+
+function isImportOutcome(body: unknown): body is ImportOutcome {
+  if (typeof body !== 'object' || body === null) return false;
+  const { added, refused } = body as Record<string, unknown>;
+  return (
+    Array.isArray(added) &&
+    Array.isArray(refused) &&
+    refused.every((r) => typeof r === 'object' && r !== null && typeof r.reason === 'string')
+  );
 }
 
 export interface NewPlace {
@@ -292,14 +322,18 @@ export async function listItems(projectId: string): Promise<Item[]> {
   return body as Item[];
 }
 
-export function importTracks(projectId: string, files: File[]): Promise<Item[]> {
+/** Every file on its own (D149): answers what was added and what was refused; every file refused rejects with one
+ * message per file. */
+export async function importTracks(projectId: string, files: File[]): Promise<ImportOutcome> {
   const form = new FormData();
   for (const file of files) form.append('files', file, file.name);
-  return call(
+  const body = await call<unknown>(
     `/api/projects/${encodeURIComponent(projectId)}/tracks`,
     { method: 'POST', body: form },
     GENERIC_WRITE_FAILURE,
   );
+  if (!isImportOutcome(body)) throw new PlannerError(GENERIC_WRITE_FAILURE);
+  return body;
 }
 
 export function addPlace(projectId: string, place: NewPlace): Promise<Item> {

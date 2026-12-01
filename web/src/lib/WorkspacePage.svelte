@@ -24,6 +24,7 @@
     setItemIncluded,
     setItemsIncluded,
     setObjective,
+    type ImportOutcome,
     type NewPlace,
     type Objective,
     type Item,
@@ -173,10 +174,11 @@
     itemsRead = true;
   }
 
-  /** A refusal goes to the Add dialog, which shows it, not to the page. */
-  async function upload(files: File[]): Promise<void> {
-    await importTracks(projectId, files);
+  /** A refusal goes to the Add dialog, which shows it, not to the page; so do the files refused beside the added. */
+  async function upload(files: File[]): Promise<ImportOutcome> {
+    const outcome = await importTracks(projectId, files);
     readAgain();
+    return outcome;
   }
 
   /** A refusal goes to the Add dialog, which shows it, not to the page. */

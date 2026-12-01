@@ -164,6 +164,27 @@ describe('Add dialog', () => {
     );
   });
 
+  it('stays open with every file the planner refused while the others were added', async () => {
+    const outcome = {
+      added: [{ id: 't1', name: 'Assietta' }],
+      refused: [
+        { file: 'notes.gpx', reason: 'notes.gpx is not a valid GPX file' },
+        { file: 'empty.gpx', reason: 'empty.gpx has no usable track' },
+      ],
+    };
+    open({ onupload: vi.fn(async () => outcome) });
+    await choose('Add a GPX file');
+    const files = ['assietta.gpx', 'notes.gpx', 'empty.gpx'].map((n) => new File(['<gpx/>'], n));
+    await fireEvent.change(screen.getByLabelText('GPX files'), { target: { files } });
+
+    await fireEvent.click(within(dialog()).getByRole('button', { name: 'Add 3 files' }));
+
+    const alert = await within(dialog()).findByRole('alert');
+    expect(alert).toHaveTextContent('notes.gpx is not a valid GPX file');
+    expect(alert).toHaveTextContent('empty.gpx has no usable track');
+    expect(within(dialog()).getByRole('button', { name: 'Add' })).toBeDisabled(); // the added ones are not sent again
+  });
+
   it('goes Back to the three ways', async () => {
     open();
     await choose('Enter coordinates');

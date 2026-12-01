@@ -220,6 +220,7 @@ class _Wiring:
                 self._gpx_parser,
                 self._file_store,
                 self._event_log,
+                self._clock,
                 file_limit_mb=self._upload_limits.file_mb,
             ),
             places=PoiService(self._catalog_unit_of_work),

@@ -85,7 +85,9 @@ async function seedAlpi(
         },
       },
     );
-    for (const item of (await answer.json()) as { id: string; name: string }[])
+    for (const item of (
+      (await answer.json()) as { added: { id: string; name: string }[] }
+    ).added)
       ids[item.name] = item.id;
   }
   for (const [place, lat, lon] of places) {

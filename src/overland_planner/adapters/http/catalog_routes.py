@@ -13,6 +13,7 @@ from overland_planner.adapters.http.schemas import (
     ERROR_RESPONSES,
     INCLUSION_ERROR_RESPONSES,
     AnchorsChoice,
+    ImportResource,
     ItemInclusion,
     ItemResource,
     ItemsInclusion,
@@ -81,11 +82,13 @@ def catalog_routes(use_cases: CatalogUseCases, limits: UploadLimits) -> APIRoute
         return ProjectResource.of(catalog.update_settings(project_id, body.objective, body.offroad_speed_kmh))
 
     @router.post("/{project_id}/tracks", status_code=201, openapi_extra=_TRACK_UPLOAD_BODY)
-    async def import_tracks(project_id: str, request: Request) -> list[ItemResource]:
-        """All or nothing (D149): when any file is refused, 422 (or 413 for the caps) names it and nothing is added."""
+    async def import_tracks(project_id: str, request: Request) -> ImportResource:
+        """Every file on its own (D149, D387): answers the tracks added, with their warnings, and the files refused
+        with the whole sentence. Every file refused: 422 `invalid_track_file`, one message per file; a cap (file
+        size, request size, file count): 413 `upload_too_large`; in both cases nothing is added."""
         uploads = await read_track_files(request, limits)
-        items = await run_in_threadpool(imports.import_files, project_id, uploads)
-        return [ItemResource.of(item) for item in items]
+        outcome = await run_in_threadpool(imports.import_files, project_id, uploads)
+        return ImportResource.of(outcome)
 
     @router.post("/{project_id}/pois", status_code=201)
     def add_poi(project_id: str, body: PoiCreate) -> ItemResource:

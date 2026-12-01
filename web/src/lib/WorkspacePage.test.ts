@@ -174,7 +174,7 @@ describe('Workspace page', () => {
   it('imports the chosen GPX files and lists the trail', async () => {
     const assietta = { ...place('t1', "Strada dell'Assietta"), type: 'track' as const };
     const calls = stubPlanner([[], [assietta]], {
-      'POST /api/projects/p1/tracks': { status: 201, body: [assietta] },
+      'POST /api/projects/p1/tracks': { status: 201, body: { added: [assietta], refused: [] } },
     });
     render(WorkspacePage, { props: { projectId: 'p1' } });
     await screen.findByRole('heading', { level: 1, name: PROJECT.name });
@@ -189,6 +189,37 @@ describe('Workspace page', () => {
     expect((upload.body as FormData).getAll('files').map((f) => (f as File).name)).toEqual([
       'assietta.gpx',
     ]);
+  });
+
+  it('lists the trails added and keeps the Add dialog open with each file refused (D149)', async () => {
+    const assietta = { ...place('t1', "Strada dell'Assietta"), type: 'track' as const };
+    const refused = [{ file: 'notes.gpx', reason: 'notes.gpx is not a valid GPX file' }];
+    stubPlanner([[], [assietta]], {
+      'POST /api/projects/p1/tracks': { status: 201, body: { added: [assietta], refused } },
+    });
+    render(WorkspacePage, { props: { projectId: 'p1' } });
+    await screen.findByRole('button', { name: 'Plan the route' }); // Build the trip shows once the runs are read
+    const files = ['assietta.gpx', 'notes.gpx'].map((n) => new File(['<gpx/>'], n));
+
+    await uploadFiles(files);
+
+    const list = await screen.findByRole('list', { name: 'Your trip' });
+    expect(await within(list).findByText("Strada dell'Assietta")).toBeInTheDocument();
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent(
+      'notes.gpx is not a valid GPX file',
+    );
+  });
+
+  it('reads an import answer that is not {added, refused} as a failed write', async () => {
+    stubPlanner([[]], { 'POST /api/projects/p1/tracks': { status: 201, body: [] } });
+    render(WorkspacePage, { props: { projectId: 'p1' } });
+    await screen.findByRole('button', { name: 'Plan the route' });
+
+    await uploadFiles([new File(['<gpx/>'], 'assietta.gpx')]);
+
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent(
+      'The planner could not do this. Please try again.',
+    );
   });
 
   it('sets the chosen places as Start and End', async () => {
@@ -668,7 +699,7 @@ describe('Workspace page: coverage', () => {
     const trails = [trail('t1', 'algarve'), trail('t2', 'lisboa')];
     stubPlanner([[], trails], {
       'GET /api/projects/p1/coverage': [covered([]), covered(['t1', 't2'])],
-      'POST /api/projects/p1/tracks': { status: 201, body: trails },
+      'POST /api/projects/p1/tracks': { status: 201, body: { added: trails, refused: [] } },
     });
     render(WorkspacePage, { props: { projectId: 'p1' } });
     await screen.findByText('Roads loaded for: Italy and Spain');

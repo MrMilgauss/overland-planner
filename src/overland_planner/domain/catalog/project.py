@@ -50,6 +50,7 @@ class OffroadSpeed:
 
 
 DEFAULT_OFFROAD_SPEED = OffroadSpeed(15)
+DEFAULT_JUMP_THRESHOLD_KM = 5.0  # D389: a step longer than this between two points of a track is a jump
 
 
 class ObjectiveUnknownError(ValueError):
@@ -95,6 +96,7 @@ class Project:
     anchors: Anchors = field(default_factory=Anchors)
     offroad_speed: OffroadSpeed = DEFAULT_OFFROAD_SPEED
     objective: Objective = Objective.DISTANCE
+    jump_threshold_km: float = DEFAULT_JUMP_THRESHOLD_KM
 
     @classmethod
     def create(cls, project_id: str, name: ProjectName, created_at: datetime) -> Project:

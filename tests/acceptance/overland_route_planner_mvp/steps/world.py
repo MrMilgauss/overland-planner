@@ -39,7 +39,7 @@ ERROR_CODES = {  # brief §5 "HTTP contract" (D130)
     404: {"not_found"},
     409: {"job_active", "plan_job_active"},  # plan_job_active: slice 05 (D352)
     413: {"upload_too_large"},
-    422: {"validation_error", "missing_anchor", "anchor_always_included"},  # slice 04 (D330)
+    422: {"validation_error", "missing_anchor", "anchor_always_included", "invalid_track_file"},  # D330; D387
     503: {"routing_engine_not_ready", "routing_engine_unreachable", "optimizer_unavailable"},
 }
 BADGE_TO_ANCHOR = {"S/E": "start_end", "Start": "start", "End": "end"}

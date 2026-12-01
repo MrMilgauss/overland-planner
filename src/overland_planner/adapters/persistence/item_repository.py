@@ -124,8 +124,8 @@ class SqlAlchemyItemRepository:
             .values({name: func.coalesce(tracks.c[name], value) for name, value in filled.items()})
         )
 
-    def add_warning(self, project_id: str, item_id: str, warning: ImportWarning, created_at: datetime) -> None:
-        self._connection.execute(
+    def add_warning(self, project_id: str, item_id: str, warning: ImportWarning, created_at: datetime) -> int:
+        inserted = self._connection.execute(
             import_warnings.insert().values(
                 project_id=project_id,
                 item_id=item_id,
@@ -134,6 +134,8 @@ class SqlAlchemyItemRepository:
                 created_at=_utc(created_at),
             )
         )
+        warning_id: int = inserted.inserted_primary_key[0]  # type: ignore[index]  # SQLite answers the new row's id
+        return warning_id
 
     def unresolved_warnings(self, project_id: str) -> builtins.list[StoredWarning]:
         """Not dismissed; its item exists (cascade); for `identical_file` another item of the trip still comes from

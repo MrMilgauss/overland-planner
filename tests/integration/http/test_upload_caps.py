@@ -165,7 +165,7 @@ def test_more_files_than_the_cap_are_refused_and_nothing_is_added(
 
     assert (answer.status_code, answer.json()) == (
         413,
-        {"code": "upload_too_large", "message": "An upload can hold at most 2 files"},
+        {"code": "upload_too_large", "message": "At most 2 files can be imported at once"},
     )
     assert observed(client, project_id, data_dir) == before
 
@@ -196,7 +196,7 @@ def test_a_file_above_its_cap_is_refused_by_name_and_leaves_no_file_while_one_at
         files=[("files", ("edge.gpx", GPX + b" " * (MIB - len(GPX)), "application/gpx+xml"))],
     )
     assert accepted.status_code == 201, accepted.text
-    assert [item["name"] for item in accepted.json()] == ["Assietta"]
+    assert [item["name"] for item in accepted.json()["added"]] == ["Assietta"]
 
 
 @pytest.mark.parametrize("cap", ["MAX_UPLOAD_FILE_MB", "MAX_UPLOAD_REQUEST_MB", "MAX_UPLOAD_FILES"])

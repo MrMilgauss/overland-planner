@@ -14,6 +14,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from overland_planner.application.catalog.track_import_service import (
+    STATS_VERSION,
     InvalidCanonicalPointsFileError,
     canonical_file_sha256,
     parse_canonical_points_file,
@@ -27,7 +28,6 @@ from overland_planner.domain.catalog.elevation import climb_of
 from overland_planner.domain.catalog.item import TrackItem
 from overland_planner.domain.catalog.track import TrackPoint
 
-STATS_VERSION = 1
 _IMPORTED_MINIMUM_POINTS = 2  # the rule tracks stored before 0012 were imported with
 
 

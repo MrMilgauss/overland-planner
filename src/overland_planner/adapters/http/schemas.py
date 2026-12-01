@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, StrictBool
 
+from overland_planner.application.catalog.facade import ImportOutcome, RefusedFile
 from overland_planner.application.planning.facade import (
     LineFeature,
     PlanJobState,
@@ -16,6 +18,7 @@ from overland_planner.application.planning.facade import (
 )
 from overland_planner.application.platform.facade import DiagnosticsReport
 from overland_planner.application.ports.plan_run_repository import PlanRunDetail
+from overland_planner.application.ports.repositories import StoredWarning
 from overland_planner.application.roadmap.facade import (
     CatalogueHit,
     ChangeSummary,
@@ -333,8 +336,21 @@ class PointResource(BaseModel):
         return cls(lat=coordinate.latitude, lon=coordinate.longitude)
 
 
+class WarningResource(BaseModel):
+    """An unresolved import warning of an item (D393, D409): `id` names it for a dismissal; `text`, no file prefix."""
+
+    id: int
+    kind: str
+    text: str
+
+    @classmethod
+    def of(cls, stored: StoredWarning) -> WarningResource:
+        return cls(id=stored.id, kind=stored.warning.kind, text=stored.warning.text)
+
+
 class ItemResource(BaseModel):
-    """A catalog item (D107): `location` for a POI; `entry`, `exit` and `length_m` for a track; others null."""
+    """A catalog item (D107): `location` for a POI; `entry`, `exit` and `length_m` for a track; others null.
+    `warnings`: its unresolved import warnings (the import's answer carries them; D393)."""
 
     id: str
     type: ItemType
@@ -345,13 +361,16 @@ class ItemResource(BaseModel):
     entry: PointResource | None
     exit: PointResource | None
     length_m: float | None
+    warnings: list[WarningResource] = Field(default_factory=list)
 
     @classmethod
-    def of(cls, item: CatalogItem) -> ItemResource:
+    def of(cls, item: CatalogItem, warnings: Sequence[StoredWarning] = ()) -> ItemResource:
         if isinstance(item, TrackItem):
             entry, exit_ = PointResource.of(item.entry), PointResource.of(item.exit)
-            return cls._with(item, entry=entry, exit=exit_, length_m=item.length_m)
-        return cls._with(item, location=PointResource.of(item.location))
+            resource = cls._with(item, entry=entry, exit=exit_, length_m=item.length_m)
+        else:
+            resource = cls._with(item, location=PointResource.of(item.location))
+        return resource.model_copy(update={"warnings": [WarningResource.of(w) for w in warnings]})
 
     @classmethod
     def _with(
@@ -374,6 +393,31 @@ class ItemResource(BaseModel):
             entry=entry,
             exit=exit,
             length_m=length_m,
+        )
+
+
+class RefusedFileResource(BaseModel):
+    """A file of an import that added nothing; `reason` is the whole sentence (D409)."""
+
+    file: str
+    reason: str
+
+    @classmethod
+    def of(cls, refused: RefusedFile) -> RefusedFileResource:
+        return cls(file=refused.file, reason=refused.reason)
+
+
+class ImportResource(BaseModel):
+    """What one import added, each track with its warnings, and the files it refused (D149, D387)."""
+
+    added: list[ItemResource]
+    refused: list[RefusedFileResource]
+
+    @classmethod
+    def of(cls, outcome: ImportOutcome) -> ImportResource:
+        return cls(
+            added=[ItemResource.of(added.item, added.warnings) for added in outcome.added],
+            refused=[RefusedFileResource.of(refused) for refused in outcome.refused],
         )
 
 

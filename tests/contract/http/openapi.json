@@ -504,6 +504,31 @@
         "title": "G4Resource",
         "type": "object"
       },
+      "ImportResource": {
+        "description": "What one import added, each track with its warnings, and the files it refused (D149, D387).",
+        "properties": {
+          "added": {
+            "items": {
+              "$ref": "#/components/schemas/ItemResource"
+            },
+            "title": "Added",
+            "type": "array"
+          },
+          "refused": {
+            "items": {
+              "$ref": "#/components/schemas/RefusedFileResource"
+            },
+            "title": "Refused",
+            "type": "array"
+          }
+        },
+        "required": [
+          "added",
+          "refused"
+        ],
+        "title": "ImportResource",
+        "type": "object"
+      },
       "IncumbentResource": {
         "description": "The last valid route found while optimising: its legs not yet confirmed, its retraces, the optimizer's cost of\nit and when it was found, in seconds from the job's start.",
         "properties": {
@@ -548,7 +573,7 @@
         "type": "object"
       },
       "ItemResource": {
-        "description": "A catalog item (D107): `location` for a POI; `entry`, `exit` and `length_m` for a track; others null.",
+        "description": "A catalog item (D107): `location` for a POI; `entry`, `exit` and `length_m` for a track; others null.\n`warnings`: its unresolved import warnings (the import's answer carries them; D393).",
         "properties": {
           "anchor": {
             "anyOf": [
@@ -626,6 +651,13 @@
             ],
             "title": "Type",
             "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/WarningResource"
+            },
+            "title": "Warnings",
+            "type": "array"
           }
         },
         "required": [
@@ -1989,6 +2021,25 @@
         "title": "ProjectUpdate",
         "type": "object"
       },
+      "RefusedFileResource": {
+        "description": "A file of an import that added nothing; `reason` is the whole sentence (D409).",
+        "properties": {
+          "file": {
+            "title": "File",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "reason"
+        ],
+        "title": "RefusedFileResource",
+        "type": "object"
+      },
       "RegionRefBody": {
         "properties": {
           "key": {
@@ -2381,6 +2432,30 @@
           "item_ids"
         ],
         "title": "TripGroupBody",
+        "type": "object"
+      },
+      "WarningResource": {
+        "description": "An unresolved import warning of an item (D393, D409): `id` names it for a dismissal; `text`, no file prefix.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "text"
+        ],
+        "title": "WarningResource",
         "type": "object"
       }
     }
@@ -3653,7 +3728,7 @@
     },
     "/api/projects/{project_id}/tracks": {
       "post": {
-        "description": "All or nothing (D149): when any file is refused, 422 (or 413 for the caps) names it and nothing is added.",
+        "description": "Every file on its own (D149, D387): answers the tracks added, with their warnings, and the files refused\nwith the whole sentence. Every file refused: 422 `invalid_track_file`, one message per file; a cap (file\nsize, request size, file count): 413 `upload_too_large`; in both cases nothing is added.",
         "operationId": "import_tracks_api_projects__project_id__tracks_post",
         "parameters": [
           {
@@ -3694,11 +3769,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ItemResource"
-                  },
-                  "title": "Response Import Tracks Api Projects  Project Id  Tracks Post",
-                  "type": "array"
+                  "$ref": "#/components/schemas/ImportResource"
                 }
               }
             },

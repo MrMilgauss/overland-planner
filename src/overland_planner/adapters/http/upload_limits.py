@@ -48,7 +48,7 @@ class UploadLimits:
         return UploadTooLargeError(f"The upload is larger than the {self.request_mb} MB limit")
 
     def too_many_files(self) -> UploadTooLargeError:
-        return UploadTooLargeError(f"An upload can hold at most {self.files} files")
+        return UploadTooLargeError(f"At most {self.files} files can be imported at once")
 
 
 @dataclass
