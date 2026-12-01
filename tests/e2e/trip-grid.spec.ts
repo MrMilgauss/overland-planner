@@ -743,8 +743,10 @@ test("On a phone every row keeps its four buttons", async ({
   // Then every row shows its in/out circle, S and E discs and bin, each at least TOUCH_TARGET
   // And the page does not scroll sideways (document scrollWidth <= viewport width)
   for (const row of await tripList(page).getByRole("listitem").all()) {
-    const buttons = await row.getByRole("button").all();
+    // The four icon buttons; the name is a button too since slices 07-08 (D399), checked for view below.
+    const buttons = await row.locator("button.icon-button").all();
     expect(buttons).toHaveLength(4);
+    await expect(row.locator("button.cut-name")).toHaveCount(1);
     // Rows below the fold: scroll down to the row (toBeInViewport does not scroll); sideways is checked below.
     await row.evaluate((el) =>
       window.scrollBy(0, el.getBoundingClientRect().top - innerHeight / 2),

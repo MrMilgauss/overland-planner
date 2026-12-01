@@ -287,8 +287,10 @@ test("The last row's buttons are fully visible and leave the Plan for switch unc
   // The ⋯ menu went with the grid (D357, D358): the last row's own buttons are what must stay in view.
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
+    // Four icon buttons and, since slices 07-08, the name that opens the details (D399): all five in view.
     const buttons = lastRow.getByRole("button");
-    await expect(buttons).toHaveCount(4);
+    await expect(lastRow.locator("button.icon-button")).toHaveCount(4);
+    await expect(buttons).toHaveCount(5);
     await lastRow.scrollIntoViewIfNeeded();
     for (const button of await buttons.all())
       await expect(button, `${width} px`).toBeInViewport({ ratio: 1 });
