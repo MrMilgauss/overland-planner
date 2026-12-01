@@ -234,8 +234,10 @@
         <button type="button" class="reverse" onclick={() => (reversing = true)}
           >Reverse direction…</button
         >
-        <button type="button" onclick={onclose}>Cancel</button>
-        <button type="submit" class="primary" disabled={busy}>Save</button>
+        <span class="keep">
+          <button type="button" onclick={onclose}>Cancel</button>
+          <button type="submit" class="primary" disabled={busy}>Save</button>
+        </span>
       </div>
     </form>
   </Modal>
@@ -341,6 +343,12 @@
   }
   .reverse {
     margin-right: auto;
+  }
+  /* Cancel and Save stay side by side, at the right, also when a phone wraps them under Reverse (Pi gate, D415). */
+  .keep {
+    display: flex;
+    gap: var(--space-2);
+    margin-left: auto;
   }
   .primary {
     background: var(--color-accent);
