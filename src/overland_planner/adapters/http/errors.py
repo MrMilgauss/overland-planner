@@ -7,7 +7,11 @@ that never echoes the exception (D197) and records one `http.unhandled_error` ev
 A refused Calculate answers the status and code of its pre-check: the table's 422 `missing_anchor`, 409 `job_active`,
 503 `routing_engine_unreachable`, 503 `routing_engine_not_ready` or 503 `optimizer_unavailable`. Excluding the Start or
 End answers 422 `anchor_always_included` with the anchor line as its message (D330); a detail of the other item type
-422 `field_not_for_item_type` (D390). A forget of the known roads while a
+422 `field_not_for_item_type` (D390). A refused reverse or merge answers its own status and code with the
+owner's sentence (D395, D396): 409 `direction_changed` or `track_file_changed`, 422 `not_a_track`, `merge_needs_two`,
+`merge_not_tracks` ("Only trails can be merged"), `merge_different_files` ("Only segments of the same file can be
+merged"), `merge_repeated_segment` ("These include the same part of the file twice"), `merge_source_unknown` or
+`validation_error` (more than 50 trails). A forget of the known roads while a
 plan job is active answers 409 `plan_job_active` (D352).
 Paths outside /api (/healthz, the web page) keep their bodies.
 """
@@ -25,6 +29,7 @@ from overland_planner.application.catalog.facade import (
     FieldNotForItemTypeError,
     ItemNotFoundError,
     ProjectNotFoundError,
+    TrackChangeRefusedError,
     TrackFilesRefusedError,
     WarningNotFoundError,
 )
@@ -128,6 +133,10 @@ def install_error_handlers(app: FastAPI, event_log: EventLog) -> None:
         if error.too_large:
             return _coded(_TOO_LARGE, str(error))
         return envelope(_INVALID, "invalid_track_file", str(error))
+
+    @app.exception_handler(TrackChangeRefusedError)
+    async def on_refused_track_change(request: Request, error: TrackChangeRefusedError) -> Response:
+        return envelope(error.http_status, error.code, str(error))
 
     @app.exception_handler(PlanRefusedError)
     async def on_refused_plan(request: Request, error: PlanRefusedError) -> Response:

@@ -1,6 +1,6 @@
 """Catalog HTTP routes (brief §5): projects (with their settings and import rules), track file imports, POIs by
-coordinates, anchors, a project's items (listed, read in detail, edited, included or excluded, removed) and the
-dismissal of an import warning."""
+coordinates, anchors, a project's items (listed, read in detail, edited, included or excluded, reversed, merged,
+removed) and the dismissal of an import warning."""
 
 from __future__ import annotations
 
@@ -14,6 +14,8 @@ from overland_planner.adapters.http.schemas import (
     ERROR_RESPONSES,
     INCLUSION_ERROR_RESPONSES,
     ITEM_DETAILS_ERROR_RESPONSES,
+    MERGE_ERROR_RESPONSES,
+    REVERSE_ERROR_RESPONSES,
     AnchorsChoice,
     ImportResource,
     ItemDetailsChange,
@@ -24,6 +26,8 @@ from overland_planner.adapters.http.schemas import (
     ProjectCreate,
     ProjectResource,
     ProjectUpdate,
+    TrackMerge,
+    TrackReverse,
 )
 from overland_planner.adapters.http.upload_limits import FILES_FIELD, UploadLimits, read_track_files
 from overland_planner.application.catalog.facade import (
@@ -33,6 +37,8 @@ from overland_planner.application.catalog.facade import (
     ProjectService,
     TrackDetailsService,
     TrackImportService,
+    TrackMergeService,
+    TrackReverseService,
     WarningNotFoundError,
 )
 from overland_planner.domain.catalog.item import ItemType
@@ -70,11 +76,13 @@ class CatalogUseCases:
     anchors: AnchorService
     details: TrackDetailsService
     warnings: ImportWarningService
+    reverses: TrackReverseService
+    merges: TrackMergeService
 
 
 def catalog_routes(use_cases: CatalogUseCases, limits: UploadLimits) -> APIRouter:
     catalog, imports, places, anchors = use_cases.projects, use_cases.imports, use_cases.places, use_cases.anchors
-    details, warnings = use_cases.details, use_cases.warnings
+    details, warnings, reverses, merges = use_cases.details, use_cases.warnings, use_cases.reverses, use_cases.merges
     router = APIRouter(prefix="/api/projects", responses=ERROR_RESPONSES)
 
     @router.post("", status_code=201)
@@ -150,6 +158,24 @@ def catalog_routes(use_cases: CatalogUseCases, limits: UploadLimits) -> APIRoute
         `field_not_for_item_type`, 422 `anchor_always_included`, 404 for an unknown item or another project's. Only
         `included`, `duration_override_min` and `visit_min` raise the revision (D391), once per save."""
         return ItemResource.of(details.change(project_id, item_id, body.fields_set()))
+
+    @router.post("/{project_id}/items/{item_id}/reverse", responses=REVERSE_ERROR_RESPONSES)
+    def reverse_track(project_id: str, item_id: str, body: TrackReverse) -> ItemDetailsResource:
+        """Turns the trail round (an Excluded one too) and answers it with its history; one revision raise. 409
+        `direction_changed` when it is no longer at `direction_version` (nothing read or written), 409
+        `track_file_changed` when its points file is missing or changed or another next version is there, 422
+        `not_a_track`, 404 for an unknown item or another project's; nothing changes then."""
+        reverses.reverse(project_id, item_id, body.direction_version)
+        return ItemDetailsResource.of_details(details.details(project_id, item_id))
+
+    @router.post("/{project_id}/merges", status_code=201, responses=MERGE_ERROR_RESPONSES)
+    def merge_tracks(project_id: str, body: TrackMerge) -> ItemDetailsResource:
+        """Joins 2 to 50 parts of one file, in file order, into one trail at the first part's position and answers it
+        with its history; one revision raise. 404 when any id is unknown or another project's; 422
+        `validation_error` (more than 50), `merge_needs_two`, `merge_not_tracks`, `merge_different_files`,
+        `merge_repeated_segment`, `merge_source_unknown`; 409 `track_file_changed`. All or nothing."""
+        merged = merges.merge(project_id, body.item_ids)
+        return ItemDetailsResource.of_details(details.details(project_id, merged.id))
 
     @router.post("/{project_id}/warnings/{warning_id}/dismiss", status_code=204)
     def dismiss_warning(project_id: str, warning_id: str) -> Response:

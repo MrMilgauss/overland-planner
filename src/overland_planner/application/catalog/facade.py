@@ -24,12 +24,21 @@ from overland_planner.application.catalog.track_import_service import (
     parse_canonical_points_file,
     reversed_points_sha256,
 )
+from overland_planner.application.catalog.track_merge_service import MergeRefusedError, TrackMergeService
+from overland_planner.application.catalog.track_reverse_service import (
+    DirectionChangedError,
+    NotATrackError,
+    TrackChangeRefusedError,
+    TrackFileChangedError,
+    TrackReverseService,
+)
 from overland_planner.application.catalog.track_stats_backfill import TrackStatsBackfill
 
 __all__ = [
     "MIB",
     "AddedTrack",
     "AnchorService",
+    "DirectionChangedError",
     "FieldNotForItemTypeError",
     "ImportOutcome",
     "ImportWarningService",
@@ -37,14 +46,20 @@ __all__ = [
     "ItemDetails",
     "ItemNotFoundError",
     "ItemView",
+    "MergeRefusedError",
+    "NotATrackError",
     "PoiService",
     "ProjectNotFoundError",
     "ProjectService",
     "RefusedFile",
+    "TrackChangeRefusedError",
     "TrackDetailsService",
     "TrackFile",
+    "TrackFileChangedError",
     "TrackFilesRefusedError",
     "TrackImportService",
+    "TrackMergeService",
+    "TrackReverseService",
     "TrackStatsBackfill",
     "WarningNotFoundError",
     "canonical_file_sha256",

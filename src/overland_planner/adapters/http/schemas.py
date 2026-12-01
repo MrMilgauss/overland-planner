@@ -301,6 +301,18 @@ class ItemDetailsChange(BaseModel):
         return {field: getattr(self, field) for field in sorted(self.model_fields_set)}
 
 
+class TrackReverse(BaseModel):
+    """The direction version the reverse dialog showed (D395): another one answers 409 `direction_changed`."""
+
+    direction_version: int
+
+
+class TrackMerge(BaseModel):
+    """The trails to merge into one, in any order (D396): 2 to 50 parts of one file; more than 50 answers 422."""
+
+    item_ids: list[str] = Field(max_length=50)
+
+
 class PoiCreate(BaseModel):
     """A place by decimal degrees. The ranges are the domain's rule (D151 reasons), so they are not checked here."""
 
@@ -921,6 +933,20 @@ INCLUSION_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
 ITEM_DETAILS_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     **ERROR_RESPONSES,
     422: {"model": ErrorEnvelope, "description": "validation_error, field_not_for_item_type, anchor_always_included"},
+}
+REVERSE_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **ERROR_RESPONSES,
+    409: {"model": ErrorEnvelope, "description": "direction_changed, track_file_changed"},
+    422: {"model": ErrorEnvelope, "description": "not_a_track, validation_error"},
+}
+MERGE_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **ERROR_RESPONSES,
+    409: {"model": ErrorEnvelope, "description": "track_file_changed"},
+    422: {
+        "model": ErrorEnvelope,
+        "description": "validation_error, merge_needs_two, merge_not_tracks, merge_different_files, "
+        "merge_repeated_segment, merge_source_unknown",
+    },
 }
 CALCULATE_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     **ERROR_RESPONSES,

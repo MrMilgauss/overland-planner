@@ -3046,6 +3046,38 @@
         "title": "TotalsResource",
         "type": "object"
       },
+      "TrackMerge": {
+        "description": "The trails to merge into one, in any order (D396): 2 to 50 parts of one file; more than 50 answers 422.",
+        "properties": {
+          "item_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Item Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "item_ids"
+        ],
+        "title": "TrackMerge",
+        "type": "object"
+      },
+      "TrackReverse": {
+        "description": "The direction version the reverse dialog showed (D395): another one answers 409 `direction_changed`.",
+        "properties": {
+          "direction_version": {
+            "title": "Direction Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "direction_version"
+        ],
+        "title": "TrackReverse",
+        "type": "object"
+      },
       "TripGroupBody": {
         "properties": {
           "item_ids": {
@@ -4169,6 +4201,85 @@
         "summary": "Change Item"
       }
     },
+    "/api/projects/{project_id}/items/{item_id}/reverse": {
+      "post": {
+        "description": "Turns the trail round (an Excluded one too) and answers it with its history; one revision raise. 409\n`direction_changed` when it is no longer at `direction_version` (nothing read or written), 409\n`track_file_changed` when its points file is missing or changed or another next version is there, 422\n`not_a_track`, 404 for an unknown item or another project's; nothing changes then.",
+        "operationId": "reverse_track_api_projects__project_id__items__item_id__reverse_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackReverse"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemDetailsResource"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "direction_changed, track_file_changed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "not_a_track, validation_error"
+          }
+        },
+        "summary": "Reverse Track"
+      }
+    },
     "/api/projects/{project_id}/known-roads": {
       "delete": {
         "operationId": "forget_trip_roads_api_projects__project_id__known_roads_delete",
@@ -4226,6 +4337,76 @@
           }
         },
         "summary": "Forget Trip Roads"
+      }
+    },
+    "/api/projects/{project_id}/merges": {
+      "post": {
+        "description": "Joins 2 to 50 parts of one file, in file order, into one trail at the first part's position and answers it\nwith its history; one revision raise. 404 when any id is unknown or another project's; 422\n`validation_error` (more than 50), `merge_needs_two`, `merge_not_tracks`, `merge_different_files`,\n`merge_repeated_segment`, `merge_source_unknown`; 409 `track_file_changed`. All or nothing.",
+        "operationId": "merge_tracks_api_projects__project_id__merges_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackMerge"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemDetailsResource"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "track_file_changed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "validation_error, merge_needs_two, merge_not_tracks, merge_different_files, merge_repeated_segment, merge_source_unknown"
+          }
+        },
+        "summary": "Merge Tracks"
       }
     },
     "/api/projects/{project_id}/plan-runs": {

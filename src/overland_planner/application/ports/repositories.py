@@ -109,6 +109,16 @@ class ItemRepository(Protocol):
         category and visit time (D390)."""
         ...
 
+    def save_direction(self, track: TrackItem, expected_version: int) -> bool:
+        """Store a reversed track's direction version, canonical hash, entry, exit, gain and loss, only while its
+        stored direction version is still `expected_version`; answers whether it was stored (D395, D401)."""
+        ...
+
+    def merge(self, merged: CatalogItem, part_ids: Sequence[str]) -> None:
+        """Add `merged` at the position of the first part named and delete the parts with their warnings; no other
+        item's position changes (D396)."""
+        ...
+
     def append_history(
         self, project_id: str, item_id: str, item_name: str, entry: HistoryEntry, at: datetime
     ) -> None: ...

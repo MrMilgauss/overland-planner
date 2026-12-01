@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from overland_planner.adapters.files.local_file_store import LocalFileStore
 from overland_planner.bootstrap.app_factory import create_app
 from tests.common.workspace import workspace_data_dir
 
@@ -321,6 +322,102 @@ def test_the_new_routes_ask_for_basic_auth() -> None:
                 ("PATCH", "/api/projects/p/items/i", {"name": "x"}),
                 ("POST", "/api/projects/p/warnings/1/dismiss", None),
                 ("PATCH", "/api/projects/p", {"loop_distance_m": 100}),
+                ("POST", "/api/projects/p/items/i/reverse", {"direction_version": 1}),
+                ("POST", "/api/projects/p/merges", {"item_ids": ["a", "b"]}),
             )
         ]
-    assert answers == [401, 401, 401, 401]
+    assert answers == [401] * 6
+
+
+PARTS = (
+    b'<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="synthetic" '
+    b'xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Via del Sale</name>'
+    b'<trkseg><trkpt lat="44.10" lon="7.7"></trkpt><trkpt lat="44.11" lon="7.7"></trkpt></trkseg>'
+    b'<trkseg><trkpt lat="44.20" lon="7.7"></trkpt><trkpt lat="44.21" lon="7.7"></trkpt></trkseg></trk></gpx>'
+)
+
+
+def _refusal(answer: Any) -> tuple[int, str]:
+    return answer.status_code, answer.json()["code"]
+
+
+def test_reverse_answers_the_item_with_its_history_and_every_refusal_code() -> None:
+    with workspace_data_dir("contract") as data_dir:
+        client = _planner(data_dir)
+        project = _trip(client)
+        trail, spoiled = _upload(client, project, ("glitch.gpx", GLITCH), ("parts.gpx", PARTS)).json()["added"][:2]
+        LocalFileStore(data_dir).keep_canonical_points(spoiled["id"], 2, b"not the reversed points")
+        place = client.post(f"/api/projects/{project}/pois", json={"name": "Briancon", "lat": 44.9, "lon": 6.64})
+        reverse = f"/api/projects/{project}/items/{{}}/reverse"
+
+        done = client.post(reverse.format(trail["id"]), json={"direction_version": 1})
+        refused = [
+            client.post(reverse.format(item_id), json=body)
+            for item_id, body in (
+                (trail["id"], {"direction_version": 1}),
+                (spoiled["id"], {"direction_version": 1}),
+                (place.json()["id"], {"direction_version": 1}),
+                ("nope", {"direction_version": 1}),
+                (trail["id"], {}),
+            )
+        ]
+
+    body = done.json()
+    assert done.status_code == 200
+    assert (body["direction_version"], body["entry"], body["exit"]) == (2, trail["exit"], trail["entry"])
+    assert [entry["kind"] for entry in body["history"]] == ["reversed"]
+    assert [_refusal(a) for a in refused] == [
+        (409, "direction_changed"),
+        (409, "track_file_changed"),
+        (422, "not_a_track"),
+        (404, "not_found"),
+        (422, "validation_error"),
+    ]
+    assert refused[0].json()["message"] == "This trail was reversed meanwhile - open it again to see its direction"
+
+
+def test_merges_answer_the_new_item_and_every_refusal_code_changes_nothing(client: TestClient) -> None:
+    project = _trip(client)
+    part_1, part_2 = _upload(client, project, ("via-del-sale.gpx", PARTS)).json()["added"]
+    part_1_again, _ = _upload(client, project, ("copy.gpx", PARTS)).json()["added"]
+    (other,) = _upload(client, project, ("glitch.gpx", GLITCH)).json()["added"]
+    place = client.post(f"/api/projects/{project}/pois", json={"name": "Briancon", "lat": 44.9, "lon": 6.64}).json()
+    merges = f"/api/projects/{project}/merges"
+    items = client.get(f"/api/projects/{project}/items").json()
+
+    refused = [
+        client.post(merges, json={"item_ids": ids})
+        for ids in (
+            [part_1["id"], "nope"],
+            [part_1["id"], part_2["id"]] * 26,
+            [part_1["id"]],
+            [part_1["id"], place["id"]],
+            [part_1["id"], other["id"]],
+            [part_1["id"], part_1_again["id"]],
+        )
+    ]
+
+    assert [_refusal(a) for a in refused] == [
+        (404, "not_found"),
+        (422, "validation_error"),
+        (422, "merge_needs_two"),
+        (422, "merge_not_tracks"),
+        (422, "merge_different_files"),
+        (422, "merge_repeated_segment"),
+    ]
+    assert [a.json()["message"] for a in refused[3:]] == [
+        "Only trails can be merged",
+        "Only segments of the same file can be merged",
+        "These include the same part of the file twice",
+    ]
+    assert client.get(f"/api/projects/{project}/items").json() == items
+    merged = client.post(merges, json={"item_ids": [part_2["id"], part_1["id"]]})
+    assert merged.status_code == 201
+    body = merged.json()
+    assert (body["name"], body["segment_label"], body["entry"], body["exit"]) == (
+        "Via del Sale",
+        "track 1, segment 1 + track 1, segment 2",
+        part_1["entry"],
+        part_2["exit"],
+    )
+    assert [entry["text"] for entry in body["history"]] == ["Made from 2 parts of via-del-sale.gpx"]

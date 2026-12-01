@@ -15,9 +15,9 @@ from typing import Self
 
 from overland_planner.application.ports.file_store import CanonicalPointsMissing, OriginalMissing
 from overland_planner.application.ports.probe import ProbeResult
-from overland_planner.application.ports.repositories import StoredHistory, StoredWarning
+from overland_planner.application.ports.repositories import HistoryEntry, StoredHistory, StoredWarning
 from overland_planner.domain.catalog.import_warning import ImportWarning, NearPoiWarning
-from overland_planner.domain.catalog.item import CatalogItem
+from overland_planner.domain.catalog.item import CatalogItem, TrackItem
 from overland_planner.domain.catalog.project import Project
 
 
@@ -27,6 +27,7 @@ class InMemoryCatalog:
     items: list[CatalogItem] = field(default_factory=list)
     warnings: list[StoredWarning] = field(default_factory=list)
     dismissed: dict[int, datetime] = field(default_factory=dict)
+    history: list[tuple[str, StoredHistory]] = field(default_factory=list)  # (item id, row), in the order written
     commits: int = 0
 
     def unit_of_work(self) -> InMemoryCatalogUnitOfWork:
@@ -51,10 +52,17 @@ class _Projects:
 
 
 class _Items:
-    def __init__(self, rows: list[CatalogItem], warnings: list[StoredWarning], dismissed: dict[int, datetime]) -> None:
+    def __init__(
+        self,
+        rows: list[CatalogItem],
+        warnings: list[StoredWarning],
+        dismissed: dict[int, datetime],
+        history: list[tuple[str, StoredHistory]],
+    ) -> None:
         self._rows = rows
         self._warnings = warnings
         self._dismissed = dismissed
+        self._history = history
 
     def add(self, item: CatalogItem) -> None:
         self._rows.append(item)
@@ -100,8 +108,28 @@ class _Items:
     def dismiss_warning(self, warning_id: int, at: datetime) -> None:
         self._dismissed.setdefault(warning_id, at)
 
+    def save_direction(self, track: TrackItem, expected_version: int) -> bool:
+        stored = self.get(track.id)
+        if not isinstance(stored, TrackItem) or stored.direction_version != expected_version:
+            return False
+        self.save_details(track)
+        return True
+
+    def merge(self, merged: CatalogItem, part_ids: Sequence[str]) -> None:
+        """At the list place of the first part named; the parts and their warnings go."""
+        index = next(i for i, item in enumerate(self._rows) if item.id == part_ids[0])
+        self._rows.insert(index, merged)
+        self._rows[:] = [item for item in self._rows if item.id not in part_ids]
+        self._warnings[:] = [w for w in self._warnings if w.item_id not in part_ids]
+
+    def append_history(self, project_id: str, item_id: str, item_name: str, entry: HistoryEntry, at: datetime) -> None:
+        self._history.append((item_id, StoredHistory(item_name, at, entry)))
+
     def history(self, item_id: str) -> list[StoredHistory]:
-        return []
+        return [row for owner, row in reversed(self._history) if owner == item_id]
+
+    def copy_history(self, from_item_ids: Sequence[str], to_item_id: str) -> None:
+        self._history.extend([(to_item_id, row) for owner, row in list(self._history) if owner in from_item_ids])
 
 
 class InMemoryCatalogUnitOfWork:
@@ -111,14 +139,16 @@ class InMemoryCatalogUnitOfWork:
         self._items: list[CatalogItem] = []
         self._warnings: list[StoredWarning] = []
         self._dismissed: dict[int, datetime] = {}
+        self._history: list[tuple[str, StoredHistory]] = []
         self.projects = _Projects(self._projects)
-        self.items = _Items(self._items, self._warnings, self._dismissed)
+        self.items = _Items(self._items, self._warnings, self._dismissed, self._history)
 
     def __enter__(self) -> Self:
         self._projects.update(self._catalog.projects)
         self._items.extend(self._catalog.items)
         self._warnings.extend(self._catalog.warnings)
         self._dismissed.update(self._catalog.dismissed)
+        self._history.extend(self._catalog.history)
         return self
 
     def __exit__(
@@ -128,29 +158,35 @@ class InMemoryCatalogUnitOfWork:
         self._items.clear()
         self._warnings.clear()
         self._dismissed.clear()
+        self._history.clear()
 
     def commit(self) -> None:
         self._catalog.projects = dict(self._projects)
         self._catalog.items = list(self._items)
         self._catalog.warnings = list(self._warnings)
         self._catalog.dismissed = dict(self._dismissed)
+        self._catalog.history = list(self._history)
         self._catalog.commits += 1
 
 
 class InMemoryFileStore:
     def __init__(self, *, failing: bool = False) -> None:
         self.files: dict[str, bytes] = {}
+        self.calls = 0  # every read or write, so a test can say none was made
         self._failing = failing
 
     def keep_original(self, sha256: str, content: bytes) -> None:
+        self.calls += 1
         self._write(f"originals/{sha256}.gpx", content, keep_existing=True)
 
     def keep_canonical_points(self, track_id: str, direction_version: int, content: bytes) -> None:
+        self.calls += 1
         self._write(self._canonical_path(track_id, direction_version), content, keep_existing=False)
 
     def read_canonical_points(self, track_id: str, direction_version: int) -> bytes | CanonicalPointsMissing:
         assert track_id, "a track id names the folder of its canonical files"
         assert direction_version >= 1, "direction versions are numbered from 1"
+        self.calls += 1
         content = self.files.get(self._canonical_path(track_id, direction_version))
         return CanonicalPointsMissing() if content is None else content
 

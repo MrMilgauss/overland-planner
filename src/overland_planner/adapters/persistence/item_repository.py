@@ -35,6 +35,33 @@ class SqlAlchemyItemRepository:
         last = self._connection.execute(
             select(func.max(items.c.position)).where(items.c.project_id == item.project_id)
         ).scalar_one()
+        self._insert(item, (last or 0) + 1)
+
+    def merge(self, merged: CatalogItem, part_ids: Sequence[str]) -> None:
+        """The merged item takes the first part's position; the parts go with their warnings (cascade)."""
+        position = self._connection.execute(select(items.c.position).where(items.c.id == part_ids[0])).scalar_one()
+        self._connection.execute(items.delete().where(items.c.id.in_(part_ids)))
+        self._insert(merged, position)
+
+    def save_direction(self, track: TrackItem, expected_version: int) -> bool:
+        """One `UPDATE` guarded by the expected direction version, so a version moved meanwhile stores nothing."""
+        stored = self._connection.execute(
+            tracks.update()
+            .where(tracks.c.item_id == track.id, tracks.c.direction_version == expected_version)
+            .values(
+                direction_version=track.direction_version,
+                canonical_sha256=track.canonical_sha256,
+                entry_lat=track.entry.latitude,
+                entry_lon=track.entry.longitude,
+                exit_lat=track.exit.latitude,
+                exit_lon=track.exit.longitude,
+                elevation_gain_m=track.elevation_gain_m,
+                elevation_loss_m=track.elevation_loss_m,
+            )
+        )
+        return stored.rowcount == 1
+
+    def _insert(self, item: CatalogItem, position: int) -> None:
         self._connection.execute(
             items.insert().values(
                 id=item.id,
@@ -43,7 +70,7 @@ class SqlAlchemyItemRepository:
                 name=item.name,
                 included=item.included,
                 notes=item.notes,
-                position=(last or 0) + 1,
+                position=position,
             )
         )
         if isinstance(item, PoiItem):
