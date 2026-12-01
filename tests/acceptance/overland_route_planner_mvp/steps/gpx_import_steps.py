@@ -33,8 +33,10 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections.abc import Callable
 from typing import Any
 
+import httpx
 from pytest_bdd import given, parsers, then, when
 
 from tests.acceptance.overland_route_planner_mvp.steps.catalog_steps import create_project, require_success
@@ -96,6 +98,16 @@ DETAIL_FIELDS = {
 
 
 # ============================================================================================== what Marco reads
+def one_revision(old: int, new: int) -> bool:
+    """The delta rule of a change the route uses: the trip's revision is raised once."""
+    return new == old + 1
+
+
+def every_run_stale(old: tuple[tuple[int, bool], ...], new: tuple[tuple[int, bool], ...]) -> bool:
+    """The delta rule of a change the route uses: every run of the trip is out of date."""
+    return new == tuple((n, True) for n, _ in old)
+
+
 def place(name: str) -> Place:
     found = LOCAL_PLACES.get(name) or PLACES.get(name)
     assert found is not None, f"{name!r} is not a place of the scenarios"
@@ -159,6 +171,16 @@ def history_of(item: dict[str, Any]) -> list[dict[str, Any]]:
     return list(history)
 
 
+def climb_shown(item: dict[str, Any]) -> tuple[Any, Any]:
+    """The climb the details show: (gain, loss), both None for "n/a"."""
+    return field_of(item, "elevation_gain_m"), field_of(item, "elevation_loss_m")
+
+
+def assert_km_long(length_m: float, name: str, km: float) -> None:
+    shown = float(length_m) / 1000.0
+    assert abs(shown - km) <= KM_PRECISION, f"{name!r} is {shown:.2f} km long, not {km} km"
+
+
 def assert_near(point: dict[str, float] | None, name: str, what: str) -> None:
     assert point is not None, f"{what} has no point"
     where = place(name)
@@ -179,6 +201,14 @@ def assert_driven(item: dict[str, Any], entry_side: str, entry_height: str, exit
 
 
 # ============================================================================================== what Marco does
+def observed(world: PlannerWorld, act: Callable[[], httpx.Response]) -> httpx.Response:
+    """Marco's action, with what he reads of his trip captured just before and just after it."""
+    world.before = trip_state(world)
+    answer = world.note(act())
+    world.after = trip_state(world)
+    return answer
+
+
 def ensure_trip(world: PlannerWorld) -> None:
     if world.project_id is None:
         create_project(world, FIRST_TRIP)
@@ -189,9 +219,8 @@ def add_gpx_files(world: PlannerWorld, files: list[tuple[str, bytes]]) -> None:
     """Marco chooses the files in "Add a GPX file" (D375) and the planner answers what it added and refused (D387)."""
     ensure_trip(world)
     assert world.project_id is not None
-    world.before = trip_state(world)
-    answer = world.note(world.marco().import_track_files(world.project_id, files))
-    world.after = trip_state(world)
+    project_id = world.project_id
+    answer = observed(world, lambda: world.marco().import_track_files(project_id, files))
     world.scratch["uploaded"] = dict(files)
     if answer.status_code == 201 and isinstance(answer.json(), dict):
         body = answer.json()
@@ -248,42 +277,29 @@ def plan_the_route(world: PlannerWorld) -> None:
 
 def change_item(world: PlannerWorld, item_name: str, /, **fields: Any) -> None:
     """Marco saves the details dialog: one PATCH with the fields he changed (D399)."""
-    item_id = item_id_of(world, item_name)
-    world.before = trip_state(world)
-    world.note(world.marco().call("PATCH", f"/api/projects/{world.project_id}/items/{item_id}", json=fields))
-    world.after = trip_state(world)
+    path = f"/api/projects/{world.project_id}/items/{item_id_of(world, item_name)}"
+    observed(world, lambda: world.marco().call("PATCH", path, json=fields))
 
 
 def set_import_rules(world: PlannerWorld, **rules: Any) -> None:
     """Marco saves the trip settings dialog (D389)."""
     ensure_trip(world)
-    world.before = trip_state(world)
-    world.note(world.marco().update_project(str(world.project_id), **rules))
-    world.after = trip_state(world)
+    observed(world, lambda: world.marco().update_project(str(world.project_id), **rules))
 
 
 def reverse(world: PlannerWorld, name: str, direction_version: int | None = None) -> None:
     """Marco confirms "Reverse" in the reverse dialog, which showed the trail at `direction_version` (D395)."""
     if direction_version is None:
         direction_version = int(field_of(details(world, name), "direction_version"))
-    item_id = item_id_of(world, name)
-    world.before = trip_state(world)
-    world.note(
-        world.marco().call(
-            "POST",
-            f"/api/projects/{world.project_id}/items/{item_id}/reverse",
-            json={"direction_version": direction_version},
-        )
-    )
-    world.after = trip_state(world)
+    path = f"/api/projects/{world.project_id}/items/{item_id_of(world, name)}/reverse"
+    body = {"direction_version": direction_version}
+    observed(world, lambda: world.marco().call("POST", path, json=body))
 
 
 def merge(world: PlannerWorld, names: list[str]) -> None:
     """Marco ticks the parts in the Select bar, in this order, and confirms "Merge" (D396)."""
-    ids = [item_id_of(world, name) for name in names]
-    world.before = trip_state(world)
-    world.note(world.marco().call("POST", f"/api/projects/{world.project_id}/merges", json={"item_ids": ids}))
-    world.after = trip_state(world)
+    body = {"item_ids": [item_id_of(world, name) for name in names]}
+    observed(world, lambda: world.marco().call("POST", f"/api/projects/{world.project_id}/merges", json=body))
 
 
 def route(world: PlannerWorld) -> dict[str, Any]:
@@ -477,8 +493,8 @@ def then_trails_are_added(world: PlannerWorld, count: int, names: str) -> None:
         TRAILS_UNIVERSE,
         {
             "project.items": gained(*(("track", name, True, None) for name in wanted)),
-            "project.revision": lambda old, new: new == old + 1,  # one import, one revision (D387)
-            "project.stale_runs": lambda old, new: new == tuple((n, True) for n, _ in old),
+            "project.revision": one_revision,  # one import, one revision (D387)
+            "project.stale_runs": every_run_stale,
         },
     )
     added = world.scratch.get("added", {})
@@ -498,8 +514,7 @@ def then_he_is_told(world: PlannerWorld, message: str) -> None:
 )
 def then_both_parts_are_long(world: PlannerWorld, first: str, first_km: float, second: str, second_km: float) -> None:
     for name, km in ((first, first_km), (second, second_km)):
-        shown = float(world.item_named(name)["length_m"]) / 1000.0
-        assert abs(shown - km) <= KM_PRECISION, f"{name!r} is {shown:.2f} km long, not {km} km"
+        assert_km_long(world.item_named(name)["length_m"], name, km)
 
 
 @then(
@@ -514,8 +529,8 @@ def then_the_details_show_the_stats(
     world: PlannerWorld, name: str, km: float, gain: str, loss: str, hours: str, minutes: str
 ) -> None:
     item = details(world, name)
-    assert abs(float(item["length_m"]) / 1000.0 - km) <= KM_PRECISION, f"{name!r} is {item['length_m']} m long"
-    climb = (field_of(item, "elevation_gain_m"), field_of(item, "elevation_loss_m"))
+    assert_km_long(item["length_m"], name, km)
+    climb = climb_shown(item)
     assert all(isinstance(v, int | float) for v in climb), f"{name!r} shows a climb of {climb}"
     assert abs(climb[0] - whole(gain)) <= METRES_PRECISION and abs(climb[1] - whole(loss)) <= METRES_PRECISION, (
         f"{name!r} climbs +{climb[0]} / -{climb[1]} m, not +{gain} / -{loss} m"
@@ -530,8 +545,8 @@ def then_the_details_show_the_stats(
 )
 def then_the_details_show_no_climb(world: PlannerWorld, name: str, km: float) -> None:
     item = details(world, name)
-    assert abs(float(item["length_m"]) / 1000.0 - km) <= KM_PRECISION, f"{name!r} is {item['length_m']} m long"
-    climb = (field_of(item, "elevation_gain_m"), field_of(item, "elevation_loss_m"))
+    assert_km_long(item["length_m"], name, km)
+    climb = climb_shown(item)
     assert climb == (None, None), f"{name!r} shows a climb of {climb}, not n/a"
 
 
@@ -582,12 +597,11 @@ def then_one_trail_takes_the_place_of_the_parts(world: PlannerWorld, name: str, 
         TRAILS_UNIVERSE,
         {
             "project.items": lambda old, new: set(new) == (set(old) - parts) | {("track", name, True, None)},
-            "project.revision": lambda old, new: new == old + 1,
-            "project.stale_runs": lambda old, new: new == tuple((n, True) for n, _ in old),
+            "project.revision": one_revision,
+            "project.stale_runs": every_run_stale,
         },
     )
-    shown = float(world.item_named(name)["length_m"]) / 1000.0
-    assert abs(shown - km) <= KM_PRECISION, f"{name!r} is {shown:.2f} km long, not {km} km"
+    assert_km_long(world.item_named(name)["length_m"], name, km)
 
 
 @then(parsers.re(r'"(?P<name>[^"]+)" runs from (?P<entry>[A-Z][\w\' ]+?) to (?P<exit>[A-Z][\w\' ]+)'))
@@ -743,7 +757,7 @@ def then_the_route_is(world: PlannerWorld, state: str) -> None:
     stale = state == "out of date"
     expected: dict[str, Any] = {
         "project.stale_runs": lambda old, new: new == tuple((n, stale or s) for n, s in old),
-        "project.revision": (lambda old, new: new == old + 1) if stale else (lambda old, new: new == old),
+        "project.revision": one_revision if stale else (lambda old, new: new == old),
     }
     renamed = world.scratch.get("renamed") or {}
     if renamed:

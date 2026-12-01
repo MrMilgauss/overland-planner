@@ -40,19 +40,21 @@ from tests.acceptance.overland_route_planner_mvp.steps.gpx_import_steps import (
     TRAILS_UNIVERSE,
     add_named_files,
     assert_driven,
+    assert_km_long,
     assert_near,
+    climb_shown,
     details,
     ensure_corpus_item,
     ensure_trip,
     field_of,
     history_of,
+    observed,
     place,
     plan_day_trip,
     plan_the_route,
     reverse,
     route,
     stop_named,
-    trip_state,
     warnings_of,
 )
 from tests.acceptance.overland_route_planner_mvp.steps.map_steps import geometry_of, lines, props
@@ -94,9 +96,8 @@ def warning_id(world: PlannerWorld, name: str) -> str:
 
 
 def dismiss(world: PlannerWorld, identifier: str) -> None:
-    world.before = trip_state(world)
-    world.note(world.marco().call("POST", f"/api/projects/{world.project_id}/warnings/{identifier}/dismiss"))
-    world.after = trip_state(world)
+    path = f"/api/projects/{world.project_id}/warnings/{identifier}/dismiss"
+    observed(world, lambda: world.marco().call("POST", path))
 
 
 def the_planner(world: PlannerWorld) -> InProcessPlanner:
@@ -239,11 +240,8 @@ def when_marco_dismisses_the_warning(world: PlannerWorld, name: str) -> None:
 def when_marco_adds_a_place_north_of(world: PlannerWorld, name: str, metres: int, near: str) -> None:
     where = place(near)
     world.scratch["added"] = {}
-    world.before = trip_state(world)
-    world.note(
-        world.marco().add_poi(str(world.project_id), name, where.lat + metres / METRES_PER_DEGREE_LAT, where.lon)
-    )
-    world.after = trip_state(world)
+    lat = where.lat + metres / METRES_PER_DEGREE_LAT
+    observed(world, lambda: world.marco().add_poi(str(world.project_id), name, lat, where.lon))
 
 
 @when("he opens the map of the new run")
@@ -359,8 +357,7 @@ def then_it_is_added_without_a_warning(world: PlannerWorld, name: str) -> None:
 
 @then(parsers.re(r'"(?P<name>[^"]+)" is (?P<km>[\d.]+) km long, the jump included'), converters={"km": float})
 def then_it_is_long_with_the_jump(world: PlannerWorld, name: str, km: float) -> None:
-    shown = float(world.item_named(name)["length_m"]) / 1000.0
-    assert abs(shown - km) <= 0.05, f"{name!r} is {shown:.2f} km long, not {km} km"
+    assert_km_long(world.item_named(name)["length_m"], name, km)
 
 
 @then(
@@ -373,7 +370,7 @@ def then_the_single_point_details(world: PlannerWorld, name: str) -> None:
     item = details(world, name)
     assert item["length_m"] == 0, f"{name!r} is {item['length_m']} m long"
     assert item["entry"] == item["exit"], f"{name!r} starts at {item['entry']} and ends at {item['exit']}"
-    assert (field_of(item, "elevation_gain_m"), field_of(item, "elevation_loss_m")) == (None, None), "climb is not n/a"
+    assert climb_shown(item) == (None, None), "climb is not n/a"
     assert field_of(item, "loop") is False, f"{name!r} is labelled Loop"
 
 
