@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SYNTHETIC (DISTILL slices 07 and 08, D403): the Via del Sale from Limone Piemonte to Monesi in two segments of one track (a pause at the middle). Not a real recording. -->
+<gpx version="1.1" creator="overland-planner DISTILL fixture (slices 07/08, synthetic)" xmlns="http://www.topografix.com/GPX/1/1">
+  <trk>
+    <name>Via del Sale</name>
+    <trkseg>
+      <trkpt lat="44.202000" lon="7.576000"><ele>1010.0</ele></trkpt>
+      <trkpt lat="44.198239" lon="7.586821"><ele>1081.9</ele></trkpt>
+      <trkpt lat="44.194245" lon="7.593078"><ele>1153.6</ele></trkpt>
+      <trkpt lat="44.189821" lon="7.598906"><ele>1224.6</ele></trkpt>
+      <trkpt lat="44.184833" lon="7.604500"><ele>1294.7</ele></trkpt>
+      <trkpt lat="44.179237" lon="7.610094"><ele>1363.6</ele></trkpt>
+      <trkpt lat="44.173078" lon="7.615922"><ele>1431.0</ele></trkpt>
+      <trkpt lat="44.166489" lon="7.622179"><ele>1496.5</ele></trkpt>
+      <trkpt lat="44.159667" lon="7.629000"><ele>1560.0</ele></trkpt>
+      <trkpt lat="44.152844" lon="7.636429"><ele>1621.1</ele></trkpt>
+      <trkpt lat="44.146255" lon="7.644422"><ele>1679.6</ele></trkpt>
+      <trkpt lat="44.140096" lon="7.652844"><ele>1735.3</ele></trkpt>
+    </trkseg>
+    <trkseg>
+      <trkpt lat="44.134500" lon="7.661500"><ele>1787.8</ele></trkpt>
+      <trkpt lat="44.129513" lon="7.670156"><ele>1837.0</ele></trkpt>
+      <trkpt lat="44.125088" lon="7.678578"><ele>1882.7</ele></trkpt>
+      <trkpt lat="44.121094" lon="7.686571"><ele>1924.6</ele></trkpt>
+      <trkpt lat="44.117333" lon="7.694000"><ele>1962.6</ele></trkpt>
+      <trkpt lat="44.113572" lon="7.700821"><ele>1996.6</ele></trkpt>
+      <trkpt lat="44.109578" lon="7.707078"><ele>2026.3</ele></trkpt>
+      <trkpt lat="44.105154" lon="7.712906"><ele>2051.6</ele></trkpt>
+      <trkpt lat="44.100167" lon="7.718500"><ele>2072.5</ele></trkpt>
+      <trkpt lat="44.094571" lon="7.724094"><ele>2088.9</ele></trkpt>
+      <trkpt lat="44.088412" lon="7.729922"><ele>2100.6</ele></trkpt>
+      <trkpt lat="44.081822" lon="7.736179"><ele>2107.6</ele></trkpt>
+      <trkpt lat="44.075000" lon="7.747000"><ele>2110.0</ele></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

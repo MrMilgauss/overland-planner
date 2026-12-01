@@ -1,6 +1,6 @@
 // Slice 07, real GPX import with trustworthy stats (US-11a, US-11b, US-12): the @ui scenarios of
 // tests/acceptance/overland_route_planner_mvp/slice-07-real-gpx-import.feature, one test per scenario, named after it
-// (DISTILL D403-D410). DELIVER step 16-07 wrote the bodies of the screens' tests; the others stay `test.fixme` until 16-08 or 16-09;
+// (DISTILL D403-D410). DELIVER step 16-07 wrote the bodies of the screens' tests; 16-08 those of Merge, the trip settings, own durations and visits;
 // the Gherkin lines are kept in each body as the plan.
 //
 // Runs in CI job 7 on chromium (Desktop Chrome; 1440 x 900 set per test) and webkit-iphone14 (390 px) against the
@@ -17,19 +17,30 @@
 // Files: the synthetic corpus of slices 07/08 (`steps/gpx_corpus.py`, D403), never the owner's files. DELIVER writes
 // them for the browser from the same builders (or commits the few the specs need under tests/e2e/fixtures/) and seeds
 // the trip through `page.request`, as trip-grid.spec.ts.
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { serveTheBaseMap } from "./blankTile";
 import {
+  AT_LAPTOP,
   AT_PHONE,
   ROW_HEIGHT_PX,
+  anchorAt,
   gpxPath,
   openDetails,
+  openRoute,
   openTrip,
+  planFromPage,
+  planOnce,
   rowHeights,
   seedTrip,
+  tripList,
 } from "./slices0708";
 
 const ASSIETTA = "Strada dell'Assietta";
+const SALE_1 = "Via del Sale · part 1";
+const SALE_2 = "Via del Sale · part 2";
+const HOME = "Casa Marco, Torino";
+const tools = (page: Page): Locator =>
+  page.getByRole("group", { name: "Trip list tools" });
 const LOMBARDA_JUMP =
   "jump of 14.8 km between points 214 and 215 - length includes this jump; fix the file and re-import";
 
@@ -128,41 +139,233 @@ test("On a phone the details of a trail fit the screen", async ({
   expect(sideways).toEqual([0, 0]);
 });
 
-test.fixme("Merge waits in the Select bar and lists the parts in the order of the file", async () => {
+test("Merge waits in the Select bar and lists the parts in the order of the file", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  test.skip(testInfo.project.name !== "chromium", "a desktop browser");
+  await serveTheBaseMap(page, testInfo);
   // Given the trip TRIP with the two parts of "via-del-sale.gpx" is open in Marco's desktop browser
+  const trip = await seedTrip(page, testInfo, ["via-del-sale.gpx"]);
+  await openTrip(page, trip);
   // When he ticks "Via del Sale · part 2" and then "Via del Sale · part 1" and chooses "Merge"
+  await page.getByRole("button", { name: "Select" }).click();
+  const merge = tools(page).getByRole("button", { name: "Merge" });
+  await expect(merge).toBeDisabled();
+  await page.getByRole("checkbox", { name: `Select ${SALE_2}` }).check();
+  await expect(merge).toBeDisabled();
+  await page.getByRole("checkbox", { name: `Select ${SALE_1}` }).check();
+  // (the bulk bar with Merge and the header with the settings button each stay one line at 390 px, no sideways scroll)
+  await page.setViewportSize(AT_PHONE);
+  expect(Math.round((await tools(page).boundingBox())!.height)).toBe(40);
+  for (const control of [merge, page.getByRole("button", { name: "Done" })])
+    await expect(control).toBeInViewport();
+  const settings = page.getByRole("button", { name: "Trip settings" });
+  const add = page.getByRole("button", { name: "Add", exact: true });
+  expect(Math.round((await settings.boundingBox())!.y)).toBe(
+    Math.round((await add.boundingBox())!.y),
+  );
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+  await page.setViewportSize(AT_LAPTOP);
+  await merge.click();
   // Then the dialog lists "Via del Sale · part 1" before "Via del Sale · part 2" and says "One trail, joined in the
   //   order of the file"
+  const dialog = page.getByRole("dialog", {
+    name: "Merge 2 parts into one trail",
+  });
+  await expect(dialog.getByRole("listitem")).toHaveText([
+    new RegExp(`^${SALE_1}`),
+    new RegExp(`^${SALE_2}`),
+  ]);
+  await expect(dialog).toContainText(
+    "One trail, joined in the order of the file",
+  );
   // And after "Merge" the trip list shows one row "Via del Sale"
+  await dialog.getByRole("button", { name: "Merge" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(tripList(page).getByRole("listitem")).toHaveCount(1);
+  await expect(
+    tripList(page).getByRole("button", { name: "Via del Sale", exact: true }),
+  ).toBeVisible();
 });
 
-test.fixme("A refused merge is told inside the dialog", async () => {
+test("A refused merge is told inside the dialog", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  test.skip(testInfo.project.name !== "chromium", "a desktop browser");
+  await serveTheBaseMap(page, testInfo);
   // Given the trip TRIP with "Via del Sale · part 1" and "Strada dell'Assietta" is open in Marco's desktop browser
+  const trip = await seedTrip(page, testInfo, [
+    "via-del-sale.gpx",
+    "assietta.gpx",
+  ]);
+  await openTrip(page, trip);
+  const before = await tripList(page).getByRole("listitem").allTextContents();
   // When he ticks both and chooses "Merge"
+  await page.getByRole("button", { name: "Select" }).click();
+  await page.getByRole("checkbox", { name: `Select ${SALE_1}` }).check();
+  await page.getByRole("checkbox", { name: `Select ${ASSIETTA}` }).check();
+  await tools(page).getByRole("button", { name: "Merge" }).click();
   // Then the dialog says "Only segments of the same file can be merged"
+  const dialog = page.getByRole("dialog", { name: "Can't merge these" });
+  await expect(dialog).toContainText(
+    "Only segments of the same file can be merged",
+  );
   // And the trip list is unchanged
+  await dialog.getByRole("button", { name: "OK" }).click();
+  await expect(dialog).toBeHidden();
+  expect(await tripList(page).getByRole("listitem").allTextContents()).toEqual(
+    before,
+  );
 });
 
-test.fixme("Marco sets the loop distance and the gap warning in the trip settings", async () => {
-  // Given the trip TRIP is open in Marco's desktop browser
+test("Marco sets the loop distance and the gap warning in the trip settings", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  test.skip(testInfo.project.name !== "chromium", "a desktop browser");
+  await serveTheBaseMap(page, testInfo);
+  // Given the trip TRIP is open in Marco's desktop browser (with an up-to-date route)
+  const trip = await seedTrip(
+    page,
+    testInfo,
+    ["assietta.gpx"],
+    [[HOME, 45.0703, 7.6869]],
+  );
+  await anchorAt(page, trip, HOME);
+  await planOnce(page, trip);
+  await openRoute(page, trip);
+  await page.getByRole("button", { name: "Edit trip" }).click();
   // When he opens the trip settings and sets the loop distance to 100 m and the gap warning to 2 km
+  await page.getByRole("button", { name: "Trip settings" }).click();
+  let settings = page.getByRole("dialog", { name: "Trip settings" });
+  await settings
+    .getByLabel(/^A trail is a loop when its ends are within/)
+    .fill("100");
+  await settings
+    .getByLabel(/^Warn about a gap between points longer than/)
+    .fill("2");
+  await settings.getByRole("button", { name: "Save" }).click();
+  await expect(settings).toBeHidden();
   // Then the trip settings show off-road speed 15 km/h, loop distance 100 m and gap warning 2 km, each with its
   //   one-line explanation
+  await page.getByRole("button", { name: "Trip settings" }).click();
+  settings = page.getByRole("dialog", { name: "Trip settings" });
+  const speed = settings.getByLabel(/^Off-road speed/);
+  const loop = settings.getByLabel(
+    /^A trail is a loop when its ends are within/,
+  );
+  const gap = settings.getByLabel(
+    /^Warn about a gap between points longer than/,
+  );
+  await expect(speed).toHaveValue("15");
+  await expect(loop).toHaveValue("100");
+  await expect(gap).toHaveValue("2");
+  await expect(speed).toHaveAccessibleDescription(
+    "Default 15 km/h. Sets the estimate of every trail.",
+  );
+  await expect(loop).toHaveAccessibleDescription(
+    "Default 200 m. 0 trails are loops now.",
+  );
+  await expect(gap).toHaveAccessibleDescription(
+    "Default 5 km. Checked when a file is added.",
+  );
+  await settings.getByRole("button", { name: "Cancel" }).click();
   // And the route is not marked Out of date
+  await expect(page.locator("[data-plan-state]")).not.toHaveText(/Out of date/);
 });
 
-test.fixme("Marco edits a trail in its details and the itinerary marks his own duration", async () => {
+test("Marco edits a trail in its details and the itinerary marks his own duration", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(240_000);
+  test.skip(testInfo.project.name !== "chromium", "a desktop browser");
+  await serveTheBaseMap(page, testInfo);
   // Given the day trip TRIP with "Strada dell'Assietta" has an up-to-date route in Marco's desktop browser
+  const trip = await seedTrip(
+    page,
+    testInfo,
+    ["assietta.gpx"],
+    [[HOME, 45.0703, 7.6869]],
+  );
+  await anchorAt(page, trip, HOME);
+  await planOnce(page, trip);
+  await openRoute(page, trip);
+  await page.getByRole("button", { name: "Edit trip" }).click();
   // When he opens the details of "Strada dell'Assietta", sets difficulty "4 Very hard", the note "ford at km 12" and
   //   the duration "3:00", and saves
+  let details = await openDetails(page, ASSIETTA);
+  await details.getByLabel("Difficulty").selectOption({ label: "4 Very hard" });
+  await details.getByLabel("Notes").fill("ford at km 12");
+  await details.getByLabel("My duration").fill("3:00");
+  await details.getByRole("button", { name: "Save" }).click();
+  await expect(details).toBeHidden();
   // Then the details read "3h00, set by you; estimate 2h17"
+  details = await openDetails(page, ASSIETTA);
+  await expect(details).toContainText("3h00, set by you; estimate 2h17");
+  await details.getByRole("button", { name: "Cancel" }).click();
+  await expect(details).toBeHidden();
   // And the route is marked Out of date
+  await expect(page.locator("[data-plan-state]")).toHaveText(/Out of date/);
   // And after he plans the route the itinerary shows "Strada dell'Assietta" with 3h00 marked "set by you"
+  await planFromPage(page);
+  await expect(
+    page
+      .getByRole("list", { name: "Itinerary" })
+      .getByRole("listitem")
+      .filter({ hasText: ASSIETTA }),
+  ).toContainText("3h00 off-road, set by you");
 });
 
-test.fixme("A place's visit time shows on its stop and in the totals", async () => {
+test("A place's visit time shows on its stop and in the totals", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(240_000);
+  test.skip(testInfo.project.name !== "chromium", "a desktop browser");
+  await serveTheBaseMap(page, testInfo);
   // Given the day trip TRIP with "Briancon" has an up-to-date route in Marco's desktop browser
+  const trip = await seedTrip(
+    page,
+    testInfo,
+    [],
+    [
+      [HOME, 45.0703, 7.6869],
+      ["Briancon", 44.899, 6.643],
+    ],
+  );
+  await anchorAt(page, trip, HOME);
+  await planOnce(page, trip);
+  await openRoute(page, trip);
+  const totals = page.getByLabel("Totals");
+  const before = await totals.locator(".total").last().textContent();
   // When he sets a visit of "2:00" in the details of "Briancon" and plans the route
+  await page.getByRole("button", { name: "Edit trip" }).click();
+  const details = await openDetails(page, "Briancon");
+  await details.getByLabel("Visit time").fill("2:00");
+  await details.getByRole("button", { name: "Save" }).click();
+  await expect(details).toBeHidden();
+  await planFromPage(page);
   // Then the stop "Briancon" shows "visit 2h00"
+  await expect(
+    page
+      .getByRole("list", { name: "Itinerary" })
+      .getByRole("listitem")
+      .filter({ hasText: "Briancon" }),
+  ).toContainText("visit 2h00");
   // And the totals line shows "stops 2h00" and a total that includes it
+  await expect(page.getByText("The total includes stops 2h00")).toBeVisible();
+  const minutes = (text: string | null): number => {
+    const [h, m] = (text ?? "").split("h").map(Number);
+    return h * 60 + m;
+  };
+  await expect
+    .poll(async () =>
+      minutes(await totals.locator(".total").last().textContent()),
+    )
+    .toBe(minutes(before) + 120);
 });

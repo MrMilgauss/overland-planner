@@ -116,3 +116,52 @@ export async function openReverse(page: Page, name: string): Promise<Locator> {
   await expect(reverse).toBeVisible();
   return reverse;
 }
+
+/** `name` as the trip's Start and End, through the planner's own API. */
+export async function anchorAt(
+  page: Page,
+  trip: Seeded,
+  name: string,
+): Promise<void> {
+  const answer = await page.request.put(`/api/projects/${trip.id}/anchors`, {
+    data: { start_item_id: trip.ids[name], end_item_id: trip.ids[name] },
+  });
+  expect(answer.ok()).toBe(true);
+}
+
+/** One plan more, made by the planner (the offline road map) and waited for. */
+export async function planOnce(page: Page, trip: Seeded): Promise<void> {
+  const accepted = await page.request.post(
+    `/api/projects/${trip.id}/plan-runs`,
+  );
+  expect(accepted.status()).toBe(202);
+  const { job_id: jobId } = (await accepted.json()) as { job_id: string };
+  await expect
+    .poll(
+      async () =>
+        (
+          (await (
+            await page.request.get(`/api/plan-jobs/${jobId}`)
+          ).json()) as {
+            state: string;
+          }
+        ).state,
+      { timeout: 120_000, message: "the planner's job ends" },
+    )
+    .toBe("done");
+}
+
+/** The trip with an up-to-date route opens on Your route. */
+export async function openRoute(page: Page, trip: Seeded): Promise<void> {
+  await page.setViewportSize(AT_LAPTOP);
+  await page.goto(`/#/projects/${trip.id}`);
+  await expect(page.getByRole("button", { name: "Edit trip" })).toBeVisible();
+}
+
+/** "Edit trip", then "Plan the route", and Your route again. */
+export async function planFromPage(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Plan the route" }).click();
+  await expect(page.getByRole("button", { name: "Edit trip" })).toBeVisible({
+    timeout: 120_000,
+  });
+}

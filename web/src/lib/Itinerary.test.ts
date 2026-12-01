@@ -206,4 +206,26 @@ describe('Itinerary', () => {
 
     expect(scrolled).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
   });
+  it('marks the off-road time of a trail with an own duration "set by you", and no other step', () => {
+    render(Itinerary, { props: { stops: [casa, assietta, retrace, home], own: [2] } });
+
+    const [first, second, third] = rows();
+    expect(second).toContain('Trail 34.0 km, 1h12 off-road, set by you');
+    expect(third).not.toContain('set by you');
+    expect(first).not.toContain('set by you');
+  });
+
+  it.each([
+    [7_200, 'Place, visit 2h00'],
+    [2_700, 'Place, visit 0h45'],
+  ])('shows a place with a visit of %i s as "%s"; none without one', (seconds, text) => {
+    render(Itinerary, {
+      props: { stops: [{ ...casa, visit_s: 0 }, { ...briancon, visit_s: seconds }, home] },
+    });
+
+    const [first, second, third] = rows();
+    expect(second).toContain(text);
+    expect(first).not.toContain('visit');
+    expect(third).not.toContain('visit');
+  });
 });

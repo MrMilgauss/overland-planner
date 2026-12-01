@@ -10,7 +10,16 @@ export interface Project {
   name: string;
   /** Absent in an answer older than the objective. */
   objective?: Objective;
+  /** The trip settings (D389, D409); the screen says "gap warning" for `jump_threshold_km`. */
+  offroad_speed_kmh?: number;
+  loop_distance_m?: number;
+  jump_threshold_km?: number;
 }
+
+/** The trip settings changed in one PATCH: only the ones Marco changed. */
+export type TripSettings = Partial<
+  Pick<Project, 'offroad_speed_kmh' | 'loop_distance_m' | 'jump_threshold_km'>
+>;
 
 export interface Point {
   lat: number;
@@ -141,6 +150,8 @@ export interface PlanStop {
   reason?: string | null;
   leg_confidence?: RoadLevel | null;
   leg_reason?: string | null;
+  /** A place's visit (0 at the Start and the End), null on a trail or a retrace; absent before visits (D392). */
+  visit_s?: number | null;
 }
 
 /** The plan's road, off-road and total driving (FR-6.2), unrounded: rounding is the web's. */
@@ -151,6 +162,8 @@ export interface PlanTotals {
   offroad_s: number;
   total_km: number;
   total_s: number;
+  /** The time at the places, included in `total_s`; absent or 0 before visits (D392). */
+  stop_s?: number;
 }
 
 /** One item of the trip as a plan run considered it (D331): `positions` are its 1-based itinerary rows. */
@@ -171,6 +184,14 @@ export interface PlanReport {
   items?: string[];
   considered?: ConsideredItem[] | null;
   unconfirmed_legs?: number | null;
+  /** The open import warnings of the items in the plan (D394); null on a report stored before slices 07 and 08. */
+  warnings?: RunWarning[] | null;
+}
+
+export interface RunWarning {
+  item_id: string;
+  name: string;
+  text: string;
 }
 
 export interface PlanRun {
@@ -363,6 +384,24 @@ export function createProject(name: string): Promise<Project> {
 
 export function openProject(projectId: string): Promise<Project> {
   return call(`/api/projects/${encodeURIComponent(projectId)}`, {}, 'Could not open the project.');
+}
+
+/** Changes the trip settings; the planner answers the project, or refuses in the rule's own words. */
+export function changeTripSettings(projectId: string, change: TripSettings): Promise<Project> {
+  return call(
+    `/api/projects/${encodeURIComponent(projectId)}`,
+    json('PATCH', change),
+    GENERIC_WRITE_FAILURE,
+  );
+}
+
+/** Merges trails of one file into one (201, the merged trail); a refusal comes in the planner's own words. */
+export function mergeTracks(projectId: string, itemIds: string[]): Promise<Item> {
+  return call(
+    `/api/projects/${encodeURIComponent(projectId)}/merges`,
+    json('POST', { item_ids: itemIds }),
+    GENERIC_WRITE_FAILURE,
+  );
 }
 
 /** Changes the project's objective; the planner answers the project as it now is. */

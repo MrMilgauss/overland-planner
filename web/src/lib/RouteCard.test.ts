@@ -266,4 +266,32 @@ describe('RouteCard', () => {
 
     expect(screen.queryByText(/The plan stopped/)).not.toBeInTheDocument();
   });
+  it.each([
+    [7_200, 'The total includes stops 2h00'],
+    [4_500, 'The total includes stops 1h15'],
+  ])('says the total includes the stops when they take %i s', (stopS, line) => {
+    render(RouteCard, {
+      props: {
+        run: run(false, { totals: { ...TOTALS, stop_s: stopS } }),
+        look: ready,
+        exportUrl: '/x',
+        onedit: () => {},
+      },
+    });
+
+    expect(screen.getByText(line)).toBeInTheDocument();
+  });
+
+  it.each([[0], [undefined]])('says nothing of stops when they take %s s', (stopS) => {
+    render(RouteCard, {
+      props: {
+        run: run(false, { totals: { ...TOTALS, stop_s: stopS } }),
+        look: ready,
+        exportUrl: '/x',
+        onedit: () => {},
+      },
+    });
+
+    expect(screen.queryByText(/includes stops/)).toBeNull();
+  });
 });

@@ -1,6 +1,6 @@
 // Slice 08, backwards and broken trail data fixed or flagged (US-13, US-14): the @ui scenarios of
 // tests/acceptance/overland_route_planner_mvp/slice-08-input-data-hygiene.feature, one test per scenario, named after
-// it (DISTILL D403-D410). DELIVER step 16-07 wrote the bodies of the screens' tests; the others stay `test.fixme` until 16-08 or 16-09;
+// it (DISTILL D403-D410). DELIVER step 16-07 wrote the bodies of the screens' tests; 16-08 that of Your route's Warnings;
 // the Gherkin lines are kept in each body as the plan.
 //
 // Runs in CI job 7 on chromium (Desktop Chrome; 1440 x 900 set per test) and webkit-iphone14 (390 px) against the
@@ -20,9 +20,12 @@ import { expect, test, type Page } from "@playwright/test";
 import { serveTheBaseMap } from "./blankTile";
 import {
   ROW_HEIGHT_PX,
+  anchorAt,
   openDetails,
   openReverse,
+  openRoute,
   openTrip,
+  planOnce,
   rowOf,
   seedTrip,
 } from "./slices0708";
@@ -198,9 +201,33 @@ test("A place added next to another closes the Add dialog and its row shows the 
   ).toBeVisible();
 });
 
-test.fixme("Your route lists its warnings, and shows no Warnings section when there are none", async () => {
+test("Your route lists its warnings, and shows no Warnings section when there are none", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(240_000);
+  test.skip(testInfo.project.name !== "chromium", "a desktop browser");
+  await serveTheBaseMap(page, testInfo);
   // Given the day trip TRIP with "Colle della Lombarda" has an up-to-date route in Marco's desktop browser
+  const home: [string, number, number][] = [
+    ["Casa Marco, Torino", 45.0703, 7.6869],
+  ];
+  const trip = await seedTrip(page, testInfo, ["lombarda-glitch.gpx"], home);
+  await anchorAt(page, trip, "Casa Marco, Torino");
+  await planOnce(page, trip);
+  await openRoute(page, trip);
   // When he reads Your route
+  const warnings = page.getByRole("group", { name: "Warnings" });
+  await expect(warnings).toBeVisible();
+  await warnings.locator("summary").click();
   // Then the Warnings section shows "Colle della Lombarda: " + LOMBARDA_JUMP
+  await expect(warnings.getByRole("listitem")).toHaveText([
+    `Colle della Lombarda: ${LOMBARDA_JUMP}`,
+  ]);
   // And a route of a trip without warnings shows no Warnings section
+  const clean = await seedTrip(page, testInfo, ["assietta.gpx"], home);
+  await anchorAt(page, clean, "Casa Marco, Torino");
+  await planOnce(page, clean);
+  await openRoute(page, clean);
+  await expect(page.getByLabel("Totals")).toBeVisible();
+  await expect(warnings).toHaveCount(0);
 });

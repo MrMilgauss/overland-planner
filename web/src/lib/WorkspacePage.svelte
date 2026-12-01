@@ -8,17 +8,21 @@
   import { alertTextOutside, newlyOutside } from './coverageAlerts';
   import PlanPanel from './PlanPanel.svelte';
   import TripList from './TripList.svelte';
+  import TripIcons from './TripIcons.svelte';
   import TrackDetailsDialog from './TrackDetailsDialog.svelte';
   import PlaceDetailsDialog from './PlaceDetailsDialog.svelte';
   import TripMap from './TripMap.svelte';
+  import TripSettingsDialog from './TripSettingsDialog.svelte';
   import { keepsPolling, plannedText, POLL_MS } from './roadMapView';
   import {
     addPlace,
     changeItem,
+    changeTripSettings,
     dismissWarning,
     failureText,
     importTracks,
     listItems,
+    mergeTracks,
     openProject,
     readCoverage,
     readMapConfig,
@@ -36,6 +40,7 @@
     type Item,
     type Project,
     type TripCoverage,
+    type TripSettings,
   } from './api';
 
   let { projectId }: { projectId: string } = $props();
@@ -200,6 +205,22 @@
     changed().catch((error: unknown) => (problem = failureText(error)));
   }
 
+  /** Merged trails replace their parts: the list, the coverage and the panel's runs follow; a refusal rejects to the
+   * merge dialog, which tells it. */
+  async function merge(itemIds: string[]): Promise<void> {
+    await mergeTracks(projectId, itemIds);
+    await changed();
+  }
+
+  /** The trip settings dialog is open (from the settings button beside Add). */
+  let settingsOpen = $state(false);
+
+  /** The planner's project after the change; a refusal rejects to the dialog. The loop labels may change: read again. */
+  async function saveSettings(change: TripSettings): Promise<void> {
+    project = await changeTripSettings(projectId, change);
+    await changed();
+  }
+
   /** The item whose details dialog is open (from its row's name, D399). */
   let opened = $state<Item | undefined>();
 
@@ -330,10 +351,28 @@
     onremove={removeFromTrip}
     onswitch={switchItem}
     onmany={switchMany}
+    onmerge={merge}
     onopen={(item) => (opened = item)}
   >
-    <AddDialog onupload={upload} onplace={typedPlace} {placeSearch} />
+    <span class="header-tools">
+      <button
+        type="button"
+        class="settings"
+        aria-label="Trip settings"
+        title="Trip settings"
+        onclick={() => (settingsOpen = true)}><TripIcons name="settings" /></button
+      >
+      <AddDialog onupload={upload} onplace={typedPlace} {placeSearch} />
+    </span>
   </TripList>
+  {#if settingsOpen && project}
+    <TripSettingsDialog
+      {project}
+      loops={items.filter((i) => i.type === 'track' && i.loop === true).length}
+      save={saveSettings}
+      onclose={() => (settingsOpen = false)}
+    />
+  {/if}
   {#if opened}
     {@const id = opened.id}
     {#key id}
@@ -404,6 +443,18 @@
   }
   .warning span {
     flex: 1 1 12rem;
+  }
+  .header-tools {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .settings {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.75rem;
+    padding: 0;
   }
   .switch {
     display: flex;

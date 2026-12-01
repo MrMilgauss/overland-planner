@@ -92,6 +92,9 @@
         <dd>{durationText(totals.offroad_s)}</dd>
       </div>
     </dl>
+    {#if totals.stop_s}
+      <p class="stops">The total includes stops {durationText(totals.stop_s)}</p>
+    {/if}
   {/if}
   <div class="actions">
     {#if planOffered}
@@ -105,6 +108,11 @@
 </div>
 
 <style>
+  .stops {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
   .card {
     display: grid;
     gap: var(--space-3);

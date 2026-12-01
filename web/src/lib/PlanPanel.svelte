@@ -18,6 +18,7 @@
   import PhaseSteps from './PhaseSteps.svelte';
   import RouteCard from './RouteCard.svelte';
   import RunDetails from './RunDetails.svelte';
+  import RunWarnings from './RunWarnings.svelte';
   import StatusBadge from './StatusBadge.svelte';
   import { lookingUpLine, planState, unreachableLine, type LookUpCounts } from './planState';
   import { tripPhase, type TripPhase } from './tripPhase';
@@ -352,6 +353,16 @@
       stopWatching();
     };
   });
+
+  /** The itinerary rows of the trails that have Marco's own duration (D392), from what the run considered. */
+  function ownPositions(run: PlanRunDetail): number[] {
+    const own = new Set(
+      (items ?? []).filter((i) => i.duration_override_min != null).map((i) => i.id),
+    );
+    return (run.report?.considered ?? [])
+      .filter((row) => own.has(row.item_id))
+      .flatMap((row) => row.positions);
+  }
 </script>
 
 {#snippet outsideTheRoadMap(run: PlanRunDetail)}
@@ -452,7 +463,13 @@
         onplan={() => calculate()}
         stoppedWithoutRun={jobStopped}
       />
-      <Itinerary stops={readyRun.stops} selected={selectedStop} onselect={onselectstop} />
+      <Itinerary
+        stops={readyRun.stops}
+        own={ownPositions(readyRun)}
+        selected={selectedStop}
+        onselect={onselectstop}
+      />
+      <RunWarnings warnings={readyRun.report?.warnings} />
       {#if !failedRun}
         <ConsideredList run={readyRun} />
       {/if}

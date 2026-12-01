@@ -5,11 +5,13 @@
   // anchors call takes both ids, so a disc chosen while the other is not yet chosen is kept here, drawn half filled,
   // and sent once both are (a project that has the other saved sends the new one with it). The toolbar is one line:
   // the filter (All, Trails, Places) with counts, "N of M in plan" and Select; in Select mode the bulk bar takes the
-  // same line. A refusal of a change is told on one alert line under the toolbar, naming the item, so no row grows.
+  // same line, with Merge for 2 or more ticked trails (D399; places are not counted; the merge dialog opens from
+  // here). A refusal of a change is told on one alert line under the toolbar, naming the item, so no row grows.
   // Read-only while the trip is planned: no row button, no Select. The bar counts and sends only the ticked items that
   // are still in the list and not an anchor; the focus never stays on a control that goes away.
   import { tick, type Snippet } from 'svelte';
   import TripRow from './TripRow.svelte';
+  import MergeDialog from './MergeDialog.svelte';
   import { failureText, type Item } from './api';
 
   type Role = 'start' | 'end';
@@ -22,6 +24,7 @@
     onremove,
     onswitch,
     onmany,
+    onmerge,
     onopen,
     children,
   }: {
@@ -39,6 +42,8 @@
     onswitch?: (item: Item, included: boolean) => Promise<void>;
     /** The same for the ticked items at once (their ids in list order). */
     onmany?: (itemIds: string[], included: boolean) => Promise<void>;
+    /** Merges trails of one file, their ids in the order of the file; rejects with the planner's refusal (D399). */
+    onmerge?: (itemIds: string[]) => Promise<void>;
     /** Opens an item's details from its name (D399); not while read-only. */
     onopen?: (item: Item) => void;
     /** What stands beside the heading (the Add control). */
@@ -79,6 +84,10 @@
     items.filter((i) => !isAnchor(i) && ticked.includes(i.id)).map((i) => i.id),
   ); // in list order
   const barIdle = $derived(sending || tickedIds.length === 0); // nothing the bar can send now
+  const tickedTrails = $derived(
+    items.filter((i) => i.type === 'track' && tickedIds.includes(i.id)),
+  );
+  let merging = $state<Item[] | undefined>(); // the trails in the merge dialog while it is open
 
   $effect(() => {
     // A ticked item removed meanwhile, or become an anchor, is forgotten: it does not come back ticked.
@@ -197,6 +206,13 @@
   <div class="tools" role="group" aria-label="Trip list tools">
     {#if selecting && !readonly}
       <span class="selected">{outcome || `${tickedIds.length} selected`}</span>
+      {#if onmerge}
+        <button
+          type="button"
+          disabled={sending || tickedTrails.length < 2}
+          onclick={() => (merging = tickedTrails)}>Merge</button
+        >
+      {/if}
       <button type="button" disabled={barIdle} onclick={() => sendTicked(false)}>Exclude</button>
       <button type="button" disabled={barIdle} onclick={() => sendTicked(true)}>Include</button>
       <button type="button" bind:this={doneButton} onclick={done}>Done</button>
@@ -236,6 +252,16 @@
       />
     {/each}
   </ul>
+{/if}
+{#if merging && onmerge}
+  <MergeDialog
+    parts={merging}
+    onmerge={async (ids) => {
+      await onmerge(ids);
+      ticked = [];
+    }}
+    onclose={() => (merging = undefined)}
+  />
 {/if}
 
 <style>
@@ -318,6 +344,9 @@
   }
   .selected {
     flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-weight: 600;
   }
   .alert {

@@ -2,9 +2,10 @@
   // The stops of a plan run as steps, in order (FR-6.1, D286): each a button (44 px) with the stop's number as the map
   // has it (the itinerary position + 1; S and E for the Start and the End), the name, the type word (Trail, Place; a
   // retrace reads 'Back the same way' and keeps the planner's reason), the road leg, a trail's length and off-road
-  // time, and the Unconfirmed warning of a reason. The cumulative km and the entry and exit coordinates are in the
-  // step's title, and in the GPX. A run stored before the per-stop columns shows only what it has. The page holds the
-  // selected stop: a press tells it, and a stop picked on the map scrolls its step into view.
+  // time ("set by you" when it is Marco's own), a place's visit, and the Unconfirmed warning of a reason. The
+  // cumulative km and the entry and exit coordinates are in the step's title, and in the GPX. A run stored before the
+  // per-stop columns shows only what it has. The page holds the selected stop: a press tells it, and a stop picked on
+  // the map scrolls its step into view.
   import type { PlanStop, Point } from './api';
   import { durationText } from './duration';
   import { legKmText } from './legKm';
@@ -12,9 +13,12 @@
   let {
     stops,
     selected = undefined,
+    own = [],
     onselect,
   }: {
     stops: PlanStop[];
+    /** The positions (1-based) of the trails driven in Marco's own duration: marked "set by you" (D392). */
+    own?: number[];
     selected?: number | undefined;
     onselect?: (stop: number) => void;
   } = $props();
@@ -78,7 +82,11 @@
         <span class="disc">{disc(position)}</span>
         <span class="body">
           <span class="name">{stop.name}</span>
-          <span class="type">{TYPE_TEXTS[stop.type]}</span>
+          <span class="type"
+            >{TYPE_TEXTS[stop.type]}{#if stop.visit_s}, visit {durationText(
+                stop.visit_s,
+              )}{/if}</span
+          >
           {#if stop.type === 'retrace'}
             <span class="line unconfirmed">Unconfirmed: {stop.reason}</span>
             {#if stop.track_km != null}
@@ -92,7 +100,12 @@
             <span class="line">Road {distanceAndTime(stop.leg_km, stop.leg_s)}</span>
           {/if}
           {#if stop.type !== 'retrace' && stop.track_km != null}
-            <span class="line">Trail {distanceAndTime(stop.track_km, stop.offroad_s)} off-road</span
+            <span class="line"
+              >Trail {distanceAndTime(stop.track_km, stop.offroad_s)} off-road{own.includes(
+                position + 1,
+              )
+                ? ', set by you'
+                : ''}</span
             >
           {/if}
         </span>

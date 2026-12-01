@@ -460,6 +460,55 @@ describe('Trip list: what counts (slice 04, the grid)', () => {
   });
 });
 
+describe('Trip list: Merge in the bulk bar (D399)', () => {
+  const sale1 = trail('Via del Sale · part 1', {
+    source_file_name: 'via-del-sale.gpx',
+    segment_label: 'track 1, segment 1',
+  });
+  const sale2 = trail('Via del Sale · part 2', {
+    source_file_name: 'via-del-sale.gpx',
+    segment_label: 'track 1, segment 2',
+  });
+  const PARTS: Item[] = [HOME, sale1, sale2, poi('Briancon')];
+  const tick = (name: string): Promise<boolean> =>
+    fireEvent.click(screen.getByRole('checkbox', { name: `Select ${name}` }));
+
+  it.each([
+    [[], true],
+    [['Via del Sale · part 1'], true],
+    [['Via del Sale · part 1', 'Briancon'], true],
+    [['Via del Sale · part 2', 'Via del Sale · part 1'], false],
+  ])('with %j ticked Merge is disabled: %s (places are not counted)', async (names, disabled) => {
+    render(TripList, { props: { items: PARTS, onmany: vi.fn(), onmerge: vi.fn() } });
+    await fireEvent.click(button('Select'));
+    for (const name of names) await tick(name);
+
+    const merge = within(toolbar()).getByRole('button', { name: 'Merge' });
+    if (disabled) expect(merge).toBeDisabled();
+    else expect(merge).toBeEnabled();
+    expect(
+      within(toolbar())
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Merge', 'Exclude', 'Include', 'Done']);
+  });
+
+  it('opens the merge dialog with the ticked trails only, and merges them in the order of the file', async () => {
+    const onmerge = vi.fn(async () => {});
+    render(TripList, { props: { items: PARTS, onmany: vi.fn(), onmerge } });
+    await fireEvent.click(button('Select'));
+    await tick('Via del Sale · part 2');
+    await tick('Briancon');
+    await tick('Via del Sale · part 1');
+    await fireEvent.click(within(toolbar()).getByRole('button', { name: 'Merge' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Merge 2 parts into one trail' });
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Merge' }));
+    expect(onmerge).toHaveBeenCalledWith([sale1.id, sale2.id]);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+});
+
 describe('Trip list: one status icon', () => {
   // Two places share a name: only the one whose id the run names is marked.
   const island = poi('Isola del Giglio', { id: 'giglio-1' });
