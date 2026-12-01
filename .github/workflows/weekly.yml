@@ -108,7 +108,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        folder: [tests/unit, tests/acceptance, tests/integration tests/contract, tests/ci tests/deploy tests/golden tests/perf]
+        # tests/acceptance is left out: its Hypothesis scenarios start solver child processes, and at 10x examples they
+        # starved the runner after 70 minutes (2026-11-30); they run at profile ci on every push. tests/unit is split in
+        # three, as one runner needed more than 90 minutes.
+        folder:
+          - tests/unit/domain
+          - tests/unit/application
+          - tests/unit/adapters tests/unit/bootstrap
+          - tests/integration tests/contract
+          - tests/ci tests/deploy tests/golden tests/perf
     env:
       HYPOTHESIS_PROFILE: deep
       PLANNER_TEST_WORKSPACE: ${{ github.workspace }}/.data/ci
