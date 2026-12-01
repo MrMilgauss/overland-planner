@@ -28,8 +28,19 @@ project's workspace (`#/projects/<id>`) Marco imports GPX trails, adds places by
 longitude) and chooses the trip's Start and End; the item list shows each item's type, name, the **Included** badge
 and the **S/E**, **Start** or **End** badge. A refusal is shown with the planner's own message. The upload caps
 (`MAX_UPLOAD_FILE_MB`, `MAX_UPLOAD_REQUEST_MB`, `MAX_UPLOAD_FILES`) are set in `.env`; empty means the default.
-Under the itinerary the plan page draws the route on a map: arrows show the direction of each trail, and a click on
-the map adds a POI.
+Under the itinerary the plan page draws the route on a map: arrows show the direction of each trail.
+
+**GPX files** (slices 07 and 08). "Add", then "Add a GPX file", takes several files at once; every track segment of a
+file becomes a trail of its own ("{track name} · part i"). The dialog ends on a result step: per trail its length,
+climb (+up / -down m), estimated time, Loop, and any warning ("{file}: {warning}", e.g. a jump between two points or a
+duplicate file); per refused file the reason. Warnings never block an import. A row's name opens the item's
+**details**: which way a trail is driven (FROM the {side} end ({height} m) TO the {side} end), climb, estimate, notes,
+difficulty, category, an own duration ("set by you") and, for a place, a visit time; its Warnings (with Dismiss) and
+its History. **Reverse direction…** says which way the trail will be driven after (for a loop, its new turning) and
+records it in the history; it changes nothing until confirmed. In Select mode, **Merge** joins two or more parts of the
+same file into one trail, in the order of the file. **Trip settings** hold the off-road speed, the loop distance and
+the gap warning of the trip. A warning shows as the row's status icon, and **Your route** lists the warnings of the
+trails it uses in its Warnings section; visits and own durations count in the itinerary and in the total.
 A plan on the offline road map is marked "estimate" (a pill and a map chip), and so is its GPX file name.
 
 ## CI

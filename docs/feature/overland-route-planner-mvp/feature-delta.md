@@ -7609,6 +7609,9 @@ DoD (slices 07 and 08): (1) the 48 bound pytest scenarios (57 tests) and the 15 
 | D408 | 2026-11-30 | US-14 S7; D379 | "The results list Unconfirmed legs under Warnings". | **Acceptance designer decision (DISTILL):** kept in the slice 08 feature with `@slice-06b @pending` (a slice 08 run alone keeps it skipped, D262 rule), bound in `test_slice_08.py` so it is collected, no step and no fake; its lines lose "Leg 4" and the run numbers. |
 | D409 | 2026-11-30 | Slices 07/08 DISTILL; DESIGN HTTP list; D389 | DESIGN leaves some shapes and sentences to the scenarios. | **Acceptance designer decision (DISTILL), PINs DELIVER may rename with its code:** `refused[].reason` is the whole sentence; history entries `{kind, text, at}`; orientation heights whole metres; warning texts without the file prefix at the API. Open for the owner (not blocking): the gap-warning refusal keeps DESIGN's "Jump threshold must be 0.5 to 100 km" although the screen says "gap warning"; DELIVER may align the sentence with the screen in the same commit. |
 | D410 | 2026-11-30 | Slices 07/08 DISTILL; Mandates 7, 10 | Tier B, properties and scaffolds. | **Acceptance designer decision (DISTILL):** no Tier B (the journeys are short chains over a few files; the rich input space, elevation and segment shapes, is DESIGN's layer-1 property work in 16-01); no `@property` scenario; no scaffold (the bindings reach the routes, which answer 404 or 422 until DELIVER). |
+| D411 | 2026-11-30 | Slices 07/08 DELIVER step 16-03; D149, D389 | An import where every file is refused answered `validation_error`; the log line and a slice 01a sentence were open. | **Orchestrator rulings (16-03):** every file refused answers 422 `invalid_track_file`, one message per file (was `validation_error`); `import.file.refused` logs the refusal kind only, never the file name; slice 01a's "has no usable track" is kept as it is. |
+| D412 | 2026-11-30 | Slices 07/08 DELIVER step 16-04; D393, D409 | A near-place warning had to name the other place, and D409 left the gap-warning refusal sentence open. | **Orchestrator rulings (16-04):** `near_poi` stores the other place's item id; it is resolved when that place is removed, never by a rename. D409: the refusal reads "Gap warning must be 0.5 to 100 km", as the screen names the setting; changed in the same commit in the slice 08 feature and the DISTILL PINs line. |
+| D413 | 2026-12-01 | Slices 07/08 DELIVER steps 16-07 and 16-08; D402 approved sketches | The screens as built differ from the approved sketches in a few places. | **Orchestrator decision, pending the owner's review at the Pi gate:** accepted as built. 16-07: the reverse dialog leads with the pinned sentence above the Today/After boxes; stats in the app's format "+441 / -558 m · 2h17", not "climb 820 m · down 815 m · about 1 h 40 min"; difficulty is a select with the five D390 words; seven D390 categories; the file line says "track 1, segment 2". 16-08: no "Name of the merged trail" field (the planner names it after the file's track); no gap figure before merging; the Select bar keeps Include; the totals read "The total includes stops 2h00". |
 
 ## Wave: DELIVER / [REF] Demo Evidence
 
@@ -7993,3 +7996,59 @@ reads the trip afresh. It opens a Forget? on the Road map screen and always answ
 | CI | Run 46322780387 at `ffecbf8`: every job green and published (job 2 16.7 min, job 7 9.4 min with known-roads alone). Before it, `634f927` and `0e21d54` (twice) were cancelled at job 2's 25-minute limit on slow runners, and `1906242`-`23fb79e` failed job 7 on the phone overflow (`8aa9fb4`) and the review's F1 and CI-only items (D373); job 2 limit 40 minutes (D374). |
 | Deploy | `make deploy SHA=ffecbf8…` from a clean worktree: exit 0, image `sha256:476b19a0…`, schema 0011 (migration 0011 applied at start); tag `slice-05` on `ffecbf8`. |
 | Pi gate | `make diag` before and after: health ok, K2 all-time still 1, memory headroom 12.5 then 12.7 GB. Household projects: 13 (the owner added one since slice 04), items and plan runs byte-identical before and after. Real-browser screenshots (chromium, real tiles and Valhalla) of a `__demo screenshots slice 05` project, 44 images at 1440, 768 and 390 px, light and dark: the trip grid (at rest, a cut name, Select, Remove?), the route Details, the Road map box with a Forget? (answered Keep), Diagnostics Planning again. On real Valhalla, after one item was excluded the plan made again read "Roads: 0 looked up, 56 already known" (A-4 on the real engine). Household trips show in the box only once planned again: the store starts empty at this deploy. Webkit not run on the Mac (CI runs it). `make perf-pi` not run (not a gate of this slice). |
+
+## Wave: DELIVER / [REF] Slices 07 and 08 (2026-12-01)
+
+Steps 16-01 to 16-09, one commit each (hash after the step name). Gates not yet run are listed at the end.
+
+| Step | What | Commit |
+|---|---|---|
+| 16-01 | The parser answers every segment; elevation, checks, orientation and details rules as pure domain | `017afef` |
+| 16-02 | Migration 0012: track details, warnings and history stored, start-up backfill | `df20df7` |
+| 16-03 | Import per D149: every file on its own, refusals named, warnings stored, one commit | `573d8e3` |
+| 16-04 | Item details, per-trip loop distance and gap warning, near places and dismissal | `2c716bf`, log `2e95256` |
+| 16-05 | The plan counts own durations and visits, and stores the run's warnings | `d8612b3` |
+| 16-06 | Reverse and merge under the writer lock, never overwriting a committed version | `837e147` |
+| 16-07 | The GPX result step, trail and place details, the reverse dialog and the row's warning | `7d81617`, fix `94f7a55` |
+| 16-08 | Merge in the Select bar, Trip settings, visits, own durations and the route's Warnings | `4723f90` |
+| 16-09 | Slices blocking in CI, screenshots spec, docs as built | this step |
+
+**Deviations.**
+
+| Where | What |
+|---|---|
+| 16-01 | Sentences chosen for the `item_details` ranges; the jump wording follows the DISTILL feature ("between points 214 and 215 - length includes this jump"). |
+| 16-02 | A `JSON(none_as_null=True)` bug was found and fixed; `source_file_name` stays empty for tracks imported before this slice. |
+| 16-03 | Every file refused answers 422 `invalid_track_file` (was `validation_error`); `import.file.refused` logs the kind only; "has no usable track" kept (slice 01a). D411. |
+| 16-04 | `near_poi` stores the other place's id (a rename never resolves it); orientation is null also on a hash mismatch; the empty settings change answers "Give a setting to change". D412. |
+| 16-05 | Runs stored before this slice read `visit_s` 0 on places and null on trails; warnings travel on `ProjectSnapshot`. |
+| 16-06 | `track.file_changed` is logged at warning level (EventLog has no error level); a merged trail is named after the first part's source name without " (n)". The scenario "The trip's own loop distance and gap warning survive a reverse" passed before production code: its Then did not check that the reverse happened; 16-09 added one line to the shared Then (`gpx_import_steps.py`): when it names the gap warning, the When's request must have succeeded. No scenario words changed. |
+| 16-07 | Against the approved sketch: the reverse dialog leads with the pinned sentence above the Today/After boxes; stats in the app's format "+441 / -558 m · 2h17", not "climb 820 m · down 815 m · about 1 h 40 min"; difficulty a select with the five D390 words; seven D390 categories; the file line says "track 1, segment 2". D413. |
+| 16-08 | Against the sketch: no "Name of the merged trail" field (the planner names it after the file's track); no gap figure before merging; the Select bar keeps Include; "The total includes stops 2h00". D413. |
+| 94f7a55 | Two layout specs counted the row's buttons; fixed after CI job 7 failed. |
+| 16-09 | Outside the file list: the docstrings of `test_slice_07.py`, `test_slice_08.py` and `test_slice_09.py` (they said `@pending`), and the one-line Then in `steps/gpx_import_steps.py` (not `input_hygiene_steps.py`, where the step does not live). `gpx-import.spec.ts` and `input-hygiene.spec.ts` already held no `test.fixme`, so neither changed. |
+
+**16-09.** `@pending` removed from both features' tag lines (US-14 S7 keeps `@slice-06b @pending`, D408) and from slice
+09's "The map follows a reversed track" (it keeps `@slice-08`; the warnings-and-export scenario keeps
+`@slice-06b @pending`, D407, and `DEFERRED_09` holds it alone); `--run-pending=slice-07 --run-pending=slice-08` in
+PENDING_FLAGS; pins in `tests/ci/test_ci_workflow.py` prove the tag lines, the one scenario left pending in each
+feature, the flags, the comment, no `test.fixme` in either spec and that job 7 runs the whole folder (RED before the
+edit, GREEN after). The 57 slice 07/08 pytest tests (S7 skipped) block in job 2 and the `@ui` tests of both specs in
+job 7. The screenshots spec `tests/e2e/slice-07-08-screenshots.spec.ts` (Pi gate evidence, real tiles) skips itself
+unless `SLICE_07_08_SCREENSHOTS` is set, which no workflow sets (pinned); it reads the address from `PLANNER_URL` and a
+household password from `PLANNER_BASIC_AUTH_USER` and `PLANNER_BASIC_AUTH_PASSWORD`, in memory only, and saves under
+`.data/e2e/slice-07-08/`. It makes one project of its own (`__demo screenshots slices 07 08 ...`), adds the synthetic
+corpus and a refused file made in memory through the Add dialog, sets a visit and an own duration, reverses the loop
+once and plans for real, following the planner's answer (D341: an `unreachable` plan has its failed items excluded and
+is planned again, at most 3 more times). Its reverse and merge dialogs elsewhere are always cancelled.
+
+**Gates.**
+
+| Gate | Outcome |
+|---|---|
+| Refactor (L1-L4) | Not yet run. |
+| Adversarial review | Not yet run. |
+| Mutation | Not yet run. |
+| CI | Not yet run for 16-09. |
+| Deploy | Not yet run. |
+| Pi gate | Not yet run; the sketch deviations of D413 wait for the owner there. |

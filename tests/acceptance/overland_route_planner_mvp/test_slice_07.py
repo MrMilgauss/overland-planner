@@ -1,7 +1,7 @@
 """pytest-bdd binding: the slice 07 scenarios checked at the planner (US-11a, US-11b, US-12; DISTILL D403-D410).
 
-The feature keeps `@slice-07 @pending` until DELIVER's last step (16-09) removes it and adds `--run-pending=slice-07`
-to PENDING_FLAGS, as slices 04 and 05. `uv run pytest` skips these; `--run-pending=slice-07` runs them RED. The `@ui`
+The feature is `@slice-07` and blocks in CI: step 16-09 added `--run-pending=slice-07` to PENDING_FLAGS
+(.github/workflows/ci.yml) and removed `@pending`, as slices 04 and 05. The `@ui`
 scenarios are checked by tests/e2e/gpx-import.spec.ts (Playwright, CI job 7) and are not bound here.
 
 Files are synthetic, built in test code (`steps/gpx_corpus.py`, D403). Markers (D199 precedent): a scenario that plans

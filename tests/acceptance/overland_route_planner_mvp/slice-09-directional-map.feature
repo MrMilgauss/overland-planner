@@ -23,7 +23,7 @@ Feature: Direction on the map, and POIs added with the Add dialog
     When Marco opens the map of plan run #4
     Then "Casa Marco, Torino" has one combined S/E marker
 
-  @US-15 @J-02 @HC-1 @slice-08 @pending
+  @US-15 @J-02 @HC-1 @slice-08
   Scenario: The map follows a reversed track
     Given Marco reversed "Colle del Jafferau descent" and recalculated
     When he opens the map of the new run

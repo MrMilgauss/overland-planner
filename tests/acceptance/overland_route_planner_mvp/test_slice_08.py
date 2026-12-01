@@ -1,8 +1,8 @@
 """pytest-bdd binding: the slice 08 scenarios checked at the planner (US-13, US-14; DISTILL D403-D410).
 
-The feature keeps `@slice-08 @pending` until DELIVER's last step (16-09) removes it and adds `--run-pending=slice-08`
-to PENDING_FLAGS. `uv run pytest` skips these; `--run-pending=slice-08` runs them RED, except "The results list
-Unconfirmed legs under Warnings", which also carries `@slice-06b @pending` and waits for slice 06b (D379: no fake).
+The feature is `@slice-08` and blocks in CI: step 16-09 added `--run-pending=slice-08` to PENDING_FLAGS
+(.github/workflows/ci.yml) and removed `@pending`. "The results list Unconfirmed legs under Warnings" keeps
+`@slice-06b @pending` and waits for slice 06b (D379: no fake, D408).
 The `@ui` scenarios are checked by tests/e2e/input-hygiene.spec.ts (Playwright, CI job 7) and are not bound here.
 
 A plan "being made" is held at its first road-map call by the counting spy (`held_plans_are_released` lets it go at

@@ -8,7 +8,7 @@
 # file a crashed reverse leaves behind with the planner's own file store while the planner is stopped (waiver W6, D406).
 # Non-@ui scenarios are checked at the planner (test_slice_08.py); @ui ones in tests/e2e/input-hygiene.spec.ts.
 
-@slice-08 @pending
+@slice-08
 Feature: Backwards and broken trail data is fixed or flagged
   As Marco, I want to turn round a trail I recorded backwards on purpose, and to be warned about broken or duplicate
   data, so that bad input never quietly reaches my plan.

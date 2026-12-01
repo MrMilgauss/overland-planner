@@ -7,7 +7,7 @@
 # kept unmodified, so "The original file is kept unmodified" reads the kept original.
 # Non-@ui scenarios are checked at the planner (test_slice_07.py); @ui ones in tests/e2e/gpx-import.spec.ts.
 
-@slice-07 @pending
+@slice-07
 Feature: Real GPX collections import cleanly
   As Marco, I want to add my whole folder of trails at once and get correct stats for each,
   so that I never clean files by hand before planning.

@@ -656,6 +656,7 @@ def then_the_loop_distance_is_still(world: PlannerWorld, metres: str, km: str | 
     project = project_answer(world)
     assert project.get("loop_distance_m") == int(metres), f"the loop distance is {project.get('loop_distance_m')!r}"
     if km is not None:
+        require_success(world, "do what the When asked (the import or the reverse)")  # 16-09: the reverse happened
         assert project.get("jump_threshold_km") == float(km), f"the gap warning is {project.get('jump_threshold_km')!r}"
 
 

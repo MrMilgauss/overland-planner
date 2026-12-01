@@ -1,6 +1,6 @@
 """pytest-bdd binding: slice 09 scenarios checked at the HTTP API (step 10-02) and in the browser. Since step 10-06 the
-slice is enabled in CI (PENDING_FLAGS). "The map follows a reversed track" waits for slice 08 (`@slice-08 @pending`,
-bound here by slice 07/08 DISTILL, D378) and "Marco reviews the route with its warnings ..." for slice 06b.
+slice is enabled in CI (PENDING_FLAGS). "The map follows a reversed track" (`@slice-08`, bound here by slice 07/08
+DISTILL, D378) runs since step 16-09 enabled slice 08; "Marco reviews the route with its warnings ..." waits for 06b.
 
 The 11-stop reference run and the Unconfirmed-leg run solve in the solver child, so they are `solver_child` and pre-push
 leaves them to CI job 2, as for slices 03b and 06a. The unavailable-shapes scenario plans on the real Valhalla adapter

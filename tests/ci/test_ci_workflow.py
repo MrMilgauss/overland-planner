@@ -130,12 +130,12 @@ def test_test_python_builds_web_before_pytest_and_passes_pending_flags() -> None
     # D170: slice 00b is GREEN (step 02-07), slice 01a (step 03-10), slice 01b (step 04-11), slice 02 (step 05-12),
     # slice 03 (step 06-13), slice 03b (step 07-13), slice 06a (step 09-11), slice 09 (step 10-06),
     # slice 12 (step 11-08), slice 12b (step 12-07), slice 12c (step 13-30), slice 04 (step 14-07),
-    # slice 05 (step 15-07).
+    # slice 05 (step 15-07), slices 07 and 08 (step 16-09).
     assert workflow["env"]["PENDING_FLAGS"] == (
         "--run-pending=slice-00b --run-pending=slice-01a --run-pending=slice-01b --run-pending=slice-02"
         " --run-pending=slice-03 --run-pending=slice-03b --run-pending=slice-06a --run-pending=slice-09"
         " --run-pending=slice-12 --run-pending=slice-12b --run-pending=slice-12c --run-pending=slice-04"
-        " --run-pending=slice-05"
+        " --run-pending=slice-05 --run-pending=slice-07 --run-pending=slice-08"
     )
     assert _index(job, "vite build") < _index(job, "df -T") < job["steps"].index(pytest_step)
     assert _index(job, "npm ci") <= _index(job, "vite build")
@@ -1213,17 +1213,17 @@ def test_slice_06a_is_enabled_in_ci_and_its_files_say_so() -> None:
 
 
 FEATURE_09 = "tests/acceptance/overland_route_planner_mvp/slice-09-directional-map.feature"
-DEFERRED_09 = (  # D378: the duplicate POI moved to slice 08 (US-14 S4); the reversed track is bound in test_slice_09
-    "The map follows a reversed track",
+DEFERRED_09 = (  # D378, D407: the reversed track runs since slice 08 (step 16-09); the warnings on the map wait for 06b
     "Marco reviews the route with its warnings on the map and exports it",
 )
+REVERSED_09 = "The map follows a reversed track"
 
 
 # bypass: tag lines and a flag list; no input space to generate over
-def test_slice_09_is_enabled_in_ci_and_only_the_two_scenarios_that_wait_for_slices_08_and_06b_stay_pending() -> None:
-    """Step 10-06: the Feature tag line loses `@pending`; the reversed track (slice 08) and the warnings on the map
-    (slice 06b) carry their own; the pending-slices module binds only the latter, test_slice_09.py the former (D378);
-    PENDING_FLAGS enables the slice."""
+def test_slice_09_is_enabled_in_ci_and_only_the_scenario_that_waits_for_slice_06b_stays_pending() -> None:
+    """Steps 10-06 and 16-09: the Feature tag line has no `@pending`; the reversed track lost its own with slice 08
+    and stays bound in test_slice_09.py; the warnings on the map (slice 06b) keep theirs and the pending-slices module
+    binds only them (D378); PENDING_FLAGS enables the slice."""
     lines = (REPO_ROOT / FEATURE_09).read_text().splitlines()
     pending_scenarios = [
         lines[index + 1].strip().removeprefix("Scenario: ")
@@ -1234,9 +1234,9 @@ def test_slice_09_is_enabled_in_ci_and_only_the_two_scenarios_that_wait_for_slic
     bound_09 = (REPO_ROOT / "tests/acceptance/overland_route_planner_mvp/test_slice_09.py").read_text()
 
     assert [line for line in lines if line.startswith("@")] == ["@slice-09"]
-    assert sorted(pending_scenarios) == sorted(DEFERRED_09)
+    assert pending_scenarios == list(DEFERRED_09)
     assert "scenarios(" not in pending_slices.split("SLICE_09")[1] and pending_slices.count("@scenario(SLICE_09") == 1
-    assert DEFERRED_09[1] in pending_slices and f'@scenario(FEATURE, "{DEFERRED_09[0]}")' in bound_09
+    assert DEFERRED_09[0] in pending_slices and f'@scenario(FEATURE, "{REVERSED_09}")' in bound_09
     assert '"slice-09-directional-map.feature",' not in pending_slices
     assert "--run-pending=slice-09" in _workflow()["env"]["PENDING_FLAGS"].split()
 
@@ -1374,6 +1374,59 @@ def test_slice_05_screenshots_run_only_when_asked_and_hold_no_address_or_secret(
     assert not re.search(r"https?://|\b\d{1,3}(\.\d{1,3}){3}\b", spec)
     assert "known-roads" not in spec and "DELETE" not in spec, "no forget is ever sent"
     assert '.data/e2e/slice-05"' in spec
+
+
+FEATURES_07_08 = {
+    "slice-07": "tests/acceptance/overland_route_planner_mvp/slice-07-real-gpx-import.feature",
+    "slice-08": "tests/acceptance/overland_route_planner_mvp/slice-08-input-data-hygiene.feature",
+}
+SPECS_07_08 = ("tests/e2e/gpx-import.spec.ts", "tests/e2e/input-hygiene.spec.ts")
+WAITS_FOR_06B_08 = "The results list Unconfirmed legs under Warnings"  # US-14 S7 (D408)
+
+
+# bypass: tag lines, a flag list and two spec files; no input space to generate over
+def test_slices_07_and_08_are_enabled_in_ci_and_their_playwright_specs_have_no_fixme_left() -> None:
+    """Step 16-09: each feature's tag line loses `@pending` (US-14 S7 keeps `@slice-06b @pending`, D408), the
+    pending-slices module binds neither, PENDING_FLAGS enables both slices and every test of gpx-import.spec.ts and
+    input-hygiene.spec.ts runs (job 7 runs the whole folder)."""
+    pending_slices = (REPO_ROOT / "tests/acceptance/overland_route_planner_mvp/test_pending_slices.py").read_text()
+    workflow_text = (REPO_ROOT / ".github/workflows/ci.yml").read_text()
+    e2e_command = _runs(_job(_workflow(), "e2e"))
+
+    for slice_name, feature in FEATURES_07_08.items():
+        lines = (REPO_ROOT / feature).read_text().splitlines()
+        pending = [lines[i + 1].strip() for i, line in enumerate(lines) if "@pending" in line.split() and i > 0]
+        assert [line for line in lines if line.startswith("@")] == [f"@{slice_name}"]
+        assert slice_name not in pending_slices
+        assert f"--run-pending={slice_name}" in _workflow()["env"]["PENDING_FLAGS"].split()
+        assert pending == ([f"Scenario: {WAITS_FOR_06B_08}"] if slice_name == "slice-08" else [])
+    assert "16-09 --run-pending=slice-07 --run-pending=slice-08" in workflow_text
+    assert [spec for spec in SPECS_07_08 if "test.fixme" in (REPO_ROOT / spec).read_text()] == []
+    assert any(
+        "playwright test --project=chromium --project=webkit-iphone14" in run and "--grep " not in run
+        for run in e2e_command
+    )
+
+
+# bypass: one spec file and the workflow text; no input space to generate over
+def test_slices_07_08_screenshots_run_only_when_asked_and_hold_no_address_or_secret() -> None:
+    """Step 16-09: the Pi-gate screenshots spec skips itself unless SLICE_07_08_SCREENSHOTS is set, which CI never
+    sets; the address comes from PLANNER_URL and the household password from env vars only; its demo data lives in a
+    project of its own whose name starts with '__demo'; the files are the synthetic corpus only (D403)."""
+    spec = (REPO_ROOT / "tests/e2e/slice-07-08-screenshots.spec.ts").read_text()
+    workflows = "".join(path.read_text() for path in (REPO_ROOT / ".github/workflows").glob("*.yml"))
+
+    assert "test.skip(!process.env.SLICE_07_08_SCREENSHOTS" in spec
+    assert "SLICE_07_08_SCREENSHOTS" not in workflows
+    assert "process.env.PLANNER_BASIC_AUTH_USER" in spec
+    assert "process.env.PLANNER_BASIC_AUTH_PASSWORD" in spec
+    assert not re.search(r"https?://|\b\d{1,3}(\.\d{1,3}){3}\b", spec)
+    assert re.search(r"const name = `__demo screenshots slices 07 08 \(", spec)
+    assert spec.count('"/api/projects"') == 1, "one project of its own, made once"
+    assert '.data/e2e/slice-07-08"' in spec
+    corpus = {path.name for path in (REPO_ROOT / "tests/fixtures/gpx").glob("*.gpx")}
+    assert set(re.findall(r"[\w-]+\.gpx", spec)) - corpus == {"notes.gpx"}, "only the refused file is made in memory"
+    assert "../acceptance" not in spec and 'name: "notes.gpx"' in spec
 
 
 def test_job_2_runs_the_slice_06a_scenarios_that_need_no_live_engine_and_leaves_the_live_ones_out() -> None:
