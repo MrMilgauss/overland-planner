@@ -20,13 +20,9 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from overland_planner.application.catalog.project_service import existing_project, project_item
-from overland_planner.application.catalog.track_import_service import (
-    InvalidCanonicalPointsFileError,
-    canonical_file_sha256,
-    parse_canonical_points_file,
-)
+from overland_planner.application.catalog.track_import_service import UnverifiedPoints, verified_points
 from overland_planner.application.ports.event_log import EventLog
-from overland_planner.application.ports.file_store import CanonicalPointsMissing, FileStore
+from overland_planner.application.ports.file_store import FileStore
 from overland_planner.application.ports.repositories import CatalogUnitOfWork, StoredHistory, StoredWarning
 from overland_planner.domain.catalog.inclusion import InclusionChange
 from overland_planner.domain.catalog.item import CatalogItem, ItemType, TrackItem
@@ -150,12 +146,8 @@ class TrackDetailsService:
         track = view.item
         if not isinstance(track, TrackItem):
             return None
-        content = self._files.read_canonical_points(track.id, track.direction_version)
-        if isinstance(content, CanonicalPointsMissing) or canonical_file_sha256(content) != track.canonical_sha256:
-            return None
-        try:
-            points = parse_canonical_points_file(content)
-        except InvalidCanonicalPointsFileError:
+        points = verified_points(self._files, track)
+        if isinstance(points, UnverifiedPoints):
             return None
         return TrackOrientation.of(points, loop=bool(view.loop)) if points else None
 

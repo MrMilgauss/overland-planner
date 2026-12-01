@@ -15,13 +15,12 @@ from collections.abc import Callable
 
 from overland_planner.application.catalog.track_import_service import (
     STATS_VERSION,
-    InvalidCanonicalPointsFileError,
-    canonical_file_sha256,
-    parse_canonical_points_file,
+    UnverifiedPoints,
+    verified_points,
 )
 from overland_planner.application.ports.clock import Clock
 from overland_planner.application.ports.event_log import EventLog
-from overland_planner.application.ports.file_store import CanonicalPointsMissing, FileStore, OriginalMissing
+from overland_planner.application.ports.file_store import FileStore, OriginalMissing
 from overland_planner.application.ports.repositories import CatalogUnitOfWork, TrackStatsFill
 from overland_planner.application.ports.track_file_parser import ParsedFile, TrackFileParser
 from overland_planner.domain.catalog.elevation import climb_of
@@ -90,17 +89,12 @@ class TrackStatsBackfill:
 
     def _driven_points(self, track: TrackItem) -> tuple[TrackPoint, ...]:
         try:
-            content = self._files.read_canonical_points(track.id, track.direction_version)
+            points = verified_points(self._files, track)
         except OSError as error:
             raise _Skipped("canonical_unreadable") from error
-        if isinstance(content, CanonicalPointsMissing):
-            raise _Skipped("canonical_missing")
-        if canonical_file_sha256(content) != track.canonical_sha256:
-            raise _Skipped("canonical_changed")
-        try:
-            return parse_canonical_points_file(content)
-        except InvalidCanonicalPointsFileError as error:
-            raise _Skipped("canonical_unreadable") from error
+        if isinstance(points, UnverifiedPoints):
+            raise _Skipped(points.reason)
+        return points
 
     def _original(self, track: TrackItem) -> ParsedFile:
         try:

@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from overland_planner.application.catalog.project_service import existing_project
 from overland_planner.application.ports.clock import Clock
 from overland_planner.application.ports.event_log import EventLog
-from overland_planner.application.ports.file_store import FileStore
+from overland_planner.application.ports.file_store import CanonicalPointsMissing, FileStore
 from overland_planner.application.ports.repositories import CatalogUnitOfWork, StoredWarning
 from overland_planner.application.ports.track_file_parser import (
     InvalidTrackFile,
@@ -291,6 +291,27 @@ def parse_canonical_points_file(content: bytes) -> tuple[TrackPoint, ...]:
         return tuple(TrackPoint.at(lat, lon, elevation_m) for lat, lon, elevation_m in json.loads(content)["points"])
     except (ValueError, KeyError, TypeError) as error:
         raise InvalidCanonicalPointsFileError(str(error)) from error
+
+
+@dataclass(frozen=True)
+class UnverifiedPoints:
+    """Why a track's current points could not be read back: `canonical_missing`, `canonical_changed` (not its hash)
+    or `canonical_unreadable` (not a canonical points file)."""
+
+    reason: str
+
+
+def verified_points(files: FileStore, track: TrackItem) -> tuple[TrackPoint, ...] | UnverifiedPoints:
+    """The points of the track's direction version, proven against its hash. A failed read raises `OSError`."""
+    content = files.read_canonical_points(track.id, track.direction_version)
+    if isinstance(content, CanonicalPointsMissing):
+        return UnverifiedPoints("canonical_missing")
+    if canonical_file_sha256(content) != track.canonical_sha256:
+        return UnverifiedPoints("canonical_changed")
+    try:
+        return parse_canonical_points_file(content)
+    except InvalidCanonicalPointsFileError:
+        return UnverifiedPoints("canonical_unreadable")
 
 
 def canonical_points_file(points: Sequence[TrackPoint]) -> bytes:

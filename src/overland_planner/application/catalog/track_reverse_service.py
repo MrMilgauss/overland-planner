@@ -20,10 +20,10 @@ from dataclasses import replace
 
 from overland_planner.application.catalog.project_service import existing_project, project_item
 from overland_planner.application.catalog.track_import_service import (
-    InvalidCanonicalPointsFileError,
+    UnverifiedPoints,
     canonical_file_sha256,
     canonical_points_file,
-    parse_canonical_points_file,
+    verified_points,
 )
 from overland_planner.application.ports.clock import Clock
 from overland_planner.application.ports.event_log import EventLog
@@ -69,6 +69,10 @@ class NotATrackError(TrackChangeRefusedError):
         super().__init__("Only trails can be reversed")
 
 
+# A file that is not a canonical points file at all is logged as a changed one.
+_LOGGED_REASON = {"canonical_unreadable": "canonical_changed"}
+
+
 class TrackFiles:
     """A track's canonical points read back and proven against its hash; a failure is logged as an error."""
 
@@ -78,15 +82,10 @@ class TrackFiles:
 
     def current_points(self, track: TrackItem) -> tuple[TrackPoint, ...]:
         """Raises `TrackFileChangedError` when the file of its direction version is missing or not its hash."""
-        content = self._files.read_canonical_points(track.id, track.direction_version)
-        if isinstance(content, CanonicalPointsMissing):
-            raise self.changed(track, "canonical_missing")
-        if canonical_file_sha256(content) != track.canonical_sha256:
-            raise self.changed(track, "canonical_changed")
-        try:
-            return parse_canonical_points_file(content)
-        except InvalidCanonicalPointsFileError:
-            raise self.changed(track, "canonical_changed") from None
+        points = verified_points(self._files, track)
+        if isinstance(points, UnverifiedPoints):
+            raise self.changed(track, _LOGGED_REASON.get(points.reason, points.reason))
+        return points
 
     def keep_new_version(self, track: TrackItem, direction_version: int, content: bytes) -> None:
         """Writes the version unless it is there byte-identical; a different one is never overwritten."""

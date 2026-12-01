@@ -56,7 +56,7 @@ class TrackMergeService:
         self, unit_of_work: Callable[[], CatalogUnitOfWork], files: FileStore, event_log: EventLog, clock: Clock
     ) -> None:
         self._unit_of_work = unit_of_work
-        self._writer = files
+        self._store = files
         self._files = TrackFiles(files, event_log)
         self._event_log = event_log
         self._clock = clock
@@ -70,8 +70,9 @@ class TrackMergeService:
             project = existing_project(uow, project_id)
             parts = _in_file_order([project_item(uow, project_id, item_id) for item_id in item_ids])
             points = tuple(point for part in parts for point in self._files.current_points(part))
-            merged = _merged(parts, points)
-            self._writer.keep_canonical_points(merged.id, FIRST_DIRECTION_VERSION, canonical_points_file(points))
+            content = canonical_points_file(points)
+            merged = _merged(parts, points, canonical_file_sha256(content))
+            self._store.keep_canonical_points(merged.id, FIRST_DIRECTION_VERSION, content)
             part_ids = [part.id for part in parts]
             copied = [
                 w.warning
@@ -117,7 +118,7 @@ def _first_segment(track: TrackItem) -> tuple[int, int]:
     return min(track.source_segments or ((0, 0),))
 
 
-def _merged(parts: Sequence[TrackItem], points: tuple[TrackPoint, ...]) -> TrackItem:
+def _merged(parts: Sequence[TrackItem], points: tuple[TrackPoint, ...], canonical_sha256: str) -> TrackItem:
     first = parts[0]
     stats = TrackStatsCalculator().calculate(points)
     assert isinstance(stats, TrackStats), "every part holds at least one point"  # noqa: S101 - parts are tracks
@@ -129,7 +130,7 @@ def _merged(parts: Sequence[TrackItem], points: tuple[TrackPoint, ...]) -> Track
         name=first.source_name or first.name,
         description=first.description,
         original_sha256=first.original_sha256,
-        canonical_sha256=canonical_file_sha256(canonical_points_file(points)),
+        canonical_sha256=canonical_sha256,
         direction_version=FIRST_DIRECTION_VERSION,
         point_count=len(points),
         entry=stats.entry.coordinate,
