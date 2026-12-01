@@ -49,6 +49,31 @@ describe('MergeDialog', () => {
     );
   });
 
+  it('lists the parts in one order whatever the order ticked: parts without a known place last, by name', () => {
+    const unknown = (name: string): Item => ({
+      ...part(name, 'via-del-sale.gpx', 0, 1_000),
+      segment_label: null,
+    });
+    const [zeta, alfa] = [unknown('Zeta'), unknown('Alfa')];
+    const ticked = [
+      [zeta, TWO, alfa, ONE],
+      [ONE, zeta, alfa, TWO],
+      [alfa, zeta, TWO, ONE],
+      [TWO, ONE, zeta, alfa],
+    ];
+    const shown = ticked.map((parts) => {
+      const { dialog } = open(parts);
+      const names = within(dialog)
+        .getAllByRole('listitem')
+        .map((li) => li.querySelector('.name')?.textContent);
+      cleanup();
+      return names;
+    });
+    expect(shown).toEqual(
+      Array(4).fill(['Via del Sale · part 1', 'Via del Sale · part 2', 'Alfa', 'Zeta']),
+    );
+  });
+
   it('merges the parts in the order of the file and closes', async () => {
     const { onmerge, onclose, dialog } = open([TWO, ONE]);
     await fireEvent.click(within(dialog).getByRole('button', { name: 'Merge' }));

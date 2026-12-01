@@ -22,13 +22,20 @@
   let busy = $state(false);
   let problem = $state('');
 
-  /** "track 1, segment 2" as [1, 2]; a part without a label keeps its place. */
+  /** "track 1, segment 2" as [1, 2]; [] when the part's place in the file is not known. */
   const placeInFile = (item: Item): number[] =>
     (item.segment_label ?? '').match(/\d+/g)?.map(Number) ?? [];
-  const compare = (a: number[], b: number[]): number =>
-    a.map((n, at) => n - (b[at] ?? 0)).find((d) => d !== 0) ?? 0;
+  /** A total order: by place in the file (a known place first, a shorter one before its longer), then by name. The
+   * planner joins the parts in file order whatever is sent; this is the order Marco reads. */
+  function compare(a: Item, b: Item): number {
+    const [at, bt] = [placeInFile(a), placeInFile(b)];
+    if ((at.length === 0) !== (bt.length === 0)) return at.length === 0 ? 1 : -1;
+    const longer = at.length >= bt.length ? at : bt;
+    const byPlace = longer.map((_, i) => (at[i] ?? -1) - (bt[i] ?? -1)).find((d) => d !== 0) ?? 0;
+    return byPlace !== 0 ? byPlace : a.name.localeCompare(b.name);
+  }
 
-  const ordered = $derived([...parts].sort((a, b) => compare(placeInFile(a), placeInFile(b))));
+  const ordered = $derived([...parts].sort(compare));
   const files = $derived([...new Set(parts.map((p) => p.source_file_name ?? ''))]);
   const oneFile = $derived(files.length === 1);
   /** "A and B", "A, B and C". */

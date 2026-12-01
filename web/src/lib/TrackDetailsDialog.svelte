@@ -4,8 +4,9 @@
   // duration beside it, the file and segment), then the fields Marco edits (name, difficulty with its D390 words, own
   // duration, notes). Save sends one PATCH with only the fields changed; Cancel calls nothing. Warnings: each with
   // Dismiss. History: newest first. "Reverse direction…" opens the reverse dialog over this one; a 409
-  // `direction_changed` reads the details again and keeps that dialog open with the planner's reason. The page does
-  // the calls (each rejects with the planner's refusal) and reads the trip again on `onchanged`.
+  // `direction_changed` reads the details again and keeps that dialog open with the planner's reason. A reading that
+  // fails after a reverse is told in plain words, never thrown. The page does the calls (each rejects with the
+  // planner's refusal) and reads the trip again on `onchanged`.
   import Modal from './Modal.svelte';
   import ReverseDialog from './ReverseDialog.svelte';
   import ItemWarnings from './ItemWarnings.svelte';
@@ -113,18 +114,33 @@
     }
   }
 
+  /** Reads the details again; the reason it could not, in Marco's words, or '' when it did. */
+  async function reload(): Promise<string> {
+    try {
+      item = await load();
+      return '';
+    } catch (error) {
+      return `Could not refresh the details: ${failureText(error)}`;
+    }
+  }
+
   async function reverseIt(): Promise<void> {
     if (!item) return;
     reverseProblem = '';
     try {
       await reverse(item.direction_version ?? 0);
-      item = await load();
-      reversing = false;
-      onchanged();
     } catch (error) {
-      reverseProblem = failureText(error);
-      if (error instanceof PlannerError && error.code === 'direction_changed') item = await load();
+      const reason = failureText(error);
+      const changed = error instanceof PlannerError && error.code === 'direction_changed';
+      const unread = changed ? await reload() : '';
+      reverseProblem = unread ? `${reason.replace(/\.$/, '')}. ${unread}` : reason;
+      return;
     }
+    reversing = false;
+    reverseProblem = '';
+    onchanged();
+    const unread = await reload();
+    if (unread) problem = `Reversed. ${unread}`;
   }
 
   function when(at: string): string {

@@ -300,6 +300,40 @@ describe('Trail details: Reverse direction', () => {
     );
   });
 
+  it('a failed reading after a reverse says it was reversed, closes the reverse dialog and tells the page', async () => {
+    const { reverse, load, onchanged } = draw();
+    load.mockRejectedValue(new PlannerError('Planner unreachable', 503));
+    await within(await opened()).findByLabelText('Name');
+
+    await press(/^Reverse direction/);
+    await fireEvent.click(within(reverseDialog()).getByRole('button', { name: 'Reverse' }));
+
+    expect(reverse).toHaveBeenCalledOnce();
+    expect(await within(details()).findByRole('alert')).toHaveTextContent(
+      'Reversed. Could not refresh the details: Planner unreachable',
+    );
+    expect(screen.queryByRole('dialog', { name: /^Reverse/ })).toBeNull();
+    expect(onchanged).toHaveBeenCalledOnce();
+  });
+
+  it('a failed reading after a 409 direction_changed keeps the reason and says the details are not refreshed', async () => {
+    const { reverse, load, onchanged } = draw();
+    reverse.mockRejectedValue(
+      new PlannerError('This trail was reversed meanwhile', 409, 'direction_changed'),
+    );
+    load.mockRejectedValue(new PlannerError('Planner unreachable', 503));
+    await within(await opened()).findByLabelText('Name');
+
+    await press(/^Reverse direction/);
+    await fireEvent.click(within(reverseDialog()).getByRole('button', { name: 'Reverse' }));
+
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+    expect(await within(reverseDialog()).findByRole('alert')).toHaveTextContent(
+      'This trail was reversed meanwhile. Could not refresh the details: Planner unreachable',
+    );
+    expect(onchanged).not.toHaveBeenCalled();
+  });
+
   it('Cancel in the reverse dialog sends nothing', async () => {
     const { reverse, onchanged } = draw();
     await within(await opened()).findByLabelText('Name');
