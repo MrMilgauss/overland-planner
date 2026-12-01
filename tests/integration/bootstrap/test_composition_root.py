@@ -199,7 +199,11 @@ def test_a_project_stored_before_its_settings_drives_at_15_kmh_and_a_set_speed_i
     changed = client.patch(f"/api/projects/{project_id}", json={"offroad_speed_kmh": 22.5})
 
     assert (changed.status_code, changed.json()["offroad_speed_kmh"]) == (200, 22.5)
-    assert _stored_settings(data_dir, project_id) == {"offroad_speed_kmh": 22.5}
+    assert _stored_settings(data_dir, project_id) == {
+        "offroad_speed_kmh": 22.5,
+        "loop_distance_m": 200,
+        "jump_threshold_km": 5.0,
+    }  # D401: every key
     reopened = _planner(data_dir).get(f"/api/projects/{project_id}")
     assert reopened.json()["offroad_speed_kmh"] == 22.5, "read back by a new planner process from the database"
 
@@ -223,7 +227,11 @@ def test_a_stored_speed_that_is_not_drivable_reads_15_kmh_with_a_warning_and_a_p
     repaired = client.patch(f"/api/projects/{project_id}", json={"offroad_speed_kmh": 20})
 
     assert (repaired.status_code, repaired.json()["offroad_speed_kmh"]) == (200, 20)
-    assert _stored_settings(data_dir, project_id) == {"offroad_speed_kmh": 20}
+    assert _stored_settings(data_dir, project_id) == {
+        "offroad_speed_kmh": 20,
+        "loop_distance_m": 200,
+        "jump_threshold_km": 5.0,
+    }
 
 
 @pytest.mark.parametrize("stored", ['"20"', "true", "[20]"], ids=["string", "bool", "list"])

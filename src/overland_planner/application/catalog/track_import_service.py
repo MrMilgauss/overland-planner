@@ -44,6 +44,7 @@ from overland_planner.domain.catalog.import_checks import (
 )
 from overland_planner.domain.catalog.import_warning import ImportWarning
 from overland_planner.domain.catalog.item import TrackItem
+from overland_planner.domain.catalog.project import Project
 from overland_planner.domain.catalog.track import TrackPoint
 from overland_planner.domain.catalog.track_stats_calculator import TrackStatsCalculator, UnusableTrack
 
@@ -91,10 +92,11 @@ class AddedTrack:
 
 @dataclass(frozen=True)
 class ImportOutcome:
-    """What one import request added (in list order) and what it refused (in upload order)."""
+    """What one import request added (in list order), what it refused (in upload order) and the trip after it."""
 
     added: tuple[AddedTrack, ...]
     refused: tuple[RefusedFile, ...]
+    project: Project
 
 
 @dataclass(frozen=True)
@@ -169,7 +171,7 @@ class TrackImportService:
             )
             new_tracks: list[_NewTrack] = []
             for upload in accepted:
-                new_tracks.extend(self._keep_file(project_id, upload, trip, project.jump_threshold_km * 1000))
+                new_tracks.extend(self._keep_file(project_id, upload, trip, project.jump_threshold.metres))
             now = self._clock.now()
             added: list[AddedTrack] = []
             for new in new_tracks:
@@ -177,11 +179,12 @@ class TrackImportService:
                 ids = [uow.items.add_warning(project_id, new.item.id, w, now) for w in new.warnings]
                 stored = tuple(StoredWarning(i, new.item.id, w, now) for i, w in zip(ids, new.warnings, strict=True))
                 added.append(AddedTrack(new.item, stored))
-            uow.projects.update(project.revised())
+            project = project.revised()
+            uow.projects.update(project)
             uow.commit()
         for new in new_tracks:
             self._log_added(project_id, new)
-        return ImportOutcome(tuple(added), tuple(r.refused for r in refusals))
+        return ImportOutcome(tuple(added), tuple(r.refused for r in refusals), project)
 
     def _refuse_oversized(self, uploads: Sequence[TrackFile]) -> None:
         limit = self._file_limit_mb * MIB

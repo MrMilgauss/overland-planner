@@ -23,7 +23,7 @@ ERROR_CODES = {
     401: {"unauthorized"},
     404: {"not_found"},
     413: {"upload_too_large"},
-    422: {"validation_error", "anchor_always_included", "invalid_track_file"},
+    422: {"validation_error", "anchor_always_included", "invalid_track_file", "field_not_for_item_type"},
     500: {"internal_error"},
 }
 UNKNOWN_ID = "0" * 32

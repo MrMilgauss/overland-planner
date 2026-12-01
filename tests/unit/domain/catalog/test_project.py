@@ -15,6 +15,9 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 
 from overland_planner.domain.catalog.project import (
+    ImportRuleOutOfRangeError,
+    JumpThreshold,
+    LoopDistance,
     Objective,
     OffroadSpeed,
     OffroadSpeedNotDrivableError,
@@ -22,7 +25,7 @@ from overland_planner.domain.catalog.project import (
     ProjectName,
     ProjectNameRequiredError,
 )
-from tests.common.state_delta import assert_state_delta, set_to
+from tests.common.state_delta import assert_state_delta, set_to, unchanged
 
 UNIVERSE = {"name.value", "refusal"}
 WHITESPACE = st.text(alphabet=st.sampled_from([" ", "\t", "\n", "\r", chr(0xA0), chr(0x2003)]), max_size=12)
@@ -95,3 +98,72 @@ def test_the_objectives_are_labelled_in_the_words_marco_reads() -> None:
         "distance": "minimise road distance",
         "time": "minimise road time",
     }
+
+
+# --- import rules (slices 07/08, D389, D409): loop distance and jump threshold ("gap warning") per trip --------------
+# Driving port: the value objects `LoopDistance(metres)`, `JumpThreshold(km)` and `Project.with_import_rules`.
+# Test Budget: 3 behaviors (loop range, jump range, no revision raise) x 2 = 6; 3 used.
+RULES_UNIVERSE = {"rule.value", "refusal"}
+LOOP_REFUSAL = "Loop distance must be 10 to 2,000 m"
+GAP_REFUSAL = "Gap warning must be 0.5 to 100 km"
+ANY_NUMBER = st.floats(allow_nan=True, allow_infinity=True) | st.integers(min_value=-10_000, max_value=10_000)
+
+
+def _rule_outcome(make: Any, raw: float) -> dict[str, Any]:
+    try:
+        return {"rule.value": make(raw).value, "refusal": None}
+    except ImportRuleOutOfRangeError as refused:
+        return {"rule.value": None, "refusal": str(refused)}
+
+
+@given(metres=ANY_NUMBER)
+@example(metres=10)
+@example(metres=2000)
+@example(metres=9.999)
+@example(metres=2000.5)
+@example(metres=100.5)
+@example(metres=float("nan"))
+def test_a_loop_distance_is_taken_only_as_whole_metres_from_10_to_2000(metres: float) -> None:
+    before = {"rule.value": None, "refusal": None}
+    taken = math.isfinite(metres) and float(metres).is_integer() and 10 <= metres <= 2000
+    expected = {"rule.value": set_to(int(metres))} if taken else {"refusal": set_to(LOOP_REFUSAL)}
+    assert_state_delta(before, _rule_outcome(LoopDistance, metres), RULES_UNIVERSE, expected, strict=True)
+
+
+@given(km=ANY_NUMBER)
+@example(km=0.5)
+@example(km=100)
+@example(km=0.4999)
+@example(km=100.0001)
+@example(km=float("inf"))
+def test_a_gap_warning_is_taken_only_from_half_a_km_to_100_km(km: float) -> None:
+    before = {"rule.value": None, "refusal": None}
+    taken = math.isfinite(km) and 0.5 <= km <= 100
+    expected = {"rule.value": set_to(float(km))} if taken else {"refusal": set_to(GAP_REFUSAL)}
+    assert_state_delta(before, _rule_outcome(JumpThreshold, km), RULES_UNIVERSE, expected, strict=True)
+
+
+@given(metres=st.integers(min_value=10, max_value=2000), km=st.floats(min_value=0.5, max_value=100))
+def test_new_import_rules_never_raise_the_revision_and_default_to_200_m_and_5_km(metres: int, km: float) -> None:
+    project = Project.create("p", ProjectName("Alpi"), datetime(2027, 6, 1, tzinfo=UTC))
+    assert (project.loop_distance.value, project.jump_threshold.value) == (200, 5.0)
+
+    changed = project.with_import_rules(LoopDistance(metres), JumpThreshold(km))
+
+    universe = {"revision", "loop_m", "gap_km", "speed", "objective"}
+
+    def view(p: Project) -> dict[str, Any]:
+        return {
+            "revision": p.revision,
+            "loop_m": p.loop_distance.value,
+            "gap_km": p.jump_threshold.value,
+            "speed": p.offroad_speed,
+            "objective": p.objective,
+        }
+
+    expected = {
+        "loop_m": set_to(metres) if metres != 200 else unchanged(),
+        "gap_km": set_to(km) if km != 5.0 else unchanged(),
+    }
+    assert_state_delta(view(project), view(changed), universe, expected, strict=True)
+    assert project.with_import_rules(None, None) == project

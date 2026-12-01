@@ -1,4 +1,5 @@
-"""Trip project (brief §3), its name rule (D151) and off-road speed (FR-4.6). Pure domain: standard library only."""
+"""Trip project (brief §3), its name rule (D151), off-road speed (FR-4.6) and import rules (D389, D409): the loop
+distance and the jump threshold (the screen's "gap warning"). Pure domain: standard library only."""
 
 from __future__ import annotations
 
@@ -50,7 +51,43 @@ class OffroadSpeed:
 
 
 DEFAULT_OFFROAD_SPEED = OffroadSpeed(15)
-DEFAULT_JUMP_THRESHOLD_KM = 5.0  # D389: a step longer than this between two points of a track is a jump
+
+
+class ImportRuleOutOfRangeError(ValueError):
+    """A loop distance or jump threshold outside its range; the message is the rule's sentence."""
+
+
+@dataclass(frozen=True)
+class LoopDistance:
+    """The ends of a track at most this far apart make it a Loop: whole metres from 10 to 2,000 (D389)."""
+
+    value: int
+
+    def __init__(self, metres: float) -> None:
+        if not (math.isfinite(metres) and float(metres).is_integer() and 10 <= metres <= 2_000):
+            raise ImportRuleOutOfRangeError("Loop distance must be 10 to 2,000 m")
+        object.__setattr__(self, "value", int(metres))
+
+
+@dataclass(frozen=True)
+class JumpThreshold:
+    """A step longer than this between two points of a track is a jump: 0.5 to 100 km (D389; D409: the screen's
+    words)."""
+
+    value: float
+
+    def __init__(self, km: float) -> None:
+        if not (math.isfinite(km) and 0.5 <= km <= 100):
+            raise ImportRuleOutOfRangeError("Gap warning must be 0.5 to 100 km")
+        object.__setattr__(self, "value", float(km))
+
+    @property
+    def metres(self) -> float:
+        return self.value * 1000
+
+
+DEFAULT_LOOP_DISTANCE = LoopDistance(200)
+DEFAULT_JUMP_THRESHOLD = JumpThreshold(5)
 
 
 class ObjectiveUnknownError(ValueError):
@@ -64,7 +101,7 @@ class NothingToChangeError(ValueError):
     """A settings change that names no setting."""
 
     def __init__(self) -> None:
-        super().__init__("Give the objective or the off-road speed to change")
+        super().__init__("Give a setting to change")
 
 
 class Objective(StrEnum):
@@ -96,7 +133,8 @@ class Project:
     anchors: Anchors = field(default_factory=Anchors)
     offroad_speed: OffroadSpeed = DEFAULT_OFFROAD_SPEED
     objective: Objective = Objective.DISTANCE
-    jump_threshold_km: float = DEFAULT_JUMP_THRESHOLD_KM
+    loop_distance: LoopDistance = DEFAULT_LOOP_DISTANCE
+    jump_threshold: JumpThreshold = DEFAULT_JUMP_THRESHOLD
 
     @classmethod
     def create(cls, project_id: str, name: ProjectName, created_at: datetime) -> Project:
@@ -123,3 +161,8 @@ class Project:
         same project."""
         changed = replace(self, objective=objective or self.objective, offroad_speed=speed or self.offroad_speed)
         return self if changed == self else changed.revised()
+
+    def with_import_rules(self, loop: LoopDistance | None, jump: JumpThreshold | None) -> Project:
+        """The project with the import rules given (`None` keeps one); never a catalog change (D391): neither changes
+        a route."""
+        return replace(self, loop_distance=loop or self.loop_distance, jump_threshold=jump or self.jump_threshold)

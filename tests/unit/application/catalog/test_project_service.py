@@ -112,11 +112,11 @@ HERE = Coordinate(45.07, 7.69)
 
 def _trip(catalog: InMemoryCatalog, project_id: str, kinds: list[str]) -> list[str]:
     """Adds one POI or track per kind, in order; the ids in the order added."""
-    places = PoiService(catalog.unit_of_work)
+    places = PoiService(catalog.unit_of_work, FakeClock())
     ids = []
     for index, kind in enumerate(kinds):
         if kind == "poi":
-            ids.append(places.add(project_id, f"Place {index}", 45.0, 7.0).id)
+            ids.append(places.add(project_id, f"Place {index}", 45.0, 7.0).item.id)
             continue
         track = TrackItem(
             id=f"{project_id}-track-{index}",

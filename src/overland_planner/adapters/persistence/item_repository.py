@@ -139,7 +139,7 @@ class SqlAlchemyItemRepository:
 
     def unresolved_warnings(self, project_id: str) -> builtins.list[StoredWarning]:
         """Not dismissed; its item exists (cascade); for `identical_file` another item of the trip still comes from
-        the same original, for `near_poi` a place of the trip other than the warned one still has the named name."""
+        the same original, for `near_poi` the named place (by its id: a rename keeps it) is still in the trip."""
         trip = self._connection.execute(
             select(items.c.id, items.c.type, items.c.name, tracks.c.original_sha256)
             .outerjoin(tracks, tracks.c.item_id == items.c.id)
@@ -155,6 +155,28 @@ class SqlAlchemyItemRepository:
             for row in rows
         ]
         return [warning for warning in stored if _cause_remains(warning, trip)]
+
+    def project_of_warning(self, warning_id: int) -> str | None:
+        found: str | None = self._connection.execute(
+            select(import_warnings.c.project_id).where(import_warnings.c.id == warning_id)
+        ).scalar_one_or_none()
+        return found
+
+    def save_details(self, item: CatalogItem) -> None:
+        """One `UPDATE` of the item row and one of its track or place row."""
+        self._connection.execute(
+            items.update().where(items.c.id == item.id).values(name=item.name, notes=item.notes, included=item.included)
+        )
+        if isinstance(item, PoiItem):
+            self._connection.execute(
+                pois.update().where(pois.c.item_id == item.id).values(category=item.category, visit_s=item.visit_s)
+            )
+        else:
+            self._connection.execute(
+                tracks.update()
+                .where(tracks.c.item_id == item.id)
+                .values(difficulty=item.difficulty, duration_override_s=item.duration_override_s)
+            )
 
     def dismiss_warning(self, warning_id: int, at: datetime) -> None:
         self._connection.execute(
@@ -197,7 +219,7 @@ def _cause_remains(stored: StoredWarning, trip: Sequence[Any]) -> bool:
         (own,) = [row.original_sha256 for row in trip if row.id == stored.item_id]
         return any(row.original_sha256 == own for row in others)
     if isinstance(stored.warning, NearPoiWarning):
-        return any(row.type == "poi" and row.name == stored.warning.name for row in others)
+        return any(row.id == stored.warning.item_id for row in others)
     return True
 
 

@@ -504,6 +504,31 @@
         "title": "G4Resource",
         "type": "object"
       },
+      "HistoryEntryResource": {
+        "description": "One line of an item's history (D397, D409): what was done, in the owner's words, and when.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "text",
+          "at"
+        ],
+        "title": "HistoryEntryResource",
+        "type": "object"
+      },
       "ImportResource": {
         "description": "What one import added, each track with its warnings, and the files it refused (D149, D387).",
         "properties": {
@@ -558,22 +583,101 @@
         "title": "IncumbentResource",
         "type": "object"
       },
-      "ItemInclusion": {
-        "description": "`true` puts the item in the plan, `false` excludes it (the Start and End are always in the plan).",
+      "ItemDetailsChange": {
+        "description": "The details Marco changed, any of them (D390): a field absent is unchanged, `null` clears it (a name cannot be\ncleared; a cleared visit time is 0). The rules are the domain's (the refusal is the rule's sentence), so numbers\nare taken as sent and checked there.",
         "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "difficulty": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difficulty"
+          },
+          "duration_override_min": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Override Min"
+          },
           "included": {
-            "title": "Included",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Included"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "visit_min": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visit Min"
           }
         },
-        "required": [
-          "included"
-        ],
-        "title": "ItemInclusion",
+        "title": "ItemDetailsChange",
         "type": "object"
       },
-      "ItemResource": {
-        "description": "A catalog item (D107): `location` for a POI; `entry`, `exit` and `length_m` for a track; others null.\n`warnings`: its unresolved import warnings (the import's answer carries them; D393).",
+      "ItemDetailsResource": {
+        "description": "The details dialog: the item plus its `history` (newest first) and, for a track, its `orientation` (null for\na place, or when its points file cannot be read).",
         "properties": {
           "anchor": {
             "anyOf": [
@@ -591,6 +695,72 @@
             ],
             "title": "Anchor"
           },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "difficulty": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difficulty"
+          },
+          "direction_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction Version"
+          },
+          "duration_override_min": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Override Min"
+          },
+          "elevation_gain_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elevation Gain M"
+          },
+          "elevation_loss_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elevation Loss M"
+          },
           "entry": {
             "anyOf": [
               {
@@ -600,6 +770,270 @@
                 "type": "null"
               }
             ]
+          },
+          "estimated_min": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Min"
+          },
+          "exit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PointResource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryEntryResource"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "included": {
+            "title": "Included",
+            "type": "boolean"
+          },
+          "length_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Length M"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PointResource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "loop": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loop"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "orientation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrientationResource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "segment_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segment Label"
+          },
+          "source_file_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source File Name"
+          },
+          "type": {
+            "enum": [
+              "track",
+              "poi"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "visit_min": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visit Min"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/WarningResource"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "name",
+          "included",
+          "anchor",
+          "location",
+          "entry",
+          "exit",
+          "length_m",
+          "history",
+          "orientation"
+        ],
+        "title": "ItemDetailsResource",
+        "type": "object"
+      },
+      "ItemResource": {
+        "description": "A catalog item (D107, D390): `location` for a POI; `entry`, `exit` and `length_m` for a track; others null.\n`warnings`: its unresolved import warnings (D393). A track's `loop` is read at the trip's loop distance and its\n`estimated_min` at the trip's off-road speed; `elevation_gain_m`/`elevation_loss_m` null = n/a. A place's\n`visit_min` is 0 unless set; the fields of the other type are null.",
+        "properties": {
+          "anchor": {
+            "anyOf": [
+              {
+                "enum": [
+                  "start",
+                  "end",
+                  "start_end"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anchor"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "difficulty": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Difficulty"
+          },
+          "direction_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction Version"
+          },
+          "duration_override_min": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Override Min"
+          },
+          "elevation_gain_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elevation Gain M"
+          },
+          "elevation_loss_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elevation Loss M"
+          },
+          "entry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PointResource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estimated_min": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Min"
           },
           "exit": {
             "anyOf": [
@@ -640,9 +1074,53 @@
               }
             ]
           },
+          "loop": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loop"
+          },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "segment_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segment Label"
+          },
+          "source_file_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source File Name"
           },
           "type": {
             "enum": [
@@ -651,6 +1129,17 @@
             ],
             "title": "Type",
             "type": "string"
+          },
+          "visit_min": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visit Min"
           },
           "warnings": {
             "items": {
@@ -1194,6 +1683,65 @@
           "end_stop"
         ],
         "title": "MarkerPropertiesResource",
+        "type": "object"
+      },
+      "OrientationResource": {
+        "description": "Where a track's ends lie (compass side, height in whole metres or null) and a Loop's turning (D401, D402).",
+        "properties": {
+          "entry_height_m": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Height M"
+          },
+          "entry_side": {
+            "title": "Entry Side",
+            "type": "string"
+          },
+          "exit_height_m": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Height M"
+          },
+          "exit_side": {
+            "title": "Exit Side",
+            "type": "string"
+          },
+          "turning": {
+            "anyOf": [
+              {
+                "enum": [
+                  "clockwise",
+                  "anticlockwise"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turning"
+          }
+        },
+        "required": [
+          "entry_side",
+          "exit_side",
+          "entry_height_m",
+          "exit_height_m",
+          "turning"
+        ],
+        "title": "OrientationResource",
         "type": "object"
       },
       "PlaceBody": {
@@ -1965,6 +2513,14 @@
             "title": "Id",
             "type": "string"
           },
+          "jump_threshold_km": {
+            "title": "Jump Threshold Km",
+            "type": "number"
+          },
+          "loop_distance_m": {
+            "title": "Loop Distance M",
+            "type": "integer"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -1987,14 +2543,38 @@
           "name",
           "revision",
           "offroad_speed_kmh",
-          "objective"
+          "objective",
+          "loop_distance_m",
+          "jump_threshold_km"
         ],
         "title": "ProjectResource",
         "type": "object"
       },
       "ProjectUpdate": {
-        "description": "The project's settings, at least one: `objective` (`distance` or `time`) and/or the off-road speed. Their rules\n(a known objective, a speed above 0 and finite, one at least given) are the domain's, not checked here.",
+        "description": "The project's settings, at least one: `objective` (`distance` or `time`), the off-road speed, the loop distance\n(whole metres) and the jump threshold (the screen's \"gap warning\", km). Their rules (a known objective, a speed\nabove 0 and finite, loop 10-2,000 m, gap 0.5-100 km, one at least given) are the domain's, not checked here.",
         "properties": {
+          "jump_threshold_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jump Threshold Km"
+          },
+          "loop_distance_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loop Distance M"
+          },
           "objective": {
             "anyOf": [
               {
@@ -3054,7 +3634,7 @@
         "summary": "Open Project"
       },
       "patch": {
-        "description": "Sets the objective and/or the off-road speed (one more revision when one differs); an unknown objective, a\nspeed of 0 or less or not finite, or a body naming neither answers 422 and nothing changes.",
+        "description": "Sets the objective, the off-road speed (one more revision when one differs) and the import rules (never a\nrevision raise, D391); an unknown objective, a speed of 0 or less or not finite, a loop distance outside 10 to\n2,000 m, a gap warning outside 0.5 to 100 km, or a body naming none answers 422 and nothing changes.",
         "operationId": "update_project_api_projects__project_id__patch",
         "parameters": [
           {
@@ -3408,9 +3988,66 @@
         },
         "summary": "Remove Item"
       },
+      "get": {
+        "description": "The item, its history and, for a track, its orientation (null when its file cannot be read); an unknown\nitem or another project's answers 404.",
+        "operationId": "item_details_api_projects__project_id__items__item_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemDetailsResource"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Item Details"
+      },
       "patch": {
-        "description": "An unknown item or another project's answers 404; the Start or End with `false` 422\n`anchor_always_included`. One more revision only when the flag changes.",
-        "operationId": "set_item_included_api_projects__project_id__items__item_id__patch",
+        "description": "Any of `included`, `name`, `notes`, `difficulty`, `duration_override_min`, `category`, `visit_min` (absent =\nunchanged, `null` = cleared), all or nothing: 422 `validation_error` with the rule's sentence, 422\n`field_not_for_item_type`, 422 `anchor_always_included`, 404 for an unknown item or another project's. Only\n`included`, `duration_override_min` and `visit_min` raise the revision (D391), once per save.",
+        "operationId": "change_item_api_projects__project_id__items__item_id__patch",
         "parameters": [
           {
             "in": "path",
@@ -3435,7 +4072,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ItemInclusion"
+                "$ref": "#/components/schemas/ItemDetailsChange"
               }
             }
           },
@@ -3470,10 +4107,10 @@
                 }
               }
             },
-            "description": "anchor_always_included, validation_error"
+            "description": "validation_error, field_not_for_item_type, anchor_always_included"
           }
         },
-        "summary": "Set Item Included"
+        "summary": "Change Item"
       }
     },
     "/api/projects/{project_id}/known-roads": {
@@ -3668,7 +4305,7 @@
     },
     "/api/projects/{project_id}/pois": {
       "post": {
-        "description": "Out-of-range coordinates or a blank name answer 422 `validation_error` with the reason; nothing is added.",
+        "description": "Answers the place with its warnings (a place within 50 m of another, D393). Out-of-range coordinates or a\nblank name answer 422 `validation_error` with the reason; nothing is added.",
         "operationId": "add_poi_api_projects__project_id__pois_post",
         "parameters": [
           {
@@ -3797,6 +4434,58 @@
           }
         },
         "summary": "Import Tracks"
+      }
+    },
+    "/api/projects/{project_id}/warnings/{warning_id}/dismiss": {
+      "post": {
+        "description": "Idempotent, never a revision raise; an unknown warning or another project's answers 404.",
+        "operationId": "dismiss_warning_api_projects__project_id__warnings__warning_id__dismiss_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "warning_id",
+            "required": true,
+            "schema": {
+              "title": "Warning Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Dismiss Warning"
       }
     },
     "/api/road-map": {

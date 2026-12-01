@@ -169,7 +169,7 @@ Feature: Backwards and broken trail data is fixed or flagged
   Scenario Outline: A gap warning outside 0.5 to 100 km is refused
     Given the trip "Alpi Occidentali giugno 2027" holds no trails yet
     When Marco sets the trip's gap warning to <km> km
-    Then he is told "Jump threshold must be 0.5 to 100 km"
+    Then he is told "Gap warning must be 0.5 to 100 km"
     And the trip's gap warning is still 5 km
 
     Examples:

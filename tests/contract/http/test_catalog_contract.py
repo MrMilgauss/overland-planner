@@ -107,3 +107,220 @@ def test_a_file_above_the_cap_is_413_before_any_file_is_parsed(client: TestClien
         {"code": "upload_too_large", "message": "huge.gpx is larger than the 1 MB limit"},
     )
     assert client.get(f"/api/projects/{project}/items").json() == []
+
+
+# --- details, trip settings and dismiss (16-04: D389, D390, D391, D393, D400, D409) -----------------------------------
+AUTH = ("marco", "contract-secret")
+ANCHOR_LINE = "Start and End are always in the plan. Set another Start or End to exclude this one."
+UNKNOWN_ID = "0" * 32
+PLACE_NOTE = "key under the third stone"
+
+
+def _revision(client: TestClient, project: str) -> int:
+    return int(client.get(f"/api/projects/{project}").json()["revision"])
+
+
+def _place(client: TestClient, project: str, name: str, lat: float) -> Any:
+    return client.post(f"/api/projects/{project}/pois", json={"name": name, "lat": lat, "lon": 7.0})
+
+
+def test_patch_and_get_an_item_answer_its_details_and_only_route_fields_raise_the_revision(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with workspace_data_dir("contract") as data_dir:
+        client = _planner(data_dir)
+        project = _trip(client)
+        (trail,) = _upload(client, project, ("glitch.gpx", GLITCH)).json()["added"]
+        place = _place(client, project, "Camping", 45.0).json()
+        revision = _revision(client, project)
+        capsys.readouterr()
+
+        named = client.patch(
+            f"/api/projects/{project}/items/{trail['id']}", json={"name": "Assietta", "notes": "ford", "difficulty": 4}
+        )
+        cleared = client.patch(f"/api/projects/{project}/items/{trail['id']}", json={"notes": None})
+        noted = client.patch(
+            f"/api/projects/{project}/items/{place['id']}", json={"notes": PLACE_NOTE, "category": "campsite"}
+        )
+        assert _revision(client, project) == revision, "name, notes, difficulty and category leave the revision"
+        timed = client.patch(f"/api/projects/{project}/items/{place['id']}", json={"visit_min": 30})
+        assert _revision(client, project) == revision + 1
+        shown = client.get(f"/api/projects/{project}/items/{trail['id']}")
+        logged = capsys.readouterr().out
+
+    assert (named.status_code, named.json()["name"], named.json()["notes"], named.json()["difficulty"]) == (
+        200,
+        "Assietta",
+        "ford",
+        4,
+    )
+    assert (cleared.json()["notes"], cleared.json()["difficulty"]) == (None, 4)
+    assert (noted.json()["category"], timed.json()["visit_min"], timed.json()["category"]) == (
+        "campsite",
+        30,
+        "campsite",
+    )
+    body = shown.json()
+    assert shown.status_code == 200
+    assert {k: body[k] for k in ("name", "loop", "direction_version", "source_file_name", "segment_label")} == {
+        "name": "Assietta",
+        "loop": False,
+        "direction_version": 1,
+        "source_file_name": "glitch.gpx",
+        "segment_label": "track 1, segment 1",
+    }
+    assert body["estimated_min"] == round(body["length_m"] / 1000 / 15 * 60)
+    assert (body["elevation_gain_m"], body["elevation_loss_m"], body["duration_override_min"]) == (None, None, None)
+    assert body["history"] == []
+    assert body["orientation"] == {
+        "entry_side": "south",
+        "exit_side": "north",
+        "entry_height_m": None,
+        "exit_height_m": None,
+        "turning": None,
+    }
+    assert [w["kind"] for w in body["warnings"]] == ["jump"]
+    lines = [line for line in logged.splitlines() if '"event": "item.details.changed"' in line]
+    assert [('"revised": true' in line, line.split('"fields": ')[1].split("]")[0] + "]") for line in lines] == [
+        (False, '["difficulty", "name", "notes"]'),
+        (False, '["notes"]'),
+        (False, '["category", "notes"]'),
+        (True, '["visit_min"]'),
+    ]
+    for secret in ("Assietta", "ford", PLACE_NOTE, "Camping"):
+        assert secret not in logged, f"the log holds {secret!r}"
+
+
+def test_the_item_list_carries_each_items_unresolved_warnings(client: TestClient) -> None:
+    project = _trip(client)
+    (trail,) = _upload(client, project, ("glitch.gpx", GLITCH)).json()["added"]
+
+    listed = client.get(f"/api/projects/{project}/items").json()
+
+    assert listed == [trail]
+    assert [w["kind"] for w in listed[0]["warnings"]] == ["jump"]
+
+
+@pytest.mark.parametrize(
+    ("target", "body", "status", "code", "message"),
+    [
+        ("trail", {"name": "ok", "difficulty": 6}, 422, "validation_error", "Difficulty is a whole number from 1 to 5"),
+        ("trail", {"name": "  "}, 422, "validation_error", "Give the item a name"),
+        ("trail", {"category": "city"}, 422, "field_not_for_item_type", "A trail has no category"),
+        ("anchor", {"included": False}, 422, "anchor_always_included", ANCHOR_LINE),
+        ("unknown", {"name": "x"}, 404, "not_found", "Item not found"),
+    ],
+)
+def test_a_refused_patch_of_an_item_changes_nothing(
+    client: TestClient, target: str, body: dict[str, Any], status: int, code: str, message: str
+) -> None:
+    project = _trip(client)
+    (trail,) = _upload(client, project, ("glitch.gpx", GLITCH)).json()["added"]
+    anchor = _place(client, project, "Casa", 45.5).json()["id"]
+    client.put(f"/api/projects/{project}/anchors", json={"start_item_id": anchor, "end_item_id": anchor})
+    before = (client.get(f"/api/projects/{project}/items").json(), _revision(client, project))
+    item = {"trail": trail["id"], "anchor": anchor, "unknown": UNKNOWN_ID}[target]
+
+    answer = client.patch(f"/api/projects/{project}/items/{item}", json=body)
+
+    assert (answer.status_code, answer.json()) == (status, {"code": code, "message": message})
+    assert (client.get(f"/api/projects/{project}/items").json(), _revision(client, project)) == before
+
+
+def test_the_details_of_a_track_whose_file_cannot_be_read_have_no_orientation() -> None:
+    with workspace_data_dir("contract") as data_dir:
+        client = _planner(data_dir)
+        project = _trip(client)
+        (trail,) = _upload(client, project, ("glitch.gpx", GLITCH)).json()["added"]
+        for canonical in (data_dir / "files" / "tracks" / trail["id"]).iterdir():
+            canonical.write_bytes(b"not json")
+
+        answer = client.get(f"/api/projects/{project}/items/{trail['id']}")
+        unknown = client.get(f"/api/projects/{project}/items/{UNKNOWN_ID}")
+
+    assert (answer.status_code, answer.json()["orientation"], answer.json()["name"]) == (200, None, TRAIL_NAME)
+    assert (unknown.status_code, unknown.json()["code"]) == (404, "not_found")
+
+
+def test_a_place_added_near_another_answers_its_warning_and_a_dismissal_is_204_twice_without_a_revision(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with workspace_data_dir("contract") as data_dir:
+        client = _planner(data_dir)
+        project, other = _trip(client), _trip(client)
+        _place(client, project, "Briancon", 45.0)
+        added = _place(client, project, "Briancon centro", 45.0003)
+        _place(client, other, "Briancon", 45.0)
+        foreign = _place(client, other, "Briancon centro", 45.0003).json()["warnings"][0]["id"]
+        (warning,) = added.json()["warnings"]
+        revision = _revision(client, project)
+        capsys.readouterr()
+
+        first = client.post(f"/api/projects/{project}/warnings/{warning['id']}/dismiss")
+        second = client.post(f"/api/projects/{project}/warnings/{warning['id']}/dismiss")
+        refused = [
+            client.post(f"/api/projects/{project}/warnings/{w}/dismiss").json() for w in (999_999, foreign, "abc")
+        ]
+        listed = client.get(f"/api/projects/{project}/items").json()
+        after = _revision(client, project)
+        logged = capsys.readouterr().out
+
+    assert added.status_code == 201
+    assert (warning["kind"], warning["text"]) == ("near_poi", "Possible duplicate of 'Briancon' (33 m away)")
+    assert (first.status_code, first.content, second.status_code, second.content) == (204, b"", 204, b"")
+    assert refused == [{"code": "not_found", "message": "Warning not found"}] * 3
+    assert [item["warnings"] for item in listed] == [[], []]
+    assert after == revision
+    assert logged.count('"event": "import.warning.dismissed"') == 2
+    assert "Briancon" not in logged
+
+
+def test_patch_project_sets_the_import_rules_without_a_revision_raise_and_refuses_with_the_screens_words(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with workspace_data_dir("contract") as data_dir:
+        client = _planner(data_dir)
+        project = _trip(client)
+        revision = _revision(client, project)
+        capsys.readouterr()
+
+        set_ = client.patch(f"/api/projects/{project}", json={"loop_distance_m": 100, "jump_threshold_km": 2})
+        loop = client.patch(f"/api/projects/{project}", json={"loop_distance_m": 5})
+        gap = client.patch(f"/api/projects/{project}", json={"jump_threshold_km": 101, "loop_distance_m": 300})
+        logged = capsys.readouterr().out
+        shown = client.get(f"/api/projects/{project}").json()
+
+    assert set_.status_code == 200
+    assert {k: set_.json()[k] for k in ("loop_distance_m", "jump_threshold_km", "revision")} == {
+        "loop_distance_m": 100,
+        "jump_threshold_km": 2.0,
+        "revision": revision,
+    }
+    assert (loop.status_code, loop.json()) == (
+        422,
+        {"code": "validation_error", "message": "Loop distance must be 10 to 2,000 m"},
+    )
+    assert (gap.status_code, gap.json()) == (
+        422,
+        {"code": "validation_error", "message": "Gap warning must be 0.5 to 100 km"},
+    )
+    assert (shown["loop_distance_m"], shown["jump_threshold_km"], shown["revision"]) == (100, 2.0, revision)
+    lines = [line for line in logged.splitlines() if '"event": "project.import_rules.changed"' in line]
+    assert len(lines) == 1 and '"loop_distance_m": 100' in lines[0] and '"jump_threshold_km": 2.0' in lines[0]
+    assert "Alpi" not in logged
+
+
+def test_the_new_routes_ask_for_basic_auth() -> None:
+    environ = {"ROUTING_PROVIDER": "mock", "PLANNER_BASIC_AUTH_USER": AUTH[0], "PLANNER_BASIC_AUTH_PASSWORD": AUTH[1]}
+    with workspace_data_dir("contract") as data_dir:
+        client = TestClient(create_app({**environ, "DATA_DIR": str(data_dir)}))
+        answers = [
+            client.request(method, path, json=body).status_code
+            for method, path, body in (
+                ("GET", "/api/projects/p/items/i", None),
+                ("PATCH", "/api/projects/p/items/i", {"name": "x"}),
+                ("POST", "/api/projects/p/warnings/1/dismiss", None),
+                ("PATCH", "/api/projects/p", {"loop_distance_m": 100}),
+            )
+        ]
+    assert answers == [401, 401, 401, 401]

@@ -57,7 +57,7 @@ class ProjectRepository(Protocol):
         ...
 
     def update(self, project: Project) -> None:
-        """Store the project's new revision and anchors."""
+        """Store the project's new revision, anchors and settings (speed, objective and import rules)."""
         ...
 
 
@@ -96,8 +96,17 @@ class ItemRepository(Protocol):
         """The trip's warnings not dismissed whose cause is still there (D393), in the order they were stored."""
         ...
 
+    def project_of_warning(self, warning_id: int) -> str | None:
+        """The trip of the warning with this id (dismissed or not), or None when there is none."""
+        ...
+
     def dismiss_warning(self, warning_id: int, at: datetime) -> None:
         """Mark the warning dismissed at `at`; a dismissed warning keeps its first dismissal."""
+        ...
+
+    def save_details(self, item: CatalogItem) -> None:
+        """Store the item's name, notes and `included`, and a track's difficulty and own duration or a place's
+        category and visit time (D390)."""
         ...
 
     def append_history(

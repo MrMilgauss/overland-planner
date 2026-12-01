@@ -73,8 +73,10 @@ from overland_planner.adapters.routing.valhalla_routing_provider import Valhalla
 from overland_planner.adapters.solver.ortools_tour_solver import OrToolsTourSolver
 from overland_planner.application.catalog.facade import (
     AnchorService,
+    ImportWarningService,
     PoiService,
     ProjectService,
+    TrackDetailsService,
     TrackImportService,
     TrackStatsBackfill,
 )
@@ -214,7 +216,7 @@ class _Wiring:
 
     def catalog_router(self) -> APIRouter:
         use_cases = CatalogUseCases(
-            projects=ProjectService(self._catalog_unit_of_work, self._clock),
+            projects=ProjectService(self._catalog_unit_of_work, self._clock, self._event_log),
             imports=TrackImportService(
                 self._catalog_unit_of_work,
                 self._gpx_parser,
@@ -223,8 +225,10 @@ class _Wiring:
                 self._clock,
                 file_limit_mb=self._upload_limits.file_mb,
             ),
-            places=PoiService(self._catalog_unit_of_work),
+            places=PoiService(self._catalog_unit_of_work, self._clock),
             anchors=AnchorService(self._catalog_unit_of_work),
+            details=TrackDetailsService(self._catalog_unit_of_work, self._file_store, self._event_log),
+            warnings=ImportWarningService(self._catalog_unit_of_work, self._event_log, self._clock),
         )
         return catalog_routes(use_cases, self._upload_limits)
 

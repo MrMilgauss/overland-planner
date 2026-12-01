@@ -64,10 +64,12 @@ class IdenticalFileWarning:
 
 @dataclass(frozen=True)
 class NearPoiWarning:
-    """Another place of the trip is within 50 m; the nearest is named, its distance in whole metres."""
+    """Another place of the trip is within 50 m; the nearest is named, its distance in whole metres. `item_id` is that
+    place's: the warning is resolved when it is removed, never by a rename (16-04 ruling)."""
 
     name: str
     distance_m: int
+    item_id: str
     kind: ClassVar[str] = "near_poi"
 
     @property
@@ -75,7 +77,7 @@ class NearPoiWarning:
         return f"Possible duplicate of '{self.name}' ({self.distance_m} m away)"
 
     def detail(self) -> dict[str, Any]:
-        return {"name": self.name, "distance_m": self.distance_m}
+        return {"name": self.name, "distance_m": self.distance_m, "item_id": self.item_id}
 
 
 ImportWarning = SinglePointWarning | JumpWarning | IdenticalFileWarning | NearPoiWarning

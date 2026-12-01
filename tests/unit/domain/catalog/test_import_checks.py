@@ -139,7 +139,7 @@ def test_the_nearest_place_is_named_start_and_end_included(anchor: str | None) -
 
     warning = near_poi_check(Coordinate(45.0, 7.0), places)
 
-    assert warning == NearPoiWarning("Near hut", 12)
+    assert warning == NearPoiWarning("Near hut", 12, "id-Near hut")  # the place is named and its id kept (16-04)
     assert warning is not None and warning.kind == "near_poi"
 
 
@@ -149,7 +149,7 @@ def test_the_nearest_place_is_named_start_and_end_included(anchor: str | None) -
         SinglePointWarning("stub.gpx"),
         JumpWarning(step_m=14_812.0, first_point=214, more=0),
         IdenticalFileWarning("Strada dell'Assietta"),
-        NearPoiWarning("Briancon", 30),
+        NearPoiWarning("Briancon", 30, "p1"),
     ],
 )
 def test_a_stored_warning_reads_back_as_the_same_warning(warning: object) -> None:

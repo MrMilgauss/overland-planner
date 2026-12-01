@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -124,9 +123,8 @@ class Planner:
         return self.imports.import_files(self.project_id, [TrackFile(name, content) for name, content in uploads])
 
     def set_jump_threshold_km(self, km: float) -> None:
-        """The trip's setting as 16-04 will store it; here the Project value the service reads."""
-        project = self.catalog.projects[self.project_id]
-        self.catalog.projects[self.project_id] = replace(project, jump_threshold_km=km)
+        """Marco saves the trip's gap warning (D389)."""
+        self.projects.update_settings(self.project_id, None, None, jump_threshold_km=km)
 
     def view(self, universe: set[str] = UNIVERSE) -> dict[str, Any]:
         names = {i.id: i.name for i in self.projects.items(self.project_id)}
@@ -393,3 +391,18 @@ def test_the_jump_threshold_is_the_trips_at_import_time_and_a_stored_warning_is_
     assert [w.warning.kind for w in first.warnings] == (["jump"] if jumped else [])
     assert [w.warning.kind for w in second.warnings] == (["identical_file"] if jumped else ["jump", "identical_file"])
     assert planner.view()["warnings"][: len(stored_before)] == stored_before
+
+
+def test_a_warning_given_at_5_km_keeps_its_text_at_20_km_and_a_later_file_is_checked_at_20() -> None:
+    step_deg = 14.8 / 111.19
+    glitch = (TrackPoint.at(10.0, 7.0, None), TrackPoint.at(10.0 + step_deg, 7.0, None))
+    planner = Planner({b"glitch": one_track("Glitch", glitch), b"again": one_track("Again", glitch)})
+    planner.add(("glitch.gpx", b"glitch"))
+    given = planner.view()["warnings"]
+
+    planner.set_jump_threshold_km(20)
+    (later,) = planner.add(("again.gpx", b"again")).added
+
+    assert given == (("Glitch", JUMP.format(km="14.8", a=1, b=2)),)
+    assert planner.view()["warnings"] == given
+    assert later.warnings == ()

@@ -39,9 +39,9 @@ PLACE_COUNT = st.integers(min_value=1, max_value=6)
 def _catalog(place_count: int) -> tuple[AnchorService, ProjectService, PoiService, str, list[str]]:
     catalog = InMemoryCatalog()
     projects = ProjectService(catalog.unit_of_work, FakeClock(datetime(2027, 6, 1, tzinfo=UTC)))
-    pois = PoiService(catalog.unit_of_work)
+    pois = PoiService(catalog.unit_of_work, FakeClock())
     project_id = projects.create("Alpi Occidentali giugno 2027").id
-    ids = [pois.add(project_id, f"Place {i}", 45.0, 7.0).id for i in range(place_count)]
+    ids = [pois.add(project_id, f"Place {i}", 45.0, 7.0).item.id for i in range(place_count)]
     return AnchorService(catalog.unit_of_work), projects, pois, project_id, ids
 
 
@@ -77,7 +77,7 @@ def test_a_place_of_another_project_as_an_anchor_is_refused_and_changes_nothing(
 ) -> None:
     anchors, projects, pois, project_id, ids = _catalog(place_count)
     anchors.set(project_id, ids[0], ids[-1])
-    other = pois.add(projects.create("Dolomiti 2028").id, "Cortina", 46.5, 12.1).id
+    other = pois.add(projects.create("Dolomiti 2028").id, "Cortina", 46.5, 12.1).item.id
     place = data.draw(st.sampled_from(ids))
     start, end = (other, place) if start_refused else (place, other)
     before = _view(projects, project_id)
@@ -120,11 +120,11 @@ def test_any_choice_is_exactly_the_new_anchors_or_is_refused_and_changes_nothing
     # Every (start, end) pair over POIs, tracks, another project's place and None runs on every example (D212).
     catalog = InMemoryCatalog()
     projects = ProjectService(catalog.unit_of_work, FakeClock(datetime(2027, 6, 1, tzinfo=UTC)))
-    pois, anchors = PoiService(catalog.unit_of_work), AnchorService(catalog.unit_of_work)
+    pois, anchors = PoiService(catalog.unit_of_work, FakeClock()), AnchorService(catalog.unit_of_work)
     project_id = projects.create("Alpi").id
-    places = [pois.add(project_id, f"Place {i}", 45.0, 7.0).id for i in range(place_count)]
+    places = [pois.add(project_id, f"Place {i}", 45.0, 7.0).item.id for i in range(place_count)]
     tracks = [_add_track(catalog, project_id, i) for i in range(track_count)]
-    foreign = pois.add(projects.create("Dolomiti").id, "Cortina", 46.5, 12.1).id
+    foreign = pois.add(projects.create("Dolomiti").id, "Cortina", 46.5, 12.1).item.id
     if anchored:
         anchors.set(project_id, places[0], places[-1])
     for start in [*places, *tracks, foreign, None]:

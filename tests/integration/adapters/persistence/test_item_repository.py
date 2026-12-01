@@ -69,9 +69,9 @@ def _uow(database: SqliteDatabase) -> SqlAlchemyCatalogUnitOfWork:
 
 def test_set_included_updates_only_the_named_rows(database: SqliteDatabase) -> None:
     projects = ProjectService(lambda: _uow(database), FakeClock(datetime(2027, 6, 1, tzinfo=UTC)))
-    places = PoiService(lambda: _uow(database))
+    places = PoiService(lambda: _uow(database), FakeClock())
     trip = projects.create("Alpi").id
-    ids = [places.add(trip, f"Place {i}", 45.0, 7.0).id for i in range(3)]
+    ids = [places.add(trip, f"Place {i}", 45.0, 7.0).item.id for i in range(3)]
     other = projects.create("Dolomiti").id
     places.add(other, "Cortina", 46.5, 12.1)
     before = _stored(database)
@@ -86,9 +86,9 @@ def test_set_included_updates_only_the_named_rows(database: SqliteDatabase) -> N
 
 def test_a_refused_change_leaves_every_row_and_revision_as_they_were(database: SqliteDatabase) -> None:
     projects = ProjectService(lambda: _uow(database), FakeClock(datetime(2027, 6, 1, tzinfo=UTC)))
-    places = PoiService(lambda: _uow(database))
+    places = PoiService(lambda: _uow(database), FakeClock())
     trip = projects.create("Alpi").id
-    ids = [places.add(trip, f"Place {i}", 45.0, 7.0).id for i in range(3)]
+    ids = [places.add(trip, f"Place {i}", 45.0, 7.0).item.id for i in range(3)]
     AnchorService(lambda: _uow(database)).set(trip, ids[0], ids[0])
     before = _stored(database)
 
@@ -170,7 +170,7 @@ def test_a_warning_is_unresolved_until_dismissed_or_its_cause_goes(database: Sql
         ("t1", SinglePointWarning("a.gpx")),
         ("t2", IdenticalFileWarning("Trail t1")),
         ("t3", JumpWarning(14_800.0, 214, 2)),
-        ("p2", NearPoiWarning("Casa", 30)),
+        ("p2", NearPoiWarning("Casa", 30, "p1")),
     ]
     with _uow(database) as uow:
         for item_id, warning in warned:
@@ -194,8 +194,14 @@ def test_a_warning_is_unresolved_until_dismissed_or_its_cause_goes(database: Sql
         uow.commit()
     with _uow(database) as uow:
         assert uow.items.unresolved_warnings(trip) == [
-            StoredWarning(stored[3].id, "p2", NearPoiWarning("Casa", 30), T1)
+            StoredWarning(stored[3].id, "p2", NearPoiWarning("Casa", 30, "p1"), T1)
         ]
+        place = uow.items.get("p1")
+        assert isinstance(place, PoiItem)
+        uow.items.save_details(replace(place, name="Casa vecchia"))  # a rename of the named place resolves nothing
+        uow.commit()
+    with _uow(database) as uow:
+        assert [w.item_id for w in uow.items.unresolved_warnings(trip)] == ["p2"]
         uow.items.remove("p1")  # the named place is gone
         uow.commit()
     with _uow(database) as uow:

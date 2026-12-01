@@ -4,6 +4,7 @@ distance."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from sqlalchemy import Connection, select
@@ -11,15 +12,29 @@ from sqlalchemy import Connection, select
 from overland_planner.adapters.persistence.tables import projects
 from overland_planner.application.ports.event_log import EventLog
 from overland_planner.domain.catalog.anchors import Anchors
-from overland_planner.domain.catalog.project import DEFAULT_OFFROAD_SPEED, Objective, OffroadSpeed, Project, ProjectName
+from overland_planner.domain.catalog.project import (
+    DEFAULT_JUMP_THRESHOLD,
+    DEFAULT_LOOP_DISTANCE,
+    DEFAULT_OFFROAD_SPEED,
+    JumpThreshold,
+    LoopDistance,
+    Objective,
+    OffroadSpeed,
+    Project,
+    ProjectName,
+)
 
-# `projects.settings` (brief §9, JSON since 0001): a project written before slice 02 has `{}` and drives 15 km/h.
+# `projects.settings` (brief §9, JSON since 0001): a project written before slice 02 has `{}` and drives 15 km/h; one
+# written before slices 07/08 has no import rules and reads 200 m and 5 km (D389). `update` rewrites the whole JSON
+# from the project, so every key is written every time (D401).
 _OFFROAD_SPEED_KEY = "offroad_speed_kmh"
+_LOOP_DISTANCE_KEY = "loop_distance_m"
+_JUMP_THRESHOLD_KEY = "jump_threshold_km"
 
 
 class SqlAlchemyProjectRepository:
-    """A stored off-road speed that is not drivable (only by editing the database) reads as 15 km/h with one
-    `catalog.settings.invalid` warning, so the project still lists and a PATCH can repair it."""
+    """A stored setting outside its rule (only by editing the database) reads as its default with one
+    `catalog.settings.invalid` warning naming the key, so the project still lists and a PATCH can repair it."""
 
     def __init__(self, connection: Connection, event_log: EventLog) -> None:
         self._connection = connection
@@ -59,28 +74,39 @@ class SqlAlchemyProjectRepository:
         )
 
     def _project(self, row: Any) -> Project:
+        project_id, settings = row["id"], row["settings"]
         return Project(
-            id=row["id"],
+            id=project_id,
             name=ProjectName(row["name"]),
             revision=row["revision"],
             created_at=row["created_at"],
             anchors=Anchors(start_item_id=row["start_item_id"], end_item_id=row["end_item_id"]),
-            offroad_speed=self._offroad_speed(row["id"], row["settings"]),
+            offroad_speed=self._setting(project_id, settings, _OFFROAD_SPEED_KEY, OffroadSpeed, DEFAULT_OFFROAD_SPEED),
             objective=Objective.TIME if row["objective"] == Objective.TIME else Objective.DISTANCE,
+            loop_distance=self._setting(project_id, settings, _LOOP_DISTANCE_KEY, LoopDistance, DEFAULT_LOOP_DISTANCE),
+            jump_threshold=self._setting(
+                project_id, settings, _JUMP_THRESHOLD_KEY, JumpThreshold, DEFAULT_JUMP_THRESHOLD
+            ),
         )
 
-    def _offroad_speed(self, project_id: str, settings: dict[str, Any]) -> OffroadSpeed:
-        stored = settings.get(_OFFROAD_SPEED_KEY)
+    def _setting[T](
+        self, project_id: str, settings: dict[str, Any], key: str, make: Callable[[float], T], default: T
+    ) -> T:
+        stored = settings.get(key)
         if stored is None:
-            return DEFAULT_OFFROAD_SPEED
-        if isinstance(stored, (int, float)) and not isinstance(stored, bool):  # only a JSON number is a speed
+            return default
+        if isinstance(stored, (int, float)) and not isinstance(stored, bool):  # only a JSON number is a setting
             try:
-                return OffroadSpeed(float(stored))
-            except ValueError:  # OffroadSpeedNotDrivableError
+                return make(float(stored))
+            except ValueError:  # the setting's own rule refused it
                 pass
-        self._event_log.warning("catalog.settings.invalid", project_id=project_id, field=_OFFROAD_SPEED_KEY)
-        return DEFAULT_OFFROAD_SPEED
+        self._event_log.warning("catalog.settings.invalid", project_id=project_id, field=key)
+        return default
 
 
 def _settings(project: Project) -> dict[str, Any]:
-    return {_OFFROAD_SPEED_KEY: project.offroad_speed.kmh}
+    return {
+        _OFFROAD_SPEED_KEY: project.offroad_speed.kmh,
+        _LOOP_DISTANCE_KEY: project.loop_distance.value,
+        _JUMP_THRESHOLD_KEY: project.jump_threshold.value,
+    }

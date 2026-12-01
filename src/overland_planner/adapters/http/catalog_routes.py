@@ -1,5 +1,6 @@
-"""Catalog HTTP routes (brief §5): projects, track file imports, POIs by coordinates, anchors and a project's items
-(listed, included or excluded, removed)."""
+"""Catalog HTTP routes (brief §5): projects (with their settings and import rules), track file imports, POIs by
+coordinates, anchors, a project's items (listed, read in detail, edited, included or excluded, removed) and the
+dismissal of an import warning."""
 
 from __future__ import annotations
 
@@ -12,9 +13,11 @@ from starlette.concurrency import run_in_threadpool
 from overland_planner.adapters.http.schemas import (
     ERROR_RESPONSES,
     INCLUSION_ERROR_RESPONSES,
+    ITEM_DETAILS_ERROR_RESPONSES,
     AnchorsChoice,
     ImportResource,
-    ItemInclusion,
+    ItemDetailsChange,
+    ItemDetailsResource,
     ItemResource,
     ItemsInclusion,
     PoiCreate,
@@ -23,7 +26,15 @@ from overland_planner.adapters.http.schemas import (
     ProjectUpdate,
 )
 from overland_planner.adapters.http.upload_limits import FILES_FIELD, UploadLimits, read_track_files
-from overland_planner.application.catalog.facade import AnchorService, PoiService, ProjectService, TrackImportService
+from overland_planner.application.catalog.facade import (
+    AnchorService,
+    ImportWarningService,
+    PoiService,
+    ProjectService,
+    TrackDetailsService,
+    TrackImportService,
+    WarningNotFoundError,
+)
 from overland_planner.domain.catalog.item import ItemType
 
 # The body is read by `read_track_files` (bounded, never spooled to disk), so the schema is declared here.
@@ -57,10 +68,13 @@ class CatalogUseCases:
     imports: TrackImportService
     places: PoiService
     anchors: AnchorService
+    details: TrackDetailsService
+    warnings: ImportWarningService
 
 
 def catalog_routes(use_cases: CatalogUseCases, limits: UploadLimits) -> APIRouter:
     catalog, imports, places, anchors = use_cases.projects, use_cases.imports, use_cases.places, use_cases.anchors
+    details, warnings = use_cases.details, use_cases.warnings
     router = APIRouter(prefix="/api/projects", responses=ERROR_RESPONSES)
 
     @router.post("", status_code=201)
@@ -77,9 +91,17 @@ def catalog_routes(use_cases: CatalogUseCases, limits: UploadLimits) -> APIRoute
 
     @router.patch("/{project_id}")
     def update_project(project_id: str, body: ProjectUpdate) -> ProjectResource:
-        """Sets the objective and/or the off-road speed (one more revision when one differs); an unknown objective, a
-        speed of 0 or less or not finite, or a body naming neither answers 422 and nothing changes."""
-        return ProjectResource.of(catalog.update_settings(project_id, body.objective, body.offroad_speed_kmh))
+        """Sets the objective, the off-road speed (one more revision when one differs) and the import rules (never a
+        revision raise, D391); an unknown objective, a speed of 0 or less or not finite, a loop distance outside 10 to
+        2,000 m, a gap warning outside 0.5 to 100 km, or a body naming none answers 422 and nothing changes."""
+        project = catalog.update_settings(
+            project_id,
+            body.objective,
+            body.offroad_speed_kmh,
+            loop_distance_m=body.loop_distance_m,
+            jump_threshold_km=body.jump_threshold_km,
+        )
+        return ProjectResource.of(project)
 
     @router.post("/{project_id}/tracks", status_code=201, openapi_extra=_TRACK_UPLOAD_BODY)
     async def import_tracks(project_id: str, request: Request) -> ImportResource:
@@ -92,7 +114,8 @@ def catalog_routes(use_cases: CatalogUseCases, limits: UploadLimits) -> APIRoute
 
     @router.post("/{project_id}/pois", status_code=201)
     def add_poi(project_id: str, body: PoiCreate) -> ItemResource:
-        """Out-of-range coordinates or a blank name answer 422 `validation_error` with the reason; nothing is added."""
+        """Answers the place with its warnings (a place within 50 m of another, D393). Out-of-range coordinates or a
+        blank name answer 422 `validation_error` with the reason; nothing is added."""
         return ItemResource.of(places.add(project_id, body.name, body.lat, body.lon))
 
     @router.put("/{project_id}/anchors")
@@ -104,21 +127,35 @@ def catalog_routes(use_cases: CatalogUseCases, limits: UploadLimits) -> APIRoute
     @router.get("/{project_id}/items")
     def project_items(project_id: str, type: ItemType | None = None) -> list[ItemResource]:
         """Every item in the order added, or only those of `type`; an unknown type answers 422."""
-        return [ItemResource.of(item) for item in catalog.items(project_id, type)]
+        return [ItemResource.of(view) for view in details.list(project_id, type)]
 
     @router.patch("/{project_id}/items", responses=INCLUSION_ERROR_RESPONSES)
     def set_items_included(project_id: str, body: ItemsInclusion) -> list[ItemResource]:
         """All or nothing: an unknown id or another project's answers 404, then the Start or End with `false` 422
         `anchor_always_included`; nothing changes. Answers every item of the project in list order; one more revision
         when any flag changed, none otherwise."""
-        return [ItemResource.of(item) for item in catalog.set_included(project_id, body.item_ids, body.included)]
+        catalog.set_included(project_id, body.item_ids, body.included)
+        return [ItemResource.of(view) for view in details.list(project_id)]
 
-    @router.patch("/{project_id}/items/{item_id}", responses=INCLUSION_ERROR_RESPONSES)
-    def set_item_included(project_id: str, item_id: str, body: ItemInclusion) -> ItemResource:
-        """An unknown item or another project's answers 404; the Start or End with `false` 422
-        `anchor_always_included`. One more revision only when the flag changes."""
-        listed = catalog.set_included(project_id, [item_id], body.included)
-        return ItemResource.of(next(item for item in listed if item.id == item_id))
+    @router.get("/{project_id}/items/{item_id}")
+    def item_details(project_id: str, item_id: str) -> ItemDetailsResource:
+        """The item, its history and, for a track, its orientation (null when its file cannot be read); an unknown
+        item or another project's answers 404."""
+        return ItemDetailsResource.of_details(details.details(project_id, item_id))
+
+    @router.patch("/{project_id}/items/{item_id}", responses=ITEM_DETAILS_ERROR_RESPONSES)
+    def change_item(project_id: str, item_id: str, body: ItemDetailsChange) -> ItemResource:
+        """Any of `included`, `name`, `notes`, `difficulty`, `duration_override_min`, `category`, `visit_min` (absent =
+        unchanged, `null` = cleared), all or nothing: 422 `validation_error` with the rule's sentence, 422
+        `field_not_for_item_type`, 422 `anchor_always_included`, 404 for an unknown item or another project's. Only
+        `included`, `duration_override_min` and `visit_min` raise the revision (D391), once per save."""
+        return ItemResource.of(details.change(project_id, item_id, body.fields_set()))
+
+    @router.post("/{project_id}/warnings/{warning_id}/dismiss", status_code=204)
+    def dismiss_warning(project_id: str, warning_id: str) -> Response:
+        """Idempotent, never a revision raise; an unknown warning or another project's answers 404."""
+        warnings.dismiss(project_id, _warning_id(warning_id))
+        return Response(status_code=204)
 
     @router.delete("/{project_id}/items/{item_id}", status_code=204)
     def remove_item(project_id: str, item_id: str) -> Response:
@@ -127,3 +164,12 @@ def catalog_routes(use_cases: CatalogUseCases, limits: UploadLimits) -> APIRoute
         return Response(status_code=204)
 
     return router
+
+
+_MAX_ID_DIGITS = 18  # below SQLite's 64-bit integer: a longer id names no warning
+
+
+def _warning_id(raw: str) -> int:
+    if not (raw.isascii() and raw.isdigit() and len(raw) <= _MAX_ID_DIGITS):
+        raise WarningNotFoundError(raw)
+    return int(raw)

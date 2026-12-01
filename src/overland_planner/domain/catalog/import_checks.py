@@ -61,9 +61,9 @@ def identical_file_check(
 
 
 def near_poi_check(location: Coordinate, pois: Iterable[PoiItem]) -> NearPoiWarning | None:
-    near = [(location.great_circle_distance_m(p.location), p.name) for p in pois]
-    near = [(distance, name) for distance, name in near if distance <= NEAR_POI_M]
+    near = [(location.great_circle_distance_m(p.location), p) for p in pois]
+    near = [(distance, place) for distance, place in near if distance <= NEAR_POI_M]
     if not near:
         return None
-    distance, name = min(near, key=lambda place: place[0])
-    return NearPoiWarning(name, round(distance))
+    distance, place = min(near, key=lambda found: found[0])
+    return NearPoiWarning(place.name, round(distance), place.id)

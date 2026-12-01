@@ -12,6 +12,8 @@ from typing import Literal
 
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.poi import AnchorRole, PoiItem
+from overland_planner.domain.catalog.track import TrackPoint
+from overland_planner.domain.catalog.track_stats_calculator import TrackStats
 
 ItemType = Literal["track", "poi"]
 
@@ -52,6 +54,18 @@ class TrackItem:
     @property
     def type(self) -> ItemType:
         return "track"
+
+    def is_loop(self, loop_distance_m: float) -> bool:
+        """FR-2.5 on read (D389): its recorded ends within the trip's loop distance."""
+        stats = TrackStats(self.length_m, TrackPoint(self.entry), TrackPoint(self.exit), point_count=self.point_count)
+        return stats.is_loop(loop_distance_m)
+
+    @property
+    def segment_label(self) -> str | None:
+        """Which parts of its source file it holds, counted from 1: "track 1, segment 2" (joined by " + ")."""
+        if not self.source_segments:
+            return None
+        return " + ".join(f"track {t + 1}, segment {s + 1}" for t, s in self.source_segments)
 
 
 CatalogItem = TrackItem | PoiItem

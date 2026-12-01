@@ -11,10 +11,19 @@ import uuid
 from collections.abc import Callable, Sequence
 
 from overland_planner.application.ports.clock import Clock
+from overland_planner.application.ports.event_log import EventLog
 from overland_planner.application.ports.repositories import CatalogUnitOfWork
 from overland_planner.domain.catalog.inclusion import InclusionChange
 from overland_planner.domain.catalog.item import CatalogItem, ItemType
-from overland_planner.domain.catalog.project import NothingToChangeError, Objective, OffroadSpeed, Project, ProjectName
+from overland_planner.domain.catalog.project import (
+    JumpThreshold,
+    LoopDistance,
+    NothingToChangeError,
+    Objective,
+    OffroadSpeed,
+    Project,
+    ProjectName,
+)
 
 
 class ProjectNotFoundError(LookupError):
@@ -43,10 +52,21 @@ def existing_project(uow: CatalogUnitOfWork, project_id: str) -> Project:
     return project
 
 
+class _Quiet:
+    """The event log of a service built without one (unit tests that do not read the log)."""
+
+    def info(self, event: str, **fields: object) -> None: ...
+
+    def warning(self, event: str, **fields: object) -> None: ...
+
+
 class ProjectService:
-    def __init__(self, unit_of_work: Callable[[], CatalogUnitOfWork], clock: Clock) -> None:
+    def __init__(
+        self, unit_of_work: Callable[[], CatalogUnitOfWork], clock: Clock, event_log: EventLog | None = None
+    ) -> None:
         self._unit_of_work = unit_of_work
         self._clock = clock
+        self._event_log: EventLog | _Quiet = event_log or _Quiet()
 
     def create(self, name: str) -> Project:
         """Raises `ProjectNameRequiredError` (nothing is stored) when the name is blank."""
@@ -104,15 +124,36 @@ class ProjectService:
             uow.commit()
         return project
 
-    def update_settings(self, project_id: str, objective: str | None, offroad_speed_kmh: float | None) -> Project:
-        """Raises `ProjectNotFoundError`, `NothingToChangeError` for neither setting, `ObjectiveUnknownError` or
-        `OffroadSpeedNotDrivableError`; nothing changes then. Otherwise one more revision, none when nothing differs."""
-        if objective is None and offroad_speed_kmh is None:
+    def update_settings(
+        self,
+        project_id: str,
+        objective: str | None,
+        offroad_speed_kmh: float | None,
+        *,
+        loop_distance_m: float | None = None,
+        jump_threshold_km: float | None = None,
+    ) -> Project:
+        """Raises `ProjectNotFoundError`, `NothingToChangeError` for no setting, `ObjectiveUnknownError`,
+        `OffroadSpeedNotDrivableError` or `ImportRuleOutOfRangeError`; nothing changes then. One more revision when the
+        objective or speed differs, none otherwise: the import rules never raise it (D391). A change of the import
+        rules logs `project.import_rules.changed`."""
+        if all(v is None for v in (objective, offroad_speed_kmh, loop_distance_m, jump_threshold_km)):
             raise NothingToChangeError()
         chosen = None if objective is None else Objective.parse(objective)
         speed = None if offroad_speed_kmh is None else OffroadSpeed(offroad_speed_kmh)
+        loop = None if loop_distance_m is None else LoopDistance(loop_distance_m)
+        jump = None if jump_threshold_km is None else JumpThreshold(jump_threshold_km)
         with self._unit_of_work() as uow:
-            project = existing_project(uow, project_id).with_settings(chosen, speed)
+            before = existing_project(uow, project_id)
+            project = before.with_settings(chosen, speed).with_import_rules(loop, jump)
             uow.projects.update(project)
             uow.commit()
+        rules = (project.loop_distance, project.jump_threshold)
+        if rules != (before.loop_distance, before.jump_threshold):
+            self._event_log.info(
+                "project.import_rules.changed",
+                project_id=project_id,
+                loop_distance_m=project.loop_distance.value,
+                jump_threshold_km=project.jump_threshold.value,
+            )
         return project

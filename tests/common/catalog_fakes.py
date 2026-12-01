@@ -15,8 +15,8 @@ from typing import Self
 
 from overland_planner.application.ports.file_store import CanonicalPointsMissing, OriginalMissing
 from overland_planner.application.ports.probe import ProbeResult
-from overland_planner.application.ports.repositories import StoredWarning
-from overland_planner.domain.catalog.import_warning import ImportWarning
+from overland_planner.application.ports.repositories import StoredHistory, StoredWarning
+from overland_planner.domain.catalog.import_warning import ImportWarning, NearPoiWarning
 from overland_planner.domain.catalog.item import CatalogItem
 from overland_planner.domain.catalog.project import Project
 
@@ -26,6 +26,7 @@ class InMemoryCatalog:
     projects: dict[str, Project] = field(default_factory=dict)
     items: list[CatalogItem] = field(default_factory=list)
     warnings: list[StoredWarning] = field(default_factory=list)
+    dismissed: dict[int, datetime] = field(default_factory=dict)
     commits: int = 0
 
     def unit_of_work(self) -> InMemoryCatalogUnitOfWork:
@@ -50,9 +51,10 @@ class _Projects:
 
 
 class _Items:
-    def __init__(self, rows: list[CatalogItem], warnings: list[StoredWarning]) -> None:
+    def __init__(self, rows: list[CatalogItem], warnings: list[StoredWarning], dismissed: dict[int, datetime]) -> None:
         self._rows = rows
         self._warnings = warnings
+        self._dismissed = dismissed
 
     def add(self, item: CatalogItem) -> None:
         self._rows.append(item)
@@ -75,10 +77,31 @@ class _Items:
         self._warnings.append(StoredWarning(warning_id, item_id, warning, created_at))
         return warning_id
 
+    def save_details(self, item: CatalogItem) -> None:
+        self._rows[:] = [item if row.id == item.id else row for row in self._rows]
+
     def unresolved_warnings(self, project_id: str) -> list[StoredWarning]:
-        """Every stored warning of an item of the project (nothing dismisses one in these doubles)."""
+        """Not dismissed, its item in the project; a `near_poi` while the place it names is (the SQLite rule for the
+        two duplicate kinds lives in the repository's integration test)."""
         ids = {item.id for item in self.list(project_id)}
-        return [w for w in self._warnings if w.item_id in ids]
+        return [
+            w
+            for w in self._warnings
+            if w.item_id in ids
+            and w.id not in self._dismissed
+            and not (isinstance(w.warning, NearPoiWarning) and w.warning.item_id not in ids)
+        ]
+
+    def project_of_warning(self, warning_id: int) -> str | None:
+        stored = next((w for w in self._warnings if w.id == warning_id), None)
+        item = None if stored is None else self.get(stored.item_id)
+        return None if item is None else item.project_id
+
+    def dismiss_warning(self, warning_id: int, at: datetime) -> None:
+        self._dismissed.setdefault(warning_id, at)
+
+    def history(self, item_id: str) -> list[StoredHistory]:
+        return []
 
 
 class InMemoryCatalogUnitOfWork:
@@ -87,13 +110,15 @@ class InMemoryCatalogUnitOfWork:
         self._projects: dict[str, Project] = {}
         self._items: list[CatalogItem] = []
         self._warnings: list[StoredWarning] = []
+        self._dismissed: dict[int, datetime] = {}
         self.projects = _Projects(self._projects)
-        self.items = _Items(self._items, self._warnings)
+        self.items = _Items(self._items, self._warnings, self._dismissed)
 
     def __enter__(self) -> Self:
         self._projects.update(self._catalog.projects)
         self._items.extend(self._catalog.items)
         self._warnings.extend(self._catalog.warnings)
+        self._dismissed.update(self._catalog.dismissed)
         return self
 
     def __exit__(
@@ -102,11 +127,13 @@ class InMemoryCatalogUnitOfWork:
         self._projects.clear()
         self._items.clear()
         self._warnings.clear()
+        self._dismissed.clear()
 
     def commit(self) -> None:
         self._catalog.projects = dict(self._projects)
         self._catalog.items = list(self._items)
         self._catalog.warnings = list(self._warnings)
+        self._catalog.dismissed = dict(self._dismissed)
         self._catalog.commits += 1
 
 

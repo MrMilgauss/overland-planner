@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, StrictBool
 
-from overland_planner.application.catalog.facade import ImportOutcome, RefusedFile
+from overland_planner.application.catalog.facade import ImportOutcome, ItemDetails, ItemView, RefusedFile
 from overland_planner.application.planning.facade import (
     LineFeature,
     PlanJobState,
@@ -18,7 +17,7 @@ from overland_planner.application.planning.facade import (
 )
 from overland_planner.application.platform.facade import DiagnosticsReport
 from overland_planner.application.ports.plan_run_repository import PlanRunDetail
-from overland_planner.application.ports.repositories import StoredWarning
+from overland_planner.application.ports.repositories import StoredHistory, StoredWarning
 from overland_planner.application.roadmap.facade import (
     CatalogueHit,
     ChangeSummary,
@@ -29,9 +28,10 @@ from overland_planner.application.roadmap.facade import (
 )
 from overland_planner.application.routing.facade import KnownRoads
 from overland_planner.domain.catalog.coordinate import Coordinate
-from overland_planner.domain.catalog.item import CatalogItem, ItemType, TrackItem
+from overland_planner.domain.catalog.item import ItemType, TrackItem
 from overland_planner.domain.catalog.poi import AnchorRole
 from overland_planner.domain.catalog.project import Project
+from overland_planner.domain.catalog.track_orientation import TrackOrientation, Turning
 from overland_planner.domain.planning.consideration import ConsideredItem, ConsideredStatus
 from overland_planner.domain.planning.plan_run import PlanReport, PlanRun, PlanRunStatus, PlanStop, StopKind, Totals
 from overland_planner.domain.planning.run_messages import NotFullyOptimised
@@ -273,11 +273,32 @@ class ProjectCreate(BaseModel):
 
 
 class ProjectUpdate(BaseModel):
-    """The project's settings, at least one: `objective` (`distance` or `time`) and/or the off-road speed. Their rules
-    (a known objective, a speed above 0 and finite, one at least given) are the domain's, not checked here."""
+    """The project's settings, at least one: `objective` (`distance` or `time`), the off-road speed, the loop distance
+    (whole metres) and the jump threshold (the screen's "gap warning", km). Their rules (a known objective, a speed
+    above 0 and finite, loop 10-2,000 m, gap 0.5-100 km, one at least given) are the domain's, not checked here."""
 
     offroad_speed_kmh: float | None = None
     objective: str | None = None
+    loop_distance_m: float | None = None
+    jump_threshold_km: float | None = None
+
+
+class ItemDetailsChange(BaseModel):
+    """The details Marco changed, any of them (D390): a field absent is unchanged, `null` clears it (a name cannot be
+    cleared; a cleared visit time is 0). The rules are the domain's (the refusal is the rule's sentence), so numbers
+    are taken as sent and checked there."""
+
+    included: StrictBool | None = None
+    name: str | None = None
+    notes: str | None = None
+    difficulty: int | float | None = None
+    duration_override_min: int | float | None = None
+    category: str | None = None
+    visit_min: int | float | None = None
+
+    def fields_set(self) -> dict[str, Any]:
+        """Only the fields the body names, with their values (so `null` and absent differ)."""
+        return {field: getattr(self, field) for field in sorted(self.model_fields_set)}
 
 
 class PoiCreate(BaseModel):
@@ -315,6 +336,8 @@ class ProjectResource(BaseModel):
     revision: int
     offroad_speed_kmh: float
     objective: str
+    loop_distance_m: int
+    jump_threshold_km: float
 
     @classmethod
     def of(cls, project: Project) -> ProjectResource:
@@ -324,6 +347,8 @@ class ProjectResource(BaseModel):
             revision=project.revision,
             offroad_speed_kmh=project.offroad_speed.kmh,
             objective=project.objective.value,
+            loop_distance_m=project.loop_distance.value,
+            jump_threshold_km=project.jump_threshold.value,
         )
 
 
@@ -349,8 +374,10 @@ class WarningResource(BaseModel):
 
 
 class ItemResource(BaseModel):
-    """A catalog item (D107): `location` for a POI; `entry`, `exit` and `length_m` for a track; others null.
-    `warnings`: its unresolved import warnings (the import's answer carries them; D393)."""
+    """A catalog item (D107, D390): `location` for a POI; `entry`, `exit` and `length_m` for a track; others null.
+    `warnings`: its unresolved import warnings (D393). A track's `loop` is read at the trip's loop distance and its
+    `estimated_min` at the trip's off-road speed; `elevation_gain_m`/`elevation_loss_m` null = n/a. A place's
+    `visit_min` is 0 unless set; the fields of the other type are null."""
 
     id: str
     type: ItemType
@@ -361,38 +388,106 @@ class ItemResource(BaseModel):
     entry: PointResource | None
     exit: PointResource | None
     length_m: float | None
+    notes: str | None = None
     warnings: list[WarningResource] = Field(default_factory=list)
+    difficulty: int | None = None
+    duration_override_min: int | None = None
+    estimated_min: int | None = None
+    elevation_gain_m: float | None = None
+    elevation_loss_m: float | None = None
+    loop: bool | None = None
+    direction_version: int | None = None
+    source_file_name: str | None = None
+    segment_label: str | None = None
+    category: str | None = None
+    visit_min: int | None = None
 
     @classmethod
-    def of(cls, item: CatalogItem, warnings: Sequence[StoredWarning] = ()) -> ItemResource:
-        if isinstance(item, TrackItem):
-            entry, exit_ = PointResource.of(item.entry), PointResource.of(item.exit)
-            resource = cls._with(item, entry=entry, exit=exit_, length_m=item.length_m)
-        else:
-            resource = cls._with(item, location=PointResource.of(item.location))
-        return resource.model_copy(update={"warnings": [WarningResource.of(w) for w in warnings]})
-
-    @classmethod
-    def _with(
-        cls,
-        item: CatalogItem,
-        *,
-        location: PointResource | None = None,
-        entry: PointResource | None = None,
-        exit: PointResource | None = None,
-        length_m: float | None = None,
-    ) -> ItemResource:
-        """The fields every item has, plus the type-specific ones (null when the type has none)."""
+    def of(cls, view: ItemView) -> ItemResource:
+        item = view.item
+        common: dict[str, Any] = {
+            "id": item.id,
+            "type": item.type,
+            "name": item.name,
+            "included": item.included,
+            "anchor": item.anchor,
+            "notes": item.notes,
+            "warnings": [WarningResource.of(w) for w in view.warnings],
+        }
+        if not isinstance(item, TrackItem):
+            return cls(
+                **common,
+                location=PointResource.of(item.location),
+                entry=None,
+                exit=None,
+                length_m=None,
+                category=item.category,
+                visit_min=item.visit_s // 60,
+            )
         return cls(
-            id=item.id,
-            type=item.type,
-            name=item.name,
-            included=item.included,
-            anchor=item.anchor,
-            location=location,
-            entry=entry,
-            exit=exit,
-            length_m=length_m,
+            **common,
+            location=None,
+            entry=PointResource.of(item.entry),
+            exit=PointResource.of(item.exit),
+            length_m=item.length_m,
+            difficulty=item.difficulty,
+            duration_override_min=None if item.duration_override_s is None else item.duration_override_s // 60,
+            estimated_min=view.estimated_min,
+            elevation_gain_m=item.elevation_gain_m,
+            elevation_loss_m=item.elevation_loss_m,
+            loop=view.loop,
+            direction_version=item.direction_version,
+            source_file_name=item.source_file_name,
+            segment_label=item.segment_label,
+        )
+
+
+class HistoryEntryResource(BaseModel):
+    """One line of an item's history (D397, D409): what was done, in the owner's words, and when."""
+
+    kind: str
+    text: str
+    at: datetime
+
+    @classmethod
+    def of(cls, stored: StoredHistory) -> HistoryEntryResource:
+        return cls(kind=stored.entry.kind, text=stored.entry.text, at=stored.at)
+
+
+class OrientationResource(BaseModel):
+    """Where a track's ends lie (compass side, height in whole metres or null) and a Loop's turning (D401, D402)."""
+
+    entry_side: str
+    exit_side: str
+    entry_height_m: int | None
+    exit_height_m: int | None
+    turning: Turning | None
+
+    @classmethod
+    def of(cls, orientation: TrackOrientation) -> OrientationResource:
+        return cls(
+            entry_side=orientation.entry_side,
+            exit_side=orientation.exit_side,
+            entry_height_m=orientation.entry_height_m,
+            exit_height_m=orientation.exit_height_m,
+            turning=orientation.turning,
+        )
+
+
+class ItemDetailsResource(ItemResource):
+    """The details dialog: the item plus its `history` (newest first) and, for a track, its `orientation` (null for
+    a place, or when its points file cannot be read)."""
+
+    history: list[HistoryEntryResource]
+    orientation: OrientationResource | None
+
+    @classmethod
+    def of_details(cls, details: ItemDetails) -> ItemDetailsResource:
+        orientation = None if details.orientation is None else OrientationResource.of(details.orientation)
+        return cls(
+            **ItemResource.of(details.view).model_dump(),
+            history=[HistoryEntryResource.of(h) for h in details.history],
+            orientation=orientation,
         )
 
 
@@ -416,7 +511,7 @@ class ImportResource(BaseModel):
     @classmethod
     def of(cls, outcome: ImportOutcome) -> ImportResource:
         return cls(
-            added=[ItemResource.of(added.item, added.warnings) for added in outcome.added],
+            added=[ItemResource.of(ItemView(a.item, a.warnings, outcome.project)) for a in outcome.added],
             refused=[RefusedFileResource.of(refused) for refused in outcome.refused],
         )
 
@@ -800,6 +895,10 @@ FORGET_TRIP_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {**ERROR_RESPONSE
 INCLUSION_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     **ERROR_RESPONSES,
     422: {"model": ErrorEnvelope, "description": "anchor_always_included, validation_error"},
+}
+ITEM_DETAILS_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **ERROR_RESPONSES,
+    422: {"model": ErrorEnvelope, "description": "validation_error, field_not_for_item_type, anchor_always_included"},
 }
 CALCULATE_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     **ERROR_RESPONSES,
