@@ -27,7 +27,7 @@ from overland_planner.application.catalog.facade import (
 from overland_planner.domain.catalog.anchors import AnchorNotAPlaceError
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.item import TrackItem
-from tests.common.catalog_fakes import InMemoryCatalog
+from tests.common.catalog_fakes import InMemoryCatalog, RecordingEventLog
 from tests.common.fakes import FakeClock
 from tests.common.predicates import rows_replaced
 from tests.common.state_delta import assert_state_delta, set_to
@@ -38,7 +38,7 @@ PLACE_COUNT = st.integers(min_value=1, max_value=6)
 
 def _catalog(place_count: int) -> tuple[AnchorService, ProjectService, PoiService, str, list[str]]:
     catalog = InMemoryCatalog()
-    projects = ProjectService(catalog.unit_of_work, FakeClock(datetime(2027, 6, 1, tzinfo=UTC)))
+    projects = ProjectService(catalog.unit_of_work, FakeClock(datetime(2027, 6, 1, tzinfo=UTC)), RecordingEventLog())
     pois = PoiService(catalog.unit_of_work, FakeClock())
     project_id = projects.create("Alpi Occidentali giugno 2027").id
     ids = [pois.add(project_id, f"Place {i}", 45.0, 7.0).item.id for i in range(place_count)]
@@ -119,7 +119,7 @@ def test_any_choice_is_exactly_the_new_anchors_or_is_refused_and_changes_nothing
 ) -> None:
     # Every (start, end) pair over POIs, tracks, another project's place and None runs on every example (D212).
     catalog = InMemoryCatalog()
-    projects = ProjectService(catalog.unit_of_work, FakeClock(datetime(2027, 6, 1, tzinfo=UTC)))
+    projects = ProjectService(catalog.unit_of_work, FakeClock(datetime(2027, 6, 1, tzinfo=UTC)), RecordingEventLog())
     pois, anchors = PoiService(catalog.unit_of_work, FakeClock()), AnchorService(catalog.unit_of_work)
     project_id = projects.create("Alpi").id
     places = [pois.add(project_id, f"Place {i}", 45.0, 7.0).item.id for i in range(place_count)]

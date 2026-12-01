@@ -114,7 +114,9 @@ def planner() -> Iterator[_Planner]:
             ProbeResult(outcome="ok")
         )
         try:
-            project = ProjectService(lambda: SqlAlchemyCatalogUnitOfWork(database, RecordingEventLog()), FakeClock())
+            project = ProjectService(
+                lambda: SqlAlchemyCatalogUnitOfWork(database, RecordingEventLog()), FakeClock(), RecordingEventLog()
+            )
             yield _Planner(database, data_dir, RecordingEventLog(), project.create("Alpi").id)
         finally:
             database.engine.dispose()
@@ -181,3 +183,16 @@ def test_identical_file_is_flagged_across_the_trip_and_within_a_request_never_be
         ("Via del Sale · part 1 (2)", "identical_file"),
         ("Via del Sale · part 2 (2)", "identical_file"),
     ]
+
+
+def test_two_tracks_of_one_file_with_the_same_name_are_stored_with_distinct_names(planner: _Planner) -> None:
+    days = gpx("Day", [(45.0, 7.0), (45.01, 7.0)]).replace(
+        b"</trk>",
+        b"</trk><trk><name>Day</name><trkseg>" + b'<trkpt lat="45.2" lon="7.0"></trkpt>' * 2 + b"</trkseg></trk>",
+    )
+
+    planner.add(("days.gpx", days))
+
+    _, items, warnings = planner.trip()
+    assert items == [("Day", "days.gpx", "[[0, 0]]"), ("Day (2)", "days.gpx", "[[1, 0]]")]
+    assert warnings == []

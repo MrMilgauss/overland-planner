@@ -178,7 +178,7 @@ class _Harness:
         )
         self.service = GpxExportService(
             PlanRunQueries(self.planning.unit_of_work),
-            ProjectService(self.catalog.unit_of_work, FakeClock()),
+            ProjectService(self.catalog.unit_of_work, FakeClock(), RecordingEventLog()),
             self.files,
             self.writer,
             self.log,

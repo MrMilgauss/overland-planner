@@ -5,7 +5,7 @@ Driving port: `TrackReverseService` from the catalog facade (the trip opened thr
 `Clock` (fake). Observable universe = what the trip and the details dialog show and what the file store holds: the
 trail as stored, its history, the trip's revision, the canonical files and the logged events.
 Test Budget: 4 behaviors (a reverse writes v{n+1} with the points reversed and records it; an outdated version is
-refused before any file is touched; a missing or changed v{n}, or a different v{n+1}, is refused with an error log
+refused before any file is touched; a missing or changed v{n}, or a different v{n+1}, is refused with a warning log
 while a byte-identical leftover is used; a place or an unknown item is refused) x 2 = 8; 5 used.
 """
 
@@ -49,7 +49,7 @@ class Trip:
         self.files = InMemoryFileStore()
         self.events = RecordingEventLog()
         clock = FakeClock(NOW)
-        self.projects = ProjectService(self.catalog.unit_of_work, clock)
+        self.projects = ProjectService(self.catalog.unit_of_work, clock, RecordingEventLog())
         self.places = PoiService(self.catalog.unit_of_work, clock)
         self.service = TrackReverseService(self.catalog.unit_of_work, self.files, self.events, clock)
         self.id = self.projects.create("Alpi Occidentali giugno 2027").id

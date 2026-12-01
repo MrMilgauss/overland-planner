@@ -6,7 +6,9 @@ driven, sha256 verified), `source_segments` and `source_name` from its re-parsed
 least 2 points, the rule it was imported with) and `stats_version` 1. Only null columns are written, under the single
 writer lock (one unit of work); length, entry, exit, direction, name, revision and every run stay as they are. A
 track whose file is missing or unreadable keeps `stats_version` null, logs `track.backfill.skipped` {track_id,
-reason} and is tried again at the next start. Logs `track.backfill.done` {tracks, skipped, ms}.
+reason} and is tried again at the next start. Logs `track.backfill.done` {tracks, skipped, ms}. An original shared
+by several tracks is parsed once per start. The backfill is best-effort (it only fills null columns): an unexpected
+failure writes nothing, logs `track.backfill.failed` {reason: the exception's type only} and the start goes on.
 """
 
 from __future__ import annotations
@@ -52,13 +54,21 @@ class TrackStatsBackfill:
         self._clock = clock
 
     def run(self) -> None:
+        """Never raises: the planner starts whatever happens here."""
+        try:
+            self._fill_waiting()
+        except Exception as error:  # best-effort by design (D398): a bug here must never stop the planner starting
+            self._event_log.warning("track.backfill.failed", reason=type(error).__name__)
+
+    def _fill_waiting(self) -> None:
         started = self._clock.monotonic()
+        originals = _Originals(self._files, self._parser)
         with self._unit_of_work() as uow:
             waiting = uow.items.tracks_awaiting_stats()
         fills: dict[str, TrackStatsFill] = {}
         for track in waiting:
             try:
-                fills[track.id] = self._fill_of(track)
+                fills[track.id] = self._fill_of(track, originals)
             except _Skipped as skipped:
                 self._event_log.warning("track.backfill.skipped", track_id=track.id, reason=skipped.reason)
         if fills:
@@ -73,9 +83,9 @@ class TrackStatsBackfill:
             ms=round((self._clock.monotonic() - started) * 1000),
         )
 
-    def _fill_of(self, track: TrackItem) -> TrackStatsFill:
+    def _fill_of(self, track: TrackItem, originals: _Originals) -> TrackStatsFill:
         climb = climb_of(self._driven_points(track))
-        parsed = self._original(track)
+        parsed = originals.parsed(track)
         segment = next((s for s in parsed.segments if len(s.points) >= _IMPORTED_MINIMUM_POINTS), None)
         if segment is None:
             raise _Skipped("original_no_usable_track")
@@ -88,15 +98,33 @@ class TrackStatsBackfill:
         )
 
     def _driven_points(self, track: TrackItem) -> tuple[TrackPoint, ...]:
-        try:
-            points = verified_points(self._files, track)
-        except OSError as error:
-            raise _Skipped("canonical_unreadable") from error
+        points = verified_points(self._files, track)
         if isinstance(points, UnverifiedPoints):
             raise _Skipped(points.reason)
         return points
 
-    def _original(self, track: TrackItem) -> ParsedFile:
+
+class _Originals:
+    """The originals of one run, each parsed once per sha256 (a skip is remembered too)."""
+
+    def __init__(self, files: FileStore, parser: TrackFileParser) -> None:
+        self._files = files
+        self._parser = parser
+        self._parsed: dict[str, ParsedFile | _Skipped] = {}
+
+    def parsed(self, track: TrackItem) -> ParsedFile:
+        sha256 = track.original_sha256
+        if sha256 not in self._parsed:
+            try:
+                self._parsed[sha256] = self._parse_original(track)
+            except _Skipped as skipped:
+                self._parsed[sha256] = skipped
+        parsed = self._parsed[sha256]
+        if isinstance(parsed, _Skipped):
+            raise _Skipped(parsed.reason)
+        return parsed
+
+    def _parse_original(self, track: TrackItem) -> ParsedFile:
         try:
             content = self._files.read_original(track.original_sha256)
         except OSError as error:

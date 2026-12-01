@@ -52,21 +52,11 @@ def existing_project(uow: CatalogUnitOfWork, project_id: str) -> Project:
     return project
 
 
-class _Quiet:
-    """The event log of a service built without one (unit tests that do not read the log)."""
-
-    def info(self, event: str, **fields: object) -> None: ...
-
-    def warning(self, event: str, **fields: object) -> None: ...
-
-
 class ProjectService:
-    def __init__(
-        self, unit_of_work: Callable[[], CatalogUnitOfWork], clock: Clock, event_log: EventLog | None = None
-    ) -> None:
+    def __init__(self, unit_of_work: Callable[[], CatalogUnitOfWork], clock: Clock, event_log: EventLog) -> None:
         self._unit_of_work = unit_of_work
         self._clock = clock
-        self._event_log: EventLog | _Quiet = event_log or _Quiet()
+        self._event_log = event_log
 
     def create(self, name: str) -> Project:
         """Raises `ProjectNameRequiredError` (nothing is stored) when the name is blank."""

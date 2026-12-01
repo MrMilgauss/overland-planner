@@ -126,14 +126,16 @@ class _TripNames:
         self._files = [(name, sha256) for name, sha256 in items if sha256 is not None]
 
     def free(self, name: str) -> str:
-        return free_name(name, self._names)
+        """The lowest free name, taken at once: two tracks of one file named alike get distinct names."""
+        chosen = free_name(name, self._names)
+        self._names.append(chosen)
+        return chosen
 
     def same_file(self, original_sha256: str, name: str) -> ImportWarning | None:
         return identical_file_check(original_sha256, name, self._files)
 
     def add_file(self, tracks: Sequence[TrackItem]) -> None:
         """After a whole file: its parts are never each other's duplicate."""
-        self._names.extend(t.name for t in tracks)
         self._files.extend((t.name, t.original_sha256) for t in tracks)
 
 
@@ -296,14 +298,18 @@ def parse_canonical_points_file(content: bytes) -> tuple[TrackPoint, ...]:
 @dataclass(frozen=True)
 class UnverifiedPoints:
     """Why a track's current points could not be read back: `canonical_missing`, `canonical_changed` (not its hash)
-    or `canonical_unreadable` (not a canonical points file)."""
+    or `canonical_unreadable` (not readable, or not a canonical points file)."""
 
     reason: str
 
 
 def verified_points(files: FileStore, track: TrackItem) -> tuple[TrackPoint, ...] | UnverifiedPoints:
-    """The points of the track's direction version, proven against its hash. A failed read raises `OSError`."""
-    content = files.read_canonical_points(track.id, track.direction_version)
+    """The points of the track's direction version, proven against its hash; a file that cannot be read (no
+    permission, a disk error) is `canonical_unreadable`, like one that is not a canonical points file."""
+    try:
+        content = files.read_canonical_points(track.id, track.direction_version)
+    except OSError:
+        return UnverifiedPoints("canonical_unreadable")
     if isinstance(content, CanonicalPointsMissing):
         return UnverifiedPoints("canonical_missing")
     if canonical_file_sha256(content) != track.canonical_sha256:

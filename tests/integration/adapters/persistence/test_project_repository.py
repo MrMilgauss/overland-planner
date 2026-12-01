@@ -95,7 +95,7 @@ def test_the_trips_import_rules_survive_an_import_an_added_place_and_a_new_speed
     # D401 blocker: `projects.settings` is rewritten from the project on every update, so it must hold all three keys.
     with workspace_data_dir("integration-files") as files_dir:
         unit_of_work = lambda: SqlAlchemyCatalogUnitOfWork(database, RecordingEventLog())  # noqa: E731
-        trips = ProjectService(unit_of_work, FakeClock())
+        trips = ProjectService(unit_of_work, FakeClock(), RecordingEventLog())
         trip = trips.create("Alpi").id
         trips.update_settings(trip, None, None, loop_distance_m=100, jump_threshold_km=2)
         imports = TrackImportService(

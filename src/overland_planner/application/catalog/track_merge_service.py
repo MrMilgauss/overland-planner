@@ -11,9 +11,9 @@ Marco reversed keeps its driven direction; the original upload is not read); a c
 Canonical v1 of the new trail is written first; then one transaction under the writer lock puts it at the first
 part's position (no other item moves), deletes the parts (their warnings go by cascade, their runs keep their
 snapshots), copies their history, writes a `merged` row and raises the revision once. The new trail: named after its
-first part's source name; source = every segment in file order; Included when any part was; notes joined in file
-order; the highest difficulty; no own duration (the length changed); an unresolved `identical_file` warning of a part
-is copied. Log event (D400): `track.merged`.
+first part's source name (the lowest free " (n)" when another item of the trip has it); source = every segment in
+file order; Included when any part was; notes joined in file order; the highest difficulty; no own duration (the
+length changed); an unresolved `identical_file` warning of a part is copied. Log event (D400): `track.merged`.
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ from overland_planner.application.ports.event_log import EventLog
 from overland_planner.application.ports.file_store import FileStore
 from overland_planner.application.ports.repositories import CatalogUnitOfWork
 from overland_planner.domain.catalog.history_entry import MergedEntry
-from overland_planner.domain.catalog.import_checks import jump_check
+from overland_planner.domain.catalog.import_checks import free_name, jump_check
 from overland_planner.domain.catalog.import_warning import IdenticalFileWarning, ImportWarning
 from overland_planner.domain.catalog.item import CatalogItem, TrackItem
 from overland_planner.domain.catalog.track import TrackPoint
@@ -71,9 +71,10 @@ class TrackMergeService:
             parts = _in_file_order([project_item(uow, project_id, item_id) for item_id in item_ids])
             points = tuple(point for part in parts for point in self._files.current_points(part))
             content = canonical_points_file(points)
-            merged = _merged(parts, points, canonical_file_sha256(content))
-            self._store.keep_canonical_points(merged.id, FIRST_DIRECTION_VERSION, content)
             part_ids = [part.id for part in parts]
+            others = [item.name for item in uow.items.list(project_id) if item.id not in part_ids]
+            merged = _merged(parts, points, canonical_file_sha256(content), others)
+            self._store.keep_canonical_points(merged.id, FIRST_DIRECTION_VERSION, content)
             copied = [
                 w.warning
                 for w in uow.items.unresolved_warnings(project_id)
@@ -118,7 +119,9 @@ def _first_segment(track: TrackItem) -> tuple[int, int]:
     return min(track.source_segments or ((0, 0),))
 
 
-def _merged(parts: Sequence[TrackItem], points: tuple[TrackPoint, ...], canonical_sha256: str) -> TrackItem:
+def _merged(
+    parts: Sequence[TrackItem], points: tuple[TrackPoint, ...], canonical_sha256: str, taken: Sequence[str]
+) -> TrackItem:
     first = parts[0]
     stats = TrackStatsCalculator().calculate(points)
     assert isinstance(stats, TrackStats), "every part holds at least one point"  # noqa: S101 - parts are tracks
@@ -127,7 +130,7 @@ def _merged(parts: Sequence[TrackItem], points: tuple[TrackPoint, ...], canonica
     return TrackItem(
         id=uuid.uuid4().hex,
         project_id=first.project_id,
-        name=first.source_name or first.name,
+        name=free_name(first.source_name or first.name, taken),
         description=first.description,
         original_sha256=first.original_sha256,
         canonical_sha256=canonical_sha256,

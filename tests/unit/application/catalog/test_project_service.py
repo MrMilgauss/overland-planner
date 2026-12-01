@@ -37,7 +37,7 @@ from overland_planner.domain.catalog.project import (
     OffroadSpeedNotDrivableError,
     ProjectNameRequiredError,
 )
-from tests.common.catalog_fakes import InMemoryCatalog
+from tests.common.catalog_fakes import InMemoryCatalog, RecordingEventLog
 from tests.common.fakes import FakeClock
 from tests.common.predicates import gained
 from tests.common.state_delta import assert_state_delta, set_to
@@ -48,7 +48,9 @@ NAME = st.text(min_size=1, max_size=40).filter(lambda s: s.strip() != "")
 
 
 def _service(existing: list[str] = []) -> ProjectService:  # noqa: B006 - read only
-    service = ProjectService(InMemoryCatalog().unit_of_work, FakeClock(datetime(2027, 6, 1, tzinfo=UTC)))
+    service = ProjectService(
+        InMemoryCatalog().unit_of_work, FakeClock(datetime(2027, 6, 1, tzinfo=UTC)), RecordingEventLog()
+    )
     for name in existing:
         service.create(name)
     return service
@@ -142,7 +144,7 @@ def _trip(catalog: InMemoryCatalog, project_id: str, kinds: list[str]) -> list[s
 def trips(draw: st.DrawFn) -> tuple[ProjectService, str, str, list[str], list[str]]:
     """Two projects of POIs and tracks, each with any anchors among its POIs (or none)."""
     catalog = InMemoryCatalog()
-    service = ProjectService(catalog.unit_of_work, FakeClock(datetime(2027, 6, 1, tzinfo=UTC)))
+    service = ProjectService(catalog.unit_of_work, FakeClock(datetime(2027, 6, 1, tzinfo=UTC)), RecordingEventLog())
     anchors = AnchorService(catalog.unit_of_work)
     kinds = st.lists(st.sampled_from(["poi", "track"]), min_size=1, max_size=6)
     project_id, other_id = service.create("Alpi").id, service.create("Dolomiti").id

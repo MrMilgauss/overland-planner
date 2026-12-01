@@ -40,7 +40,7 @@ OUTSIDE_LONGITUDE = st.floats(min_value=180.0, exclude_min=True) | st.floats(max
 
 def _project(existing: list[tuple[str, float, float]]) -> tuple[PoiService, ProjectService, str]:
     catalog = InMemoryCatalog()
-    projects = ProjectService(catalog.unit_of_work, FakeClock(datetime(2027, 6, 1, tzinfo=UTC)))
+    projects = ProjectService(catalog.unit_of_work, FakeClock(datetime(2027, 6, 1, tzinfo=UTC)), RecordingEventLog())
     pois = PoiService(catalog.unit_of_work, FakeClock(datetime(2027, 6, 1, tzinfo=UTC)))
     project_id = projects.create("Alpi Occidentali giugno 2027").id
     for name, latitude, longitude in existing:
@@ -154,7 +154,10 @@ def test_a_place_within_50_m_of_another_is_added_with_a_warning_naming_the_neare
 def test_a_near_place_warning_outlives_a_rename_of_the_named_place_and_goes_with_its_removal() -> None:
     catalog = InMemoryCatalog()
     clock = FakeClock(datetime(2027, 6, 1, tzinfo=UTC))
-    projects, pois = ProjectService(catalog.unit_of_work, clock), PoiService(catalog.unit_of_work, clock)
+    projects, pois = (
+        ProjectService(catalog.unit_of_work, clock, RecordingEventLog()),
+        PoiService(catalog.unit_of_work, clock),
+    )
     details = TrackDetailsService(catalog.unit_of_work, InMemoryFileStore(), RecordingEventLog())
     trip = projects.create("Alpi").id
     named = pois.add(trip, "Briancon", 44.9, 6.64).item.id

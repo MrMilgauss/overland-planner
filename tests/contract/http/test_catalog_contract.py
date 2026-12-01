@@ -209,6 +209,8 @@ def test_the_item_list_carries_each_items_unresolved_warnings(client: TestClient
         ("trail", {"name": "  "}, 422, "validation_error", "Give the item a name"),
         ("trail", {"category": "city"}, 422, "field_not_for_item_type", "A trail has no category"),
         ("anchor", {"included": False}, 422, "anchor_always_included", ANCHOR_LINE),
+        ("trail", {"included": None}, 422, "validation_error", "Say whether the item is in the plan"),
+        ("anchor", {"included": None}, 422, "validation_error", "Say whether the item is in the plan"),
         ("unknown", {"name": "x"}, 404, "not_found", "Item not found"),
     ],
 )

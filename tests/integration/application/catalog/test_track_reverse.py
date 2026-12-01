@@ -3,7 +3,7 @@ SQLite file at head, the real file store and GPX parser, synthetic GPX files. Ne
 
 The version is compared before any read or write (a file-store spy sees no call on a 409) and again in the
 transaction (rollback when it moved); two reverses with the same version at the same instant: one succeeds, the other
-is refused and v{n+1} is unchanged; a different v{n+1} is never overwritten (409 and an error log), a byte-identical
+is refused and v{n+1} is unchanged; a different v{n+1} is never overwritten (409 and a warning log), a byte-identical
 leftover is used; a failure between the file write and the commit leaves v{n} current and v{n+1} unused; v{n} stays as
 it was for a plan running on it; the trip's settings survive. Reverse back (through the real app): v{n+2}, 0 roads
 looked up, a memo miss. Integration level: single examples that prove the wiring; the rules live in the unit tests.
@@ -11,6 +11,7 @@ looked up, a memo miss. Integration level: single examples that prove the wiring
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import threading
 import time
@@ -30,6 +31,7 @@ from overland_planner.adapters.routing.mock_routing_provider import MockRoutingP
 from overland_planner.application.catalog.facade import (
     DirectionChangedError,
     ProjectService,
+    TrackDetailsService,
     TrackFile,
     TrackFileChangedError,
     TrackImportService,
@@ -112,7 +114,9 @@ def planner() -> Iterator[_Planner]:
         )
         try:
             log = RecordingEventLog()
-            projects = ProjectService(lambda: SqlAlchemyCatalogUnitOfWork(database, log), FakeClock())
+            projects = ProjectService(
+                lambda: SqlAlchemyCatalogUnitOfWork(database, log), FakeClock(), RecordingEventLog()
+            )
             project = projects.create("Alpi").id
             projects.update_settings(project, None, None, loop_distance_m=150, jump_threshold_km=8.0)
             planner = _Planner(database, data_dir, log, project)
@@ -175,7 +179,7 @@ def test_two_reverses_with_the_same_version_at_the_same_instant_one_wins_and_the
     assert planner.trail()[0] == 2 and planner.trail()[4] == 1
 
 
-def test_a_different_next_version_is_never_overwritten_and_is_logged_as_an_error(planner: _Planner) -> None:
+def test_a_different_next_version_is_never_overwritten_and_is_logged_as_a_warning(planner: _Planner) -> None:
     v1 = planner.canonical(1)
     assert isinstance(v1, bytes)
     LocalFileStore(planner.data_dir).keep_canonical_points(planner.track_id, 2, v1)  # not the reversed points
@@ -189,6 +193,28 @@ def test_a_different_next_version_is_never_overwritten_and_is_logged_as_an_error
         {"project_id": planner.project_id, "item_id": planner.track_id, "reason": "next_version_taken"}
     ]
     assert planner.log.levels_of("track.file_changed") == ["warning"]
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads a file whatever its permissions")
+def test_an_unreadable_points_file_gives_details_without_orientation_and_a_reverse_is_refused(
+    planner: _Planner,
+) -> None:
+    canonical = planner.data_dir / "files" / "tracks" / planner.track_id / "canonical.v1.json"
+    before = planner.trail()
+    canonical.chmod(0)
+    try:
+        details = TrackDetailsService(planner.uow, LocalFileStore(planner.data_dir), planner.log)
+        shown = details.details(planner.project_id, planner.track_id)
+        with pytest.raises(TrackFileChangedError):
+            planner.reverse(1)
+    finally:
+        canonical.chmod(0o644)
+
+    assert (shown.view.item.id, shown.orientation) == (planner.track_id, None)
+    assert (planner.trail(), planner.canonical(2)) == (before, CanonicalPointsMissing())
+    assert planner.log.fields_of("track.file_changed") == [
+        {"project_id": planner.project_id, "item_id": planner.track_id, "reason": "canonical_changed"}
+    ]
 
 
 def test_a_failure_between_the_file_and_the_commit_leaves_v1_current_and_a_retry_uses_the_leftover(

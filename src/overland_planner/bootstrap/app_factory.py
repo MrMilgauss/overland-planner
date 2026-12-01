@@ -297,7 +297,7 @@ class _Wiring:
             self._clock,
             max_gb=self._settings.road_map_max_gb,
         )
-        projects = ProjectService(self._catalog_unit_of_work, self._clock)
+        projects = ProjectService(self._catalog_unit_of_work, self._clock, self._event_log)
         known_roads = KnownRoadsService(
             self._leg_store,
             self._plan_jobs(),
@@ -320,7 +320,7 @@ class _Wiring:
 
     def export_router(self) -> APIRouter:
         runs = PlanRunQueries(self._planning_unit_of_work)
-        projects = ProjectService(self._catalog_unit_of_work, self._clock)
+        projects = ProjectService(self._catalog_unit_of_work, self._clock, self._event_log)
         return export_routes(GpxExportService(runs, projects, self._file_store, self._gpx_writer, self._event_log))
 
 

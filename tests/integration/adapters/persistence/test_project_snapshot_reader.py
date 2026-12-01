@@ -67,7 +67,7 @@ def test_the_snapshot_carries_the_unresolved_warnings_of_the_included_items_unde
     database: SqliteDatabase,
 ) -> None:
     catalog = lambda: SqlAlchemyCatalogUnitOfWork(database, RecordingEventLog())  # noqa: E731
-    projects = ProjectService(catalog, FakeClock(AT))
+    projects = ProjectService(catalog, FakeClock(AT), RecordingEventLog())
     trip = projects.create("Alpi").id
     casa = PoiItem(id="p1", project_id=trip, name="Casa", location=Coordinate(45.07, 7.68))
     added = (_track("a", "Lombarda"), _track("b", "Assietta"), _track("c", "Sommeiller"), casa)

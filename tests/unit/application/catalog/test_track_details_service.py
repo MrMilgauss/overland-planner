@@ -58,7 +58,7 @@ class Trip:
         self.files = InMemoryFileStore()
         self.events = RecordingEventLog()
         clock = FakeClock(NOW)
-        self.projects = ProjectService(self.catalog.unit_of_work, clock)
+        self.projects = ProjectService(self.catalog.unit_of_work, clock, RecordingEventLog())
         self.places = PoiService(self.catalog.unit_of_work, clock)
         self.details = TrackDetailsService(self.catalog.unit_of_work, self.files, self.events)
         self.id = self.projects.create("Alpi Occidentali giugno 2027").id

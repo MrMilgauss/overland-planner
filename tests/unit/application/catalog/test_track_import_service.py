@@ -11,7 +11,7 @@ Test Budget: 8 behaviors (an accepted file adds one item per segment with its fi
 refused file adds nothing while the others are added, named with its reason; every file refused adds nothing; a file
 above the upload cap is refused before any parsing; an unknown project adds nothing; a failed file write commits
 nothing; warnings single point, jump at the trip's threshold and identical file with " (2)" names are stored with the
-item; the threshold is the trip's at import time and a stored warning is never recomputed) x 2 = 16; 9 used.
+item; the threshold is the trip's at import time and a stored warning is never recomputed) x 2 = 16; 10 used.
 """
 
 from __future__ import annotations
@@ -113,7 +113,7 @@ class Planner:
         self.events = RecordingEventLog()
         self.parser = ScriptedParser(outcomes)
         clock = FakeClock(NOW)
-        self.projects = ProjectService(self.catalog.unit_of_work, clock)
+        self.projects = ProjectService(self.catalog.unit_of_work, clock, RecordingEventLog())
         self.imports = TrackImportService(
             self.catalog.unit_of_work, self.parser, self.files, self.events, clock, file_limit_mb=FILE_LIMIT_MB
         )
@@ -370,6 +370,36 @@ def test_warnings_are_stored_with_their_item_and_a_name_already_in_the_trip_gets
         ["single_point"],
         ["jump"],
     ]
+
+
+@given(tracks=st.integers(2, 4), taken=st.booleans())
+def test_tracks_of_one_file_with_the_same_name_each_get_a_free_name_and_no_duplicate_warning(
+    tracks: int, taken: bool
+) -> None:
+    days = ParsedFile(tuple(ParsedSegment("Day", None, t, 0, near(45.0 + t / 10, 7.0, 2)) for t in range(tracks)))
+    planner = Planner({b"days": days, b"day": one_track("Day", near(44.0, 7.0, 2))})
+    if taken:
+        planner.add(("day.gpx", b"day"))
+    before = planner.view()
+
+    answer = planner.add(("days.gpx", b"days"))
+
+    first = 2 if taken else 1
+    names = ["Day" if n == 1 else f"Day ({n})" for n in range(first, first + tracks)]
+    assert [(added.item.name, added.warnings) for added in answer.added] == [(name, ()) for name in names]
+    assert_state_delta(
+        before,
+        planner.view(),
+        UNIVERSE,
+        {
+            "project.items": gained(*(("track", name, True, None) for name in names)),
+            "project.revision": set_to(before["project.revision"] + 1),
+            "files.originals": lambda old, new: len(new) == len(old) + 1,
+            "files.tracks": lambda old, new: len(new) == len(old) + tracks,
+            "events": lambda old, new: new[: len(old)] == old and len(new) == len(old) + tracks,
+        },
+        strict=True,
+    )
 
 
 @given(threshold_km=st.floats(0.5, 100.0), step_km=st.floats(0.6, 99.0))

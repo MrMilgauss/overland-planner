@@ -35,7 +35,7 @@ class Trips:
         self.catalog = InMemoryCatalog()
         self.events = RecordingEventLog()
         clock = FakeClock(NOW)
-        self.projects = ProjectService(self.catalog.unit_of_work, clock)
+        self.projects = ProjectService(self.catalog.unit_of_work, clock, RecordingEventLog())
         places = PoiService(self.catalog.unit_of_work, clock)
         self.details = TrackDetailsService(self.catalog.unit_of_work, InMemoryFileStore(), RecordingEventLog())
         self.warnings = ImportWarningService(self.catalog.unit_of_work, self.events, clock)

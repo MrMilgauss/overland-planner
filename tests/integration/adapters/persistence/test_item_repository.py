@@ -68,7 +68,7 @@ def _uow(database: SqliteDatabase) -> SqlAlchemyCatalogUnitOfWork:
 
 
 def test_set_included_updates_only_the_named_rows(database: SqliteDatabase) -> None:
-    projects = ProjectService(lambda: _uow(database), FakeClock(datetime(2027, 6, 1, tzinfo=UTC)))
+    projects = ProjectService(lambda: _uow(database), FakeClock(datetime(2027, 6, 1, tzinfo=UTC)), RecordingEventLog())
     places = PoiService(lambda: _uow(database), FakeClock())
     trip = projects.create("Alpi").id
     ids = [places.add(trip, f"Place {i}", 45.0, 7.0).item.id for i in range(3)]
@@ -85,7 +85,7 @@ def test_set_included_updates_only_the_named_rows(database: SqliteDatabase) -> N
 
 
 def test_a_refused_change_leaves_every_row_and_revision_as_they_were(database: SqliteDatabase) -> None:
-    projects = ProjectService(lambda: _uow(database), FakeClock(datetime(2027, 6, 1, tzinfo=UTC)))
+    projects = ProjectService(lambda: _uow(database), FakeClock(datetime(2027, 6, 1, tzinfo=UTC)), RecordingEventLog())
     places = PoiService(lambda: _uow(database), FakeClock())
     trip = projects.create("Alpi").id
     ids = [places.add(trip, f"Place {i}", 45.0, 7.0).item.id for i in range(3)]
@@ -122,7 +122,7 @@ def _track(item_id: str, project_id: str, original_sha256: str = "a" * 64, **det
 
 
 def _trip_with(database: SqliteDatabase, *added: TrackItem | PoiItem) -> str:
-    trip = ProjectService(lambda: _uow(database), FakeClock()).create("Alpi").id
+    trip = ProjectService(lambda: _uow(database), FakeClock(), RecordingEventLog()).create("Alpi").id
     with _uow(database) as uow:
         for item in added:
             uow.items.add(replace(item, project_id=trip))

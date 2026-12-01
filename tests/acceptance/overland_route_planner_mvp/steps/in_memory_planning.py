@@ -363,7 +363,7 @@ class PlanIteration:
         anchors = Anchors(snapshot.start_item_id, snapshot.end_item_id)
         trip = Project(PROJECT, ProjectName(project.label), STAMP.revision, CREATED_AT, anchors)
         self.catalog = InMemoryCatalog(projects={PROJECT: trip}, items=list(snapshot.items))
-        self.projects = ProjectService(self.catalog.unit_of_work, FakeClock())
+        self.projects = ProjectService(self.catalog.unit_of_work, FakeClock(), RecordingEventLog())
         self.anchors = AnchorService(self.catalog.unit_of_work)
         self.planner = InMemoryComposition(project, budget)
 

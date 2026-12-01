@@ -5,12 +5,12 @@ few MB; plan jobs keep reading through WAL; never a road-map call). First, befor
 direction version is compared with the one the dialog showed: another answers `DirectionChangedError` and nothing is
 read or written. Then canonical v{n} is read and its sha256 verified; v{n+1} with the points reversed is written only
 when none is there, and a byte-identical one (a crashed attempt's leftover) is used as it is: a different one, or a
-missing or changed v{n}, answers `TrackFileChangedError` (logged as an error), so a committed v{n+1} is never
-overwritten. In the transaction the version is compared again (`DirectionChangedError` and a rollback when it moved)
-before the trail takes v{n+1}: new hash, entry and exit swapped, gain and loss from the reversed points, a `reversed`
-history row, one revision raise. An Excluded trail can be reversed and stays Excluded. The original upload is never
-touched; no file is deleted (the orphan sweep comes later). Log events (D400): `track.reversed`,
-`track.file_changed`.
+missing, changed or unreadable v{n}, answers `TrackFileChangedError` (logged as a warning: the EventLog has no error
+level), so a committed v{n+1} is never overwritten. In the transaction the version is compared again
+(`DirectionChangedError` and a rollback when it moved) before the trail takes v{n+1}: new hash, entry and exit
+swapped, gain and loss from the reversed points, a `reversed` history row, one revision raise. An Excluded trail
+can be reversed and stays Excluded. The original upload is never touched; no file is deleted (the orphan sweep comes
+later). Log events (D400): `track.reversed`, `track.file_changed`.
 """
 
 from __future__ import annotations
@@ -74,7 +74,7 @@ _LOGGED_REASON = {"canonical_unreadable": "canonical_changed"}
 
 
 class TrackFiles:
-    """A track's canonical points read back and proven against its hash; a failure is logged as an error."""
+    """A track's canonical points read back and proven against its hash; a failure is logged as a warning."""
 
     def __init__(self, files: FileStore, event_log: EventLog) -> None:
         self._files = files

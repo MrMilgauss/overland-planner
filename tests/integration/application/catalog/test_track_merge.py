@@ -90,7 +90,9 @@ def planner() -> Iterator[_Planner]:
         )
         try:
             log = RecordingEventLog()
-            project = ProjectService(lambda: SqlAlchemyCatalogUnitOfWork(database, log), FakeClock())
+            project = ProjectService(
+                lambda: SqlAlchemyCatalogUnitOfWork(database, log), FakeClock(), RecordingEventLog()
+            )
             yield _Planner(database, data_dir, log, project.create("Alpi").id)
         finally:
             database.engine.dispose()
@@ -151,8 +153,18 @@ def test_a_copied_identical_file_warning_is_resolved_once_no_item_outside_the_me
 
     assert kinds() == ["identical_file", "jump"]
     for item_id in first:  # the parts of the first copy are removed one by one
-        ProjectService(planner.uow, FakeClock()).remove_item(planner.project_id, item_id)
+        ProjectService(planner.uow, FakeClock(), RecordingEventLog()).remove_item(planner.project_id, item_id)
     assert kinds() == ["jump"]
+
+
+def test_a_merged_trail_named_like_another_item_of_the_trip_gets_the_lowest_free_number(planner: _Planner) -> None:
+    planner.add("other.gpx", gpx("Via del Sale", [(45.5, 7.0), (45.51, 7.0)]))
+    parts = planner.add("via-del-sale.gpx", SALE)
+
+    merged = planner.merge(parts)
+
+    assert merged.name == "Via del Sale (2)"
+    assert [name for _, name, *_ in planner.trip()[0]] == ["Via del Sale", "Via del Sale (2)"]
 
 
 def test_every_refusal_changes_nothing(planner: _Planner) -> None:

@@ -4,7 +4,8 @@ GPX parser. Never `/data`, never a household copy.
 Every track stored with `stats_version` null gets gain and loss from its current canonical file (the direction it is
 driven), its source from its re-parsed original (the first segment of 2 or more points, the rule it was imported
 with) and `stats_version` 1, writing only columns that are null. A track whose file is missing or unreadable keeps
-`stats_version` null, is logged as skipped and is tried again at the next start.
+`stats_version` null, is logged as skipped and is tried again at the next start. An original shared by several
+tracks is parsed once per start; an unexpected failure is logged and the start goes on with nothing written.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from overland_planner.application.catalog.project_service import ProjectService
 from overland_planner.application.catalog.track_import_service import canonical_file_sha256, canonical_points_file
 from overland_planner.application.catalog.track_stats_backfill import TrackStatsBackfill
 from overland_planner.application.ports.probe import ProbeResult
+from overland_planner.application.ports.track_file_parser import TrackFileOutcome
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.item import TrackItem
 from overland_planner.domain.catalog.track import TrackPoint
@@ -66,14 +68,29 @@ class _Planner:
     def uow(self) -> SqlAlchemyCatalogUnitOfWork:
         return SqlAlchemyCatalogUnitOfWork(self.database, self.log)
 
-    def start(self) -> None:
-        TrackStatsBackfill(self.uow, self.files, GpxpyParser(), self.log, FakeClock()).run()
+    def start(self, parser: GpxpyParser | None = None) -> None:
+        TrackStatsBackfill(self.uow, self.files, parser or GpxpyParser(), self.log, FakeClock()).run()
 
     def rows(self, sql: str) -> list[tuple[object, ...]]:
         connection = sqlite3.connect(self.database.file)
         rows = connection.execute(sql).fetchall()
         connection.close()
         return rows
+
+
+class CountingParser(GpxpyParser):
+    """The real parser, counting the files it parses; `failure` makes it raise like an unexpected bug."""
+
+    def __init__(self, failure: Exception | None = None) -> None:
+        super().__init__()
+        self.parsed = 0
+        self._failure = failure
+
+    def parse(self, content: bytes, file_name: str) -> TrackFileOutcome:
+        self.parsed += 1
+        if self._failure is not None:
+            raise self._failure
+        return super().parse(content, file_name)
 
 
 @pytest.fixture
@@ -135,7 +152,7 @@ def _row(planner: _Planner, item_id: str) -> tuple[object, ...]:
 def test_only_null_columns_of_tracks_without_a_stats_version_are_filled_and_a_second_start_does_nothing(
     planner: _Planner,
 ) -> None:
-    trip = ProjectService(planner.uow, FakeClock()).create("Alpi").id
+    trip = ProjectService(planner.uow, FakeClock(), RecordingEventLog()).create("Alpi").id
     planner.files.keep_original(ORIGINAL_SHA, ORIGINAL)
     planner.files.keep_original(GARBAGE_SHA, b"not a gpx file")
     planner.files.keep_original(SINGLE_POINT_SHA, SINGLE_POINT)
@@ -196,7 +213,7 @@ def test_only_null_columns_of_tracks_without_a_stats_version_are_filled_and_a_se
 
 
 def test_a_missing_canonical_file_is_skipped_and_filled_at_the_next_start_once_it_is_back(planner: _Planner) -> None:
-    trip = ProjectService(planner.uow, FakeClock()).create("Alpi").id
+    trip = ProjectService(planner.uow, FakeClock(), RecordingEventLog()).create("Alpi").id
     planner.files.keep_original(ORIGINAL_SHA, ORIGINAL)
     _stored_before_0012(planner, trip, "lost")
     (planner.data_dir / "files/tracks/lost/canonical.v2.json").unlink()
@@ -212,3 +229,30 @@ def test_a_missing_canonical_file_is_skipped_and_filled_at_the_next_start_once_i
         {"tracks": 0, "skipped": 1, "ms": 0},
         {"tracks": 1, "skipped": 0, "ms": 0},
     ]
+
+
+def test_an_original_shared_by_several_tracks_is_parsed_once_per_start(planner: _Planner) -> None:
+    trip = ProjectService(planner.uow, FakeClock(), RecordingEventLog()).create("Alpi").id
+    planner.files.keep_original(ORIGINAL_SHA, ORIGINAL)
+    for item_id in ("first", "second", "third"):
+        _stored_before_0012(planner, trip, item_id)
+    parser = CountingParser()
+
+    planner.start(parser)
+
+    assert parser.parsed == 1
+    assert [(*row[10:14], row[17]) for row in planner.rows(_TRACKS)] == [(0.0, 40.0, "[[0, 1]]", "Colle", 1)] * 3
+
+
+def test_an_unexpected_failure_is_logged_with_its_type_only_and_the_start_goes_on(planner: _Planner) -> None:
+    trip = ProjectService(planner.uow, FakeClock(), RecordingEventLog()).create("Alpi").id
+    planner.files.keep_original(ORIGINAL_SHA, ORIGINAL)
+    _stored_before_0012(planner, trip, "household")
+    before = planner.rows(_TRACKS)
+
+    planner.start(CountingParser(RuntimeError("Colle household secret")))
+
+    assert planner.rows(_TRACKS) == before
+    assert planner.log.fields_of("track.backfill.failed") == [{"reason": "RuntimeError"}]
+    assert planner.log.levels_of("track.backfill.failed") == ["warning"]
+    assert planner.log.fields_of("track.backfill.done") == []

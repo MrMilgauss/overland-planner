@@ -29,6 +29,7 @@ from overland_planner.domain.catalog.item import CatalogItem, ItemType, TrackIte
 from overland_planner.domain.catalog.item_details import (
     Difficulty,
     DurationOverride,
+    InvalidItemDetailError,
     ItemName,
     Notes,
     PoiCategory,
@@ -164,7 +165,7 @@ def _changed(item: CatalogItem, fields: Mapping[str, Any]) -> CatalogItem:
         if field in other_type:
             raise FieldNotForItemTypeError(f"A {'place' if is_place else 'trail'} has no {other_type[field]}")
     rules: dict[str, Callable[[Any], Any]] = {
-        "included": bool,
+        "included": _inclusion,
         "name": lambda v: ItemName.of("" if v is None else str(v)).value,
         "notes": lambda v: None if v is None else Notes.of(str(v)).value,
         "difficulty": lambda v: None if v is None else Difficulty.of(v).value,
@@ -173,3 +174,10 @@ def _changed(item: CatalogItem, fields: Mapping[str, Any]) -> CatalogItem:
         "visit_min": lambda v: 0 if v is None else VisitTime.of(v).value * _SECONDS_PER_MINUTE,
     }
     return replace(item, **{_ATTRIBUTE[field]: rules[field](value) for field, value in fields.items()})
+
+
+def _inclusion(value: object) -> bool:
+    """`included` is a choice, never cleared: `null` is refused like any value outside its rule."""
+    if not isinstance(value, bool):
+        raise InvalidItemDetailError("Say whether the item is in the plan")
+    return value
