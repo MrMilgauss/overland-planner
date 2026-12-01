@@ -10,8 +10,10 @@ Observable: the facts the job notes, in order, and its `plan.run.completed` line
 - `legs_total` is noted at the first progress of the look-up (the first pass's pairs, before any road-map call) and
   raised at the second pass's first progress, before its calls; `plan.run.completed` carries `legs_new` and
   `legs_cached`, as the job's last counts.
-Test Budget: 2 behaviors (the items hash and the job's road-map facts; legs_total noted early and the run's line
-counts) x 2 = 4; 2 property tests used.
+- Every stored run, ready or failed, keeps in `report.warnings` the unresolved warnings its snapshot was read with
+  (D394), as they were read.
+Test Budget: 3 behaviors (the items hash and the job's road-map facts; legs_total noted early and the run's line
+counts; the run keeps its snapshot's warnings) x 2 = 6; 3 property tests used.
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ from overland_planner.application.routing.facade import LegResolver
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.item import CatalogItem, TrackItem
 from overland_planner.domain.catalog.poi import PoiItem
+from overland_planner.domain.planning.plan_run import RunWarning
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
 from overland_planner.domain.planning.solver_model_builder import SolverModelBuilder
 from overland_planner.domain.routing.road_leg import RoadMeasure
@@ -168,3 +171,33 @@ def test_legs_total_is_noted_before_each_pass_asks_and_the_runs_line_counts_the_
     lines = [(line["legs_new"], line["legs_cached"]) for line in log.fields_of("plan.run.completed")]
     assert lines == [(every, 0), (0, every)]
     assert (planned_again.last("legs_asked"), planned_again.last("legs_total")) == (0, every)
+
+
+@settings(deadline=None)
+@given(trip=trips(), no_road=st.sets(st.sampled_from(POINT_PAIRS), max_size=6), data=st.data())
+def test_every_stored_run_keeps_the_warnings_its_snapshot_was_read_with(
+    trip: Trip, no_road: set[tuple[Coordinate, Coordinate]], data: st.DataObject
+) -> None:
+    texts = st.sampled_from(("contains only 1 point", "Possible duplicate of 'Briancon'"))
+    warned = st.sampled_from(trip.snapshot.items).map(lambda item: RunWarning(item.id, item.name, data.draw(texts)))
+    warnings = tuple(data.draw(st.lists(warned, max_size=4), label="warnings"))
+    snapshot = replace(trip.snapshot, warnings=warnings)
+    planning, files = InMemoryPlanning(), InMemoryFileStore()
+    planning.add_project(PROJECT, snapshot)
+    trip.seed_canonical_files(files)
+    road_map = RecordingRoadMap(trip.leg_m, no_road=no_road)
+    job = PlanRequestJob(
+        planning.unit_of_work,
+        LegResolver(road_map),
+        ScriptedTourSolver(),
+        BUDGET,
+        FakeClock(),
+        RecordingEventLog(),
+        files,
+    )
+
+    job.run(PROJECT, _RecordingProgress())
+
+    (stored,) = planning.runs
+    assert stored.report is not None
+    assert stored.report.warnings == warnings, f"a {stored.status} run"

@@ -246,6 +246,7 @@ def test_every_run_stores_and_shows_what_it_considered_and_a_failed_run_its_reas
             status, report = "ready", considering.ready(run.stops)
         else:
             status, report = "failed", considering.failed(PlanReport(reason=PRODUCT_WORDS[stored.reason]), ())
+        report = replace(report, warnings=trip.snapshot.warnings)  # every run keeps its snapshot's warnings (D394)
         expected = {
             "plan_runs": gained((*_row(run), report)),
             "log.invariant_violations": gained(broken) if broken else unchanged(),

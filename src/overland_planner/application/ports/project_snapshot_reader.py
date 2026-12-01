@@ -18,7 +18,8 @@ class ProjectStamp:
 
 class ProjectSnapshotReader(Protocol):
     def read(self, project_id: str) -> ProjectSnapshot | None:
-        """The project as planning sees it, or `None` when there is no such project. Items in stable list order."""
+        """The project as planning sees it, or `None` when there is no such project. Items in stable list order; the
+        unresolved import warnings of its Included items read in the same unit of work (D394)."""
         ...
 
     def stamp(self, project_id: str) -> ProjectStamp:

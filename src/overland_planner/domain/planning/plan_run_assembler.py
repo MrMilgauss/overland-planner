@@ -4,12 +4,13 @@ The first stop is the Start and the last the End (HC-2); each later stop carries
 the previous stop is left to where it is reached (HC-1), with its confidence level; a track whose exit has no road to
 the next stop is followed by its retrace row and the road goes on from its entry (ADR-017 section 3), the row carrying
 the hash of the track's reversed points the job read from its file (ADR-009 Amendment 2; the domain reads none); a
-track stop carries its length and off-road time at the project's off-road speed, and every stop its cumulative km and
-time to its end (FR-6.1, D11). `Totals.of` the stops are the plan's totals (FR-6.2). Checking the chosen order is the
-guard's job (brief section 8), not this assembler's.
+track stop carries its length and off-road time (`offroad_of`, the owner's own when set), a POI its visit (`visit_of`,
+none at the Start and the End, D392), and every stop its cumulative km and time to its end (FR-6.1, D11). `Totals.of`
+the stops are the plan's totals (FR-6.2). Checking the chosen order is the guard's job (brief section 8), not this
+assembler's.
 A Failed run's report keeps its reason in product words, mapped from the stored code (D206); a code with no product
 wording yet shows its words (D220 e); `Consideration` (slice 04, D331) adds what the run considered, and builds a
-ready run's report. The warnings arrive with later slices.
+ready run's report. The job adds the run's warnings (D394).
 """
 
 from __future__ import annotations
@@ -61,7 +62,7 @@ class PlanRunAssembler:
         """The stops that reach `item`: its retrace row first when `previous` is a track retraced to leave (the rule is
         the model's, `retrace_rule.arc_kind`), then the item with the road leg from where the previous is left."""
         if previous is None:
-            return [PlanStop.driving(item, None, self._snapshot.offroad_speed)]
+            return [PlanStop.driving(item, None, self._snapshot.offroad_speed, anchor_ids=self._anchor_ids)]
         if isinstance(previous, TrackItem) and arc_kind(previous, item, self._legs) == "retrace":
             retrace = PlanStop.retracing(previous, self._snapshot.offroad_speed, hashes.get(previous.id))
             return [retrace, self._reached(item, previous.entry)]
@@ -70,4 +71,9 @@ class PlanRunAssembler:
     def _reached(self, item: CatalogItem, origin: Coordinate) -> PlanStop:
         road: RoadPair = origin, reached_at(item)
         level = self._legs.level(*road), self._legs.reason(*road)
-        return PlanStop.driving(item, self._legs.km_and_s(*road), self._snapshot.offroad_speed, level)
+        speed = self._snapshot.offroad_speed
+        return PlanStop.driving(item, self._legs.km_and_s(*road), speed, level, anchor_ids=self._anchor_ids)
+
+    @property
+    def _anchor_ids(self) -> tuple[str | None, str | None]:
+        return self._snapshot.start_item_id, self._snapshot.end_item_id

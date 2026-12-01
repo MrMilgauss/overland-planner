@@ -1,7 +1,8 @@
 """The fingerprint of the solver inputs (ADR-014 section 5, D124, FR-5.6): the memo key of a plan's order. Pure domain.
 
 Driving port: `Fingerprint.of`, the function the plan job calls. Observable universe: the fingerprint value.
-Test Budget: 3 behaviors (rebuilding the same inputs, or changing what only the totals use, or moving a point by less
+Test Budget: 3 behaviors (rebuilding the same inputs, or changing what only the totals use (the speed, a name, a
+track's own duration, a place's visit), or moving a point by less
 than the quantum, keeps the fingerprint; changing any single input gives another, the scheme and the weighting inputs
 of D124 included; stored fingerprints never change silently) x 2 = 6; 3 used. Every single-input change is applied on
 every generated model (D212), not one random draw.
@@ -151,6 +152,13 @@ def _weighting_changes(model: TourModel) -> dict[str, TourModel]:
     }
 
 
+def _detailed(item: CatalogItem) -> CatalogItem:
+    """The owner's time for a track and a visit at a place (D392): totals only, never the order (ADR-014 Amd. 3)."""
+    if isinstance(item, TrackItem):
+        return replace(item, duration_override_s=5_400)
+    return replace(item, visit_s=2_700)
+
+
 def _model_with_legs(trip: Trip, snapshot: ProjectSnapshot) -> TourModel:
     """The model of a changed snapshot over the trip's road legs (its points come from the same pool)."""
     return SolverModelBuilder(snapshot).build(trip.legs)
@@ -172,7 +180,8 @@ def test_rebuilding_the_same_inputs_or_changing_only_what_totals_use_keeps_the_f
 ) -> None:
     before = _fingerprint(_inputs_of(trip))
     copied = ProjectSnapshot(trip.snapshot.start_item_id, trip.snapshot.end_item_id, tuple(trip.snapshot.items))
-    renamed = replace(copied, items=tuple(replace(item, name=name) for item in copied.items), offroad_speed=speed)
+    renamed = replace(copied, items=tuple(_detailed(replace(item, name=name)) for item in copied.items))
+    renamed = replace(renamed, offroad_speed=speed)
     excluded = PoiItem(id="excluded-later", project_id=PROJECT, name=name, location=trip.start.location, included=False)
     rebuilt = replace(renamed, items=(*renamed.items, excluded))
 

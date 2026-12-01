@@ -1992,7 +1992,7 @@
         "type": "object"
       },
       "PlanReportResource": {
-        "description": "The consideration report of a run (US-07b, D331, D336). `reason`: why a Failed run has no plan, in product words\n(D206), null for a ready run; the code stays in `failure_reason`. `items` names the items an `unreachable` run is\nabout, empty for any other run and for a report stored before 07-05. `considered`: one row per project item in list\norder, null for a report stored before slice 04. `unconfirmed_legs`: the road legs into a stop that are\nUnconfirmed (retraces are not road legs), null for a failed run and a report stored before slice 04.",
+        "description": "The consideration report of a run (US-07b, D331, D336). `reason`: why a Failed run has no plan, in product words\n(D206), null for a ready run; the code stays in `failure_reason`. `items` names the items an `unreachable` run is\nabout, empty for any other run and for a report stored before 07-05. `considered`: one row per project item in list\norder, null for a report stored before slice 04. `unconfirmed_legs`: the road legs into a stop that are\nUnconfirmed (retraces are not road legs), null for a failed run and a report stored before slice 04. `warnings`:\nthe unresolved import warnings of the Included items when the run was planned (D394), null for a report stored\nbefore slices 07 and 08.",
         "properties": {
           "considered": {
             "anyOf": [
@@ -2036,13 +2036,28 @@
               }
             ],
             "title": "Unconfirmed Legs"
+          },
+          "warnings": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RunWarningResource"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warnings"
           }
         },
         "required": [
           "reason",
           "items",
           "considered",
-          "unconfirmed_legs"
+          "unconfirmed_legs",
+          "warnings"
         ],
         "title": "PlanReportResource",
         "type": "object"
@@ -2257,7 +2272,7 @@
         "type": "object"
       },
       "PlanStopResource": {
-        "description": "One stop of the itinerary (FR-6.1): the first has no road leg; a track shows its entry and exit (HC-1), its\nlength and off-road time, a POI none. Km and seconds are unrounded; a run stored before them shows them null.\nA retrace is its own row, `type` \"retrace\", right after its track, with its own `confidence` and `reason`; a stop\nreached by road shows the `leg_confidence` of that road and, when Unconfirmed, its `leg_reason`.",
+        "description": "One stop of the itinerary (FR-6.1): the first has no road leg; a track shows its entry and exit (HC-1), its\nlength and off-road time, a POI none. Km and seconds are unrounded; a run stored before them shows them null.\nA retrace is its own row, `type` \"retrace\", right after its track, with its own `confidence` and `reason`; a stop\nreached by road shows the `leg_confidence` of that road and, when Unconfirmed, its `leg_reason`. A track's\n`offroad_s` is the owner's own time when set, its retrace's always the time of its length (D392, D401); a place's\n`visit_s` is its visit (0 at the Start and the End, and on a run stored before visits), null on a track or a\nretrace.",
         "properties": {
           "confidence": {
             "anyOf": [
@@ -2409,6 +2424,17 @@
             ],
             "title": "Type",
             "type": "string"
+          },
+          "visit_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visit S"
           }
         },
         "required": [
@@ -2425,7 +2451,8 @@
           "confidence",
           "reason",
           "leg_confidence",
-          "leg_reason"
+          "leg_reason",
+          "visit_s"
         ],
         "title": "PlanStopResource",
         "type": "object"
@@ -2844,6 +2871,30 @@
         "title": "RunGeometryResource",
         "type": "object"
       },
+      "RunWarningResource": {
+        "description": "An unresolved import warning of an Included item as the run read it (D394): the item, its name then, the\nsentence.",
+        "properties": {
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "name",
+          "text"
+        ],
+        "title": "RunWarningResource",
+        "type": "object"
+      },
       "RunsPerProjectDayResource": {
         "properties": {
           "max": {
@@ -2952,7 +3003,7 @@
         "type": "object"
       },
       "TotalsResource": {
-        "description": "The plan's road, off-road and total driving (FR-6.2), in km and seconds, unrounded: rounding is the web's.",
+        "description": "The plan's road, off-road and total driving (FR-6.2), in km and seconds, unrounded: rounding is the web's.\n`stop_s` is the time spent at the places (D392), included in `total_s`; 0 on a run stored before visits.",
         "properties": {
           "offroad_km": {
             "title": "Offroad Km",
@@ -2970,6 +3021,10 @@
             "title": "Road S",
             "type": "integer"
           },
+          "stop_s": {
+            "title": "Stop S",
+            "type": "number"
+          },
           "total_km": {
             "title": "Total Km",
             "type": "number"
@@ -2985,7 +3040,8 @@
           "offroad_km",
           "offroad_s",
           "total_km",
-          "total_s"
+          "total_s",
+          "stop_s"
         ],
         "title": "TotalsResource",
         "type": "object"

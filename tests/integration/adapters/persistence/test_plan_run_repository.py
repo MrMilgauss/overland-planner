@@ -10,12 +10,12 @@ The assembly itself lives in tests/unit/domain/planning.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from sqlalchemy import insert, update
+from sqlalchemy import insert, select, update
 
 from overland_planner.adapters.persistence.database import SqliteDatabase
 from overland_planner.adapters.persistence.migrator import AlembicMigrator, DatabaseStartup
@@ -28,7 +28,7 @@ from overland_planner.application.ports.plan_run_repository import NewPlanRun
 from overland_planner.application.ports.probe import ProbeResult
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.planning.consideration import ConsideredItem
-from overland_planner.domain.planning.plan_run import RETRACE_REASON, PlanReport, PlanStop, Totals
+from overland_planner.domain.planning.plan_run import RETRACE_REASON, PlanReport, PlanStop, RunWarning, Totals
 from tests.common.fakes import FakeClock
 from tests.common.workspace import workspace_data_dir
 
@@ -235,3 +235,49 @@ def test_a_run_reads_back_the_roads_its_job_logged_and_one_with_no_counts_reads_
 
     assert stored is not None and before is not None
     assert [(run.legs_new, run.legs_cached) for run in (stored, before)] == [(12, 30), (None, None)]
+
+
+def test_visits_stop_time_and_warnings_read_back_and_a_run_stored_before_reads_them_zero_and_null(
+    database: SqliteDatabase,
+) -> None:
+    home, track, retrace, back = _stops()
+    visited = PlanStop(item_id="lago", name="Lago", kind="poi", leg_km=3.0, location=EXIT, leg_s=180, visit_s=2700)
+    stops = (replace(home, visit_s=0), track, retrace, visited, replace(back, visit_s=0))
+    warnings = (RunWarning("t1", "Sommeiller", "jump of 14.8 km between points 214 and 215 of this trail"),)
+    with SqlAlchemyUnitOfWork(database) as work:
+        repository = SqlAlchemyPlanRunRepository(work.connection)
+        repository.add(replace(_run(stops), report=PlanReport(unconfirmed_legs=1, warnings=warnings)))
+        repository.add(replace(_run(_stops()), id="r0", number=2))
+        old_stops = [{k: v for k, v in stop.items() if k != "visit_s"} for stop in _stored_stops(work, "r0")]
+        old_totals = {k: v for k, v in asdict(Totals.of(_stops())).items() if k != "stop_s"}
+        work.connection.execute(  # SQL-level: as a run stored before slices 07 and 08 wrote it
+            update(plan_runs)
+            .where(plan_runs.c.id == "r0")
+            .values(itinerary={"stops": old_stops}, totals=old_totals, report={"reason": None, "unconfirmed_legs": 0})
+        )
+        work.commit()
+
+    with SqlAlchemyUnitOfWork(database) as work:
+        repository = SqlAlchemyPlanRunRepository(work.connection)
+        stored, before = repository.get("r1"), repository.get("r0")
+
+    assert stored is not None and stored.stops == stops
+    assert stored.totals is not None and stored.totals.stop_s == 2700
+    assert stored.report is not None and stored.report.warnings == warnings
+    assert before is not None and before.totals is not None and before.report is not None
+    assert [(stop.kind, stop.visit_s) for stop in before.stops] == [
+        ("poi", 0),
+        ("track", None),
+        ("retrace", None),
+        ("poi", 0),
+    ]
+    assert (before.totals.stop_s, before.totals.total_s, before.report.warnings) == (
+        0,
+        Totals.of(_stops()).total_s,
+        None,
+    )
+
+
+def _stored_stops(work: SqlAlchemyUnitOfWork, run_id: str) -> list[dict[str, object]]:
+    itinerary = work.connection.execute(select(plan_runs.c.itinerary).where(plan_runs.c.id == run_id)).scalar_one()
+    return list(itinerary["stops"])

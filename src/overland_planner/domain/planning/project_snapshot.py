@@ -11,6 +11,7 @@ from typing import Literal
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.item import CatalogItem, TrackItem
 from overland_planner.domain.catalog.project import DEFAULT_OFFROAD_SPEED, OffroadSpeed
+from overland_planner.domain.planning.plan_run import RunWarning
 from overland_planner.domain.routing.road_leg import RoadPair
 
 Anchor = Literal["Start", "End"]
@@ -35,6 +36,7 @@ class ProjectSnapshot:
     end_item_id: str | None = None
     items: tuple[CatalogItem, ...] = ()
     offroad_speed: OffroadSpeed = DEFAULT_OFFROAD_SPEED
+    warnings: tuple[RunWarning, ...] = ()
 
     def missing_anchor(self) -> Anchor | None:
         """The anchor to set first: with both missing, the Start."""

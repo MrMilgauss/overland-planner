@@ -331,7 +331,8 @@ def test_a_memo_reuse_of_a_plan_with_a_retrace_keeps_each_item_once_and_the_retr
     again = desk.planning.runs[-1]
     assert (again.status, again.memo_hit, desk.solver.calls) == ("ready", True, 1)
     assert again.stops == first.stops
-    assert again.report == Consideration(trip.snapshot).ready(again.stops), "a memo hit carries its own report"
+    own = replace(Consideration(trip.snapshot).ready(again.stops), warnings=trip.snapshot.warnings)  # D394
+    assert again.report == own, "a memo hit carries its own report"
 
 
 SOLVE_SETTINGS = ("road map", "budget", "solver identity")

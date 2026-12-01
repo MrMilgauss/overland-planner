@@ -13,6 +13,9 @@ A report names the items of an `unreachable` run (07-05); one stored before read
 `run_time_ms` and `memo_source_run_id` (0008) are written since 06-10; a run stored before reads them null. The detail
 counts the Included items it was planned with from its stored inputs.
 `profile` (0010) is stored on every run; a run stored before reads none.
+A place's visit on its stop (`visit_s`), the totals' `stop_s` and the report's `warnings` (slices 07 and 08, D392,
+D394) are written since 16-05; a run stored before reads a POI stop's visit and the stop time as 0, a track's or a
+retrace's visit null, and no warnings (null).
 The detail reads the roads its plan looked up and those it already knew (`legs_new`, `legs_cached`, D353) from its
 job's `plan_job_log` row, written before the job's end is published; a run whose job noted none, or has no row, reads
 them null.
@@ -30,7 +33,7 @@ from overland_planner.application.ports.plan_run_repository import NewPlanRun, P
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.project import Objective
 from overland_planner.domain.planning.consideration import ConsideredItem
-from overland_planner.domain.planning.plan_run import PlanReport, PlanRun, PlanStop, Totals
+from overland_planner.domain.planning.plan_run import PlanReport, PlanRun, PlanStop, RunWarning, Totals
 
 _STOP_FIELDS = tuple(field.name for field in fields(PlanStop))
 _POINT_FIELDS = frozenset({"location", "entry", "exit"})
@@ -46,6 +49,7 @@ _DRIVING_FIELDS = frozenset(
         "leg_confidence",
         "leg_reason",
         "retrace_sha256",
+        "visit_s",
     }
 )
 
@@ -160,13 +164,15 @@ def _detail(row: RowMapping | None) -> PlanRunDetail | None:
 
 
 def _report(stored: dict[str, Any]) -> PlanReport:
-    """A report stored before 07-05 has no items; one stored before slice 04 nothing considered and no road count."""
-    considered = stored.get("considered")
+    """A report stored before 07-05 has no items; one stored before slice 04 nothing considered and no road count; one
+    stored before 16-05 no warnings."""
+    considered, warnings = stored.get("considered"), stored.get("warnings")
     return PlanReport(
         reason=stored["reason"],
         items=tuple(stored.get("items", ())),
         considered=None if considered is None else tuple(_considered(row) for row in considered),
         unconfirmed_legs=stored.get("unconfirmed_legs"),
+        warnings=None if warnings is None else tuple(RunWarning(**row) for row in warnings),
     )
 
 
@@ -201,8 +207,11 @@ def _stops(itinerary: dict[str, Any] | None) -> tuple[PlanStop, ...]:
 
 
 def _stop(stored: dict[str, Any]) -> PlanStop:
-    """A stop stored before the driving fields (05-07, 07-06) reads them as `None`; every other field must be there."""
+    """A stop stored before the driving fields (05-07, 07-06) reads them as `None`, one stored before the visits
+    (16-05) a POI's visit as 0; every other field must be there."""
     values = {name: stored.get(name) if name in _DRIVING_FIELDS else stored[name] for name in _STOP_FIELDS}
+    if "visit_s" not in stored:
+        values["visit_s"] = 0 if stored["kind"] == "poi" else None
     read: dict[str, Any] = {name: _point(value) if name in _POINT_FIELDS else value for name, value in values.items()}
     return PlanStop(**read)
 

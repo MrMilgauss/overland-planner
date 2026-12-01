@@ -7,7 +7,7 @@ stop's cumulative values are exactly the totals whatever the order of the stops.
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Literal, NamedTuple
 
@@ -58,12 +58,14 @@ class PlanStop:
     """One stop of an itinerary (FR-6.1). The first has no road leg; a POI holds `location`, a track the rest (HC-1).
 
     `leg_km`/`leg_s` is the road into the stop, with its `leg_confidence` and, when Unconfirmed, its `leg_reason`; a
-    track's `track_km`/`offroad_s` is its stored length driven at the project's off-road speed (FR-4.6);
-    `cumulative_km`/`cumulative_s` is road plus off-road to the stop's end (D11). A retrace (ADR-017 section 3) is the
-    row after its track, with the track's `item_id`: it leaves the track's exit and ends at its entry, is not a road
-    leg, and carries its own `confidence` (always Unconfirmed) and `reason`; its km and time are the track's, off-road.
-    `retrace_sha256` is the hash of the track's points it retraces: reversed and serialised as the canonical file is
-    (ADR-009 Amendment 2).
+    track's `track_km`/`offroad_s` is its stored length and the owner's own time for it, or else that length driven at
+    the project's off-road speed (FR-4.6, D392); a POI's `visit_s` is its visit (`visit_of`: 0 at the Start and the
+    End), null on tracks and retraces; `cumulative_km`/`cumulative_s` is road plus off-road, and the visits for the
+    time, to the stop's end (D11). A retrace (ADR-017 section 3) is the row after its track, with the track's
+    `item_id`: it leaves the track's exit and ends at its entry, is not a road leg, and carries its own `confidence`
+    (always Unconfirmed) and `reason`; its km are the track's, its time the length at the speed, never the override
+    (D401). `retrace_sha256` is the hash of the track's points it retraces: reversed and serialised as the canonical
+    file is (ADR-009 Amendment 2).
     """
 
     item_id: str
@@ -86,6 +88,7 @@ class PlanStop:
     leg_confidence: RoadLevel | None = None
     leg_reason: str | None = None
     retrace_sha256: str | None = None
+    visit_s: int | None = None
 
     @classmethod
     def of(cls, item: CatalogItem, leg_km: float | None) -> PlanStop:
@@ -111,14 +114,15 @@ class PlanStop:
         leg: tuple[float, int] | None,
         offroad_speed: OffroadSpeed = DEFAULT_OFFROAD_SPEED,
         level: tuple[RoadLevel, str | None] | None = None,
+        anchor_ids: Collection[str | None] = (),
     ) -> PlanStop:
         """`of` the item with its road leg (km, s) and its level (confidence, reason) and, for a track, its length and
-        off-road time (FR-4.6)."""
+        off-road time (FR-4.6), for a POI its visit unless it is one of the `anchor_ids` (D392)."""
         leg_km, leg_s = (None, None) if leg is None else leg
         leg_confidence, leg_reason = (None, None) if level is None else level
         stop = replace(cls.of(item, leg_km), leg_s=leg_s, leg_confidence=leg_confidence, leg_reason=leg_reason)
         if not isinstance(item, TrackItem):
-            return stop
+            return replace(stop, visit_s=visit_of(item, anchor_ids))
         track_km, offroad_s = offroad_of(item, offroad_speed)
         return replace(stop, track_km=track_km, offroad_s=offroad_s)
 
@@ -126,8 +130,9 @@ class PlanStop:
     def retracing(
         cls, track: TrackItem, offroad_speed: OffroadSpeed = DEFAULT_OFFROAD_SPEED, retrace_sha256: str | None = None
     ) -> PlanStop:
-        """The track driven back from its exit to its entry: off-road at the track's length, never a road leg."""
-        track_km, offroad_s = offroad_of(track, offroad_speed)
+        """The track driven back from its exit to its entry: off-road at the track's length and the time of that length
+        at the speed, never the owner's time for the trail as driven (D401), never a road leg."""
+        track_km, offroad_s = length_time_of(track, offroad_speed)
         return cls(
             item_id=track.id,
             name=f"Retrace {track.name}",
@@ -153,12 +158,13 @@ class PlanStop:
     def ending(self, driven_before: Sequence[PlanStop]) -> PlanStop:
         """This stop with its cumulative values, after the stops `driven_before` it."""
         stops = (*driven_before, self)
-        return replace(self, cumulative_km=_driven_km(stops), cumulative_s=_driven_s(stops))
+        return replace(self, cumulative_km=_driven_km(stops), cumulative_s=_elapsed_s(stops))
 
 
 @dataclass(frozen=True)
 class Totals:
-    """The six totals of a plan (FR-6.2): road, off-road and their sum, in km and in seconds. Compared by value."""
+    """The totals of a plan (FR-6.2): road, off-road and their sum, in km and in seconds, and the time spent at the
+    places (`stop_s`, D392), which the total time includes. A run stored before reads `stop_s` 0. Compared by value."""
 
     road_km: float = 0.0
     road_s: int = 0
@@ -166,6 +172,7 @@ class Totals:
     offroad_s: float = 0.0
     total_km: float = 0.0
     total_s: float = 0.0
+    stop_s: float = 0.0
 
     @classmethod
     def of(cls, stops: Sequence[PlanStop]) -> Totals:
@@ -175,8 +182,18 @@ class Totals:
             offroad_km=math.fsum(stop.driven_km().offroad for stop in stops),
             offroad_s=math.fsum(stop.driven_s().offroad for stop in stops),
             total_km=_driven_km(stops),
-            total_s=_driven_s(stops),
+            total_s=_elapsed_s(stops),
+            stop_s=math.fsum(stop.visit_s or 0 for stop in stops),
         )
+
+
+@dataclass(frozen=True)
+class RunWarning:
+    """An unresolved import warning of an Included item as the run read it (D394): the item, its name, the sentence."""
+
+    item_id: str
+    name: str
+    text: str
 
 
 @dataclass(frozen=True)
@@ -190,6 +207,7 @@ class PlanReport:
     items: tuple[str, ...] = ()
     considered: tuple[ConsideredItem, ...] | None = None
     unconfirmed_legs: int | None = None
+    warnings: tuple[RunWarning, ...] | None = None
 
 
 def stored_length_km(track: TrackItem) -> float:
@@ -198,15 +216,33 @@ def stored_length_km(track: TrackItem) -> float:
 
 
 def offroad_of(track: TrackItem, offroad_speed: OffroadSpeed) -> tuple[float, float]:
-    """The track's stored length and the time to drive it at the project's off-road speed (FR-4.6): the one definition
-    the stops are built with and the guard judges them by."""
+    """The track's stored length and the time to drive it: the owner's own duration when set, else the length at the
+    project's off-road speed (FR-4.6, D392): the one definition the track stops are built with and the guard judges
+    them by."""
+    track_km, length_s = length_time_of(track, offroad_speed)
+    return track_km, length_s if track.duration_override_s is None else float(track.duration_override_s)
+
+
+def length_time_of(track: TrackItem, offroad_speed: OffroadSpeed) -> tuple[float, float]:
+    """The track's stored length and the time to drive that length at the project's off-road speed, whatever the
+    owner's own duration: a retrace's time and the guard's check of it (D401), and the estimate the details show."""
     track_km = stored_length_km(track)
     return track_km, track_km / offroad_speed.kmh * _SECONDS_PER_HOUR
+
+
+def visit_of(item: CatalogItem, anchor_ids: Collection[str | None]) -> int | None:
+    """A POI stop's visit (FR-3.2, D392), never at the Start or the End (the trip begins on leaving the one and ends on
+    reaching the other); `None` for a track: the one definition the stops are built with and the guard judges them
+    by."""
+    if isinstance(item, TrackItem):
+        return None
+    return 0 if item.id in anchor_ids else item.visit_s
 
 
 def _driven_km(stops: Iterable[PlanStop]) -> float:
     return math.fsum(km for stop in stops for km in stop.driven_km())
 
 
-def _driven_s(stops: Iterable[PlanStop]) -> float:
-    return math.fsum(s for stop in stops for s in stop.driven_s())
+def _elapsed_s(stops: Iterable[PlanStop]) -> float:
+    """Road and off-road seconds driven, and the seconds spent at the places."""
+    return math.fsum(s for stop in stops for s in (*stop.driven_s(), stop.visit_s or 0))

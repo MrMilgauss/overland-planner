@@ -98,7 +98,7 @@ LEG_FROM_ENTRY_KM = 64.0  # the trail's entry -> the next stop (the retrace rout
 LEG_FROM_EXIT_KM = 150.0  # the Unconfirmed leg from the exit, far longer than retracing and going on from the entry
 OFFROAD_SPEED_KMH = 15.0  # the project's default off-road speed (FR-4.6)
 KM_PRECISION = 0.05
-TOTALS_KEYS = {"road_km", "road_s", "offroad_km", "offroad_s", "total_km", "total_s"}
+TOTALS_KEYS = {"road_km", "road_s", "offroad_km", "offroad_s", "total_km", "total_s", "stop_s"}  # stop_s: visits, D392
 SPARSE_ITEMS = (3, 12)  # included items of a generated sparse project, anchors among them
 
 Point = tuple[float, float]

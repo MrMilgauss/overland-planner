@@ -778,3 +778,81 @@ def test_an_item_whose_only_way_on_leads_back_to_the_start_is_not_connected() ->
 
     assert cut_off is None, "p only leads back to the Start and nothing leads to q"
     assert joined is not None and joined.check == "reachability"
+
+
+# --------------------------------------------------- slices 07 and 08: the owner's durations and visits (D392, D401)
+@st.composite
+def detailed_plans(draw: st.DrawFn) -> Plan:
+    """A dead-end trip whose every track has an override of its own and every place a visit, the anchors included,
+    planned in any order with the job's retrace hashes."""
+    trip = draw(dead_end_trips()).trip
+    seconds = st.integers(1, 86_400)
+
+    def detailed(item: CatalogItem) -> CatalogItem:
+        if isinstance(item, TrackItem):
+            return replace(item, duration_override_s=draw(seconds))
+        return replace(item, visit_s=draw(seconds))
+
+    by_id = {item.id: detailed(item) for item in trip.snapshot.items}
+    snapshot = replace(trip.snapshot, items=tuple(by_id.values()))
+    items = tuple(by_id[item.id] for item in trip.items)
+    trip = replace(trip, snapshot=snapshot, start=by_id[trip.start.id], end=by_id[trip.end.id], items=items)
+    order = draw(st.permutations(trip.items))
+    hashes = {track.id: reversed_sha256(track) for track in trip.tracks()}
+    stops = PlanRunAssembler(snapshot, trip.legs).assemble([item.id for item in order], hashes)
+    return Plan(trip, stops, {track.id: _retrace_evidence_of(track) for track in trip.tracks()})
+
+
+def _shown_durations(plan: Plan) -> list[tuple[str, float | None, int | None]]:
+    return [(stop.kind, stop.offroad_s, stop.visit_s) for stop in plan.stops]
+
+
+def _wanted_durations(plan: Plan) -> list[tuple[str, float | None, int | None]]:
+    """A track stop drives the owner's time, its retrace the length at the speed (D401); a place's visit counts except
+    at the Start and the End (the trip begins on leaving the one and ends on reaching the other)."""
+    anchors = {0, len(plan.stops) - 1}
+    wanted: list[tuple[str, float | None, int | None]] = []
+    for at, stop in enumerate(plan.stops):
+        item = plan.trip.snapshot.item(stop.item_id)
+        if isinstance(item, PoiItem):
+            wanted.append(("poi", None, 0 if at in anchors else item.visit_s))
+        elif stop.kind == "track":
+            wanted.append(("track", item.duration_override_s, None))
+        else:
+            wanted.append(("retrace", item.length_m / 1000 / plan.trip.speed.kmh * 3600, None))
+    return wanted
+
+
+@given(plan=detailed_plans())
+def test_a_plan_with_overrides_and_visits_passes_showing_the_override_on_the_stop_and_the_length_on_the_retrace(
+    plan: Plan,
+) -> None:
+    before = _judged(plan, plan.stops, None)
+
+    violation = plan.guard().check_plan(plan.stops, plan.files)
+
+    assert_state_delta(before, _judged(plan, plan.stops, violation), UNIVERSE, {}, strict=True)
+    assert violation is None, f"{violation}"
+    assert _shown_durations(plan) == _wanted_durations(plan)
+
+
+def _visit_tampered(plan: Plan, draw: st.DrawFn) -> Broken:
+    at = draw(st.sampled_from(plan.poi_positions()))
+    stop = plan.stops[at]
+    assert stop.visit_s is not None
+    visit_s = draw(st.sampled_from((stop.visit_s + 1, stop.visit_s + 3600, None)))
+    return Broken(plan.with_stop(at, visit_s=visit_s), plan.files, "HC-5", stop.item_id)
+
+
+def _retrace_carries_the_override(plan: Plan, draw: st.DrawFn) -> Broken:
+    at, stop, track = _a_retrace(plan, draw)
+    assume(float(track.duration_override_s or 0) != stop.offroad_s)
+    return Broken(plan.with_stop(at, offroad_s=float(track.duration_override_s or 0)), plan.files, "retrace", track.id)
+
+
+@pytest.mark.parametrize("breaking", [_visit_tampered, _retrace_carries_the_override])
+@given(plan=detailed_plans(), data=st.data())
+def test_a_tampered_visit_or_a_retrace_carrying_the_override_is_refused(
+    breaking: Breaking, plan: Plan, data: st.DataObject
+) -> None:
+    _assert_names_its_rule(plan, breaking(plan, data.draw))

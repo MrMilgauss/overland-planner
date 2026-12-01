@@ -61,7 +61,10 @@ large-project notice above 60 Included items other than the anchors (D146).
 Every stored run, memo hits and invariant violations included, stores its consideration report (US-07b, D331, D336):
 what it did with every item of its snapshot, built by the domain from the snapshot and the stops. A ready run's report
 has no reason and counts its Unconfirmed road legs; a failed run's keeps its reason in words and names as `failed` the
-items an `unreachable` run is about.
+items an `unreachable` run is about. Every report also keeps the unresolved warnings of the Included items read with
+the snapshot (`report.warnings`, D394), so a past run reads the same later; they are no fingerprint input. A memo hit
+builds its stops from the current snapshot, so after an edit of a track's own duration or a place's visit (no
+fingerprint input either, D392) the plan is reused without the solver and the new run has the new totals.
 """
 
 from __future__ import annotations
@@ -507,7 +510,12 @@ class _Stages:
 
 
 def _report(snapshot: ProjectSnapshot, finding: _Finding) -> PlanReport:
-    """What the run considered of its snapshot (D331): a failed run's with its reason in words."""
+    """What the run considered of its snapshot (D331): a failed run's with its reason in words; every run's with the
+    unresolved warnings read with its snapshot (D394)."""
+    return replace(_considered(snapshot, finding), warnings=snapshot.warnings)
+
+
+def _considered(snapshot: ProjectSnapshot, finding: _Finding) -> PlanReport:
     considering = Consideration(snapshot)
     words = PlanRunAssembler.report(finding.failure_reason, finding.report_items)
     if words is None:

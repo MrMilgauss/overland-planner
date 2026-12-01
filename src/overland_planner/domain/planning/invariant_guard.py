@@ -8,7 +8,9 @@ entry, Unconfirmed with the product's reason, the track's stored length, no road
 points as read from its file, and only where the retrace rule (`retrace_rule`, the one definition) makes the arc a
 retrace; the leg after it is judged from the track's entry (Amendment 3). HC-3 counts the stops other than retraces.
 An `unreachable` claim is re-derived from the leg table: arcs by the retrace rule, paths by the guard's own search,
-not by the tour model or `reachability`, which made the claim (Amendment 1).
+not by the tour model or `reachability`, which made the claim (Amendment 1). Slices 07 and 08 (D392, D401): a track
+stop drives the owner's own time when set (`offroad_of`), its retrace always the time of its length (`length_time_of`),
+and each POI stop's visit is the snapshot's (`visit_of`, none at the Start or the End).
 """
 
 from __future__ import annotations
@@ -21,7 +23,14 @@ from typing import Literal
 
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.item import CatalogItem, TrackItem
-from overland_planner.domain.planning.plan_run import RETRACE_REASON, PlanStop, offroad_of, stored_length_km
+from overland_planner.domain.planning.plan_run import (
+    RETRACE_REASON,
+    PlanStop,
+    length_time_of,
+    offroad_of,
+    stored_length_km,
+    visit_of,
+)
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot, road_between
 from overland_planner.domain.planning.retrace_rule import ArcKind, arc_kind, second_pass_pair
 from overland_planner.domain.routing.road_leg import LegTable, RoadLevel, RoadPair
@@ -106,6 +115,8 @@ class InvariantGuard:
         for stop in driven:
             yield from self._place_violations(stop)
         for stop in driven:
+            yield from self._visit_violations(stop)
+        for stop in driven:
             yield from self._file_violations(stop, files)
         yield from _RetraceForm(self._snapshot, self._legs, files).violations(stops)
         yield from self._leg_violations(stops)
@@ -120,6 +131,13 @@ class InvariantGuard:
         expected = PlanStop.of(self._snapshot.item(stop.item_id), stop.leg_km)
         if _place_of(stop) != _place_of(expected):
             yield GuardViolation("HC-1", f"{stop.item_id} is not where and how the snapshot has it")
+
+    def _visit_violations(self, stop: PlanStop) -> Iterator[GuardViolation]:
+        """A POI stop's visit is the snapshot's, none at the Start or the End (D392, `visit_of`)."""
+        anchors = (self._snapshot.start_item_id, self._snapshot.end_item_id)
+        visit_s = visit_of(self._snapshot.item(stop.item_id), anchors)
+        if stop.kind == "poi" and stop.visit_s != visit_s:
+            yield GuardViolation("HC-5", f"place {stop.item_id}: a visit of {stop.visit_s} s, not its {visit_s} s")
 
     def _file_violations(self, stop: PlanStop, files: Mapping[str, CanonicalFileEvidence]) -> Iterator[GuardViolation]:
         item = self._snapshot.item(stop.item_id)
@@ -138,7 +156,7 @@ class InvariantGuard:
                 "HC-5", f"track {item.id}: {stop.track_km} km driven, not its stored {item.length_m} m"
             )
         if stop.offroad_s != offroad_of(item, self._snapshot.offroad_speed)[1]:
-            yield GuardViolation("HC-5", f"track {item.id}: {stop.offroad_s} s off-road, not its length at the speed")
+            yield GuardViolation("HC-5", f"track {item.id}: {stop.offroad_s} s off-road, not its own or its length's")
 
     def _leg_violations(self, stops: tuple[PlanStop, ...]) -> Iterator[GuardViolation]:
         # A consistency check between the stops and this job's leg table; it does not prove the table right.
@@ -220,7 +238,7 @@ class _RetraceForm:
         evidence = None if found is None else found.reversed_sha256
         form = (stop.entry, stop.exit, stop.confidence, stop.reason, stop.track_km, stop.offroad_s, stop.retrace_sha256)
         road = (stop.leg_km, stop.leg_s, stop.leg_confidence, stop.leg_reason, stop.location)
-        track_km, offroad_s = offroad_of(track, self._snapshot.offroad_speed)
+        track_km, offroad_s = length_time_of(track, self._snapshot.offroad_speed)  # never the override (D401)
         wanted = (track.exit, track.entry, "unconfirmed", RETRACE_REASON, track_km, offroad_s, evidence)
         return evidence is not None and form == wanted and road == _NO_ROAD
 

@@ -41,7 +41,7 @@ from overland_planner.domain.catalog.item_details import (
 from overland_planner.domain.catalog.poi import PoiItem
 from overland_planner.domain.catalog.project import Project
 from overland_planner.domain.catalog.track_orientation import TrackOrientation
-from overland_planner.domain.planning.plan_run import offroad_of
+from overland_planner.domain.planning.plan_run import length_time_of
 
 _SECONDS_PER_MINUTE = 60
 # The item attribute each field of a save sets.
@@ -83,7 +83,7 @@ class ItemView:
         """A track's time at the trip's off-road speed, in whole minutes; never its own duration. None for a place."""
         if not isinstance(self.item, TrackItem):
             return None
-        _, seconds = offroad_of(replace(self.item, duration_override_s=None), self.project.offroad_speed)
+        _, seconds = length_time_of(self.item, self.project.offroad_speed)
         return round(seconds / _SECONDS_PER_MINUTE)
 
 

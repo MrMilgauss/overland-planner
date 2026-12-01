@@ -597,7 +597,10 @@ class PlanStopResource(BaseModel):
     """One stop of the itinerary (FR-6.1): the first has no road leg; a track shows its entry and exit (HC-1), its
     length and off-road time, a POI none. Km and seconds are unrounded; a run stored before them shows them null.
     A retrace is its own row, `type` "retrace", right after its track, with its own `confidence` and `reason`; a stop
-    reached by road shows the `leg_confidence` of that road and, when Unconfirmed, its `leg_reason`."""
+    reached by road shows the `leg_confidence` of that road and, when Unconfirmed, its `leg_reason`. A track's
+    `offroad_s` is the owner's own time when set, its retrace's always the time of its length (D392, D401); a place's
+    `visit_s` is its visit (0 at the Start and the End, and on a run stored before visits), null on a track or a
+    retrace."""
 
     name: str
     type: StopKind
@@ -613,6 +616,7 @@ class PlanStopResource(BaseModel):
     reason: str | None
     leg_confidence: RoadLevel | None
     leg_reason: str | None
+    visit_s: int | None
 
     @classmethod
     def of(cls, stop: PlanStop) -> PlanStopResource:
@@ -633,11 +637,13 @@ class PlanStopResource(BaseModel):
             reason=stop.reason,
             leg_confidence=stop.leg_confidence,
             leg_reason=stop.leg_reason,
+            visit_s=stop.visit_s,
         )
 
 
 class TotalsResource(BaseModel):
-    """The plan's road, off-road and total driving (FR-6.2), in km and seconds, unrounded: rounding is the web's."""
+    """The plan's road, off-road and total driving (FR-6.2), in km and seconds, unrounded: rounding is the web's.
+    `stop_s` is the time spent at the places (D392), included in `total_s`; 0 on a run stored before visits."""
 
     road_km: float
     road_s: int
@@ -645,6 +651,7 @@ class TotalsResource(BaseModel):
     offroad_s: float
     total_km: float
     total_s: float
+    stop_s: float
 
     @classmethod
     def of(cls, totals: Totals) -> TotalsResource:
@@ -675,17 +682,29 @@ class ConsideredItemResource(BaseModel):
         )
 
 
+class RunWarningResource(BaseModel):
+    """An unresolved import warning of an Included item as the run read it (D394): the item, its name then, the
+    sentence."""
+
+    item_id: str
+    name: str
+    text: str
+
+
 class PlanReportResource(BaseModel):
     """The consideration report of a run (US-07b, D331, D336). `reason`: why a Failed run has no plan, in product words
     (D206), null for a ready run; the code stays in `failure_reason`. `items` names the items an `unreachable` run is
     about, empty for any other run and for a report stored before 07-05. `considered`: one row per project item in list
     order, null for a report stored before slice 04. `unconfirmed_legs`: the road legs into a stop that are
-    Unconfirmed (retraces are not road legs), null for a failed run and a report stored before slice 04."""
+    Unconfirmed (retraces are not road legs), null for a failed run and a report stored before slice 04. `warnings`:
+    the unresolved import warnings of the Included items when the run was planned (D394), null for a report stored
+    before slices 07 and 08."""
 
     reason: str | None
     items: list[str]
     considered: list[ConsideredItemResource] | None
     unconfirmed_legs: int | None
+    warnings: list[RunWarningResource] | None
 
     @classmethod
     def of(cls, report: PlanReport) -> PlanReportResource:
@@ -697,6 +716,9 @@ class PlanReportResource(BaseModel):
             items=list(report.items),
             considered=considered,
             unconfirmed_legs=report.unconfirmed_legs,
+            warnings=None
+            if report.warnings is None
+            else [RunWarningResource(item_id=w.item_id, name=w.name, text=w.text) for w in report.warnings],
         )
 
 
