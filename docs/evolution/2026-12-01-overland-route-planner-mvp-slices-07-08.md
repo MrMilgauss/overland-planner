@@ -29,6 +29,7 @@ Parser and domain 16-01, migration 0012 and the start-up backfill 16-02, import 
 | Adversarial review | one pass, 10 findings, 9 fixed test first, 1 left on purpose (D414) |
 | Mutation | 94.5 % (3,016/3,191) since `slice-05` |
 | CI | green at `ab3b74b` and `9da9f70`; weekly green again after D377 |
+| Owner | sketch deviations kept as built (D413); cold-start check passed, slices closed (D416) |
 | Pi gate | household projects equal on every old field across the deploy and byte-identical across the gate; 60 real-browser screenshots at 1440/768/390, light and dark, in a `__demo` project; two fixes found and deployed (D415) |
 
 ## Lessons
@@ -40,7 +41,7 @@ Parser and domain 16-01, migration 0012 and the start-up backfill 16-02, import 
 
 ## Open items carried to later slices
 
-- The owner's review of the sketch deviations (D413) and the cold-start check of slices 07 and 08.
+- The owner's `cross-spawn` update (Dependabot alert #4, dev only) opens the stints slice (D416).
 - US-14 "Unconfirmed legs under Warnings" waits for slice 06b (D379).
 - D6 of the review: two routes read their answer in a second transaction (D414).
 - The merge dialog orders parts by the text of `segment_label`; the API sends no structured index (D414 D7).
@@ -51,4 +52,4 @@ Parser and domain 16-01, migration 0012 and the start-up backfill 16-02, import 
 
 - Slice briefs: `docs/feature/overland-route-planner-mvp/slices/slice-07-real-gpx-import.md`, `slice-08-input-data-hygiene.md`
 - Scenarios: `tests/acceptance/overland_route_planner_mvp/slice-07-real-gpx-import.feature`, `slice-08-input-data-hygiene.feature`, `tests/e2e/gpx-import.spec.ts`, `tests/e2e/input-hygiene.spec.ts`
-- Decisions: `feature-delta.md` D377 to D415
+- Decisions: `feature-delta.md` D377 to D416
