@@ -70,14 +70,20 @@ export function reversedOrientation(orientation: Orientation): Orientation {
   };
 }
 
+/** How the trail will be driven once reversed, in `directionText`'s words (its ends swapped when unreadable). */
+export function afterReversingText(
+  ends: Pick<Item, 'entry' | 'exit'>,
+  orientation: Orientation | null,
+): string {
+  return orientation === null
+    ? directionText(null, { entry: ends.exit, exit: ends.entry })
+    : directionText(reversedOrientation(orientation), ends);
+}
+
 /** The reverse dialog's sentence: "{name} will be driven FROM ... TO .... Your route will be out of date." */
 export function willBeDrivenText(
   item: Pick<Item, 'name' | 'entry' | 'exit'>,
   orientation: Orientation | null,
 ): string {
-  const after =
-    orientation === null
-      ? directionText(null, { entry: item.exit, exit: item.entry })
-      : directionText(reversedOrientation(orientation), item);
-  return `${item.name} will be driven ${after}. Your route will be out of date.`;
+  return `${item.name} will be driven ${afterReversingText(item, orientation)}. Your route will be out of date.`;
 }

@@ -5,7 +5,12 @@
   // Today and After reversing boxes, and that the file added stays as it was. Cancel calls nothing; Reverse asks the
   // details dialog, which does the call and shows a refusal here (`problem`).
   import Modal from './Modal.svelte';
-  import { directionText, reversedOrientation, willBeDrivenText } from './itemText';
+  import {
+    afterReversingText,
+    directionText,
+    reversedOrientation,
+    willBeDrivenText,
+  } from './itemText';
   import type { ItemDetails } from './api';
 
   let {
@@ -25,11 +30,7 @@
   const orientation = $derived(item.orientation);
   const after = $derived(orientation === null ? null : reversedOrientation(orientation));
   const today = $derived(directionText(orientation, item));
-  const afterText = $derived(
-    after === null
-      ? directionText(null, { entry: item.exit, exit: item.entry })
-      : directionText(after, item),
-  );
+  const afterText = $derived(afterReversingText(item, orientation));
 
   // The drawing: each end placed by its compass side on a small box; the arrow goes the way it will be driven.
   const AT: Record<string, [number, number]> = {

@@ -31,13 +31,12 @@
   const ordered = $derived([...parts].sort((a, b) => compare(placeInFile(a), placeInFile(b))));
   const files = $derived([...new Set(parts.map((p) => p.source_file_name ?? ''))]);
   const oneFile = $derived(files.length === 1);
+  /** "A and B", "A, B and C". */
   const names = $derived(
-    parts.length === 2
-      ? `${parts[0].name} and ${parts[1].name}`
-      : `${parts
-          .slice(0, -1)
-          .map((p) => p.name)
-          .join(', ')} and ${parts[parts.length - 1].name}`,
+    `${parts
+      .slice(0, -1)
+      .map((p) => p.name)
+      .join(', ')} and ${parts[parts.length - 1].name}`,
   );
 
   async function merge(): Promise<void> {
