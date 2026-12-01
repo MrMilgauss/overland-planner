@@ -1,12 +1,14 @@
 <script lang="ts">
   // The one Add control of Build the trip (D283, D375): the Add button opens a small dialog over the page. Marco picks
   // one of three ways ("Search for a place", "Enter coordinates", "Add a GPX file"), fills that one step and presses
-  // Add: the dialog closes and the item is in the trip. Cancel, Close (×) and Escape leave at any step and add
-  // nothing; Back returns to the three ways. A refusal of the planner stays in the dialog in its own words. Nothing of
+  // Add: for a place the dialog closes and the item is in the trip (with or without a near-place warning, D402); for
+  // GPX files it ends on the result step (ImportResult, D399): what each file brought, Done its only button, so nothing
+  // can be added twice. Cancel, Close (×) and Escape leave at any step and add nothing; Back returns to the three ways. A refusal of the planner stays in the dialog in its own words. Nothing of
   // it is left on the page once it is closed. The page does the calls (`onupload`, `onplace`); each rejects on a refusal.
   import { tick } from 'svelte';
-  import { failureText, type NewPlace } from './api';
+  import { failureText, type ImportOutcome, type NewPlace } from './api';
   import CoordinatesForm from './CoordinatesForm.svelte';
+  import ImportResult, { resultTitle } from './ImportResult.svelte';
   import PlaceSearchForm from './PlaceSearchForm.svelte';
 
   let {
@@ -15,15 +17,15 @@
     placeSearch = false,
     disabled = false,
   }: {
-    onupload: (files: File[]) => Promise<unknown>;
+    onupload: (files: File[]) => Promise<ImportOutcome>;
     onplace: (place: NewPlace) => Promise<unknown>;
     /** The map settings offer place search; without it "Search for a place" is shown greyed with the reason. */
     placeSearch?: boolean;
     disabled?: boolean;
   } = $props();
 
-  type Step = 'choose' | 'search' | 'coordinates' | 'gpx';
-  const TITLES: Record<Step, string> = {
+  type Step = 'choose' | 'search' | 'coordinates' | 'gpx' | 'result';
+  const TITLES: Record<Exclude<Step, 'result'>, string> = {
     choose: 'Add to your trip',
     search: 'Search for a place',
     coordinates: 'Enter coordinates',
@@ -36,6 +38,12 @@
   let files = $state<File[]>([]);
   let problem = $state('');
   let busy = $state(false);
+  let outcome = $state<{ imported: ImportOutcome; files: number } | undefined>();
+  const title = $derived(
+    step === 'result' && outcome
+      ? resultTitle(outcome.imported, outcome.files)
+      : TITLES[(step ?? 'choose') as Exclude<Step, 'result'>],
+  );
 
   async function go(next: Step): Promise<void> {
     step = next;
@@ -50,6 +58,7 @@
     step = undefined;
     problem = '';
     files = [];
+    outcome = undefined;
     opener?.focus();
   }
 
@@ -66,25 +75,14 @@
     busy = true;
     problem = '';
     try {
-      const refused = refusedReasons(await onupload(files));
+      outcome = { imported: await onupload(files), files: files.length };
       busy = false;
-      if (refused.length === 0) close();
-      else {
-        // Until the result step (16-07): the trails added are in the trip; the files refused stay in the dialog.
-        problem = refused.join('; ');
-        files = [];
-      }
+      await go('result');
     } catch (error) {
       problem = failureText(error);
     } finally {
       busy = false;
     }
-  }
-
-  /** The whole sentence of each file an import refused while it added the others (D149, D409). */
-  function refusedReasons(outcome: unknown): string[] {
-    const refused = (outcome as { refused?: { reason: string }[] } | undefined)?.refused ?? [];
-    return refused.map((r) => r.reason);
   }
 
   // Tab stays inside the dialog while it is open.
@@ -132,12 +130,12 @@
       bind:this={box}
     >
       <header>
-        {#if step !== 'choose'}
+        {#if step !== 'choose' && step !== 'result'}
           <button type="button" class="back" onclick={() => go('choose')} disabled={busy}
             >Back</button
           >
         {/if}
-        <h2 id="add-dialog-title">{TITLES[step]}</h2>
+        <h2 id="add-dialog-title">{title}</h2>
         <button type="button" class="x" aria-label="Close" onclick={close} disabled={busy}>×</button
         >
       </header>
@@ -173,6 +171,8 @@
           <PlaceSearchForm add={(place) => done(() => onplace(place))} {close} />
         {:else if step === 'coordinates'}
           <CoordinatesForm add={(place) => done(() => onplace(place))} {close} />
+        {:else if step === 'result' && outcome}
+          <ImportResult outcome={outcome.imported} ondone={close} />
         {:else}
           <form aria-label="Add a GPX file" onsubmit={upload}>
             <label>

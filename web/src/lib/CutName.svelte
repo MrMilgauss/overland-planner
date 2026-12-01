@@ -3,10 +3,16 @@
   // Only when it is cut (scrollWidth > clientWidth, measured again on every resize through a ResizeObserver) is it
   // focusable and does it show the full name as a tooltip: on hover (a mouse), on focus, and on tap (a tap toggles it;
   // a tap elsewhere or Escape closes it). The tooltip is aria-hidden, as the text is already read; no native title
-  // (no tap on the iPhone, no keyboard).
+  // (no tap on the iPhone, no keyboard). With `onopen` (a row's name opens the details, D399) the name is a button: the
+  // full name shows on hover and focus when cut, and a click or a tap opens the details (no tap tooltip; the dialog's
+  // title is the full name).
   import { TapTip } from './tapTip.svelte';
 
-  let { name, excluded = false }: { name: string; excluded?: boolean } = $props();
+  let {
+    name,
+    excluded = false,
+    onopen,
+  }: { name: string; excluded?: boolean; onopen?: () => void } = $props();
 
   let element = $state<HTMLElement | undefined>();
   let box = $state<HTMLElement | undefined>();
@@ -30,20 +36,34 @@
 <svelte:window onkeydown={tip.key} onpointerdown={(event) => tip.elsewhere(event, box)} />
 
 <span class="cut" bind:this={box}>
-  <!-- The name is text, not a control: focusable only so a keyboard can read its tooltip; a tap toggles it. -->
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <span
-    class="cut-name"
-    class:excluded
-    bind:this={element}
-    tabindex={cut ? 0 : undefined}
-    onpointerenter={tip.enter}
-    onpointerleave={tip.leave}
-    onpointerdown={tip.press}
-    onfocus={tip.focus}
-    onblur={tip.blur}
-    onclick={tip.tap}>{name}</span
-  >
+  {#if onopen}
+    <button
+      type="button"
+      class="cut-name as-button"
+      class:excluded
+      bind:this={element}
+      onpointerenter={tip.enter}
+      onpointerleave={tip.leave}
+      onfocus={tip.focus}
+      onblur={tip.blur}
+      onclick={onopen}>{name}</button
+    >
+  {:else}
+    <!-- The name is text, not a control: focusable only so a keyboard can read its tooltip; a tap toggles it. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <span
+      class="cut-name"
+      class:excluded
+      bind:this={element}
+      tabindex={cut ? 0 : undefined}
+      onpointerenter={tip.enter}
+      onpointerleave={tip.leave}
+      onpointerdown={tip.press}
+      onfocus={tip.focus}
+      onblur={tip.blur}
+      onclick={tip.tap}>{name}</span
+    >
+  {/if}
   {#if cut && tip.open}
     <span class="tooltip" role="tooltip" aria-hidden="true">{name}</span>
   {/if}
@@ -61,6 +81,21 @@
     white-space: nowrap;
     text-overflow: ellipsis;
     font-weight: 600;
+  }
+  .cut-name.as-button {
+    width: 100%;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+  }
+  .cut-name.as-button:hover {
+    text-decoration: underline;
   }
   .cut-name.excluded {
     color: var(--color-text-muted);

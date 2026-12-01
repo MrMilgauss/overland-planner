@@ -80,6 +80,7 @@ async function uploadTheTrail(page: Page, testInfo: TestInfo): Promise<void> {
     .getByLabel("GPX files")
     .setInputFiles(path.join(testInfo.project.testDir, ASSIETTA_FILE));
   await page.getByRole("dialog").getByRole("button", { name: /^Add/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(tripList(page).getByRole("listitem")).toHaveCount(before + 1);
 }

@@ -36,6 +36,7 @@ const sale: Item = {
 
 type Props = Partial<{
   item: Item;
+  onopen: () => void;
   anchor: boolean;
   start: 'saved' | 'pending' | null;
   end: 'saved' | 'pending' | null;
@@ -135,21 +136,71 @@ describe('Trip row: the S and E discs', () => {
   });
 });
 
+const JUMP =
+  'jump of 14.8 km between points 214 and 215 - length includes this jump; fix the file and re-import';
+const warned: Item = {
+  ...sale,
+  warnings: [
+    { id: 1, kind: 'jump', text: JUMP },
+    { id: 2, kind: 'single_point', text: 'second' },
+  ],
+};
+
+const unwarned: Item = { ...sale, warnings: [] };
+
 describe('Trip row: the status icon', () => {
   it.each([
-    ['unreached', ['Not reached']],
-    ['outside', ['Outside the road map']],
-    [null, []],
-  ] as const)('status %s shows %j and no Exclude it button', (status, icons) => {
-    draw({ status });
+    ['unreached', cuneo, ['Not reached']],
+    ['outside', cuneo, ['Outside the road map']],
+    [null, cuneo, []],
+    ['unreached', warned, ['Not reached']],
+    ['outside', warned, ['Outside the road map']],
+    [null, warned, [`Check this: ${JUMP}`]],
+    [null, unwarned, []],
+  ] as const)('status %s of %o shows %j and no Exclude it button', (status, item, icons) => {
+    draw({ status, item });
 
     expect(
       screen
         .queryAllByRole('img')
         .map((img) => img.getAttribute('aria-label'))
-        .filter((label) => label !== 'Place'),
+        .filter((label) => label !== 'Place' && label !== 'Trail'),
     ).toEqual(icons);
     expect(screen.queryByRole('button', { name: 'Exclude it' })).toBeNull();
+  });
+
+  it('the warning icon tells its first warning on hover, in the status cell of the one-line row', async () => {
+    draw({ item: warned });
+
+    const icon = screen.getByRole('img', { name: `Check this: ${JUMP}` });
+    expect(icon.closest('[data-cell]')).toHaveAttribute('data-cell', 'status');
+    await fireEvent.pointerEnter(icon, { pointerType: 'mouse' });
+    expect(screen.getByText(`Check this: ${JUMP}`, { selector: '[role="tooltip"]' })).toBeVisible();
+    expect(
+      [...document.querySelectorAll('[data-cell]')].map((c) => c.getAttribute('data-cell')),
+    ).toEqual(['type', 'name', 'status', 'inout', 'start', 'end', 'bin']);
+  });
+});
+
+describe('Trip row: the name', () => {
+  it('is a button that opens the details, on a click as on a tap', async () => {
+    const onopen = vi.fn();
+    render(TripRow, { props: { item: sale, onopen } });
+
+    const name = screen.getByRole('button', { name: 'Via del Sale' });
+    await fireEvent.click(name);
+    await fireEvent.pointerDown(name, { pointerType: 'touch' });
+    await fireEvent.click(name);
+
+    expect(onopen).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('[role="tooltip"].tooltip')).toBeNull(); // a tap opens, it shows no tooltip
+  });
+
+  it('is plain text without a way to open the details (read-only)', () => {
+    draw({ item: sale, readonly: true });
+
+    expect(screen.queryByRole('button', { name: 'Via del Sale' })).toBeNull();
+    expect(screen.getByText('Via del Sale', { selector: '.cut-name' })).toBeInTheDocument();
   });
 });
 

@@ -22,6 +22,7 @@
     onremove,
     onswitch,
     onmany,
+    onopen,
     children,
   }: {
     items: Item[];
@@ -38,6 +39,8 @@
     onswitch?: (item: Item, included: boolean) => Promise<void>;
     /** The same for the ticked items at once (their ids in list order). */
     onmany?: (itemIds: string[], included: boolean) => Promise<void>;
+    /** Opens an item's details from its name (D399); not while read-only. */
+    onopen?: (item: Item) => void;
     /** What stands beside the heading (the Add control). */
     children?: Snippet;
   } = $props();
@@ -229,6 +232,7 @@
         onrole={(role) => choose(item, role)}
         onremove={() => remove(item)}
         ontick={() => toggleTick(item)}
+        onopen={onopen && !readonly ? () => onopen(item) : undefined}
       />
     {/each}
   </ul>

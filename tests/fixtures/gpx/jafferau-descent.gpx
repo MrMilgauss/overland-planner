@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SYNTHETIC (DISTILL slices 07 and 08, D403): Salbertrand up to Forte Jafferau. Not a real recording. -->
+<gpx version="1.1" creator="overland-planner DISTILL fixture (slices 07/08, synthetic)" xmlns="http://www.topografix.com/GPX/1/1">
+  <trk>
+    <name>Colle del Jafferau descent</name>
+    <trkseg>
+      <trkpt lat="45.072000" lon="6.885000"><ele>1030.0</ele></trkpt>
+      <trkpt lat="45.072271" lon="6.882678"><ele>1060.0</ele></trkpt>
+      <trkpt lat="45.072542" lon="6.880357"><ele>1090.0</ele></trkpt>
+      <trkpt lat="45.072814" lon="6.878035"><ele>1120.0</ele></trkpt>
+      <trkpt lat="45.073085" lon="6.875713"><ele>1150.0</ele></trkpt>
+      <trkpt lat="45.073356" lon="6.873391"><ele>1180.0</ele></trkpt>
+      <trkpt lat="45.073627" lon="6.871070"><ele>1210.0</ele></trkpt>
+      <trkpt lat="45.073898" lon="6.868748"><ele>1240.0</ele></trkpt>
+      <trkpt lat="45.074169" lon="6.866426"><ele>1270.0</ele></trkpt>
+      <trkpt lat="45.074441" lon="6.864104"><ele>1300.0</ele></trkpt>
+      <trkpt lat="45.074712" lon="6.861782"><ele>1330.0</ele></trkpt>
+      <trkpt lat="45.074983" lon="6.859461"><ele>1360.0</ele></trkpt>
+      <trkpt lat="45.075254" lon="6.857139"><ele>1390.0</ele></trkpt>
+      <trkpt lat="45.075525" lon="6.854817"><ele>1420.0</ele></trkpt>
+      <trkpt lat="45.075797" lon="6.852495"><ele>1450.0</ele></trkpt>
+      <trkpt lat="45.076068" lon="6.850173"><ele>1480.0</ele></trkpt>
+      <trkpt lat="45.076339" lon="6.847851"><ele>1510.0</ele></trkpt>
+      <trkpt lat="45.076610" lon="6.845529"><ele>1540.0</ele></trkpt>
+      <trkpt lat="45.076881" lon="6.843208"><ele>1570.0</ele></trkpt>
+      <trkpt lat="45.077153" lon="6.840886"><ele>1600.0</ele></trkpt>
+      <trkpt lat="45.077424" lon="6.838564"><ele>1630.0</ele></trkpt>
+      <trkpt lat="45.077695" lon="6.836242"><ele>1660.0</ele></trkpt>
+      <trkpt lat="45.077966" lon="6.833920"><ele>1690.0</ele></trkpt>
+      <trkpt lat="45.078237" lon="6.831598"><ele>1720.0</ele></trkpt>
+      <trkpt lat="45.078508" lon="6.829276"><ele>1750.0</ele></trkpt>
+      <trkpt lat="45.078780" lon="6.826954"><ele>1780.0</ele></trkpt>
+      <trkpt lat="45.079051" lon="6.824632"><ele>1810.0</ele></trkpt>
+      <trkpt lat="45.079322" lon="6.822310"><ele>1840.0</ele></trkpt>
+      <trkpt lat="45.079593" lon="6.819988"><ele>1870.0</ele></trkpt>
+      <trkpt lat="45.079864" lon="6.817666"><ele>1900.0</ele></trkpt>
+      <trkpt lat="45.080136" lon="6.815344"><ele>1930.0</ele></trkpt>
+      <trkpt lat="45.080407" lon="6.813022"><ele>1960.0</ele></trkpt>
+      <trkpt lat="45.080678" lon="6.810700"><ele>1990.0</ele></trkpt>
+      <trkpt lat="45.080949" lon="6.808378"><ele>2020.0</ele></trkpt>
+      <trkpt lat="45.081220" lon="6.806056"><ele>2050.0</ele></trkpt>
+      <trkpt lat="45.081492" lon="6.803734"><ele>2080.0</ele></trkpt>
+      <trkpt lat="45.081763" lon="6.801412"><ele>2110.0</ele></trkpt>
+      <trkpt lat="45.082034" lon="6.799089"><ele>2140.0</ele></trkpt>
+      <trkpt lat="45.082305" lon="6.796767"><ele>2170.0</ele></trkpt>
+      <trkpt lat="45.082576" lon="6.794445"><ele>2200.0</ele></trkpt>
+      <trkpt lat="45.082847" lon="6.792123"><ele>2230.0</ele></trkpt>
+      <trkpt lat="45.083119" lon="6.789801"><ele>2260.0</ele></trkpt>
+      <trkpt lat="45.083390" lon="6.787479"><ele>2290.0</ele></trkpt>
+      <trkpt lat="45.083661" lon="6.785157"><ele>2320.0</ele></trkpt>
+      <trkpt lat="45.083932" lon="6.782834"><ele>2350.0</ele></trkpt>
+      <trkpt lat="45.084203" lon="6.780512"><ele>2380.0</ele></trkpt>
+      <trkpt lat="45.084475" lon="6.778190"><ele>2410.0</ele></trkpt>
+      <trkpt lat="45.084746" lon="6.775868"><ele>2440.0</ele></trkpt>
+      <trkpt lat="45.085017" lon="6.773546"><ele>2470.0</ele></trkpt>
+      <trkpt lat="45.085288" lon="6.771223"><ele>2500.0</ele></trkpt>
+      <trkpt lat="45.085559" lon="6.768901"><ele>2530.0</ele></trkpt>
+      <trkpt lat="45.085831" lon="6.766579"><ele>2560.0</ele></trkpt>
+      <trkpt lat="45.086102" lon="6.764257"><ele>2590.0</ele></trkpt>
+      <trkpt lat="45.086373" lon="6.761934"><ele>2620.0</ele></trkpt>
+      <trkpt lat="45.086644" lon="6.759612"><ele>2650.0</ele></trkpt>
+      <trkpt lat="45.086915" lon="6.757290"><ele>2680.0</ele></trkpt>
+      <trkpt lat="45.087186" lon="6.754967"><ele>2710.0</ele></trkpt>
+      <trkpt lat="45.087458" lon="6.752645"><ele>2740.0</ele></trkpt>
+      <trkpt lat="45.087729" lon="6.750323"><ele>2770.0</ele></trkpt>
+      <trkpt lat="45.088000" lon="6.748000"><ele>2800.0</ele></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

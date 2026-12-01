@@ -538,6 +538,7 @@ test("A trail outside the map is warned at add time and on its row, and kept", a
       buffer: Buffer.from(ALGARVE_GPX),
     });
   await page.getByRole("dialog").getByRole("button", { name: /^Add/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   // Then the page says "algarve" is outside the planner's road map and names the regions loaded
   await expect(page.getByRole("alert")).toContainText(

@@ -1,6 +1,7 @@
 // The Add dialog of Build the trip (D283, D375): Add opens a small dialog with three ways ("Search for a place", "Enter
 // coordinates", "Add a GPX file"); the one step chosen adds through the page's `onplace` or `onupload`, and the dialog
-// closes once the planner took the item, leaving nothing on the page. Cancel, the close button and Escape leave at any
+// closes once the planner took a place (with or without a near-place warning, D402), leaving nothing on the page; a
+// GPX upload ends on the result step (ImportResult, D399) whose only button is Done. Cancel, the close button and Escape leave at any
 // step and add nothing; Back returns to the three ways. A refusal stays in the dialog in the planner's own words.
 // bypass: no Hypothesis in the web stack (EXEMPT FROM PARADIGM, step 03-10); one test per behaviour.
 import '@testing-library/jest-dom/vitest';
@@ -19,7 +20,7 @@ const VERDON = {
 
 function open(overrides: Record<string, unknown> = {}) {
   const props = {
-    onupload: vi.fn(async () => {}),
+    onupload: vi.fn(async () => ({ added: [], refused: [] })),
     onplace: vi.fn(async () => {}),
     placeSearch: true,
     ...overrides,
@@ -68,8 +69,12 @@ describe('Add dialog', () => {
     expect(within(dialog()).getByRole('button', { name: /^Enter coordinates/ })).toHaveFocus();
   });
 
-  it('adds the place typed with its decimal degrees, then closes and gives the focus back to Add', async () => {
-    const { onplace } = open();
+  it('adds the place typed with its decimal degrees, then closes and gives the focus back to Add, even with a warning', async () => {
+    const near = {
+      id: 'p9',
+      warnings: [{ id: 1, kind: 'near_poi', text: "Possible duplicate of 'Lago' (30 m away)" }],
+    };
+    const { onplace } = open({ onplace: vi.fn(async () => near) });
     await choose('Enter coordinates');
     expect(dialog()).toHaveAccessibleName('Enter coordinates');
 
@@ -129,8 +134,35 @@ describe('Add dialog', () => {
     expect(screen.queryByLabelText('Place name')).not.toBeInTheDocument();
   });
 
-  it('adds the GPX files chosen only on Add, then closes', async () => {
-    const { onupload } = open();
+  it('adds the GPX files chosen only on Add, then shows what came in with Done as its only button', async () => {
+    const outcome = {
+      added: [
+        {
+          id: 't1',
+          type: 'track',
+          name: "Strada dell'Assietta",
+          length_m: 34_200,
+          estimated_min: 137,
+          elevation_gain_m: 441,
+          elevation_loss_m: 558,
+          source_file_name: 'assietta.gpx',
+          warnings: [],
+        },
+        {
+          id: 't2',
+          type: 'track',
+          name: 'Colle del Sommeiller',
+          length_m: 9_000,
+          estimated_min: 36,
+          elevation_gain_m: null,
+          elevation_loss_m: null,
+          source_file_name: 'sommeiller.gpx',
+          warnings: [],
+        },
+      ],
+      refused: [],
+    };
+    const { onupload } = open({ onupload: vi.fn(async () => outcome) });
     await choose('Add a GPX file');
     const add = within(dialog()).getByRole('button', { name: 'Add' });
     expect(add).toBeDisabled(); // nothing chosen yet
@@ -143,8 +175,17 @@ describe('Add dialog', () => {
     expect(onupload).not.toHaveBeenCalled();
     await fireEvent.click(within(dialog()).getByRole('button', { name: 'Add 2 files' }));
 
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(dialog()).toHaveAccessibleName('Added 2 trails from 2 files'));
     expect(onupload).toHaveBeenCalledExactlyOnceWith(files);
+    expect(dialog()).toHaveTextContent('Colle del Sommeiller 9.0 km · climb n/a · 0h36');
+    expect(
+      within(dialog())
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['×', 'Done']);
+    await fireEvent.click(within(dialog()).getByRole('button', { name: 'Done' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(addButton()).toHaveFocus();
   });
 
   it("keeps the GPX step open with the planner's refusal of a file", async () => {
@@ -164,9 +205,9 @@ describe('Add dialog', () => {
     );
   });
 
-  it('stays open with every file the planner refused while the others were added', async () => {
+  it('names on the result step every file the planner refused while the others were added', async () => {
     const outcome = {
-      added: [{ id: 't1', name: 'Assietta' }],
+      added: [{ id: 't1', type: 'track', name: 'Assietta', length_m: 34_200, warnings: [] }],
       refused: [
         { file: 'notes.gpx', reason: 'notes.gpx is not a valid GPX file' },
         { file: 'empty.gpx', reason: 'empty.gpx has no usable track' },
@@ -179,10 +220,10 @@ describe('Add dialog', () => {
 
     await fireEvent.click(within(dialog()).getByRole('button', { name: 'Add 3 files' }));
 
-    const alert = await within(dialog()).findByRole('alert');
-    expect(alert).toHaveTextContent('notes.gpx is not a valid GPX file');
-    expect(alert).toHaveTextContent('empty.gpx has no usable track');
-    expect(within(dialog()).getByRole('button', { name: 'Add' })).toBeDisabled(); // the added ones are not sent again
+    await waitFor(() => expect(dialog()).toHaveAccessibleName('Added 1 trail from 3 files'));
+    expect(dialog()).toHaveTextContent('notes.gpxNot added notes.gpx is not a valid GPX file');
+    expect(dialog()).toHaveTextContent('empty.gpxNot added empty.gpx has no usable track');
+    expect(within(dialog()).queryByRole('button', { name: /^Add/ })).toBeNull(); // nothing is sent twice
   });
 
   it('goes Back to the three ways', async () => {

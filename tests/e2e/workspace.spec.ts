@@ -62,6 +62,7 @@ test("Marco creates a project, imports a trail, adds a POI and sets Start and En
     .getByLabel("GPX files")
     .setInputFiles(path.join(testInfo.project.testDir, ASSIETTA));
   await page.getByRole("dialog").getByRole("button", { name: /^Add/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(
     itemRow(page, "Strada dell'Assietta").getByRole("img", { name: "Trail" }),

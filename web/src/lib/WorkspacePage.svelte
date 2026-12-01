@@ -8,18 +8,24 @@
   import { alertTextOutside, newlyOutside } from './coverageAlerts';
   import PlanPanel from './PlanPanel.svelte';
   import TripList from './TripList.svelte';
+  import TrackDetailsDialog from './TrackDetailsDialog.svelte';
+  import PlaceDetailsDialog from './PlaceDetailsDialog.svelte';
   import TripMap from './TripMap.svelte';
   import { keepsPolling, plannedText, POLL_MS } from './roadMapView';
   import {
     addPlace,
+    changeItem,
+    dismissWarning,
     failureText,
     importTracks,
     listItems,
     openProject,
     readCoverage,
     readMapConfig,
+    readItem,
     readRoadMap,
     removeItem,
+    reverseTrack,
     setAnchors,
     setItemIncluded,
     setItemsIncluded,
@@ -194,6 +200,9 @@
     changed().catch((error: unknown) => (problem = failureText(error)));
   }
 
+  /** The item whose details dialog is open (from its row's name, D399). */
+  let opened = $state<Item | undefined>();
+
   const chooseStartAndEnd = (startId: string, endId: string): Promise<boolean> =>
     attempt(() => setAnchors(projectId, startId, endId));
 
@@ -321,9 +330,34 @@
     onremove={removeFromTrip}
     onswitch={switchItem}
     onmany={switchMany}
+    onopen={(item) => (opened = item)}
   >
     <AddDialog onupload={upload} onplace={typedPlace} {placeSearch} />
   </TripList>
+  {#if opened}
+    {@const id = opened.id}
+    {#key id}
+      {#if opened.type === 'track'}
+        <TrackDetailsDialog
+          load={() => readItem(projectId, id)}
+          save={(change) => changeItem(projectId, id, change)}
+          reverse={(version) => reverseTrack(projectId, id, version)}
+          dismiss={(warningId) => dismissWarning(projectId, warningId)}
+          onchanged={readAgain}
+          onclose={() => (opened = undefined)}
+        />
+      {:else}
+        <PlaceDetailsDialog
+          load={() => readItem(projectId, id)}
+          save={(change) => changeItem(projectId, id, change)}
+          dismiss={(warningId) => dismissWarning(projectId, warningId)}
+          remove={() => removeItem(projectId, id)}
+          onchanged={readAgain}
+          onclose={() => (opened = undefined)}
+        />
+      {/if}
+    {/key}
+  {/if}
   <div class="switch" role="group" aria-label="Plan for">
     <span class="label">Plan for</span>
     {#each OBJECTIVES as [value, label] (value)}

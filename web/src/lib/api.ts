@@ -32,7 +32,59 @@ export interface Item {
   length_m: number | null;
   /** Its unresolved import warnings (D393); the sentence has no file prefix. */
   warnings?: ItemWarning[];
+  notes?: string | null;
+  /** A trail's (D390): 1-5, null when not set. */
+  difficulty?: number | null;
+  duration_override_min?: number | null;
+  /** A trail's duration from its length at the trip's off-road speed. */
+  estimated_min?: number | null;
+  /** Null: the file has no heights ("n/a"). */
+  elevation_gain_m?: number | null;
+  elevation_loss_m?: number | null;
+  loop?: boolean | null;
+  direction_version?: number | null;
+  source_file_name?: string | null;
+  /** Which parts of its file a trail holds: "track 1, segment 2". */
+  segment_label?: string | null;
+  /** A place's (D390): city, park, viewpoint, campsite, fuel, food or other. */
+  category?: string | null;
+  visit_min?: number | null;
 }
+
+export type Turning = 'clockwise' | 'anticlockwise';
+
+/** Which way a trail is driven (D401): each end's compass side and height (none when the end has no height); a loop's
+ * turning. */
+export interface Orientation {
+  entry_side: string;
+  exit_side: string;
+  entry_height_m: number | null;
+  exit_height_m: number | null;
+  turning: Turning | null;
+}
+
+export interface HistoryEntry {
+  kind: string;
+  text: string;
+  at: string;
+}
+
+/** One item as its details dialog reads it: its history (D397) and, for a trail, its orientation (null when its file
+ * could not be read). */
+export interface ItemDetails extends Item {
+  history: HistoryEntry[];
+  orientation: Orientation | null;
+}
+
+/** The details Marco changed (D390): a field absent is unchanged, null clears it. */
+export type ItemChange = Partial<{
+  name: string;
+  notes: string | null;
+  difficulty: number | null;
+  duration_override_min: number | null;
+  category: string | null;
+  visit_min: number | null;
+}>;
 
 export interface ItemWarning {
   id: number;
@@ -245,6 +297,8 @@ export class PlannerError extends Error {
   constructor(
     message: string,
     readonly status?: number,
+    /** The planner's code of the refusal (`direction_changed`, ...). */
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -267,6 +321,14 @@ function messageFrom(body: unknown): string | undefined {
   return undefined;
 }
 
+function codeFrom(body: unknown): string | undefined {
+  if (typeof body === 'object' && body !== null && 'code' in body) {
+    const { code } = body;
+    if (typeof code === 'string') return code;
+  }
+  return undefined;
+}
+
 function json(method: string, body: unknown): RequestInit {
   return {
     method,
@@ -283,7 +345,8 @@ async function call<T>(url: string, init: RequestInit, failure: string): Promise
     throw new PlannerError(failure);
   }
   const body: unknown = await response.json().catch(() => undefined);
-  if (!response.ok) throw new PlannerError(messageFrom(body) ?? failure, response.status);
+  if (!response.ok)
+    throw new PlannerError(messageFrom(body) ?? failure, response.status, codeFrom(body));
   if (body === undefined) throw new PlannerError(failure);
   return body as T;
 }
@@ -391,6 +454,53 @@ export async function removeItem(projectId: string, itemId: string): Promise<voi
   if (response.ok) return;
   const body: unknown = await response.json().catch(() => undefined);
   throw new PlannerError(messageFrom(body) ?? GENERIC_WRITE_FAILURE, response.status);
+}
+
+const itemAddress = (projectId: string, itemId: string): string =>
+  `/api/projects/${encodeURIComponent(projectId)}/items/${encodeURIComponent(itemId)}`;
+
+/** One item with its history and, for a trail, its orientation (GET .../items/{id}). */
+export function readItem(projectId: string, itemId: string): Promise<ItemDetails> {
+  return call(itemAddress(projectId, itemId), {}, 'Could not load the details.');
+}
+
+/** One PATCH with the fields Marco changed; the planner answers the item, or refuses in the rule's own words. */
+export function changeItem(projectId: string, itemId: string, change: ItemChange): Promise<Item> {
+  return call(itemAddress(projectId, itemId), json('PATCH', change), GENERIC_WRITE_FAILURE);
+}
+
+/** Reverses a trail at the direction version the dialog showed; another version is refused with 409
+ * `direction_changed` (D395). */
+export function reverseTrack(
+  projectId: string,
+  itemId: string,
+  directionVersion: number,
+): Promise<ItemDetails> {
+  return call(
+    `${itemAddress(projectId, itemId)}/reverse`,
+    json('POST', { direction_version: directionVersion }),
+    GENERIC_WRITE_FAILURE,
+  );
+}
+
+/** Dismisses one import warning (204; a second dismissal is no error). */
+export async function dismissWarning(projectId: string, warningId: number): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(
+      `/api/projects/${encodeURIComponent(projectId)}/warnings/${encodeURIComponent(String(warningId))}/dismiss`,
+      { method: 'POST', headers: { Accept: 'application/json' } },
+    );
+  } catch {
+    throw new PlannerError(GENERIC_WRITE_FAILURE);
+  }
+  if (response.ok) return;
+  const body: unknown = await response.json().catch(() => undefined);
+  throw new PlannerError(
+    messageFrom(body) ?? GENERIC_WRITE_FAILURE,
+    response.status,
+    codeFrom(body),
+  );
 }
 
 /** Puts one item in the plan or takes it out (PATCH .../items/{id}); the planner answers the item, and refuses the

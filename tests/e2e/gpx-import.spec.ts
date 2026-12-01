@@ -1,6 +1,6 @@
 // Slice 07, real GPX import with trustworthy stats (US-11a, US-11b, US-12): the @ui scenarios of
 // tests/acceptance/overland_route_planner_mvp/slice-07-real-gpx-import.feature, one test per scenario, named after it
-// (DISTILL D403-D410). Every test is `test.fixme` until DELIVER step 16-09 writes its body and turns it into `test`;
+// (DISTILL D403-D410). DELIVER step 16-07 wrote the bodies of the screens' tests; the others stay `test.fixme` until 16-08 or 16-09;
 // the Gherkin lines are kept in each body as the plan.
 //
 // Runs in CI job 7 on chromium (Desktop Chrome; 1440 x 900 set per test) and webkit-iphone14 (390 px) against the
@@ -19,42 +19,113 @@
 // the trip through `page.request`, as trip-grid.spec.ts.
 import { expect, test } from "@playwright/test";
 import { serveTheBaseMap } from "./blankTile";
+import {
+  AT_PHONE,
+  ROW_HEIGHT_PX,
+  gpxPath,
+  openDetails,
+  openTrip,
+  rowHeights,
+  seedTrip,
+} from "./slices0708";
 
-const AT_LAPTOP = { width: 1440, height: 900 };
-const AT_PHONE = { width: 390, height: 844 };
-const ROW_HEIGHT_PX = 44;
-const TRIP = "Alpi Occidentali giugno 2027";
+const ASSIETTA = "Strada dell'Assietta";
+const LOMBARDA_JUMP =
+  "jump of 14.8 km between points 214 and 215 - length includes this jump; fix the file and re-import";
 
-// Referenced by the bodies DELIVER writes; kept so the widths and words are decided once.
-void AT_LAPTOP;
-void AT_PHONE;
-void ROW_HEIGHT_PX;
-void TRIP;
-void expect;
-void serveTheBaseMap;
-
-test.fixme("The Add dialog shows what each GPX file brought", async () => {
+test("The Add dialog shows what each GPX file brought", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  test.skip(testInfo.project.name !== "chromium", "a desktop browser");
+  await serveTheBaseMap(page, testInfo);
   // Given the trip TRIP is open in Marco's desktop browser
+  const trip = await seedTrip(page, testInfo, []);
+  await openTrip(page, trip);
   // When he adds "assietta.gpx", "lombarda-glitch.gpx" and "notes.gpx" with "Add a GPX file"
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByRole("button", { name: /^Add a GPX file/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByLabel("GPX files")
+    .setInputFiles(
+      ["assietta.gpx", "lombarda-glitch.gpx", "notes.gpx"].map((file) =>
+        gpxPath(testInfo, file),
+      ),
+    );
+  await dialog.getByRole("button", { name: "Add 3 files" }).click();
+  await expect(dialog).toHaveAccessibleName("Added 2 trails from 3 files");
   // Then the dialog lists "Strada dell'Assietta" with 34.2 km, +441 / -558 m and 2h17
+  const entry = (name: string) =>
+    dialog.getByRole("listitem").filter({ hasText: name });
+  await expect(entry(ASSIETTA)).toContainText("34.2 km");
+  await expect(entry(ASSIETTA)).toContainText("+441 / -558 m");
+  await expect(entry(ASSIETTA)).toContainText("2h17");
   // And it lists "Colle della Lombarda" with the warning "lombarda-glitch.gpx: jump of 14.8 km between points 214 and
   //   215 - length includes this jump; fix the file and re-import"
+  await expect(entry("Colle della Lombarda")).toContainText(
+    `lombarda-glitch.gpx: ${LOMBARDA_JUMP}`,
+  );
   // And it names "notes.gpx" with "notes.gpx is not a valid GPX file"
-  // And its only button is "Done"
+  await expect(entry("notes.gpx")).toContainText("Not added");
+  await expect(entry("notes.gpx")).toContainText(
+    "notes.gpx is not a valid GPX file",
+  );
+  // And its only button is "Done" (beside the dialog's Close)
+  const buttons = await dialog.getByRole("button").allTextContents();
+  expect(buttons.filter((text) => text !== "×")).toEqual(["Done"]);
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: ASSIETTA, exact: true }),
+  ).toBeVisible();
 });
 
-test.fixme("The name of a trail opens its details", async () => {
+test("The name of a trail opens its details", async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  test.skip(testInfo.project.name !== "chromium", "a desktop browser");
+  await serveTheBaseMap(page, testInfo);
   // Given the trip TRIP with "Strada dell'Assietta" is open in Marco's desktop browser
+  const trip = await seedTrip(
+    page,
+    testInfo,
+    ["assietta.gpx"],
+    [["Briancon", 44.899, 6.643]],
+  );
+  await openTrip(page, trip);
   // When he clicks the name "Strada dell'Assietta" in the trip list
+  const details = await openDetails(page, ASSIETTA);
   // Then its details show 34.2 km, FROM the north-east end (1,650 m) TO the south-west end (1,530 m), +441 / -558 m
   //   and "2h17"
+  await expect(details).toContainText("34.2 km");
+  await expect(details).toContainText(
+    "FROM the north-east end (1,650 m) TO the south-west end (1,530 m)",
+  );
+  await expect(details).toContainText("+441 / -558 m");
+  await expect(details).toContainText("2h17");
   // And the trip list rows keep one line of the same height (ROW_HEIGHT_PX)
+  expect(await rowHeights(page)).toEqual([ROW_HEIGHT_PX, ROW_HEIGHT_PX]);
 });
 
-test.fixme("On a phone the details of a trail fit the screen", async () => {
+test("On a phone the details of a trail fit the screen", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  await serveTheBaseMap(page, testInfo);
   // Given Giulia has the trip TRIP with "Strada dell'Assietta" open on her 390 px wide iPhone (AT_PHONE)
+  const trip = await seedTrip(page, testInfo, ["assietta.gpx"]);
+  await openTrip(page, trip, AT_PHONE);
   // When she taps the name "Strada dell'Assietta"
+  const details = await openDetails(page, ASSIETTA);
   // Then its details fit the screen without sideways scrolling
+  const box = (await details.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(AT_PHONE.width);
+  const sideways = await details.evaluate((el) => [
+    el.scrollWidth - el.clientWidth,
+    document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  ]);
+  expect(sideways).toEqual([0, 0]);
 });
 
 test.fixme("Merge waits in the Select bar and lists the parts in the order of the file", async () => {

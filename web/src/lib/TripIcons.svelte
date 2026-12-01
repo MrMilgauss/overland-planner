@@ -11,6 +11,7 @@
     'keep',
     'outside',
     'unreached',
+    'warning',
   ] as const;
   export type IconName = (typeof ICON_NAMES)[number];
 </script>
@@ -61,6 +62,10 @@
     <path d="M6 6l12 12M18 6L6 18" />
   {:else if name === 'outside'}
     <path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14M3 3l18 18" />
+  {:else if name === 'warning'}
+    <circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity="0.2" /><path
+      d="M12 7v6M12 16.5h.01"
+    />
   {:else}
     <path d="M12 3L2 20h20L12 3zM12 10v4M12 17h.01" />
   {/if}

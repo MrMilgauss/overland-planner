@@ -15,7 +15,8 @@
 // can be the start" / "Only a place can be the end"), "Remove <name>" (tooltip "Remove from the trip"; then "Remove
 // <name>: yes" and "Keep <name>"), "Select <name>" tick boxes in the type slot; the status icon "Not reached" (wins)
 // or "Outside the road map"; refusals in one role="alert" line under the toolbar. Tooltips are role="tooltip"
-// elements shown on hover, focus and tap, never the native title; a name is focusable only when cut.
+// elements shown on hover, focus and tap, never the native title; the name is a button opening the item's details
+// (16-07, D399), its full name shown on hover and focus when cut.
 //
 // Seeding: the 12-item trip through `page.request`, as consideration-list.spec.ts; the long name is the trail
 // "Strada dell'Assietta" renamed by its file's <name>, or a place of that name added at Pian dell'Alpe. W4 (D278) only
@@ -344,13 +345,14 @@ test("A cut name shows in full on hover, focus and tap", async ({
   await openTrip(page, testInfo, trip);
 
   // Given the name LONG_NAME is too long for its row
-  // When Marco points at it, moves the focus to it or taps it (tap toggles; a tap elsewhere or Escape closes)
+  // When Marco points at it or moves the focus to it (Escape closes)
   // Then its full name shows as a tooltip (role="tooltip", aria-hidden, the full text also in the DOM)
-  // And a name that fits is neither focusable nor shown as a tooltip
+  // And a name that fits shows no tooltip; a tap opens the details, whose title is the full name (16-07, D399: the
+  //   name is the button that opens the details, so the tap tooltip of D357 goes)
   const long = nameOf(rowOf(page, LONG_NAME));
   const tip = rowOf(page, LONG_NAME).locator(".cut [role='tooltip']");
   await expect(long).toHaveText(LONG_NAME);
-  await expect(long).toHaveAttribute("tabindex", "0");
+  await expect(long).toHaveRole("button");
   await expect(tip).toHaveCount(0);
   await long.hover();
   await expect(tip).toBeVisible();
@@ -364,7 +366,6 @@ test("A cut name shows in full on hover, focus and tap", async ({
   await expect(tip).toHaveCount(0);
 
   const fits = nameOf(rowOf(page, "Cuneo"));
-  await expect(fits).not.toHaveAttribute("tabindex", /.*/);
   await fits.hover();
   await expect(
     rowOf(page, "Cuneo").locator(".cut [role='tooltip']"),
@@ -382,12 +383,7 @@ test("A cut name shows in full on hover, focus and tap", async ({
   const tapped = nameOf(rowOf(phone, LONG_NAME));
   const tapTip = rowOf(phone, LONG_NAME).locator(".cut [role='tooltip']");
   await tapped.tap();
-  await expect(tapTip).toBeVisible();
-  await tapped.tap();
-  await expect(tapTip).toHaveCount(0);
-  await tapped.tap();
-  await expect(tapTip).toBeVisible();
-  await phone.getByRole("heading", { name: "Your trip" }).tap();
+  await expect(phone.getByRole("dialog", { name: LONG_NAME })).toBeVisible();
   await expect(tapTip).toHaveCount(0);
   await touch.close();
 });

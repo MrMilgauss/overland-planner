@@ -5,6 +5,9 @@
   // on hover and on focus (an aria-disabled control stays focusable, so its reason shows); never the native title. The
   // status icon is not a control: focusable and tappable, its tooltip opens on hover, focus and tap (TapTip, as CutName).
   // Read-only (a plan is being made): the four buttons are not drawn and the cells stay, so the columns do not move.
+  // The name is a button opening the item's details when the list gives `onopen` (D399). An item with an open import
+  // warning shows the amber "Check this: {first warning}" icon in the status slot, only when neither "Not reached" nor
+  // "Outside the road map" is shown (they win); the row never grows (D343).
   import { tick } from 'svelte';
   import CutName from './CutName.svelte';
   import TripIcons from './TripIcons.svelte';
@@ -26,6 +29,7 @@
     onrole,
     onremove,
     ontick,
+    onopen,
   }: {
     item: Item;
     /** Saved as Start or End, or chosen as one and not saved yet: always in the plan (the lock, no tick box). */
@@ -42,6 +46,8 @@
     /** Takes the item off the trip; false when the planner refused (the question closes on the bin). */
     onremove?: () => Promise<boolean>;
     ontick?: () => void;
+    /** Opens the item's details (from its name). */
+    onopen?: () => void;
   } = $props();
 
   const ANCHOR_LINE =
@@ -50,6 +56,15 @@
     unreached: { label: 'Not reached', icon: 'unreached' },
     outside: { label: 'Outside the road map', icon: 'outside' },
   } as const;
+  const firstWarning = $derived(item.warnings?.[0]?.text);
+  /** The one icon of the status slot: "Not reached" wins, then "Outside the road map", then the first warning. */
+  const shown = $derived(
+    status
+      ? { kind: status as string, ...STATUS[status] }
+      : firstWarning
+        ? { kind: 'warning', label: `Check this: ${firstWarning}`, icon: 'warning' as const }
+        : null,
+  );
 
   const uid = $props.id();
   let asking = $state(false);
@@ -118,26 +133,31 @@
     {/if}
   </span>
   <span class="cell name" data-cell="name"
-    ><CutName name={item.name} excluded={!item.included} /></span
+    ><CutName name={item.name} excluded={!item.included} {onopen} /></span
   >
   <span class="cell status" data-cell="status" bind:this={statusCell}>
-    {#if status}
+    {#if shown}
       <!-- An icon, not a control: focusable only so a keyboard can read its tooltip; a tap toggles it (as CutName). -->
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
       <span
-        class={`status-icon ${status}`}
+        class={`status-icon ${shown.kind}`}
         role="img"
-        aria-label={STATUS[status].label}
+        aria-label={shown.label}
         tabindex="0"
         onpointerenter={statusTip.enter}
         onpointerleave={statusTip.leave}
         onpointerdown={statusTip.press}
         onfocus={statusTip.focus}
         onblur={statusTip.blur}
-        onclick={statusTip.tap}><TripIcons name={STATUS[status].icon} /></span
+        onclick={statusTip.tap}><TripIcons name={shown.icon} /></span
       >
       {#if statusTip.open}
-        <span class="tip open" role="tooltip" aria-hidden="true">{STATUS[status].label}</span>
+        <span
+          class="tip open"
+          class:wide={shown.kind === 'warning'}
+          role="tooltip"
+          aria-hidden="true">{shown.label}</span
+        >
       {/if}
     {/if}
   </span>
@@ -284,7 +304,8 @@
     width: 22px;
     height: 22px;
   }
-  .status-icon.outside {
+  .status-icon.outside,
+  .status-icon.warning {
     color: var(--color-warning-fg);
   }
   .status-icon.unreached {

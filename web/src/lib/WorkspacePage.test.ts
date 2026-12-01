@@ -191,7 +191,7 @@ describe('Workspace page', () => {
     ]);
   });
 
-  it('lists the trails added and keeps the Add dialog open with each file refused (D149)', async () => {
+  it('lists the trails added and names each file refused on the result step of the Add dialog (D149, D399)', async () => {
     const assietta = { ...place('t1', "Strada dell'Assietta"), type: 'track' as const };
     const refused = [{ file: 'notes.gpx', reason: 'notes.gpx is not a valid GPX file' }];
     stubPlanner([[], [assietta]], {
@@ -205,9 +205,8 @@ describe('Workspace page', () => {
 
     const list = await screen.findByRole('list', { name: 'Your trip' });
     expect(await within(list).findByText("Strada dell'Assietta")).toBeInTheDocument();
-    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent(
-      'notes.gpx is not a valid GPX file',
-    );
+    const dialog = screen.getByRole('dialog', { name: 'Added 1 trail from 2 files' });
+    expect(dialog).toHaveTextContent('notes.gpxNot added notes.gpx is not a valid GPX file');
   });
 
   it('reads an import answer that is not {added, refused} as a failed write', async () => {
