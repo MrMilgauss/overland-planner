@@ -15,20 +15,21 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from sqlalchemy import insert, select, update
+from sqlalchemy import delete, func, insert, select, update
 
 from overland_planner.adapters.persistence.database import SqliteDatabase
 from overland_planner.adapters.persistence.migrator import AlembicMigrator, DatabaseStartup
 from overland_planner.adapters.persistence.plan_job_log_repository import SqlAlchemyPlanJobLog
 from overland_planner.adapters.persistence.plan_run_repository import SqlAlchemyPlanRunRepository
-from overland_planner.adapters.persistence.tables import plan_runs, projects
+from overland_planner.adapters.persistence.tables import plan_run_stints, plan_runs, projects
 from overland_planner.adapters.persistence.unit_of_work import SqlAlchemyUnitOfWork
 from overland_planner.application.ports.plan_job_log import PlanJobLogEntry
-from overland_planner.application.ports.plan_run_repository import NewPlanRun
+from overland_planner.application.ports.plan_run_repository import NewPlanRun, RunStints
 from overland_planner.application.ports.probe import ProbeResult
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.planning.consideration import ConsideredItem
 from overland_planner.domain.planning.plan_run import RETRACE_REASON, PlanReport, PlanStop, RunWarning, Totals
+from overland_planner.domain.planning.stints import Stint, Stints
 from tests.common.fakes import FakeClock
 from tests.common.workspace import workspace_data_dir
 
@@ -281,3 +282,56 @@ def test_visits_stop_time_and_warnings_read_back_and_a_run_stored_before_reads_t
 def _stored_stops(work: SqlAlchemyUnitOfWork, run_id: str) -> list[dict[str, object]]:
     itinerary = work.connection.execute(select(plan_runs.c.itinerary).where(plan_runs.c.id == run_id)).scalar_one()
     return list(itinerary["stops"])
+
+
+def _run_rows(work: SqlAlchemyUnitOfWork) -> list[tuple[object, ...]]:
+    return [tuple(row) for row in work.connection.execute(select(plan_runs)).all()]
+
+
+def test_stints_read_none_at_version_0_until_saved_and_a_save_leaves_the_run_as_stored(
+    database: SqliteDatabase,
+) -> None:
+    """D425: `plan_runs` stays insert-only; the stints are a row of their own, the latest save wins."""
+    stops = _stops()
+    with SqlAlchemyUnitOfWork(database) as work:
+        SqlAlchemyPlanRunRepository(work.connection).add(_run(stops))
+        work.commit()
+    with SqlAlchemyUnitOfWork(database) as work:
+        repository = SqlAlchemyPlanRunRepository(work.connection)
+        never_saved, detail = repository.stints_of("r1"), repository.get("r1")
+        run_before = _run_rows(work)
+    split = Stints.for_itinerary([Stint(0, "Notte in quota"), Stint(2, None)], len(stops))
+    assert isinstance(split, Stints)
+
+    with SqlAlchemyUnitOfWork(database) as work:
+        SqlAlchemyPlanRunRepository(work.connection).save_stints("r1", split, 1)
+        work.commit()
+    with SqlAlchemyUnitOfWork(database) as work:
+        repository = SqlAlchemyPlanRunRepository(work.connection)
+        saved, saved_detail = repository.stints_of("r1"), repository.get("r1")
+        repository.save_stints("r1", Stints.none(), 2)
+        work.commit()
+        joined = repository.stints_of("r1")
+        run_after = _run_rows(work)
+
+    assert never_saved == RunStints(Stints.none(), 0)
+    assert detail is not None and (detail.stints, detail.stints_version) == (Stints.none(), 0)
+    assert saved == RunStints(split, 1)
+    assert saved_detail is not None and (saved_detail.stints, saved_detail.stints_version) == (split, 1)
+    assert joined == RunStints(Stints.none(), 2)
+    assert run_after == run_before
+
+
+def test_deleting_the_trip_removes_its_runs_stints(database: SqliteDatabase) -> None:
+    with SqlAlchemyUnitOfWork(database) as work:
+        repository = SqlAlchemyPlanRunRepository(work.connection)
+        repository.add(_run(_stops()))
+        repository.save_stints("r1", Stints.none(), 1)
+        work.commit()
+
+    with SqlAlchemyUnitOfWork(database) as work:
+        work.connection.execute(delete(projects).where(projects.c.id == "p1"))
+        work.commit()
+        left = work.connection.execute(select(func.count()).select_from(plan_run_stints)).scalar_one()
+
+    assert left == 0

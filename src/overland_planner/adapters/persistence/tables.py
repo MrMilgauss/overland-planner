@@ -21,6 +21,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     false,
+    func,
     text,
     true,
 )
@@ -248,4 +249,16 @@ project_history = Table(
     Column("kind", Text, nullable=False),
     Column("detail", JSON, nullable=False),
     Column("at", DateTime(timezone=True), nullable=False),
+)
+
+# Marco's stints of a run (D425; 0013): one row per run ever split, cascade with the run. `stints` is
+# `[{"starts_at", "name"}]`, `[]` for none; `version` counts the saves. `plan_runs` itself stays insert-only.
+plan_run_stints = Table(
+    "plan_run_stints",
+    metadata,
+    Column("plan_run_id", Text, ForeignKey("plan_runs.id", ondelete="CASCADE"), primary_key=True),
+    Column("stints", JSON, nullable=False),
+    Column("version", Integer, nullable=False),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.current_timestamp()),
+    CheckConstraint("version > 0", name="ck_plan_run_stints_version"),
 )

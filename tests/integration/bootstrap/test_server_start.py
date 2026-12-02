@@ -262,6 +262,7 @@ def test_a_plan_stores_every_stop_field_in_item_order_and_http_shows_the_contrac
         "provider_header",
         "estimate",
         *("legs_new", "legs_cached"),  # the roads its plan looked up, as the poll showed them (D353)
+        "stints",  # Marco's split of the route, none for a new run (D426)
     }
     assert (shown["legs_new"], shown["legs_cached"]) == (job["legs_new"], job["legs_cached"])
     assert (shown["objective"], shown["objective_label"]) == ("distance", "minimise road distance")

@@ -23,6 +23,7 @@ from overland_planner.application.planning.run_geometry import (
     RunGeometryService,
     RunHasNoRouteError,
 )
+from overland_planner.application.planning.run_stints_service import RunStintsService, StintsRefusedError
 
 __all__ = [
     "FingerprintMemo",
@@ -42,5 +43,7 @@ __all__ = [
     "RunGeometry",
     "RunGeometryService",
     "RunHasNoRouteError",
+    "RunStintsService",
+    "StintsRefusedError",
     "StoredRun",
 ]

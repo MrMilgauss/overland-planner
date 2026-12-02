@@ -21,13 +21,14 @@ from typing import Self
 
 from overland_planner.application.planning.facade import PlanJobRegistry, PlanJobView
 from overland_planner.application.ports.plan_job_log import PlanJobLogEntry
-from overland_planner.application.ports.plan_run_repository import NewPlanRun, PlanRunDetail
+from overland_planner.application.ports.plan_run_repository import NewPlanRun, PlanRunDetail, RunStints
 from overland_planner.application.ports.probe import ProbeResult
 from overland_planner.application.ports.project_snapshot_reader import ProjectStamp
 from overland_planner.application.ports.routing_provider import RoutingObserver, RoutingProviderError
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.planning.plan_run import PlanRun, PlanRunStatus
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
+from overland_planner.domain.planning.stints import Stints
 from overland_planner.domain.routing.road_leg import OffNetwork, RoadMeasure
 from overland_planner.domain.routing.road_shape import RoadShape
 from tests.common.fakes import FakeClock
@@ -95,6 +96,7 @@ class InMemoryPlanning:
     snapshots: dict[str, ProjectSnapshot] = field(default_factory=dict)
     stamps: dict[str, ProjectStamp] = field(default_factory=dict)
     runs: list[NewPlanRun] = field(default_factory=list)
+    stints: dict[str, RunStints] = field(default_factory=dict)
     commits: int = 0
     reading: Gate = field(default_factory=Gate)
     storing: Gate = field(default_factory=Gate)
@@ -164,9 +166,10 @@ class InMemoryPlanRefusalLog:
 
 
 class _Runs:
-    def __init__(self, rows: list[NewPlanRun], gate: Gate) -> None:
+    def __init__(self, rows: list[NewPlanRun], gate: Gate, stints: dict[str, RunStints] | None = None) -> None:
         self._rows = rows
         self._gate = gate
+        self._stints = {} if stints is None else stints
 
     def list(self, project_id: str) -> list[PlanRun]:
         rows = sorted((row for row in self._rows if row.project_id == project_id), key=lambda row: row.number)
@@ -202,8 +205,18 @@ class _Runs:
                     items_planned=_items_planned(row.inputs),
                     provider_id=row.provider_id,
                     profile=row.profile,
+                    stints=self.stints_of(row.id).stints,
+                    stints_version=self.stints_of(row.id).version,
                 )
         return None
+
+    def stints_of(self, plan_run_id: str) -> RunStints:
+        return self._stints.get(plan_run_id, RunStints(Stints.none(), 0))
+
+    def save_stints(self, plan_run_id: str, stints: Stints, version: int) -> None:
+        assert any(row.id == plan_run_id for row in self._rows), "FOREIGN KEY constraint failed: plan_run_stints"
+        assert version > 0, "CHECK constraint failed: plan_run_stints.version"
+        self._stints[plan_run_id] = RunStints(stints, version)
 
     def latest_ready(self, project_id: str, fingerprint: str) -> PlanRunDetail | None:
         sources = [
@@ -247,12 +260,14 @@ class InMemoryPlanningUnitOfWork:
     def __init__(self, planning: InMemoryPlanning) -> None:
         self._planning = planning
         self._staged: list[NewPlanRun] = []
-        self.plan_runs = _Runs(self._staged, planning.storing)
+        self._staged_stints: dict[str, RunStints] = {}
+        self.plan_runs = _Runs(self._staged, planning.storing, self._staged_stints)
         self.project_snapshots = _Snapshots(planning)
 
     def __enter__(self) -> Self:
         assert self._planning.writer_lock.acquire(timeout=MAX_WAIT_S), "another unit of work kept the writer lock"
         self._staged.extend(self._planning.runs)
+        self._staged_stints.update(self._planning.stints)
         return self
 
     def __exit__(
@@ -262,6 +277,7 @@ class InMemoryPlanningUnitOfWork:
 
     def commit(self) -> None:
         self._planning.runs = list(self._staged)
+        self._planning.stints = dict(self._staged_stints)
         self._planning.commits += 1
 
 

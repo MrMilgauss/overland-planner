@@ -16,7 +16,7 @@ from overland_planner.application.planning.facade import (
     RunGeometry,
 )
 from overland_planner.application.platform.facade import DiagnosticsReport
-from overland_planner.application.ports.plan_run_repository import PlanRunDetail
+from overland_planner.application.ports.plan_run_repository import PlanRunDetail, RunStints
 from overland_planner.application.ports.repositories import StoredHistory, StoredWarning
 from overland_planner.application.roadmap.facade import (
     CatalogueHit,
@@ -35,6 +35,7 @@ from overland_planner.domain.catalog.track_orientation import TrackOrientation, 
 from overland_planner.domain.planning.consideration import ConsideredItem, ConsideredStatus
 from overland_planner.domain.planning.plan_run import PlanReport, PlanRun, PlanRunStatus, PlanStop, StopKind, Totals
 from overland_planner.domain.planning.run_messages import NotFullyOptimised
+from overland_planner.domain.planning.stints import Stint
 from overland_planner.domain.routing.road_leg import RoadLevel
 
 
@@ -734,6 +735,37 @@ class PlanReportResource(BaseModel):
         )
 
 
+class StintResource(BaseModel):
+    """A stint (D426): the 0-based itinerary row it starts at (0 is the Start) and its name, null for "Stint n"."""
+
+    starts_at: int
+    name: str | None
+
+    def stint(self) -> Stint:
+        return Stint(self.starts_at, self.name)
+
+
+class StintsResource(BaseModel):
+    """A run's stints (D426): `version` counts the saves (0 for none ever saved), `items` in itinerary order, `[]` for
+    none (the whole route is one stint)."""
+
+    version: int
+    items: list[StintResource]
+
+    @classmethod
+    def of(cls, saved: RunStints) -> StintsResource:
+        items = [StintResource(starts_at=stint.starts_at, name=stint.name) for stint in saved.stints.items]
+        return cls(version=saved.version, items=items)
+
+
+class StintsChange(BaseModel):
+    """ "Save stints" (D426): the version the dialog opened with and the stints, the first at the Start (0); an empty
+    list or a single unnamed stint saves none. Names are trimmed, a blank one is null; at most 60 characters."""
+
+    expected_version: int = Field(ge=0)
+    items: list[StintResource]
+
+
 class PlanRunDetailResource(BaseModel):
     """A plan run with its ordered stops and totals; a Failed run has neither, names its `failure_reason` and keeps the
     reason in product words in `report`. Every run's `report` lists what it considered (slice 04); a run stored before
@@ -749,7 +781,8 @@ class PlanRunDetailResource(BaseModel):
     `estimate` is true when the roads are that offline road map: the planner says so, and so does the
     exported file (D267, D268). `legs_new` and `legs_cached`: the roads the run's plan looked up and those it already
     knew, pairs of identical points left out, as its job's poll last showed them (D353, D369); null for a run stored
-    before the planner counted them."""
+    before the planner counted them. `stints`: Marco's split of the route (D426), version 0 and no items for a run with
+    none, every run stored before included."""
 
     id: str
     project_id: str
@@ -769,6 +802,7 @@ class PlanRunDetailResource(BaseModel):
     estimate: bool
     legs_new: int | None
     legs_cached: int | None
+    stints: StintsResource
 
     @classmethod
     def of(cls, run: PlanRunDetail) -> PlanRunDetailResource:
@@ -791,6 +825,7 @@ class PlanRunDetailResource(BaseModel):
             estimate=run.estimate,
             legs_new=run.legs_new,
             legs_cached=run.legs_cached,
+            stints=StintsResource.of(RunStints(run.stints, run.stints_version)),
         )
 
 

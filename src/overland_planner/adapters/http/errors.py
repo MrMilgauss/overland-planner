@@ -11,7 +11,8 @@ End answers 422 `anchor_always_included` with the anchor line as its message (D3
 owner's sentence (D395, D396): 409 `direction_changed` or `track_file_changed`, 422 `not_a_track`, `merge_needs_two`,
 `merge_not_tracks` ("Only trails can be merged"), `merge_different_files` ("Only segments of the same file can be
 merged"), `merge_repeated_segment` ("These include the same part of the file twice"), `merge_source_unknown` or
-`validation_error` (more than 50 trails). A forget of the known roads while a
+`validation_error` (more than 50 trails). A split into stints the rules refuse answers 422 `validation_error` with the
+rule's sentence (D427). A forget of the known roads while a
 plan job is active answers 409 `plan_job_active` (D352).
 Paths outside /api (/healthz, the web page) keep their bodies.
 """
@@ -34,7 +35,7 @@ from overland_planner.application.catalog.facade import (
     WarningNotFoundError,
 )
 from overland_planner.application.export.facade import FailedRunExportError, TrackDataInconsistentError
-from overland_planner.application.planning.facade import PlanRefusedError, PlanRunNotFoundError
+from overland_planner.application.planning.facade import PlanRefusedError, PlanRunNotFoundError, StintsRefusedError
 from overland_planner.application.ports.event_log import EventLog
 from overland_planner.application.routing.facade import PlanJobActiveError
 from overland_planner.domain.catalog.anchors import AnchorNotAPlaceError
@@ -79,6 +80,7 @@ _REFUSED_WITH_REASON: dict[type[Exception], int] = {
     TrackDataInconsistentError: _INVALID,
     FailedRunExportError: _INVALID,
     UploadFormError: _INVALID,
+    StintsRefusedError: _INVALID,
     UploadTooLargeError: _TOO_LARGE,
 }
 # Refusals with their own code (not the status's), answered with their own message as the reason.

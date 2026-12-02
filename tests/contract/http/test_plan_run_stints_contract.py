@@ -1,0 +1,83 @@
+"""HTTP contract of a run's stints (D426) through the real composition root on the default offline road map: the run
+detail answers `stints` `{version, items: [{starts_at, name}]}` (version 0 and [] for a run with none); `PUT
+/api/plan-runs/{id}/stints` with `{expected_version, items}` answers 200 with the saved stints, 404 `not_found` for an
+unknown run and 422 `validation_error` with the rule's sentence as `message`. The run list is unchanged.
+Contract level: single examples; the rules live in tests/unit/domain/planning/test_stints.py.
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from overland_planner.bootstrap.app_factory import create_app
+from tests.common.workspace import workspace_data_dir
+
+UNKNOWN_ID = "0" * 32
+RUN_LIST_KEYS = {"id", "number", "status", "stale", "reproducible", "not_fully_optimised"}
+
+
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    with workspace_data_dir("contract") as data_dir:
+        yield TestClient(create_app({"ROUTING_PROVIDER": "mock", "DATA_DIR": str(data_dir)}))
+
+
+def _planned_run(client: TestClient) -> tuple[str, dict[str, Any]]:
+    project: str = client.post("/api/projects", json={"name": "Alpi"}).json()["id"]
+    casa = client.post(f"/api/projects/{project}/pois", json={"name": "Casa", "lat": 45.07, "lon": 7.68}).json()["id"]
+    for name, lat in (("Briancon", 44.90), ("Moncenisio", 45.23)):
+        client.post(f"/api/projects/{project}/pois", json={"name": name, "lat": lat, "lon": 6.8})
+    client.put(f"/api/projects/{project}/anchors", json={"start_item_id": casa, "end_item_id": casa})
+    job_id = client.post(f"/api/projects/{project}/plan-runs").json()["job_id"]
+    deadline = time.monotonic() + 60
+    while (job := client.get(f"/api/plan-jobs/{job_id}").json())["state"] not in {"done", "failed"}:
+        assert time.monotonic() < deadline, f"the job did not end: {job}"
+        time.sleep(0.05)
+    assert job["state"] == "done", f"the plan job: {job}"
+    detail: dict[str, Any] = client.get(f"/api/plan-runs/{job['plan_run_id']}").json()
+    return project, detail
+
+
+def test_a_run_answers_its_stints_and_a_put_saves_them_at_the_next_version(client: TestClient) -> None:
+    project, detail = _planned_run(client)
+    assert len(detail["stops"]) == 4
+    run_list = client.get(f"/api/projects/{project}/plan-runs").json()
+
+    saved = client.put(
+        f"/api/plan-runs/{detail['id']}/stints",
+        json={"expected_version": 0, "items": [{"starts_at": 0, "name": " Alps run "}, {"starts_at": 2, "name": " "}]},
+    )
+
+    assert detail["stints"] == {"version": 0, "items": []}
+    assert saved.status_code == 200
+    stints = {"version": 1, "items": [{"starts_at": 0, "name": "Alps run"}, {"starts_at": 2, "name": None}]}
+    assert saved.json() == stints
+    assert client.get(f"/api/plan-runs/{detail['id']}").json()["stints"] == stints
+    assert client.get(f"/api/projects/{project}/plan-runs").json() == run_list
+    assert set(run_list[0]) == RUN_LIST_KEYS
+
+
+def test_a_refused_split_answers_validation_error_with_the_rules_sentence(client: TestClient) -> None:
+    _, detail = _planned_run(client)
+
+    refused = client.put(
+        f"/api/plan-runs/{detail['id']}/stints",
+        json={"expected_version": 0, "items": [{"starts_at": 0, "name": None}, {"starts_at": 1, "name": None}]},
+    )
+
+    assert (refused.status_code, refused.json()) == (
+        422,
+        {"code": "validation_error", "message": "The first stint needs a stop after the Start"},
+    )
+    assert client.get(f"/api/plan-runs/{detail['id']}").json()["stints"] == {"version": 0, "items": []}
+
+
+def test_stints_of_an_unknown_run_are_not_found(client: TestClient) -> None:
+    answer = client.put(f"/api/plan-runs/{UNKNOWN_ID}/stints", json={"expected_version": 0, "items": []})
+
+    assert (answer.status_code, answer.json()) == (404, {"code": "not_found", "message": "Plan run not found"})

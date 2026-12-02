@@ -14,6 +14,8 @@ from overland_planner.adapters.http.schemas import (
     PlanRunDetailResource,
     PlanRunResource,
     RunGeometryResource,
+    StintsChange,
+    StintsResource,
 )
 from overland_planner.application.planning.facade import (
     PlanJobRegistry,
@@ -22,6 +24,7 @@ from overland_planner.application.planning.facade import (
     PlanRunQueries,
     RunGeometryService,
     RunHasNoRouteError,
+    RunStintsService,
 )
 
 _NOT_FOUND = 404
@@ -35,10 +38,12 @@ class PlanningUseCases:
     jobs: PlanJobRegistry
     runs: PlanRunQueries
     geometry: RunGeometryService
+    stints: RunStintsService
 
 
 def planning_routes(use_cases: PlanningUseCases) -> APIRouter:
     requests, jobs, runs, geometry = use_cases.requests, use_cases.jobs, use_cases.runs, use_cases.geometry
+    stints = use_cases.stints
     router = APIRouter(prefix="/api")
 
     @router.post("/projects/{project_id}/plan-runs", status_code=202, responses=CALCULATE_ERROR_RESPONSES)
@@ -81,6 +86,16 @@ def planning_routes(use_cases: PlanningUseCases) -> APIRouter:
         if run is None:
             raise PlanRunNotFoundError(plan_run_id)
         return PlanRunDetailResource.of(run)
+
+    @router.put("/plan-runs/{plan_run_id}/stints", responses=ERROR_RESPONSES)
+    def save_plan_run_stints(plan_run_id: str, change: StintsChange) -> StintsResource:
+        """ "Save stints" (D426): the stints saved, normalised, at the next version. No revision raise, no job, no
+        road looked up. 404 `not_found` for an unknown run; 422 `validation_error` with the rule's sentence (D427):
+        "The first stint starts at the Start", "Stints must follow the order of the route", "A stint must start at a
+        stop of this route", "The first stint needs a stop after the Start" or "A stint name can be at most 60
+        characters"."""
+        rows = [item.stint() for item in change.items]
+        return StintsResource.of(stints.save(plan_run_id, change.expected_version, rows))
 
     @router.get("/plan-runs/{plan_run_id}/geometry", responses=ERROR_RESPONSES)
     def plan_run_geometry(plan_run_id: str) -> RunGeometryResource:

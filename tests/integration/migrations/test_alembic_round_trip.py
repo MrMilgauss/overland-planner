@@ -34,7 +34,8 @@ TABLES_OF_0010 = TABLES_OF_0007 | {"plan_refusals"}
 LEG_TABLES = {"leg_cache", "leg_cache_project", "leg_cache_clears"}
 TABLES_OF_0011 = TABLES_OF_0010 | LEG_TABLES
 DETAIL_TABLES = {"import_warnings", "project_history"}
-HEAD_TABLES = TABLES_OF_0011 | DETAIL_TABLES
+TABLES_OF_0012 = TABLES_OF_0011 | DETAIL_TABLES
+HEAD_TABLES = TABLES_OF_0012 | {"plan_run_stints"}
 
 
 @pytest.fixture
@@ -395,7 +396,7 @@ def test_a_0006_release_refuses_a_0007_database(data_dir: Path, tmp_path: Path) 
     shutil.copytree(
         REPO_ROOT / "migrations",
         release_0006,
-        ignore=shutil.ignore_patterns("__pycache__", *(f"00{n:02d}_*.py" for n in range(7, 13))),
+        ignore=shutil.ignore_patterns("__pycache__", *(f"00{n:02d}_*.py" for n in range(7, 14))),
     )
     database = SqliteDatabase(data_dir)
     try:
@@ -677,7 +678,7 @@ def test_0012_adds_the_track_details_warnings_and_history_and_its_downgrade_drop
 
     command.upgrade(config, "0012")
     assert (_trip(file), _plan_runs(file)) == seeded
-    assert (_tables(file), _revision(file)) == (HEAD_TABLES, ["0012"])
+    assert (_tables(file), _revision(file)) == (TABLES_OF_0012, ["0012"])
     assert _columns(file, "tracks") == schema_of_0011["tracks"] | TRACK_COLUMNS_OF_0012
     assert _columns(file, "pois") == schema_of_0011["pois"] | POI_COLUMNS_OF_0012
     with sqlite3.connect(file) as connection:
@@ -711,7 +712,7 @@ def test_0012_adds_the_track_details_warnings_and_history_and_its_downgrade_drop
     connection.close()
 
     command.upgrade(config, "0012")
-    assert (_tables(file), _revision(file)) == (HEAD_TABLES, ["0012"])
+    assert (_tables(file), _revision(file)) == (TABLES_OF_0012, ["0012"])
     with sqlite3.connect(file) as connection:
         assert connection.execute("SELECT difficulty, duration_override_s FROM tracks").fetchall() == [(None, None)]
         connection.execute("PRAGMA foreign_keys=ON")
@@ -736,4 +737,59 @@ def test_the_0012_downgrade_says_it_loses_the_owners_details_warnings_and_histor
     downgrade_doc = " ".join((script.module.downgrade.__doc__ or "").split())
     for lost in ("difficulties", "duration overrides", "categories", "visit times", "warnings", "history"):
         assert lost in downgrade_doc
+    assert "pre-migration copy" in downgrade_doc
+
+
+_INSERT_STINTS = "INSERT INTO plan_run_stints (plan_run_id, stints, version) VALUES ('r1', ?, ?)"
+
+
+@BOTH_DOWNGRADE_PATHS
+def test_0013_adds_the_runs_stints_and_its_downgrade_drops_exactly_them(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, downgrade: Any
+) -> None:
+    file = database_file(data_dir)
+    config = _config(f"sqlite:///{file}")
+    command.upgrade(config, "0012")
+    _seed_trip_at_head(file)
+    schema_of_0012 = _schema(file)
+    seeded = (_trip(file), _plan_runs(file))
+
+    command.upgrade(config, "0013")
+    assert (_trip(file), _plan_runs(file)) == seeded
+    assert (_schema(file), _revision(file)) == (
+        {**schema_of_0012, "plan_run_stints": {"plan_run_id", "stints", "version", "updated_at"}},
+        ["0013"],
+    )
+    with sqlite3.connect(file) as connection:
+        assert connection.execute("SELECT count(*) FROM plan_run_stints").fetchone() == (0,), "no run has stints"
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(_INSERT_STINTS, ("[]", 0))
+        connection.execute(_INSERT_STINTS, ('[{"starts_at": 0, "name": "Alps run"}]', 1))
+        assert connection.execute("SELECT updated_at IS NOT NULL FROM plan_run_stints").fetchone() == (1,)
+    connection.close()
+
+    downgrade(config, data_dir, monkeypatch, "0012")
+    assert (_schema(file), _revision(file)) == (schema_of_0012, ["0012"])
+    assert (_trip(file), _plan_runs(file)) == seeded
+
+    command.upgrade(config, "0013")
+    assert (_tables(file), _revision(file)) == (HEAD_TABLES, ["0013"])
+    with sqlite3.connect(file) as connection:
+        assert connection.execute("SELECT count(*) FROM plan_run_stints").fetchone() == (0,), "the stints are lost"
+        connection.execute("PRAGMA foreign_keys=ON")
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(
+                "INSERT INTO plan_run_stints (plan_run_id, stints, version) VALUES ('no-such-run', '[]', 1)"
+            )
+        connection.execute(_INSERT_STINTS, ("[]", 1))
+        connection.execute("DELETE FROM projects WHERE id = 'p1'")
+        assert connection.execute("SELECT count(*) FROM plan_run_stints").fetchone() == (0,), "cascade with the run"
+    connection.close()
+
+
+def test_the_0013_downgrade_says_it_loses_every_saved_stint() -> None:
+    script = ScriptDirectory.from_config(_config()).get_revision("0013")
+    assert script is not None
+    downgrade_doc = " ".join((script.module.downgrade.__doc__ or "").split())
+    assert "loses every saved stint" in downgrade_doc
     assert "pre-migration copy" in downgrade_doc

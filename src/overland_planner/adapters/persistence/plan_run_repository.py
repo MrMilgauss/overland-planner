@@ -19,21 +19,25 @@ retrace's visit null, and no warnings (null).
 The detail reads the roads its plan looked up and those it already knew (`legs_new`, `legs_cached`, D353) from its
 job's `plan_job_log` row, written before the job's end is published; a run whose job noted none, or has no row, reads
 them null.
+A run's stints (D425) live in `plan_run_stints`, one row per run ever split; a run with no row reads none at version 0.
+A save replaces the row and never updates `plan_runs`.
 """
 
 from __future__ import annotations
 
-from dataclasses import asdict, fields
+from dataclasses import asdict, fields, replace
 from typing import Any
 
 from sqlalchemy import Connection, RowMapping, func, null, select
+from sqlalchemy.dialects.sqlite import insert
 
-from overland_planner.adapters.persistence.tables import plan_job_log, plan_runs
-from overland_planner.application.ports.plan_run_repository import NewPlanRun, PlanRunDetail
+from overland_planner.adapters.persistence.tables import plan_job_log, plan_run_stints, plan_runs
+from overland_planner.application.ports.plan_run_repository import NewPlanRun, PlanRunDetail, RunStints
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.project import Objective
 from overland_planner.domain.planning.consideration import ConsideredItem
 from overland_planner.domain.planning.plan_run import PlanReport, PlanRun, PlanStop, RunWarning, Totals
+from overland_planner.domain.planning.stints import Stint, Stints
 
 _STOP_FIELDS = tuple(field.name for field in fields(PlanStop))
 _POINT_FIELDS = frozenset({"location", "entry", "exit"})
@@ -91,7 +95,33 @@ class SqlAlchemyPlanRunRepository:
             .where(plan_runs.c.id == plan_run_id)
             .limit(1)
         )
-        return _detail(self._connection.execute(query).mappings().first())
+        detail = _detail(self._connection.execute(query).mappings().first())
+        if detail is None:
+            return None
+        saved = self.stints_of(plan_run_id)
+        return replace(detail, stints=saved.stints, stints_version=saved.version)
+
+    def stints_of(self, plan_run_id: str) -> RunStints:
+        query = (
+            select(plan_run_stints.c.stints, plan_run_stints.c.version, plan_runs.c.itinerary)
+            .join(plan_runs, plan_runs.c.id == plan_run_stints.c.plan_run_id)
+            .where(plan_run_stints.c.plan_run_id == plan_run_id)
+        )
+        row = self._connection.execute(query).mappings().first()
+        if row is None:
+            return RunStints(Stints.none(), 0)
+        return RunStints(_stints(row["stints"], len(_stops(row["itinerary"]))), row["version"])
+
+    def save_stints(self, plan_run_id: str, stints: Stints, version: int) -> None:
+        values = {
+            "stints": [{"starts_at": stint.starts_at, "name": stint.name} for stint in stints.items],
+            "version": version,
+            "updated_at": func.current_timestamp(),
+        }
+        upsert = insert(plan_run_stints).values(plan_run_id=plan_run_id, **values)
+        self._connection.execute(
+            upsert.on_conflict_do_update(index_elements=[plan_run_stints.c.plan_run_id], set_=values)
+        )
 
     def latest_ready(self, project_id: str, fingerprint: str) -> PlanRunDetail | None:
         query = (
@@ -161,6 +191,14 @@ def _detail(row: RowMapping | None) -> PlanRunDetail | None:
         legs_new=row.get("legs_new"),
         legs_cached=row.get("legs_cached"),
     )
+
+
+def _stints(stored: list[dict[str, Any]], stop_count: int) -> Stints:
+    """Stints read back as they were saved: they passed the rules on this run's itinerary, which never changes."""
+    read = Stints.for_itinerary((Stint(row["starts_at"], row["name"]) for row in stored), stop_count)
+    if not isinstance(read, Stints):
+        raise ValueError(f"stored stints break a rule: {read.sentence}")
+    return read
 
 
 def _report(stored: dict[str, Any]) -> PlanReport:

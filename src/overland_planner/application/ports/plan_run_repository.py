@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
 
@@ -12,6 +12,7 @@ from overland_planner.application.ports.unit_of_work import UnitOfWork
 from overland_planner.domain.catalog.project import Objective
 from overland_planner.domain.planning.plan_run import PlanReport, PlanRun, PlanRunStatus, PlanStop, Totals
 from overland_planner.domain.planning.run_messages import NotFullyOptimised
+from overland_planner.domain.planning.stints import Stints
 
 
 @dataclass(frozen=True)
@@ -26,7 +27,8 @@ class PlanRunDetail:
     name the road map the run was planned on; a run stored before 0010 has no profile. `provider_header` is the line
     the results show for them, and `estimate` whether they were the offline road map (D267); the run queries fill
     both. `legs_new` and `legs_cached` are the roads its plan looked up and those it already knew, pairs of identical
-    points left out (D353, D369), as its job's poll last showed them; a run whose job noted none reads them null."""
+    points left out (D353, D369), as its job's poll last showed them; a run whose job noted none reads them null.
+    `stints` and `stints_version` are Marco's split of the run (D425): a run with none saved reads none at version 0."""
 
     id: str
     project_id: str
@@ -50,6 +52,16 @@ class PlanRunDetail:
     estimate: bool = False
     legs_new: int | None = None
     legs_cached: int | None = None
+    stints: Stints = field(default_factory=Stints.none)
+    stints_version: int = 0
+
+
+@dataclass(frozen=True)
+class RunStints:
+    """A run's stints and the version of their last save (D425, D426): none at version 0 until a first save."""
+
+    stints: Stints
+    version: int
 
 
 @dataclass(frozen=True)
@@ -99,6 +111,14 @@ class PlanRunRepository(Protocol):
 
     def latest_ready(self, project_id: str, fingerprint: str) -> PlanRunDetail | None:
         """The project's ready run of the highest number stored with `fingerprint`: the memo source (ADR-014 §5)."""
+        ...
+
+    def stints_of(self, plan_run_id: str) -> RunStints:
+        """The run's stints as last saved; none at version 0 for a run never split."""
+        ...
+
+    def save_stints(self, plan_run_id: str, stints: Stints, version: int) -> None:
+        """Stores the run's stints at `version` (> 0), replacing any saved before; the run itself is never updated."""
         ...
 
 

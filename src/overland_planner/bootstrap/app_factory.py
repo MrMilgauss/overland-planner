@@ -90,6 +90,7 @@ from overland_planner.application.planning.facade import (
     PlanRequestService,
     PlanRunQueries,
     RunGeometryService,
+    RunStintsService,
 )
 from overland_planner.application.platform.facade import (
     DataDirPersistence,
@@ -283,6 +284,7 @@ class _Wiring:
                     self._event_log,
                     self._clock,
                 ),
+                stints=RunStintsService(self._planning_unit_of_work),
             )
         )
 

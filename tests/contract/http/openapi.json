@@ -2063,7 +2063,7 @@
         "type": "object"
       },
       "PlanRunDetailResource": {
-        "description": "A plan run with its ordered stops and totals; a Failed run has neither, names its `failure_reason` and keeps the\nreason in product words in `report`. Every run's `report` lists what it considered (slice 04); a run stored before\n05-08, and a ready run stored before slice 04, shows `report` null; a run\nstored before the totals were (0006) shows `totals` null. `reproducible` and `not_fully_optimised` are the run\nflags (`not_fully_optimised`: `optimizer_failed`, `time_limit` or `stopped`); `messages` the lines the results show\nin words, composed from the run's stored facts, such as \"Planned 60 items in 2 min 41 s\", \"not fully optimised\n(time limit)\", \"Reused the identical plan of run #N\" or, for a run failed on the feasibility limit, \"No valid route\nfound within the time limit - plan run #N failed\" (D151); a run stored before 06-10 has no run time line.\n`memo_hit` is true when the run reused an earlier run's plan: \"Re-optimise (ignore previous result)\" is offered.\n`provider_header` names the road map the run was planned on, from what it stored: \"Provider: Valhalla (map data\n2026-11-01) / profile: 4x4\", or \"Provider: offline estimate (straight line x 1.3) / profile: estimate\".\n`estimate` is true when the roads are that offline road map: the planner says so, and so does the\nexported file (D267, D268). `legs_new` and `legs_cached`: the roads the run's plan looked up and those it already\nknew, pairs of identical points left out, as its job's poll last showed them (D353, D369); null for a run stored\nbefore the planner counted them.",
+        "description": "A plan run with its ordered stops and totals; a Failed run has neither, names its `failure_reason` and keeps the\nreason in product words in `report`. Every run's `report` lists what it considered (slice 04); a run stored before\n05-08, and a ready run stored before slice 04, shows `report` null; a run\nstored before the totals were (0006) shows `totals` null. `reproducible` and `not_fully_optimised` are the run\nflags (`not_fully_optimised`: `optimizer_failed`, `time_limit` or `stopped`); `messages` the lines the results show\nin words, composed from the run's stored facts, such as \"Planned 60 items in 2 min 41 s\", \"not fully optimised\n(time limit)\", \"Reused the identical plan of run #N\" or, for a run failed on the feasibility limit, \"No valid route\nfound within the time limit - plan run #N failed\" (D151); a run stored before 06-10 has no run time line.\n`memo_hit` is true when the run reused an earlier run's plan: \"Re-optimise (ignore previous result)\" is offered.\n`provider_header` names the road map the run was planned on, from what it stored: \"Provider: Valhalla (map data\n2026-11-01) / profile: 4x4\", or \"Provider: offline estimate (straight line x 1.3) / profile: estimate\".\n`estimate` is true when the roads are that offline road map: the planner says so, and so does the\nexported file (D267, D268). `legs_new` and `legs_cached`: the roads the run's plan looked up and those it already\nknew, pairs of identical points left out, as its job's poll last showed them (D353, D369); null for a run stored\nbefore the planner counted them. `stints`: Marco's split of the route (D426), version 0 and no items for a run with\nnone, every run stored before included.",
         "properties": {
           "estimate": {
             "title": "Estimate",
@@ -2175,6 +2175,9 @@
             "title": "Status",
             "type": "string"
           },
+          "stints": {
+            "$ref": "#/components/schemas/StintsResource"
+          },
           "stops": {
             "items": {
               "$ref": "#/components/schemas/PlanStopResource"
@@ -2211,7 +2214,8 @@
           "provider_header",
           "estimate",
           "legs_new",
-          "legs_cached"
+          "legs_cached",
+          "stints"
         ],
         "title": "PlanRunDetailResource",
         "type": "object"
@@ -3002,6 +3006,77 @@
         "title": "ServedRegionBody",
         "type": "object"
       },
+      "StintResource": {
+        "description": "A stint (D426): the 0-based itinerary row it starts at (0 is the Start) and its name, null for \"Stint n\".",
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "starts_at": {
+            "title": "Starts At",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "starts_at",
+          "name"
+        ],
+        "title": "StintResource",
+        "type": "object"
+      },
+      "StintsChange": {
+        "description": "\"Save stints\" (D426): the version the dialog opened with and the stints, the first at the Start (0); an empty\nlist or a single unnamed stint saves none. Names are trimmed, a blank one is null; at most 60 characters.",
+        "properties": {
+          "expected_version": {
+            "minimum": 0.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StintResource"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "expected_version",
+          "items"
+        ],
+        "title": "StintsChange",
+        "type": "object"
+      },
+      "StintsResource": {
+        "description": "A run's stints (D426): `version` counts the saves (0 for none ever saved), `items` in itinerary order, `[]` for\nnone (the whole route is one stint).",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StintResource"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "items"
+        ],
+        "title": "StintsResource",
+        "type": "object"
+      },
       "TotalsResource": {
         "description": "The plan's road, off-road and total driving (FR-6.2), in km and seconds, unrounded: rounding is the web's.\n`stop_s` is the time spent at the places (D392), included in `total_s`; 0 on a run stored before visits.",
         "properties": {
@@ -3583,6 +3658,66 @@
           }
         },
         "summary": "Plan Run Geometry"
+      }
+    },
+    "/api/plan-runs/{plan_run_id}/stints": {
+      "put": {
+        "description": "\"Save stints\" (D426): the stints saved, normalised, at the next version. No revision raise, no job, no\nroad looked up. 404 `not_found` for an unknown run; 422 `validation_error` with the rule's sentence (D427):\n\"The first stint starts at the Start\", \"Stints must follow the order of the route\", \"A stint must start at a\nstop of this route\", \"The first stint needs a stop after the Start\" or \"A stint name can be at most 60\ncharacters\".",
+        "operationId": "save_plan_run_stints_api_plan_runs__plan_run_id__stints_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_run_id",
+            "required": true,
+            "schema": {
+              "title": "Plan Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StintsChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StintsResource"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Save Plan Run Stints"
       }
     },
     "/api/projects": {
