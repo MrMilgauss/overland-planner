@@ -494,6 +494,23 @@ test("The dialog offers no new stint right after the Start", async ({
     expect(block.x + block.width).toBeLessThanOrEqual(AT_PHONE.width);
   }
   await noSidewaysScroll(page);
+  // And with a cut, every control of the dialog (the ✕ join back included) is at least 44 px tall, still at 390 px
+  await cuts.first().click();
+  await expect(
+    dialog.getByRole("button", { name: "Join back stint 2" }),
+  ).toBeVisible();
+  const controls = dialog.locator("button, input");
+  expect(await controls.count()).toBeGreaterThan(5);
+  const short: string[] = [];
+  for (const control of await controls.all()) {
+    const label =
+      (await control.getAttribute("aria-label")) ??
+      (await control.textContent());
+    const height = (await control.boundingBox())!.height;
+    if (height < 44) short.push(`${label}: ${height} px`);
+  }
+  expect(short).toEqual([]);
+  await noSidewaysScroll(page);
   await dialog.getByRole("button", { name: "Cancel" }).click();
 });
 
