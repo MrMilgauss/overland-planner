@@ -518,3 +518,33 @@ The figures the scenarios rely on were computed with the test's own oracles over
 No case is `IMPORT_ERROR`, `FIXTURE_BROKEN`, `SETUP_FAILURE`, `WRONG_ASSERTION` or `OBSERVABLE_NOT_AT_PORT`; none is ALREADY_GREEN (07-1, 07-4, 07-6 and 08-7 hold their first Thens today and end on a check that cannot pass before DELIVER). Several fail in a Given that needs the new routes (the item PATCH fields, the details, the trip's import rules): the Given is the slice's own behaviour, so the failure is the missing functionality, as slice 05's #7. The 15 `@ui` scenarios are `test.fixme` in `tests/e2e/gpx-import.spec.ts` (8) and `tests/e2e/input-hygiene.spec.ts` (7); prettier clean; not run here (Playwright is left to CI job 7: the Mac's disk is too small).
 
 Markers: `solver_child` on the 16 scenarios that plan (07: 6, the outline counted once; 08: 9; 09: 1). Lint: `ruff check`, `ruff format --check` clean on every file added or edited.
+
+## Slice stints (`slice-stints-split-into-stints.feature`), DISTILL D430-D436, 2026-12-02
+
+Host: dev-mac (macOS arm64, Python 3.12). Steps: `steps/stints_steps.py` (new). Binding `test_slice_stints.py` (new). Small shared edits: the acceptance `conftest.py` (registers the module), the policy (W7; W4 and the spy row extended). The feature keeps `@slice-stints @pending`. No RED scaffold: nothing under `src/`, `migrations/` or `web/src` changed; the PUT route answers 404 and the run detail has no `stints`.
+
+```
+uv run pytest tests/acceptance/overland_route_planner_mvp/test_slice_stints.py -q -p no:cacheprovider
+  -> 23 skipped (pending: slice_stints not enabled yet)
+uv run pytest .../test_slice_stints.py --run-pending=slice-stints -q -p no:cacheprovider
+  -> 23 failed, 0 passed, 0 errors, about 20 s; exception class of every failure: AssertionError (23)
+uv run pytest --collect-only -q -> 2225 tests collected, 0 errors; uv run pytest tests/ci -q -m "not heavy_property" -> 116 passed
+```
+
+Every Given that plans passes first: the owner's order (Casa Marco, Torino, Briancon, Lago del Moncenisio, Via del Sale, Casa Marco, Torino) on the scripted road map, the failed plan on "Isola del Giglio", the retrace of slice 03b and the W7 route without per-stop times. The Thens were also run once against a throwaway stand-in of DESIGN D426/D427 (a middleware in the scratchpad, not committed): 23 passed; with four rules broken (no trim, a single unnamed stint kept, a cut after the Start accepted, a past route editable) 5 failed on the expected assertion.
+
+| # | Scenario | Class | Where it fails and why |
+|---|---|---|---|
+| S-1 | Marco cuts his route into stints without changing the order | MISSING_FUNCTIONALITY | Then: "the route shows no stints at all (the run detail has no `stints`, D426)"; the PUT answered 404 |
+| S-2, 3, 4 | Names a stint; a name of only spaces; a name over 60 characters | MISSING_FUNCTIONALITY | Given "Marco has started a new stint": the PUT answers 404 `not_found` |
+| S-5, 6, 7 | A single stop; the way back from a trail; one named stint for the whole route | MISSING_FUNCTIONALITY | Then: the run detail has no `stints` |
+| S-8, 10, 11a, 11b, 12, 13 | Join back; Out of date keeps them; planning again (2); a past route keeps them; a past route cannot be changed | MISSING_FUNCTIONALITY | Given "Marco has started a new stint": the PUT answers 404 |
+| S-9 | Changing stints does not make the route Out of date and looks up no road | MISSING_FUNCTIONALITY | Then "the route has ...": no `stints` (the later Thens hold today, on purpose after it) |
+| S-14 | Stints saved after the route was planned again are refused | MISSING_FUNCTIONALITY | told "Not found", not "A newer route exists. ..." |
+| S-15 | Stints changed from another screen are not overwritten | MISSING_FUNCTIONALITY | Given "Giulia has since started a new stint": the PUT answers 404 |
+| S-16 | The route before a failed plan can still be split | MISSING_FUNCTIONALITY | run #2 fails as it should (unreachable island); Then: no `stints` |
+| S-17 | A failed plan cannot be split | MISSING_FUNCTIONALITY | told "Not found", not "This plan run has no route to split" |
+| S-18 | A route stored before per-stop times can still be split | MISSING_FUNCTIONALITY | the W7 Given passes (no `cumulative_s`); Then: no `stints` |
+| S-19a..d | A split the dialog cannot make is refused (4) | MISSING_FUNCTIONALITY | told "Not found", not the rule's sentence |
+
+No case is `IMPORT_ERROR`, `FIXTURE_BROKEN`, `SETUP_FAILURE`, `WRONG_ASSERTION` or `OBSERVABLE_NOT_AT_PORT`; none is ALREADY_GREEN. The 15 `@ui` scenarios are `test.fixme` in `tests/e2e/stints.spec.ts`; prettier clean; not run here (Playwright is left to CI job 7: the Mac's disk is too small). Markers: `solver_child` on all 23 (each plans). Lint: `ruff check`, `ruff format --check` clean on every Python file added or edited.

@@ -7656,6 +7656,67 @@ Summary: **64 scenarios** (4 outlines: 12 examples). Slice 07: 35 (27 bound, 34 
 
 DoD (slices 07 and 08): (1) the 48 bound pytest scenarios (57 tests) and the 15 Playwright tests GREEN, the feature `@pending` tags gone (S7 keeps its `@slice-06b @pending`), the two flags in PENDING_FLAGS, no `test.fixme` left in the two specs; (2) the DESIGN step-plan unit, property and integration tests GREEN (elevation property, parser probes, backfill idempotency, crash test, writer-lock race, tampered visit), golden pin and order unchanged; (3) "The map follows a reversed track" GREEN in slice 09; (4) mutation >= 80 % on the modified Python files; (5) the owner's dogfood on his own files (never in the repo): every track imports with no hand cleaning and no false gap warning at 5 km.
 
+## Wave: DISTILL / [REF] Stints scenarios (2026-12-02)
+
+Executable SSOT: `tests/acceptance/overland_route_planner_mvp/slice-stints-split-into-stints.feature` (`@slice-stints @pending`, new); every scenario traced by `@US-32` or `@US-33` and the decision it checks (`@D418`-`@D428`, `@D391`, `@HC-4`, `@US-17`). Inputs read: the brief `slices/slice-stints.md`, "Stints gap check and stories" (DISCUSS, as revised to sketch v5), "Stints" (DESIGN, with its step plan 17-01 to 17-05), D417-D429 (D423 the owner's sketch, D427 with the orchestrator ruling: no "+ Start new stint here" right after the Start), the slices 07/08 DISTILL files (334267b) as the model, `plan_run_repository.py`, `tables.py`, `retrace_steps.py`, `known_roads_steps.py`, `routing_fakes.py`, `tests/ci/test_ci_workflow.py` and the policy (inherited; W7 added, W4 and the spy row extended). No stints DEVOPS section (no new service or setting; migration 0013 runs at start-up).
+
+**Reconciliation (DISCUSS vs DESIGN vs owner decisions): passed, 0 contradictions.** DISCUSS text superseded by sketch v5 (the "drive" and "driving so far" figures, a driving figure per stint) is read as superseded (D418, D423). DESIGN open question 1 is closed by the D427 ruling: the sketch drew a "+ Start new stint here" right after the Start; it is not offered, and the API refuses that cut.
+
+Summary: **34 scenarios** (2 outlines: 6 examples), **38 cases**. Bound at the planner: 19 scenarios, 23 tests (`test_slice_stints.py`); `@ui`: 15 (`tests/e2e/stints.spec.ts`, `test.fixme`). Per story: US-32 6 `@ui` (none bound, D431); US-33 19 bound (23 tests) + 9 `@ui`. Error/edge (`@error`, `@edge`): 20 of 34 = 59 % (bound: 14 of 19 scenarios, 18 of 23 tests). `@driving_port` 2, `@real-io @adapter-integration` 1, `@technical` 1, `@phone` 2. No walking skeleton (brownfield), no Tier B, no `@property` (D436).
+
+| Scenario | Story | Tags | Checked by |
+|---|---|---|---|
+| Each stop shows its time and the total | US-32 | @FR-10.2 @D418 @ui | stints.spec.ts (`test.fixme`) |
+| A visit counts in its stop and in the total | US-32 | @FR-10.2 @D418 @ui | stints.spec.ts (`test.fixme`) |
+| A trail's time is the road to it and the trail itself | US-32 | @FR-10.2 @D418 @ui | stints.spec.ts (`test.fixme`) |
+| The End's total is the route's total | US-32 | @FR-10.2 @D418 @ui | stints.spec.ts (`test.fixme`) |
+| A route planned before per-stop times shows what it has | US-32 | @D427 @edge @ui | stints.spec.ts (`test.fixme`, W4) |
+| On a phone the figures sit under the stop's name | US-32 | @D418 @phone @edge @ui | stints.spec.ts (`test.fixme`) |
+| Marco cuts his route into stints without changing the order | US-33 | @FR-10.2 @D419 @D426 @driving_port | test_slice_stints.py, stints_steps.py |
+| Marco names a stint | US-33 | @D419 | test_slice_stints.py, stints_steps.py |
+| A name of only spaces reads as the default name | US-33 | @D427 @edge | test_slice_stints.py, stints_steps.py |
+| A stint name longer than 60 characters is refused | US-33 | @D427 @error | test_slice_stints.py, stints_steps.py |
+| A stint can hold a single stop | US-33 | @D419 @edge | test_slice_stints.py, stints_steps.py |
+| A stint can begin on the way back from a trail | US-33 | @HC-1 @D427 @edge | test_slice_stints.py, stints_steps.py |
+| Naming the whole route without cutting it keeps one stint | US-33 | @D427 @edge | test_slice_stints.py, stints_steps.py |
+| Marco joins two stints back | US-33 | @D427 | test_slice_stints.py, stints_steps.py |
+| Changing stints does not make the route Out of date and looks up no road | US-33 | @HC-4 @D391 @D420 @driving_port | test_slice_stints.py, stints_steps.py |
+| A route that becomes Out of date keeps its stints until it is planned again | US-33 | @D420 @D423 @edge | test_slice_stints.py, stints_steps.py |
+| Planning again starts with no stints (nothing changed; a visit set) | US-33 | @HC-4 @D420 @D425 @edge | test_slice_stints.py, stints_steps.py |
+| A past route keeps its stints | US-33 | @US-17 @D420 @D425 @real-io @adapter-integration | test_slice_stints.py, stints_steps.py |
+| The stints of a past route cannot be changed | US-33 | @D427 @error | test_slice_stints.py, stints_steps.py |
+| Stints saved after the route was planned again are refused | US-33 | @D427 @error @edge | test_slice_stints.py, stints_steps.py |
+| Stints changed from another screen are not overwritten | US-33 | @D426 @error @edge | test_slice_stints.py, stints_steps.py |
+| The route before a failed plan can still be split | US-33 | @D427 @edge | test_slice_stints.py, stints_steps.py |
+| A failed plan cannot be split | US-33 | @D426 @error | test_slice_stints.py, stints_steps.py |
+| A route stored before per-stop times can still be split | US-33 | @D427 @edge | test_slice_stints.py, stints_steps.py (W7) |
+| A split the dialog cannot make is refused (4 rules) | US-33 | @D426 @D427 @technical @error | test_slice_stints.py, stints_steps.py |
+| Each stint shows its own total, and the totals start again in each stint | US-33 | @D419 @D423 @ui | stints.spec.ts (`test.fixme`) |
+| A stint of a single stop shows that stop's time as its total | US-33 | @D419 @edge @ui | stints.spec.ts (`test.fixme`) |
+| The dialog shows the stops as the itinerary does and updates the totals while Marco edits | US-33 | @D421 @D423 @ui | stints.spec.ts (`test.fixme`) |
+| The dialog offers no new stint right after the Start | US-33 | @D427 @edge @ui | stints.spec.ts (`test.fixme`) |
+| Cancelling the dialog changes nothing | US-33 | @D421 @error @ui | stints.spec.ts (`test.fixme`) |
+| The button under the itinerary says whether the route has stints | US-33 | @D421 @ui | stints.spec.ts (`test.fixme`) |
+| Marco is told before planning again that his stints will be cleared | US-33 | @D420 @D423 @D428 @ui | stints.spec.ts (`test.fixme`) |
+| Stints changed from another screen are told inside the dialog | US-33 | @D426 @error @ui | stints.spec.ts (`test.fixme`) |
+| Giulia reads the stints on her phone | US-33 | @D423 @phone @ui | stints.spec.ts (`test.fixme`) |
+
+Story traceability: every acceptance criterion of the brief maps to a scenario of the same or a nearer name; the DISCUSS scenario "Each stint shows its own total ..." is `@ui` (its figures are the web's), its order and cut are bound in "Marco cuts his route into stints ...".
+
+**Bindings.** Every non-`@ui` scenario enters through the real app from the production composition root, in-process (`PlannerSession`, HTTP API), on the owner's example as the offline road map's script (D432), behind the real `CountingRoutingProvider` (D433). Shared steps reused, not copied (Pillar 2): "Marco plans the route", "the route is still up to date / out of date", 'he is told "..."' (slice 07), 'a plan of "..." retraces "..." (12.4 km)' (slice 03b); the chain 'Marco has started a new stint at "Via del Sale"' is the Given and When of the first scenario. Mandate 8: every save captures `STINTS_UNIVERSE` (slice 07's `TRAILS_UNIVERSE` + plan runs + each ready run's stints) before and after; the Thens assert its delta fail-closed (only the saved route's stints move; no revision, no Out of date, no new run).
+
+**PINs** (DISTILL spelling of DESIGN D426; DELIVER may change one with its code in the same commit and says so): run detail `stints` `{"version", "items": [{"starts_at", "name"}]}`; `PUT /api/plan-runs/{id}/stints` `{"expected_version", "items"}`; refusal `message`s exactly the DESIGN sentences; "the route" is the highest-numbered ready run; a stint's `name` null reads "Stint n".
+
+**Scaffolds:** none (as 07/08). Test code created: `steps/stints_steps.py`, `test_slice_stints.py`, `tests/e2e/stints.spec.ts`. Small edits: the acceptance `conftest.py` (registers the module), the policy (W7; W4 and the spy row). `tests/ci/test_ci_workflow.py` unchanged: PENDING_FLAGS gains `--run-pending=slice-stints` in DELIVER 17-05, with its enable check (as `test_slice_05_is_enabled_in_ci...`). Docs: `distill/red-classification.md`.
+
+**Not at acceptance level, on purpose (D435):** the figures' arithmetic (`StintLayout` Vitest, 17-03), the writer-lock race with a run stored between read and PUT inside one transaction (integration, 17-02; the acceptance one is sequential), 404 on an unknown run (HTTP test), cascade on project delete and migration 0013 round trip (integration), the log events (17-02).
+
+**Test placement:** `tests/acceptance/overland_route_planner_mvp/` (feature, `test_slice_stints.py`, `steps/stints_steps.py`), `tests/e2e/stints.spec.ts`, as 07 and 08. `uv run pytest` skips the 23; `--run-pending=slice-stints` runs 23 RED, all `AssertionError`. Marker `solver_child` on all 23.
+
+**Pre-requisites:** DESIGN's migration 0013, `Stints`, `RunStintsService`, PUT route and detail field, web components; CI job 2 (pytest, `solver_child`) and job 7 (Playwright); no new setting; no committed fixture file (the road map script is written in test code).
+
+DoD (slice stints): (1) the 19 bound scenarios (23 tests) and the 15 Playwright tests GREEN, the feature `@pending` gone, the flag in PENDING_FLAGS, no `test.fixme` left in `stints.spec.ts`; (2) the DESIGN step-plan unit, property and integration tests GREEN (cut rules, `StintLayout` property, race, memo hit, no revision); golden order and pin unchanged; (3) mutation >= 80 % on the modified Python files; (4) the owner's dogfood on his own Spanish trip (never in the repo): split and named in the app, no adding up by hand.
+
 ## Wave: DISTILL / [REF] Handoff to DELIVER
 
 - Default run `uv run pytest -q tests`: the walking skeleton fails RED, everything else is skipped. Enable 00b and 01a scenarios one at a time (remove `@pending`), or see them all RED with `--run-pending=slice-00b --run-pending=slice-01a`. Evidence: `distill/red-classification.md`.
@@ -7908,6 +7969,13 @@ DoD (slices 07 and 08): (1) the 48 bound pytest scenarios (57 tests) and the 15 
 | D427 | 2026-12-02 | Stints DESIGN; D420 | Which run can be edited, and the cut rules. | **Architect decision:** the highest-numbered ready run, also when Stale or shown as "Previous route" under a later Failed run, checked inside the writer-locked transaction (a run stored first makes the PUT 409); first stint at the Start, no cut right after the Start, starts strictly increasing within the itinerary, names at most 60 characters, blank = default, a single unnamed stint = none; "N stops" counts every itinerary row; runs without per-stop times can be split without figures. **Deviation from sketch v5 (orchestrator ruling, 2026-12-02):** the sketch drew "+ Start new stint here" between the Start and the first stop; it is not shown, because that stint would hold only the Start and no time. |
 | D428 | 2026-12-02 | Stints DESIGN; D423 | Web. | **Architect decision:** Itinerary figure block and stint headings, new `StintsDialog.svelte`, button under the itinerary, RouteCard "· N stints", "Your N stints will be cleared." beside both "Plan the route" buttons and "Re-optimise"; modal dialog with focus handling, 44 px controls, labelled name inputs, live region per stint total. |
 | D429 | 2026-12-02 | Stints DESIGN; observability | Log events. | **Architect decision:** `plan_run.stints.saved` and `plan_run.stints.refused`; stint names never logged. |
+| D430 | 2026-12-02 | Stints DISTILL; D423, D427; slices 07/08 DISTILL (D403-D410) | How the stints scenarios are written and where they live. | **Acceptance designer decision (DISTILL):** one feature `slice-stints-split-into-stints.feature` (`@slice-stints @pending`, flag `--run-pending=slice-stints`), restated to sketch v5 and the D427 ruling in the project's words ("Out of date", "plans the route", no run numbers); bound scenarios in `test_slice_stints.py` + `steps/stints_steps.py`, `@ui` ones as `test.fixme` in `tests/e2e/stints.spec.ts`, as 07/08. 34 scenarios, 38 cases, 59 % error/edge. |
+| D431 | 2026-12-02 | US-32; D424 | The per-stop figures are worked out by the web from what each run already stores, so at the planner the US-32 scenarios would pass today. | **Acceptance designer decision (DISTILL):** all 6 US-32 scenarios, and every US-33 figure ("stint total", "N stops"), are `@ui`; their arithmetic is DELIVER's `StintLayout` Vitest (17-03). The bound scenarios check the stored stints, the order and the refusals. |
+| D432 | 2026-12-02 | D380, D198; brief "Production-like data" | The owner's example needs exact drive times. | **Acceptance designer decision (DISTILL):** the persona trip "Alpi Occidentali giugno 2027" (Casa Marco, Torino; Briancon; Lago del Moncenisio; the synthetic "Via del Sale") on the offline road map's script written in test code: 3h00, 1h00, 1h30 to the trail, 2h00 home, every other road 20h00, so the best order is the owner's; Marco's own 6h30 on the trail; no road reaches "Isola del Giglio" (the failed plan). No committed fixture; the owner's files never enter the repo. |
+| D433 | 2026-12-02 | D420, D426; slice 05 spy (D365) | How "editing stints looks up no road and plans nothing" is observed. | **Acceptance designer decision (DISTILL):** the scripted road map sits behind the real `CountingRoutingProvider`; a save marks it, and the Then reads no road asked and the plan runs unchanged; `STINTS_UNIVERSE` = slice 07's `TRAILS_UNIVERSE` + plan runs + each ready run's stints, fail-closed. |
+| D434 | 2026-12-02 | D427; policy W4, W5 | "A route stored before per-stop times" cannot be planned by this planner. | **Acceptance designer decision (DISTILL):** waiver W7: a real run whose stored stops lose `leg_s`, `offroad_s`, `cumulative_s`, `cumulative_km`, `track_km`, `visit_s` by one SQL `UPDATE` with the planner stopped (names read from `tables.py`), as W5; in the browser the same through W4, which also gives the owner's figures on CI's offline road map. |
+| D435 | 2026-12-02 | D426, D427; DESIGN "What tests cover what" | Which refusals and edges are acceptance scenarios. | **Acceptance designer decision (DISTILL):** added to the DISCUSS scenarios: blank name, 61 characters, one named stint kept, a cut on the way back from a trail, a past route refused (409 `stints_not_latest`), a save after a new plan (the race, one step after the other), a stale version (409 `stints_changed`), the route before a failed plan editable, a failed plan refused (422), a route without per-stop times, and the four cut rules as one `@technical` outline. The writer-lock race inside one transaction, 404, cascade, migration and log events stay integration and HTTP tests (17-02). |
+| D436 | 2026-12-02 | Mandates 7, 10; e2e button counts | Tier B, properties, scaffolds and the e2e risks. | **Acceptance designer decision (DISTILL):** no Tier B and no `@property` (short chains over one trip; the cut-rule property is DELIVER's unit test 17-01); no scaffolds (the PUT answers 404, the detail has no `stints`). The spec header tells DELIVER which counts other specs keep: one `button.primary` (trip-workflow.spec.ts:180, ui-foundation.spec.ts:397), no button named /^Add/ (trip-workflow.spec.ts:451; no two "Add" buttons ever visible), trip rows unchanged (trip-workflow.spec.ts:292-293). |
 
 ## Wave: DELIVER / [REF] Demo Evidence
 
