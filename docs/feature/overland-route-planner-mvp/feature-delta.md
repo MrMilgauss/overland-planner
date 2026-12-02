@@ -4152,6 +4152,208 @@ Written by nw-solution-architect for the orchestrator. Slices 07 and 08 are deli
   - **Loop label:** computed on read from the entry-to-exit distance instead of a stored `is_loop`, so a changed distance relabels existing tracks. This departs from brief section 9.
   - **Merge:** re-reads the kept original in file order and replaces the segment items.
 
+## Wave: DISCUSS / [REF] Stints gap check and stories (2026-12-02)
+
+Written by nw-product-owner for the orchestrator (D325, D327). It was rewritten the same day after the owner turned down automatic day-splitting. Inputs, read on 2026-12-02: REQUIREMENTS FR-10.1-10.4, HC-3, HC-4 and HC-5; decisions D325-D327, D343, D375, D389-D394 and D416; the persona and jobs files; and the code below. Brief: `slices/slice-stints.md`.
+
+The owner's words (2026-12-02, verbatim): "After the plan, I get a sorted list of POI + tracks. I should say how much time it took up to there. Imagine: POI 1: 3hours drive, total 3hours, POI 2: 1 hours drive, total 4hours, POI 3: 8 hours drive, total 12hours. Then I can create stints and allocate, keeping the order the POIs or tracks to stints. Like this, I can fill up a stint however I want. You don't do this job. I do it. Imagine a 200 hours total time trip. I can split this into 10 stints, if it makes sense to me, or in 2 stints because maybe the 200hours comes from 2 big offroad track with outdoor camping."
+
+- **Owner answers (2026-12-02), as revised by the owner's approved sketch the same day (v5, D423).**
+  - Each stop of the itinerary shows two figures on the right: "total" in bold (drives plus visits, counted from the first stop of its stint, so from the Start while there are no stints) and below it "this stop" (the road into the stop, a trail's own or estimated time, and any visit at the stop). The Start shows no figures. Visit time counts in both. *Revised (D423): the earlier "drive" figure did not hold the visit, and the "driving so far" beside the total is dropped.*
+  - Marco splits the planned order into stints by hand. A stint is a run of stops next to each other, and stints never change the order. The planner never splits a route by itself. There is no daily limit, no start-of-day time, no overnight places and no over-limit warning.
+  - Each stint shows its own total (driving plus visits). A stint can have a name; by default it is "Stint 1", "Stint 2" and so on. *Revised (D423): no driving time per stint.*
+  - Planning again clears the stints (the owner chose "Cleared"). Stints belong to the plan run they were made on, and a new plan starts with none. Past runs are never rewritten (HC-3).
+  - Per-stint GPX export (FR-10.4) stays in slice 11.
+- **Stories:** US-32 (0.4 d) and US-33 (1.0 d). The highest earlier id is US-31. JTBD: J-01. Persona: Marco on the laptop; Giulia reads the stints on the 390 px phone. Scope check: PASS (2 stories, planning and web, 1.4 d).
+- **Owner UI constraints (binding):**
+  - Trip rows stay one line high (D343).
+  - Adding stays in the Add dialog (D375).
+  - The itinerary stays the hero.
+  - No jargon.
+
+**What is already built, and what is not (file evidence).**
+
+| Item | State | Evidence |
+|---|---|---|
+| Time from the previous stop | Done in the run, partly shown | the road into a stop is `leg_s`; a trail adds `offroad_s` (`plan_run.py:154-156`). The trail time is Marco's own or the estimate (`:218-223`, D392); a retrace is its own row, timed by its length (`:130-148`, D401). The itinerary shows road and trail times on separate lines (`Itinerary.svelte:99-110`), not one "drive" figure |
+| Running total from the Start | Done in the run, hidden | `cumulative_s` (`plan_run.py:84-85, 158-161`) counts road, off-road and visits (`:246-248`). It appears only in the step's hover title (`Itinerary.svelte:49-56`), so a phone never shows it. There is no running driving time without visits |
+| Visit time | Done | `visit_of` (`plan_run.py:233-239`), 0 at the Start and End; shown on the step (`Itinerary.svelte:86-88`); the totals' `stop_s` (`plan_run.py:175, 186`), "The total includes stops" (`RouteCard.svelte:95-96`) |
+| A run stored before per-stop times | Shows what it has | `Itinerary.svelte:39-42`: `leg_s`/`cumulative_s` are null before 05-07 |
+| Stints | To build | nothing in the run or on screen. `plan_runs` stores the itinerary, totals, report and inputs as JSON (`tables.py:103-127`) and is never updated after it is stored |
+| Order is the solver's alone | Done | `tests/golden/test_golden_order.py`; stints never touch it |
+| Out of date rule | Done | the revision is raised only by what the plan uses (`project.py:143-145`, D391); a run is Stale when its revision is not the project's (`plan_run.py:51-53`) |
+| Every plan is a new run, a memo hit included | Done | `plan_request_job.py:61-66, 270-279` (HC-4) |
+| Result step layout | Done | `PlanPanel.svelte:456-476`: RouteCard, then Itinerary (an `<ol>` of 44 px step buttons linked to the map, `Itinerary.svelte:71-115`), then Warnings and details |
+
+**Words used (revised by the approved sketch, D423).**
+- A stop's **this stop** time is the road into it, plus for a trail the trail itself (Marco's own time or the estimate), plus any visit at the stop. A "Back the same way" row has its own. The Start has none.
+- A stop's **total** is all the "this stop" times from the first stop of its stint to this stop. With no stints the whole route is one stint, so the total runs from the Start and is the existing `cumulative_s`; the End's total is the route total. There is no "driving so far" (dropped, D423).
+- A **stint** is a run of stops next to each other, from one cut to the next. The Start is always in the first stint and the End in the last.
+
+**Sketch approved by the owner (2026-12-02, v5, <https://claude.ai/artifact/T8QMW5ZmqiydBk59pRh5uq>, D423), in text: the owner's example with Start and End added, cut after Lago del Moncenisio, the first stint named.**
+
+```
+Your route  . . .  total 14h00 . 2 stints
+Alps run                        3 stops . stint total 4h00
+  S  Casa Marco, Torino
+  1  Briancon             Place               total 3h00
+                                          this stop 3h00
+  2  Lago del Moncenisio  Place               total 4h00
+                                          this stop 1h00
+Stint 2                         2 stops . stint total 10h00
+  3  Via del Sale         Trail               total 8h00
+                                          this stop 8h00
+  E  Casa Marco, Torino                       total 10h00
+                                          this stop 2h00
+[Edit stints]
+
+Out of date:  [Plan the route]  Your 2 stints will be cleared.
+```
+
+The "Split into stints" dialog shows the same stop cards (never a two-column table), "+ Start new stint here" between two stops, "New stint starts here · ✕ join back" on a cut, and per stint a name input (placeholder "Stint 1", "Stint 2"...) and "stint total Xh", updated live; Cancel / "Save stints".
+
+### US-32: I see how long it takes to reach each stop
+
+- **job_id:** J-01. Covers FR-10.2 as amended (D417). Revised to the approved sketch (D423).
+- **Problem:** Marco Ferri has planned a long trip from Torino. He wants to cut it into stints, so he must know how many hours each stop adds and how many hours have passed by then. Today the itinerary shows road and trail times on separate lines. The running total appears only on mouse hover, so Giulia's phone never shows it.
+- **Elevator pitch:**
+  - Before: separate road and trail lines, with no running total.
+  - After: Marco plans the route, and each stop of the itinerary reads, for example, "Lago del Moncenisio ... **total 4h00**, this stop 1h00".
+  - Decision enabled: where it makes sense to him to cut the trip into stints.
+- **Domain examples:**
+  1. The owner's example: Briancon this stop 3h00, total 3h00; Lago del Moncenisio this stop 1h00, total 4h00; Via del Sale this stop 8h00, total 12h00.
+  2. With a 1h00 visit at Briancon, Briancon reads this stop 4h00, total 4h00, and Lago del Moncenisio total 5h00.
+  3. A route planned before per-stop times shows only what it stored.
+
+```gherkin
+Scenario: Each stop shows its time and the total
+  Given the route of "Alpi Occidentali giugno 2027" goes from "Casa Marco, Torino" to "Briancon" in 3h00, then to "Lago del Moncenisio" in 1h00, then drives "Via del Sale" in 8h00 including the road to it, then home in 2h00
+  When Marco plans the route
+  Then the itinerary shows "Briancon" this stop 3h00 total 3h00, "Lago del Moncenisio" this stop 1h00 total 4h00, "Via del Sale" this stop 8h00 total 12h00 and "Casa Marco, Torino" this stop 2h00 total 14h00
+  And the Start shows no figures
+
+Scenario: A visit counts in its stop and in the total
+  Given Marco has set a visit of 1h00 at "Briancon"
+  When Marco plans the route
+  Then "Briancon" shows this stop 4h00 and total 4h00
+  And "Lago del Moncenisio" shows total 5h00
+
+Scenario: A trail's time is the road to it and the trail itself
+  Given the road to "Via del Sale" takes 1h30 and Marco has set its own time to 6h30
+  When Marco plans the route
+  Then "Via del Sale" shows this stop 8h00
+
+Scenario: The End's total is the route's total
+  When Marco plans the route
+  Then the End's total equals the total time on the route card
+
+Scenario: A route planned before per-stop times shows what it has
+  Given a route stored before the per-stop times
+  Then its itinerary shows its stops with no figures, and no error
+```
+
+- **Acceptance criteria:**
+  - Each scenario above passes.
+  - The figures are visible on the step itself, not only on hover; on a 390 px phone they wrap under the name, without sideways scrolling.
+  - The existing lines (visit, road and trail times, "set by you", Unconfirmed) stay.
+  - Steps still select the stop on the map.
+- **Outcome KPI:** Marco never adds up stop times by hand (0 manual sums in the dogfood check; baseline: every trip).
+- **Technical notes:** the figures come from what the run already stores (`leg_s`, `offroad_s`, `visit_s`, `cumulative_s`). Nothing changes the order.
+
+### US-33: I split my planned route into stints myself
+
+- **job_id:** J-01. Covers FR-10.2 as amended (D417). Depends on US-32. Revised to the approved sketch (D423).
+- **Problem:** Marco's trips run to 200 hours. Only he knows whether that makes 10 stints, or 2 because two big off-road trails come with nights camping outdoors (D325: "I cannot have 80+ hours of driving in a single stint"). Today he can only cut the trip on paper, and he must do it again after every plan.
+- **Elevator pitch:**
+  - Before: one list of stops.
+  - After: Marco presses "Split into stints" under the itinerary, presses "+ Start new stint here" after "Lago del Moncenisio", names the first stint "Alps run" and saves. The itinerary then shows "Alps run . 3 stops . stint total 4h00" and "Stint 2 . 2 stops . stint total 10h00", and the totals on the stops of Stint 2 start again from 0.
+  - Decision enabled: how many stints the trip needs, and what to book at each cut.
+- **Domain examples:**
+  1. The 14h00 trip cut after Lago del Moncenisio gives 4h00 and 10h00; "Via del Sale" then reads total 8h00.
+  2. A 200-hour trip cut into 2 stints at its two long trails.
+  3. A stint holding only "Via del Sale" (stint total 8h00).
+
+```gherkin
+Scenario: Marco cuts his route into stints without changing the order
+  Given the route of "Alpi Occidentali giugno 2027" is planned
+  When Marco starts a new stint at "Via del Sale"
+  Then the itinerary shows "Stint 1" from "Casa Marco, Torino" to "Lago del Moncenisio" and "Stint 2" from "Via del Sale" to "Casa Marco, Torino"
+  And the stops are in the same order as before
+
+Scenario: Each stint shows its own total, and the totals start again in each stint
+  Given Marco has set a visit of 1h00 at "Briancon" and planned the route
+  When Marco starts a new stint at "Via del Sale"
+  Then "Stint 1" shows stint total 5h00 and "Stint 2" shows stint total 10h00
+  And "Via del Sale" shows total 8h00 and the End shows total 10h00
+
+Scenario: Marco names a stint
+  When Marco names the first stint "Alps run"
+  Then the itinerary shows "Alps run" and the next one still reads "Stint 2"
+
+Scenario: A stint can hold a single stop
+  When Marco starts a new stint at "Via del Sale" and another at the End
+  Then the itinerary shows a stint holding only "Via del Sale", with stint total 8h00
+
+Scenario: Marco joins two stints back
+  Given the route is split into 2 stints
+  When Marco joins them back and saves
+  Then the itinerary shows no stint headings and the End's total is the route's total
+
+Scenario: Changing stints does not make the route Out of date
+  Given the route is up to date
+  When Marco starts a new stint at "Lago del Moncenisio"
+  Then the route is still up to date
+
+Scenario: Marco is told before planning again that his stints will be cleared
+  Given Marco has split the route into 2 stints
+  When the route becomes Out of date
+  Then it still shows its 2 stints
+  And beside "Plan the route" it reads "Your 2 stints will be cleared."
+
+Scenario: Planning again starts with no stints
+  Given Marco has split the route into 2 stints
+  When Marco plans the route again with nothing changed
+  Then the new route has no stints
+
+Scenario: A past route keeps its stints
+  Given Marco split a route into 2 stints and then planned the route again
+  When Marco opens the earlier route
+  Then it still shows its 2 stints
+```
+
+- **Acceptance criteria:**
+  - Each scenario above passes.
+  - The Start is always in the first stint and the End in the last.
+  - The button reads "Split into stints" when the route has none and "Edit stints" when it has some; the route card adds "· N stints".
+  - The dialog shows the stops as the itinerary does (total in bold, "this stop" below), never as a two-column table; totals update while Marco edits; Cancel changes nothing.
+  - No confirmation is asked before planning again.
+  - Only the latest route's stints can be changed.
+  - Trip rows do not change (D343).
+  - Giulia sees the stints on a 390 px phone.
+- **Outcome KPI:** on the owner's dogfood trip, Marco splits it into stints in the app and does no splitting on paper (baseline: all of it on paper).
+- **Technical notes:** stints are stored with the run they were made on. They are not a plan input: no revision raise, no fingerprint input, no solver run.
+
+**Open points for DESIGN (recommendations; none needs the owner except the sketch).**
+
+1. **Where a cut is made.** The cut is made in the itinerary, never in the trip list, so trip rows do not change. Settled by the approved sketch (D423): a "Split into stints" / "Edit stints" button under the itinerary opens the "Split into stints" dialog, with "+ Start new stint here" between two stops and a name input per stint. Save applies; Cancel changes nothing. The itinerary then shows stint headings, read-only. This keeps the step buttons as map links and works on a phone. (The alternative, "Cut here" controls in the itinerary in an edit mode, was not chosen.)
+2. **Out of date.** No. Stints are a view of the run, not a plan input: no revision raise and no fingerprint input (D391 holds).
+3. **Storage.** Stints are stored with the run (cut positions and names) and can be changed only on the latest ready run. Once a newer run exists they are read-only, so a past run reads as it was (US-17 S4). A route stored before this slice has none.
+4. **Planning again with an identical order** (a memo hit). The stints are still cleared, as the owner said. Settled by the sketch (D423): no confirmation; while the route is Out of date it keeps its stints and "Your N stints will be cleared." stands beside "Plan the route".
+5. **Rules for cuts.** A stint can hold a single stop. The Start belongs to stint 1 and the End to the last stint, so no cut can come before the Start or after the End. A cut between a trail and its "Back the same way" row is allowed (a night at the trail's far end). An empty stint cannot exist. (DESIGN D427 adds: no cut right after the Start, since that stint would hold the Start alone and no time.)
+6. **Export.** The whole-trip GPX is unchanged in this slice; slice 11 reads the stored stints.
+
+**Decisions (proposed here; adopted in the decision table on 2026-12-02 as D417-D423, revised to the owner's approved sketch).**
+
+- D417 Owner decision: FR-10.1 and FR-10.3 dropped; FR-10.2 manual (Marco makes the stints, the planner never splits); REQUIREMENTS 5.10 amended.
+- D418 Per-stop figures: "total" (bold, restarting at each stint) and "this stop" (road in, trail time, visit); no driving so far; Start without figures.
+- D419 Stint rules: runs of stops next to each other, order unchanged, optional name (default "Stint n"), its own "stint total" (no driving figure), Start in the first stint, End in the last, a stint may hold one stop.
+- D420 Stints belong to their run; editable on the latest ready run only; no revision raise; every new plan, a memo hit included, starts with none; past runs keep theirs.
+- D421 The "Split into stints" dialog from a button under the itinerary; trip rows unchanged.
+- D422 Per-stint GPX export (FR-10.4) in slice 11.
+- D423 The owner approved sketch v5 with its specifics.
+
+**Ready check (self-assessed, no independent review).** On this text the 9 Definition of Ready items pass for US-32 and US-33: problem, persona, 3 examples, 5 and 9 scenarios (after the D423 revision), acceptance criteria from the scenarios, 0.4 d and 1.0 d, notes, dependencies (07/08 done) and KPIs. Peer review has not been run.
+
 ## Wave: DISCUSS / [WHY] jtbd-narrative
 
 No interview data exists. All jobs are derived from REQUIREMENTS.md and marked "requirements-doc derived, unvalidated". Direction integrity is the only constraint repeated across HC-1, HC-5, the optimization model and the acceptance tests, so J-02 ranks first (18). Planning the whole trip (J-01, 17) is the core purpose. Cheap iteration (J-03, 14) is unusually explicit for a single-user tool, which signals a strong habit of what-if planning. J-04 and J-05 tie at 13. Self-hosting (J-06, 8) is a strong constraint but causes little dissatisfaction once the planner runs.
@@ -5949,6 +6151,84 @@ Propose mode, application scope, written by nw-solution-architect for the orches
 
 **Review.** Run by the orchestrator after the first draft (D362 precedent); resolutions applied in place (D401).
 
+## Wave: DESIGN / [REF] Stints (2026-12-02)
+
+Propose mode, application scope, written by nw-solution-architect for the orchestrator. Inputs: the DISCUSS block "Stints gap check and stories" as revised to the owner's approved sketch v5 (D423, binding where they differ), the brief `slices/slice-stints.md`, REQUIREMENTS FR-6.1, FR-10 (amended), HC-3, HC-4, US-17 S4, ADR-006, ADR-018, and the code named below, read on 2026-12-02. Decisions D424-D429.
+
+**Style unchanged (D424).** Modular monolith, ports and adapters, OO. No new driven port and no new external dependency. New pure domain `domain/planning/stints.py`: a frozen value object `Stints` (an ordered tuple of `Stint(starts_at, name)`, `starts_at` the 0-based itinerary position of the stint's first row) built only through `Stints.for_itinerary(rows, stop_count)`, which validates and normalises (below) or answers a refusal with its sentence; `Stints.none()` is the empty value. New application service `application/planning/run_stints_service.py` `RunStintsService.save(plan_run_id, expected_version, rows)`. `PlanRunRepository` (port and SQLAlchemy adapter) gains `stints_of(plan_run_id)` and `save_stints(plan_run_id, stints, version)`; `PlanRunDetail` gains `stints` and `stints_version`. The plan job, the memo, the fingerprint, the solver, the guard and `PlanRun`/`PlanStop`/`Totals` are not touched.
+
+**Where the figures are computed (D424).** The web computes them, from what every stored run already answers: a row's "this stop" = `leg_s` + `offroad_s` + `visit_s` (each null read as 0); a row's "total" = its `cumulative_s` minus the `cumulative_s` of the last row before its stint (0 for the first stint), so with no stints it is the stored `cumulative_s` and the End's total is the route total as stored; a "stint total" = the total of its last row. Seconds are kept unrounded and rounded only for display by `durationText`, as the route card does. Why the web: the dialog must recompute totals live on every unsaved cut, so the web needs this arithmetic in any case; computing it on the server as well would be a second definition to keep equal. The server validates stints structurally only and never computes a figure. Rejected: per-stop "this stop" and in-stint totals in the API (a second definition, and the dialog still needs its own); storing figures with the stints (they would be derived data that could disagree with the run). The arithmetic lives in one TS class `StintLayout` (`web/src/lib/stintLayout.ts`): given the stops and the stints, it answers the groups (name or default, first and last row, stop count, stint total) and per row "this stop" and "total", or none when the run has no per-stop times. Itinerary and dialog both use it.
+
+**Rules for stints (D427).** `Stints.for_itinerary` refuses, each with 422 `validation_error` and its sentence:
+- the first stint does not start at the Start (`starts_at` 0): "The first stint starts at the Start";
+- positions not strictly increasing: "Stints must follow the order of the route";
+- a position beyond the last row: "A stint must start at a stop of this route";
+- a stint starting at row 1, which would leave the Start alone in a stint with no time: "The first stint needs a stop after the Start";
+- a name longer than 60 characters (after trimming): "A stint name can be at most 60 characters".
+A stint may start at any later row, the End and a "Back the same way" row included (a night at a trail's far end), so a stint may hold one row. Names are trimmed; blank is null and reads as the default "Stint n" (n = its position, whatever the others are called). Normalised: a single unnamed stint is stored as none (the whole route is one stint anyway); a single named stint is kept. The web dialog cannot produce a refused value; the sentences guard the API. "N stops" in a heading counts the stint's itinerary rows, the Start, the End and "Back the same way" rows included (each is a card on screen).
+
+**Storage (D425).** New table `plan_run_stints`, migration `0013_plan_run_stints.py` (revises 0012, batch mode, round trip in `test_alembic_round_trip.py`): `plan_run_id` text primary key, foreign key `plan_runs.id` on delete cascade; `stints` JSON not null (`[{"starts_at": 0, "name": "Alps run"}, {"starts_at": 3, "name": null}]`, `[]` = none); `version` integer not null (check > 0); `updated_at`. One row per run that has ever had stints saved; a run with no row reads none at version 0. Downgrade drops the table and loses every saved stint (stated; a rollback that must keep them restores the pre-migration copy, ADR-018).
+- Why a table and not a `stints` column on `plan_runs`: `plan_runs` is insert-only (the repository has `add` and no update; US-17 S4 "past runs immutable"; ADR-006); a column would make it the first updated run column and every later reader would have to know which columns may move. A separate table keeps everything the planner computed (stops, totals, report, consideration list) exactly as stored, and puts Marco's own annotation of the run beside it. Rejected also: stints on the project (they would outlive a re-plan, against the owner's "Cleared", and a past run could not keep its own); stints as a plan input (owner: never Out of date, never the solver).
+- Honest note on immutability: the latest ready run's stints change while it is the latest; nothing else of the run ever does. Once a newer ready run exists, its stints are frozen, so a past run reads as Marco last left it. HC-3 (the consideration list) is untouched: stints never add, drop, reorder or relabel an item. (DISCUSS cited HC-3 for "past runs keep their stints"; the rule that holds it is US-17 S4.)
+- Re-plan clears without a delete: every plan job inserts a new run and never a `plan_run_stints` row, so the new run, a memo hit or a Re-optimise included, has none; the old row stays with its old run.
+
+**HTTP (D426, under `/api`, same auth and error map).**
+- `GET /plan-runs/{plan_run_id}`: `PlanRunDetailResource` gains `stints: {"version": n, "items": [{"starts_at", "name"}]}` (version 0 and `[]` when none, for every run stored before too).
+- `PUT /plan-runs/{plan_run_id}/stints` with `{"expected_version": n, "items": [...]}` (the version the dialog opened with); an empty list or a single unnamed stint saves none. 200 with the saved `stints` (normalised, version n+1). Checks in this order, all inside one unit of work under the writer lock: 404 `not_found` (unknown run); 422 `run_has_no_route` "This plan run has no route to split" (a Failed run); 409 `stints_not_latest` "A newer route exists. Stints can be changed on the latest route only." (the run is not the highest-numbered ready run of its project); 409 `stints_changed` "The stints were changed elsewhere. Open them again." (stored version is not n); 422 `validation_error` with the rule's sentence. All or nothing. No revision raise, no job, no solver, no road looked up.
+- No other route changes. `PlanRunResource` (the list) is unchanged.
+
+**Concurrency and which runs (D427).**
+- The latest ready run is the project's highest-numbered run with status ready, the one Your route shows (`PlanPanel.svelte:194-204`), also when it is Out of date (Stale) and also when a later run Failed (it is shown as "Previous route" and stays editable: it is still the route Marco has).
+- A plan job stores its run in its own unit of work under the same writer lock. The PUT reads "highest-numbered ready run" inside its transaction, so either the stints commit first (and then belong to the run that becomes past, frozen) or the new run is stored first (and the PUT answers 409 `stints_not_latest`, nothing saved). Tested by a test that stores a run between the dialog's read and its PUT.
+- A plan job in progress does not refuse the PUT (it never reads stints); the web hides the itinerary while planning anyway.
+- Two tabs (Marco's laptop and Giulia's phone): the expected version makes the second Save answer `stints_changed`; the dialog shows the sentence and reloads the run.
+- A run stored before per-stop times (`cumulative_s` null): the itinerary shows no figures, as today; the dialog still splits and names, without totals ("stint total" not shown). A run stored before the itinerary (none known on the Pi) has no rows: no button.
+- Failed runs show no itinerary and no button; the API refuses them.
+
+**Web (D428; placement as the approved sketch, D423).**
+- `api.ts`: `PlanRunDetail.stints`, `saveStints(runId, expectedVersion, items)`.
+- `stintLayout.ts`: `StintLayout` as above; Vitest, including a property test (random cuts: the stint totals add up to the route total within 1 s; every row is in exactly one stint; order unchanged).
+- `Itinerary.svelte`: gains a `stints` prop. Each card gets a right-hand figure block: "total Xh" bold, "this stop Yh" below; none on the Start; none when the run has no per-stop times. Under 390 px the block wraps under the name (container query or flex-wrap, no sideways scroll). With stints, each stint is a group with a heading "{name} · N stops · stint total Xh"; numbering of the discs is unchanged (one numbering for the whole route). The cumulative km stays in the title.
+- `StintsDialog.svelte` (new, modal like `AddDialog`, D375): title "Split into stints"; the stops as read-only cards with the same figure block (never a table); between two rows a button "+ Start new stint here" (not between the Start and the first stop, D427); on a cut the line "New stint starts here · ✕ join back" (the ✕ is a button, accessible name "Join back stint {n}"); per stint a heading with a name `<input>` (label "Name of stint n", placeholder "Stint n") and "stint total Xh", live. Footer Cancel (calls nothing, discards) and "Save stints" (one PUT; on success the dialog closes and the page shows the answer; on a refusal the sentence shows in the dialog, `role="alert"`; on `stints_changed` or `stints_not_latest` the run is read again).
+- `PlanPanel.svelte`: under the Itinerary a button "Split into stints" (none) or "Edit stints" (some), for the ready run on show with stops; passes the stints to Itinerary and RouteCard. In the build phase, beside "Plan the route", the line "Your N stints will be cleared." when the ready run on show has stints (N = its stint count; "Your 1 stint will be cleared." for one).
+- `RouteCard.svelte`: "· N stints" after the total time when the run has stints; the same "will be cleared" line beside its "Plan the route" (Out of date). `RunDetails` "Re-optimise (ignore previous result)" shows it too, since it also starts a new run. No confirmation anywhere.
+- Accessibility: the dialog is a labelled modal (focus to the first control on open, Escape = Cancel, focus back to the button on close); every control at least 44 px; stint headings are real headings inside the itinerary's region; the figures are text in the card (read with it), not only colour or weight; totals that update live sit in a polite live region per stint heading in the dialog, so a screen reader hears "stint total 5h00" after a cut, not every card.
+
+**Log events (D429).** `plan_run.stints.saved` (project_id, plan_run_id, stints, version); `plan_run.stints.refused` (project_id, plan_run_id, code). Names are never logged.
+
+**Earned Trust.** Nothing new depends on the outside world: no new adapter, file, process or service. The database probe already refuses a schema below head, so a planner without 0013 does not start. The behaviours that matter are proven by tests: no revision raise, golden order and pin unchanged, a memo hit and a Re-optimise store no stints, the latest-run race.
+
+**What tests cover what.**
+- Domain unit (`tests/unit/domain/planning/test_stints.py`): each refusal and its sentence; trimming, blank name, single unnamed stint normalised to none, single named stint kept; a stint at the End; a cut between a trail and its "Back the same way" row; property test: any strictly increasing set of starts from 2 upward is accepted and round-trips.
+- Application and persistence (integration, temporary SQLite): save on the latest ready run; version conflict; `stints_not_latest` after a newer ready run, and the race (a run stored between read and PUT); a Failed latest run leaves the ready run editable; a Failed run refused; project revision unchanged and the route not Stale after a save; a memo-hit plan and a Re-optimise store no stints while the earlier run keeps its; deleting a project removes its stints (cascade); migration 0013 round trip.
+- HTTP: every code above, the detail's `stints` for a run with none.
+- Gates: golden order and golden pin unchanged; the plan job, fingerprint and guard files unchanged in the diff.
+- Web (Vitest): `StintLayout` (the owner's example 3/4/12/14h00, the 1h00 visit, the trail 1h30 + 6h30, totals restarting per stint, a single-row stint, null per-stop times); Itinerary figure block and headings; dialog (add and join a cut, no button after the Start, live totals, names and placeholders, Cancel calls nothing, Save sends one PUT, refusal shown); RouteCard "· N stints" and the "will be cleared" line in all three places.
+- Acceptance: the US-32 and US-33 scenarios (DISTILL restates); one e2e at 390 px on CI (the Mac has no room for e2e-local).
+
+**Step plan for DELIVER (roadmap phase 17).**
+- 17-01 Domain `Stints` with its rules and property test.
+- 17-02 Migration 0013, repository `stints_of`/`save_stints`, `PlanRunDetail.stints`, `RunStintsService` under the writer lock, PUT route and detail field, log events; integration tests incl. the race, memo hit and no-revision tests.
+- 17-03 Web A: `api.ts`, `StintLayout`, Itinerary figure block and stint headings (US-32 complete with no stints).
+- 17-04 Web B: `StintsDialog`, buttons, RouteCard count, "will be cleared" lines.
+- 17-05 Acceptance and CI: bind the DISTILL features, e2e 390 px, screenshots for the owner, docs.
+
+**Decisions D424-D429.**
+- D424 No new port; `Stints` value object, `RunStintsService`, repository methods; the web computes all figures (`StintLayout`), the server validates structure only.
+- D425 Table `plan_run_stints` (migration 0013), `plan_runs` stays insert-only; re-plan clears by never copying.
+- D426 `PUT /api/plan-runs/{id}/stints` with expected version; `stints` in the run detail; codes and sentences as listed.
+- D427 Latest ready run only (Stale or under a later Failed run included), checked under the writer lock; rules for cuts, including no cut right after the Start; "N stops" counts every row.
+- D428 Web as the approved sketch: figure block, stint headings, "Split into stints" dialog, "· N stints", "will be cleared" beside every plan-again action; accessibility as listed.
+- D429 Log events; names never logged.
+
+**Open questions for DISTILL.**
+1. Check against sketch v5 that it showed no "+ Start new stint here" between the Start and the first stop (D427 forbids that cut: a stint holding only the Start has no time). If the sketch showed one, the orchestrator decides; the domain rule is one line.
+2. "N stops" counts the Start, the End and "Back the same way" rows (D427); the scenarios state "3 stops" and "2 stops" for the owner's example on that basis.
+3. The scenarios' "Marco starts a new stint at X" means the cut is before X; DISTILL keeps that wording in the step language.
+4. The "will be cleared" line beside "Re-optimise" (D428) goes beyond the sketch's "next to Plan the route"; DISTILL may leave it to a unit test rather than a scenario.
+
+**Review.** Not run by the architect (no reviewer spawned in this run); the orchestrator may run it as for slices 07/08 (D362 precedent).
+
 ## Wave: DEVOPS / [REF] Decisions (D80-D102, D160-D179)
 
 D1-D79 are taken. D160-D179 were added by the final review gate (2026-11-02, `distill/review-gate-fixlist.md`; Forge F-01..F-31, UD-1, UD-3, OD-1, OD-9). User decisions of 2026-11-02 are tagged "User (2026-11-02 #n)".
@@ -7615,6 +7895,19 @@ DoD (slices 07 and 08): (1) the 48 bound pytest scenarios (57 tests) and the 15 
 | D414 | 2026-12-01 | Slices 07/08 refactor gate (91957dc, c75e1e2, 3507294) and adversarial review (nw-software-crafter-reviewer, verdict NEEDS_REVISION, 0 BLOCKER, 0 HIGH, 5 MEDIUM, 5 LOW) | The review found: D1 `included: null` excluded a trail; D2 a failed reload after a reverse left the details dialog stale or threw; D3 two `<trk>` of one file with the same name were stored under one name; D4 an unreadable (not missing) points file answered 500 on details and reverse; D5 a merged trail could take a name already in the trip; D6 two routes read their answer in a second unit of work; D7 the merge preview order was not total; D8 a do-nothing event log in production code; D9 the reverse docstring said error level; D10 the start-up backfill parsed a shared original once per track and could abort start-up on an unexpected error. The orchestrator verified D1, D3, D4 and D5 against the code before the fixes. | **Orchestrator decision:** all fixed test first (0edc7a7 backend D1 D3 D4 D5 D8 D9 D10, fa00846 web D2 D7) except D6, left on purpose: the answer views are built by `TrackDetailsService` with file reads, and moving them into the writing services would make an import cycle or a second copy, with file reads under the writer lock; the second read only ever sees committed data. The backfill is best effort: an unexpected error logs `track.backfill.failed` and start-up continues. Golden order and pin unchanged. |
 | D415 | 2026-12-01 | Slices 07/08 Pi gate screenshots on real Valhalla (ab3b74b deployed) | A trail recorded uphill read "climb +1,770 / -0 m" in the GPX result step and the details; at 390 px the trail details footer wrapped Save alone onto a second line at the left. The tags `slice-07` and `slice-08` were already on ab3b74b. | **Orchestrator decision under the gate authority:** both fixed test first (e3ddb81 climb text, 9da9f70 footer), CI green, deployed as 9da9f70, household byte-identical. The tags stay on ab3b74b (moving a tag is not authorized), as D375 stayed after `slice-05`. |
 | D416 | 2026-12-01 | Slices 07 and 08 close (D415 fixes deployed at `9da9f70`, CI green, household projects byte-identical across the gate) | The owner ran the cold-start check on the Pi, visit time and own duration included. | **Owner decision (2026-12-01):** implementation approved; slices 07 and 08 are closed. The tags `slice-07` and `slice-08` stay on `ab3b74b`; the D415 fixes and docs commits are on top. The D413 deviations are kept as built. Next: the stints slice (FR-10, D325), starting with the `cross-spawn` update of Dependabot alert #4. |
+| D417 | 2026-12-02 | REQUIREMENTS FR-10.1-10.4; D325; stints DISCUSS | The owner turned down automatic day-splitting: "You don't do this job. I do it." | **Owner decision (deviation from FR-10.1-10.3):** FR-10.1 (maximum driving time per day, start-of-day time) and FR-10.3 (overnight places) are dropped; FR-10.2 becomes manual: the itinerary shows per-stop times and Marco puts the stops into stints himself, keeping the order; the planner never splits a route and gives no over-limit warning. REQUIREMENTS 5.10 amended. |
+| D418 | 2026-12-02 | US-32; D392; D423 | Which per-stop figures the itinerary shows. | **Owner decision (sketch v5):** each stop card shows "total" in bold (drives plus visits from the first stop of its stint; from the Start while there are no stints, so the End's total is the route total) and "this stop" below it (road in, a trail's own or estimated time, any visit there); the Start shows none; on the card, not only on hover; under the name at 390 px. No "driving so far" (the DISCUSS proposal's "drive" and "driving so far" are superseded). |
+| D419 | 2026-12-02 | US-33; D423 | What a stint is. | **Owner decision:** a run of stops next to each other; the order never changes; an optional name (default "Stint n"); its own "stint total" (no driving figure); the Start in the first stint, the End in the last; a stint may hold one stop. |
+| D420 | 2026-12-02 | US-33; HC-4; US-17 S4; D391 | Stints and planning again. | **Owner decision:** stints belong to the run they were made on and can be edited on the latest ready run only; editing never raises the revision, never makes the route Out of date and never runs the solver; every new plan, a memo hit or a tiny edit included, starts with no stints; past runs keep theirs. |
+| D421 | 2026-12-02 | US-33; D343; D375 | Where stints are made. | **Owner decision (sketch v5):** a "Split into stints" / "Edit stints" button under the itinerary opens the "Split into stints" dialog; trip rows do not change. |
+| D422 | 2026-12-02 | FR-10.4; D326, D327 | Per-stint export. | **Owner decision:** per-stint GPX export and the per-stint hand-off stay in slice 11, which reads the stored stints. |
+| D423 | 2026-12-02 | Stints sketch v5 (<https://claude.ai/artifact/T8QMW5ZmqiydBk59pRh5uq>); supersedes the DISCUSS text where they differ | Owner review of the stints sketch. | **Owner decision: approved as shown.** Stop cards: "total Xh" bold, restarting at 0 at the first stop of each stint, "this stop Yh" below (visit included); existing lines stay. Dialog "Split into stints": the same stop cards (never a two-column table), "+ Start new stint here" between stops, "New stint starts here · ✕ join back", per-stint name input (placeholder "Stint n", empty = default) and "stint total Xh", live; Cancel / "Save stints". Itinerary heading per stint "{name} · N stops · stint total Xh" (no driving figure); route card "· N stints". Re-plan clears stints without confirmation; while Out of date the stints show and "Your N stints will be cleared." stands beside "Plan the route". Driving so far per stop dropped; per-stint GPX in slice 11. |
+| D424 | 2026-12-02 | Stints DESIGN; D385 | Components and where the figures are computed. | **Architect decision:** no new port; pure value object `Stints` (validates and normalises cuts against the itinerary length), `RunStintsService`, two repository methods; the web computes "this stop", totals and stint totals from the stored `leg_s`, `offroad_s`, `visit_s`, `cumulative_s` in one class `StintLayout` used by the itinerary and the dialog (the dialog needs it live anyway); the server never computes a figure. |
+| D425 | 2026-12-02 | Stints DESIGN; ADR-006; US-17 S4; HC-3 | Where stints are stored. | **Architect decision:** own table `plan_run_stints` (one row per run, JSON stints, version, cascade on the run), migration 0013; `plan_runs` stays insert-only, so nothing the planner computed ever changes; a past run's stints are frozen once a newer ready run exists; re-plan clears by never copying; downgrade loses saved stints. Rejected: a column on `plan_runs`, stints on the project, stints as a plan input. |
+| D426 | 2026-12-02 | Stints DESIGN; HTTP | The stints API. | **Architect decision:** `PUT /api/plan-runs/{id}/stints` `{expected_version, items}` answers the saved stints; the run detail gains `stints {version, items}`; 404 `not_found`, 422 `run_has_no_route`, 409 `stints_not_latest`, 409 `stints_changed`, 422 `validation_error` with the rule's sentence; no revision, job, solver or road lookup. |
+| D427 | 2026-12-02 | Stints DESIGN; D420 | Which run can be edited, and the cut rules. | **Architect decision:** the highest-numbered ready run, also when Stale or shown as "Previous route" under a later Failed run, checked inside the writer-locked transaction (a run stored first makes the PUT 409); first stint at the Start, no cut right after the Start, starts strictly increasing within the itinerary, names at most 60 characters, blank = default, a single unnamed stint = none; "N stops" counts every itinerary row; runs without per-stop times can be split without figures. **Deviation from sketch v5 (orchestrator ruling, 2026-12-02):** the sketch drew "+ Start new stint here" between the Start and the first stop; it is not shown, because that stint would hold only the Start and no time. |
+| D428 | 2026-12-02 | Stints DESIGN; D423 | Web. | **Architect decision:** Itinerary figure block and stint headings, new `StintsDialog.svelte`, button under the itinerary, RouteCard "· N stints", "Your N stints will be cleared." beside both "Plan the route" buttons and "Re-optimise"; modal dialog with focus handling, 44 px controls, labelled name inputs, live region per stint total. |
+| D429 | 2026-12-02 | Stints DESIGN; observability | Log events. | **Architect decision:** `plan_run.stints.saved` and `plan_run.stints.refused`; stint names never logged. |
 
 ## Wave: DELIVER / [REF] Demo Evidence
 

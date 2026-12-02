@@ -174,10 +174,10 @@ The app runs as Docker container(s) on a Raspberry Pi on the home LAN and is use
 - **FR-9.4** Export the itinerary and consideration report as CSV and as a printable page.
 
 ### 5.10 Multi-day planning (Phase 2)
-- **FR-10.1** Configurable max driving time per day and start-of-day time.
-- **FR-10.2** Split the optimized route into days, respecting item durations.
-- **FR-10.3** Optional overnight POIs (campsites/hotels). Splitting prefers to end days at these.
-- **FR-10.4** Per-day GPX export.
+- **FR-10.1** ~~Configurable max driving time per day and start-of-day time.~~ *Superseded 2026-12-02 (owner decision, D417): dropped. No daily limit, no start-of-day time, no over-limit warning.*
+- **FR-10.2** ~~Split the optimized route into days, respecting item durations.~~ *Clarified 2026-12-02 (owner decision, D417, D423): the user splits the planned route into stints himself, never the planner. Each itinerary stop shows its own time (road in, trail time, visit) and a total that restarts at each stint; a stint is a run of stops next to each other with an optional name and its own total; the order never changes. Stints belong to the plan run they were made on; planning again starts with none.*
+- **FR-10.3** ~~Optional overnight POIs (campsites/hotels). Splitting prefers to end days at these.~~ *Superseded 2026-12-02 (owner decision, D417): dropped.*
+- **FR-10.4** Per-day GPX export. *Clarified 2026-12-02 (D422): per-stint GPX export, in slice 11.*
 
 ### 5.11 Command-line interface (nice to have, Phase 2)
 - **FR-11.1** A CLI inside the container to: import files into a project, toggle items, run a recalculation, export GPX. It's useful for scripting and debugging, and it uses the same core library as the web app.
