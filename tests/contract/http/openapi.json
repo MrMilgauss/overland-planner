@@ -3662,7 +3662,7 @@
     },
     "/api/plan-runs/{plan_run_id}/stints": {
       "put": {
-        "description": "\"Save stints\" (D426): the stints saved, normalised, at the next version. No revision raise, no job, no\nroad looked up. 404 `not_found` for an unknown run; 422 `validation_error` with the rule's sentence (D427):\n\"The first stint starts at the Start\", \"Stints must follow the order of the route\", \"A stint must start at a\nstop of this route\", \"The first stint needs a stop after the Start\" or \"A stint name can be at most 60\ncharacters\".",
+        "description": "\"Save stints\" (D426): the stints saved, normalised, at the next version, on the project's latest ready run\nonly. No revision raise, no job, no road looked up. Checked in this order: 404 `not_found` for an unknown run;\n422 `run_has_no_route` \"This plan run has no route to split\" for a Failed run; 409 `stints_not_latest` \"A newer\nroute exists. Stints can be changed on the latest route only.\"; 409 `stints_changed` \"The stints were changed\nelsewhere. Open them again.\" when `expected_version` is not the stored one; 422 `validation_error` with the\nrule's sentence (D427):\n\"The first stint starts at the Start\", \"Stints must follow the order of the route\", \"A stint must start at a\nstop of this route\", \"The first stint needs a stop after the Start\" or \"A stint name can be at most 60\ncharacters\".",
         "operationId": "save_plan_run_stints_api_plan_runs__plan_run_id__stints_put",
         "parameters": [
           {
@@ -3706,6 +3706,16 @@
             },
             "description": "not_found"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "stints_not_latest, stints_changed"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -3714,7 +3724,7 @@
                 }
               }
             },
-            "description": "validation_error"
+            "description": "run_has_no_route, validation_error"
           }
         },
         "summary": "Save Plan Run Stints"

@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from fastapi import APIRouter, HTTPException
 
 from overland_planner.adapters.http.schemas import (
     CALCULATE_ERROR_RESPONSES,
     ERROR_RESPONSES,
+    ErrorEnvelope,
     PlanJobAccepted,
     PlanJobResource,
     PlanRunDetailResource,
@@ -28,6 +30,11 @@ from overland_planner.application.planning.facade import (
 )
 
 _NOT_FOUND = 404
+_STINTS_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **ERROR_RESPONSES,
+    409: {"model": ErrorEnvelope, "description": "stints_not_latest, stints_changed"},
+    422: {"model": ErrorEnvelope, "description": "run_has_no_route, validation_error"},
+}
 
 
 @dataclass(frozen=True)
@@ -87,10 +94,14 @@ def planning_routes(use_cases: PlanningUseCases) -> APIRouter:
             raise PlanRunNotFoundError(plan_run_id)
         return PlanRunDetailResource.of(run)
 
-    @router.put("/plan-runs/{plan_run_id}/stints", responses=ERROR_RESPONSES)
+    @router.put("/plan-runs/{plan_run_id}/stints", responses=_STINTS_ERROR_RESPONSES)
     def save_plan_run_stints(plan_run_id: str, change: StintsChange) -> StintsResource:
-        """ "Save stints" (D426): the stints saved, normalised, at the next version. No revision raise, no job, no
-        road looked up. 404 `not_found` for an unknown run; 422 `validation_error` with the rule's sentence (D427):
+        """ "Save stints" (D426): the stints saved, normalised, at the next version, on the project's latest ready run
+        only. No revision raise, no job, no road looked up. Checked in this order: 404 `not_found` for an unknown run;
+        422 `run_has_no_route` "This plan run has no route to split" for a Failed run; 409 `stints_not_latest` "A newer
+        route exists. Stints can be changed on the latest route only."; 409 `stints_changed` "The stints were changed
+        elsewhere. Open them again." when `expected_version` is not the stored one; 422 `validation_error` with the
+        rule's sentence (D427):
         "The first stint starts at the Start", "Stints must follow the order of the route", "A stint must start at a
         stop of this route", "The first stint needs a stop after the Start" or "A stint name can be at most 60
         characters"."""
