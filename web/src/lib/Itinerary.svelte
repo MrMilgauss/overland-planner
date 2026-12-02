@@ -5,18 +5,24 @@
   // time ("set by you" when it is Marco's own), a place's visit, and the Unconfirmed warning of a reason. The
   // cumulative km and the entry and exit coordinates are in the step's title, and in the GPX. A run stored before the
   // per-stop columns shows only what it has. The page holds the selected stop: a press tells it, and a stop picked on
-  // the map scrolls its step into view.
-  import type { PlanStop, Point } from './api';
+  // the map scrolls its step into view. Each stop but the Start has a figure block (D423, D428): "total" in bold, its
+  // own time below, wrapping under the name on a phone; with stints, each stint starts with its heading. The figures
+  // are StintLayout's.
+  import type { PlanStop, Point, Stint } from './api';
   import { durationText } from './duration';
   import { legKmText } from './legKm';
+  import { StintLayout, headingText } from './stintLayout';
 
   let {
     stops,
     selected = undefined,
     own = [],
+    stints = [],
     onselect,
   }: {
     stops: PlanStop[];
+    /** The stints of the run (D426); none shows no headings. */
+    stints?: Stint[];
     /** The positions (1-based) of the trails driven in Marco's own duration: marked "set by you" (D392). */
     own?: number[];
     selected?: number | undefined;
@@ -28,6 +34,8 @@
     poi: 'Place',
     retrace: 'Back the same way',
   };
+
+  const layout = $derived(new StintLayout(stops, stints));
 
   let buttons: Record<number, HTMLButtonElement | undefined> = {};
   let pressed: number | undefined; // the step pressed here: the page's answer needs no scrolling
@@ -70,7 +78,12 @@
 
 <ol aria-label="Itinerary">
   {#each stops as stop, position (position)}
+    {@const group = stints.length > 0 ? layout.startingAt(position) : undefined}
+    {@const figures = layout.figures(position)}
     <li>
+      {#if group}
+        <h3 class="stint">{headingText(group)}</h3>
+      {/if}
       <button
         type="button"
         class="step"
@@ -109,6 +122,12 @@
             >
           {/if}
         </span>
+        {#if figures}
+          <span class="figures">
+            <strong class="total">total {durationText(figures.total_s)}</strong>
+            <span class="this-stop">this stop {durationText(figures.this_stop_s)}</span>
+          </span>
+        {/if}
       </button>
     </li>
   {/each}
@@ -160,7 +179,37 @@
     box-sizing: border-box;
   }
   .body {
+    flex: 1 1 auto;
     min-width: 0;
+  }
+  .figures {
+    display: grid;
+    flex: none;
+    margin-left: auto;
+    text-align: right;
+    white-space: nowrap;
+  }
+  .this-stop {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+  .stint {
+    margin: var(--space-2) 0 var(--space-1);
+    font-size: var(--text-base);
+    overflow-wrap: anywhere;
+  }
+  /* On a phone the figures sit under the stop's name, never beside it in a squeezed column (D428). */
+  @media (max-width: 40rem) {
+    .step {
+      flex-wrap: wrap;
+    }
+    .figures {
+      flex: 1 0 100%;
+      box-sizing: border-box;
+      margin-left: 0;
+      padding-left: calc(1.75rem + var(--space-3));
+      text-align: left;
+    }
   }
   .name {
     font-weight: 600;

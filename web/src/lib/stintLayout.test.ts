@@ -1,0 +1,171 @@
+// The stint figures (D424, D428): per stop "this stop" (the road into it, a trail's own time, any visit) and "total"
+// (from the first stop of its stint), and per stint its name, rows, stop count and total. The web computes them from
+// the stored per-stop seconds; the planner never does.
+// The property test draws its cases from a seeded generator: no Hypothesis or fast-check in the web stack.
+import { describe, expect, it } from 'vitest';
+import type { PlanStop } from './api';
+import { durationText } from './duration';
+import { StintLayout, clearedLine, headingText, type Stint } from './stintLayout';
+
+const H = 3600;
+
+function stop(
+  name: string,
+  type: PlanStop['type'],
+  seconds: { leg?: number | null; offroad?: number | null; visit?: number | null },
+): PlanStop {
+  return {
+    name,
+    type,
+    leg_km: null,
+    leg_s: seconds.leg ?? null,
+    cumulative_km: null,
+    cumulative_s: null,
+    track_km: null,
+    offroad_s: seconds.offroad ?? null,
+    entry: null,
+    exit: null,
+    visit_s: seconds.visit,
+  };
+}
+
+/** The stored cumulative_s of every row: the running sum of the rows' own seconds, as the planner stores it. */
+function withCumulative(stops: PlanStop[]): PlanStop[] {
+  let sum = 0;
+  return stops.map((row) => {
+    sum += (row.leg_s ?? 0) + (row.offroad_s ?? 0) + (row.visit_s ?? 0);
+    return { ...row, cumulative_s: sum };
+  });
+}
+
+/** The owner's example (D423): 3h00 to Briancon (plus `visit`), 1h00 to the lake, Via del Sale 1h30 + 6h30, home 2h00. */
+function owners(visit = 0): PlanStop[] {
+  return withCumulative([
+    stop('Casa Marco, Torino', 'poi', { visit: 0 }),
+    stop('Briancon', 'poi', { leg: 3 * H, visit }),
+    stop('Lago del Moncenisio', 'poi', { leg: 1 * H, visit: 0 }),
+    stop('Via del Sale', 'track', { leg: 1.5 * H, offroad: 6.5 * H }),
+    stop('Casa Marco, Torino', 'poi', { leg: 2 * H, visit: 0 }),
+  ]);
+}
+
+function shown(layout: StintLayout, row: number): [string, string] | undefined {
+  const figures = layout.figures(row);
+  return figures && [durationText(figures.this_stop_s), durationText(figures.total_s)];
+}
+
+const CUT_AT_VIA: Stint[] = [
+  { starts_at: 0, name: null },
+  { starts_at: 3, name: null },
+];
+
+describe('StintLayout', () => {
+  it("gives each stop its own time and the total on the owner's example, and the Start none", () => {
+    const layout = new StintLayout(owners(), []);
+
+    expect([0, 1, 2, 3, 4].map((row) => shown(layout, row))).toEqual([
+      undefined,
+      ['3h00', '3h00'],
+      ['1h00', '4h00'],
+      ['8h00', '12h00'],
+      ['2h00', '14h00'],
+    ]);
+  });
+
+  it('counts a visit in its stop and in every later total', () => {
+    const layout = new StintLayout(owners(1 * H), []);
+
+    expect(shown(layout, 1)).toEqual(['4h00', '4h00']);
+    expect(shown(layout, 2)).toEqual(['1h00', '5h00']);
+  });
+
+  it('starts the totals again in each stint and names an unnamed stint by its number', () => {
+    const layout = new StintLayout(owners(1 * H), [
+      { starts_at: 0, name: 'Alps run' },
+      { starts_at: 3, name: null },
+    ]);
+
+    expect(shown(layout, 3)).toEqual(['8h00', '8h00']);
+    expect(shown(layout, 4)).toEqual(['2h00', '10h00']);
+    expect(layout.groups.map(headingText)).toEqual([
+      'Alps run · 3 stops · stint total 5h00',
+      'Stint 2 · 2 stops · stint total 10h00',
+    ]);
+  });
+
+  it("gives a stint of a single stop that stop's time as its total", () => {
+    const layout = new StintLayout(owners(), [...CUT_AT_VIA, { starts_at: 4, name: '  ' }]);
+
+    expect(layout.groups.map(headingText)).toEqual([
+      'Stint 1 · 3 stops · stint total 4h00',
+      'Stint 2 · 1 stop · stint total 8h00',
+      'Stint 3 · 1 stop · stint total 2h00',
+    ]);
+  });
+
+  it('is one stint of every row without stints', () => {
+    const layout = new StintLayout(owners(), []);
+
+    expect(layout.groups).toEqual([
+      { number: 1, name: 'Stint 1', first: 0, last: 4, stops: 5, total_s: 14 * H },
+    ]);
+  });
+
+  it('gives no figures and no stint total for a run stored before the per-stop times', () => {
+    const old = owners().map((row) => ({ ...row, leg_s: null, cumulative_s: null }));
+    const layout = new StintLayout(old, CUT_AT_VIA);
+
+    expect([0, 1, 2, 3, 4].map((row) => layout.figures(row))).toEqual(Array(5).fill(undefined));
+    expect(layout.groups.map(headingText)).toEqual(['Stint 1 · 3 stops', 'Stint 2 · 2 stops']);
+  });
+
+  it('keeps every row in exactly one stint, in order, and the stint totals add up to the route total (random cuts)', () => {
+    let seed = 20261202;
+    const random = (): number => {
+      seed = (seed * 1103515245 + 12345) % 2 ** 31;
+      return seed / 2 ** 31;
+    };
+    for (let draw = 0; draw < 300; draw += 1) {
+      const count = 3 + Math.floor(random() * 12);
+      const types: PlanStop['type'][] = ['poi', 'track', 'retrace'];
+      const stops = withCumulative(
+        Array.from({ length: count }, (_, row) =>
+          row === 0
+            ? stop('S', 'poi', { visit: 0 })
+            : stop(`r${row}`, types[Math.floor(random() * 3)], {
+                leg: random() < 0.2 ? null : random() * 9 * H,
+                offroad: random() < 0.5 ? null : random() * 7 * H,
+                visit: random() < 0.5 ? null : random() * 3 * H,
+              }),
+        ),
+      );
+      const starts = [0, ...Array.from({ length: count - 2 }, (_, i) => i + 2)].filter(
+        (row) => row === 0 || random() < 0.3,
+      );
+      const layout = new StintLayout(
+        stops,
+        starts.map((row) => ({ starts_at: row, name: null })),
+      );
+
+      const rows = layout.groups.flatMap((group) =>
+        Array.from({ length: group.last - group.first + 1 }, (_, i) => group.first + i),
+      );
+      expect(rows).toEqual(stops.map((_, row) => row));
+      expect(layout.groups.map((group) => group.stops)).toEqual(
+        layout.groups.map((group) => group.last - group.first + 1),
+      );
+      const sum = layout.groups.reduce((total, group) => total + (group.total_s ?? NaN), 0);
+      expect(Math.abs(sum - stops[count - 1].cumulative_s!)).toBeLessThan(1);
+    }
+  });
+});
+
+describe('clearedLine', () => {
+  it.each([
+    [0, ''],
+    [1, 'Your 1 stint will be cleared.'],
+    [2, 'Your 2 stints will be cleared.'],
+  ])('with %i stints reads "%s"', (count, line) => {
+    expect(clearedLine(count)).toBe(line);
+  });
+});

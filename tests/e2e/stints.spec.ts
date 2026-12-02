@@ -30,57 +30,298 @@
 //   here" begins with "+"), and no test leaves the stints dialog open beside the Add dialog, so two "Add" buttons are
 //   never visible at once.
 // - trip-workflow.spec.ts:292-293 count the buttons of a trip row: the trip rows do not change (D343, D421).
-import { expect, test } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type TestInfo,
+} from "@playwright/test";
 import { serveTheBaseMap } from "./blankTile";
-import { AT_LAPTOP, AT_PHONE, ROW_HEIGHT_PX, TRIP } from "./slices0708";
+import {
+  AT_LAPTOP,
+  AT_PHONE,
+  ROW_HEIGHT_PX,
+  TRIP,
+  anchorAt,
+  planOnce,
+  seedTrip,
+  type Seeded,
+} from "./slices0708";
 
-// Referenced by the bodies DELIVER writes; kept so the widths and words are decided once.
-void AT_LAPTOP;
-void AT_PHONE;
+// Referenced by the bodies step 17-05 writes; kept so the widths and words are decided once.
 void ROW_HEIGHT_PX;
 void TRIP;
-void expect;
-void serveTheBaseMap;
+
+const H = 3600;
+const CASA = "Casa Marco, Torino";
+// Synthetic places (no owner data): a round trip from CASA through three stops, planned on the offline road map.
+const PLACES: [string, number, number][] = [
+  [CASA, 45.0703, 7.6869],
+  ["Briancon", 44.8986, 6.6435],
+  ["Lago del Moncenisio", 45.2333, 6.9333],
+  ["Via del Sale", 44.4, 7.55],
+];
+
+type Stop = Record<string, unknown> & { name: string };
+type Detail = Record<string, unknown> & {
+  id: string;
+  stops: Stop[];
+  totals: Record<string, number> | null;
+};
+type StintItem = { starts_at: number; name: string | null };
+
+const itinerary = (page: Page): Locator =>
+  page.getByRole("list", { name: "Itinerary" });
+/** The step (the stop's card) at `row`, 0-based: the Start and the End are both CASA. */
+const step = (page: Page, row: number): Locator =>
+  itinerary(page).getByRole("listitem").nth(row).getByRole("button");
+const figures = (card: Locator): Locator => card.locator(".figures");
+
+/** The trip TRIP planned once on the offline road map, Start and End at CASA; the id of its run. */
+async function plannedTrip(
+  page: Page,
+  testInfo: TestInfo,
+): Promise<{ trip: Seeded; runId: string }> {
+  await serveTheBaseMap(page, testInfo);
+  const trip = await seedTrip(page, testInfo, [], PLACES);
+  await anchorAt(page, trip, CASA);
+  await planOnce(page, trip);
+  const runs = (await (
+    await page.request.get(`/api/projects/${trip.id}/plan-runs`)
+  ).json()) as { id: string; number: number }[];
+  const latest = runs.reduce((a, b) => (b.number > a.number ? b : a));
+  return { trip, runId: latest.id };
+}
+
+/** Saves `items` as the run's stints through the planner's own API (a real PUT). */
+async function saveStints(
+  page: Page,
+  runId: string,
+  items: StintItem[],
+): Promise<void> {
+  const answer = await page.request.put(`/api/plan-runs/${runId}/stints`, {
+    data: { expected_version: 0, items },
+  });
+  expect(answer.status()).toBe(200);
+}
+
+/** W4 (D434): the run detail's real answer is read once, `change`d, and every later GET of it gets the copy. */
+async function answerWith(
+  page: Page,
+  runId: string,
+  change: (real: Detail) => Detail,
+): Promise<void> {
+  const address = `/api/plan-runs/${runId}`;
+  const rewritten = change(
+    (await (await page.request.get(address)).json()) as Detail,
+  );
+  await page.route(new RegExp(`/api/plan-runs/${runId}$`), (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ json: rewritten })
+      : route.continue(),
+  );
+}
+
+/** The owner's example (D423) on the real rows: 3h00 to Briancon (plus `visit`), 1h00 to the lake, 1h30 of road and
+ * 6h30 of trail for "Via del Sale", 2h00 home; the totals of the card agree. */
+function ownersExample(visit = 0): (real: Detail) => Detail {
+  const rows: [string, string, number | null, number | null, number | null][] =
+    [
+      [CASA, "poi", null, null, 0],
+      ["Briancon", "poi", 3 * H, null, visit],
+      ["Lago del Moncenisio", "poi", 1 * H, null, 0],
+      ["Via del Sale", "track", 1.5 * H, 6.5 * H, null],
+      [CASA, "poi", 2 * H, null, 0],
+    ];
+  return (real) => {
+    expect(real.stops).toHaveLength(rows.length);
+    let cumulative = 0;
+    const stops = real.stops.map((stop, row) => {
+      const [name, type, leg, offroad, visitS] = rows[row];
+      cumulative += (leg ?? 0) + (offroad ?? 0) + (visitS ?? 0);
+      return {
+        ...stop,
+        name,
+        type,
+        leg_s: leg,
+        offroad_s: offroad,
+        track_km: offroad === null ? null : 40,
+        visit_s: visitS,
+        cumulative_s: cumulative,
+        leg_confidence: null,
+        leg_reason: null,
+      };
+    });
+    const totals = real.totals && {
+      ...real.totals,
+      road_s: 7.5 * H,
+      offroad_s: 6.5 * H,
+      stop_s: visit,
+      total_s: cumulative,
+    };
+    return { ...real, stops, totals };
+  };
+}
+
+/** A route stored before the per-stop times (05-07): every per-stop second null. */
+function beforePerStopTimes(real: Detail): Detail {
+  return {
+    ...real,
+    stops: real.stops.map((stop) => ({
+      ...stop,
+      leg_s: null,
+      offroad_s: null,
+      visit_s: null,
+      cumulative_s: null,
+    })),
+  };
+}
+
+async function openRoute(
+  page: Page,
+  trip: Seeded,
+  viewport = AT_LAPTOP,
+): Promise<void> {
+  await page.setViewportSize(viewport);
+  await page.goto(`/#/projects/${trip.id}`);
+  await expect(page.getByRole("button", { name: "Edit trip" })).toBeVisible();
+  await expect(itinerary(page).getByRole("listitem")).toHaveCount(5);
+}
+
+async function noSidewaysScroll(page: Page): Promise<void> {
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+}
+
+function laptopOnly(testInfo: TestInfo): void {
+  test.setTimeout(180_000);
+  test.skip(testInfo.project.name !== "chromium", "a desktop browser");
+}
 
 // ----------------------------------------------------------------------------------------- US-32
-test.fixme("Each stop shows its time and the total", async () => {
+test("Each stop shows its time and the total", async ({ page }, testInfo) => {
+  laptopOnly(testInfo);
   // Given the route of TRIP goes from "Casa Marco, Torino" to "Briancon" in 3h00, then to "Lago del Moncenisio" in
   //   1h00, then drives "Via del Sale" in 8h00 including the road to it, then home in 2h00
+  const { trip, runId } = await plannedTrip(page, testInfo);
+  await answerWith(page, runId, ownersExample());
   // When Marco plans the route
+  await openRoute(page, trip);
   // Then the itinerary shows "Briancon" this stop 3h00 total 3h00, "Lago del Moncenisio" this stop 1h00 total 4h00,
   //   "Via del Sale" this stop 8h00 total 12h00 and "Casa Marco, Torino" this stop 2h00 total 14h00
-  // And the Start shows no figures
   // And the figures are on each stop itself, not only when the pointer rests on it
+  const expected: [number, string, string, string][] = [
+    [1, "Briancon", "3h00", "3h00"],
+    [2, "Lago del Moncenisio", "1h00", "4h00"],
+    [3, "Via del Sale", "8h00", "12h00"],
+    [4, CASA, "2h00", "14h00"],
+  ];
+  for (const [row, name, thisStop, total] of expected) {
+    await expect(step(page, row)).toContainText(name);
+    await expect(figures(step(page, row))).toBeVisible();
+    await expect(figures(step(page, row))).toHaveText(
+      new RegExp(`^total ${total}\\s*this stop ${thisStop}$`),
+    );
+  }
+  // And the Start shows no figures
+  await expect(figures(step(page, 0))).toHaveCount(0);
 });
 
-test.fixme("A visit counts in its stop and in the total", async () => {
+test("A visit counts in its stop and in the total", async ({
+  page,
+}, testInfo) => {
+  laptopOnly(testInfo);
   // Given Marco has set a visit of 1h00 at "Briancon"
+  const { trip, runId } = await plannedTrip(page, testInfo);
+  await answerWith(page, runId, ownersExample(1 * H));
   // When Marco plans the route
+  await openRoute(page, trip);
   // Then "Briancon" shows this stop 4h00 and total 4h00
+  await expect(figures(step(page, 1))).toHaveText(
+    /^total 4h00\s*this stop 4h00$/,
+  );
   // And "Lago del Moncenisio" shows total 5h00
+  await expect(figures(step(page, 2))).toHaveText(
+    /^total 5h00\s*this stop 1h00$/,
+  );
 });
 
-test.fixme("A trail's time is the road to it and the trail itself", async () => {
+test("A trail's time is the road to it and the trail itself", async ({
+  page,
+}, testInfo) => {
+  laptopOnly(testInfo);
   // Given the road to "Via del Sale" takes 1h30 and Marco has set its own time to 6h30
+  const { trip, runId } = await plannedTrip(page, testInfo);
+  await answerWith(page, runId, ownersExample());
   // When Marco plans the route
+  await openRoute(page, trip);
   // Then "Via del Sale" shows this stop 8h00
+  await expect(step(page, 3)).toContainText("Road");
+  await expect(step(page, 3)).toContainText("1h30");
+  await expect(step(page, 3)).toContainText("6h30 off-road");
+  await expect(figures(step(page, 3))).toContainText("this stop 8h00");
 });
 
-test.fixme("The End's total is the route's total", async () => {
-  // When Marco plans the route
+test("The End's total is the route's total", async ({ page }, testInfo) => {
+  laptopOnly(testInfo);
+  const { trip } = await plannedTrip(page, testInfo);
+  // When Marco plans the route (the planner's own answer, no rewrite)
+  await openRoute(page, trip);
   // Then the End's total equals the total time on the route card
+  const cardTotal = await page
+    .getByLabel("Totals")
+    .locator("dd.total")
+    .nth(1)
+    .innerText();
+  expect(cardTotal).toMatch(/^\d+h\d\d$/);
+  await expect(figures(step(page, 4)).locator(".total")).toHaveText(
+    `total ${cardTotal}`,
+  );
 });
 
-test.fixme("A route planned before per-stop times shows what it has", async () => {
+test("A route planned before per-stop times shows what it has", async ({
+  page,
+}, testInfo) => {
+  laptopOnly(testInfo);
   // Given a route of TRIP stored before the per-stop times (W4: the run detail's per-stop times null)
+  const { trip, runId } = await plannedTrip(page, testInfo);
+  await answerWith(page, runId, beforePerStopTimes);
   // When Marco opens it
+  await openRoute(page, trip);
   // Then its itinerary shows its stops with no figures, and no error
+  await expect(itinerary(page).getByRole("listitem")).toHaveCount(5);
+  await expect(itinerary(page).locator(".figures")).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
-test.fixme("On a phone the figures sit under the stop's name", async () => {
+test("On a phone the figures sit under the stop's name", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
   // Given Giulia has the planned route of TRIP open on her 390 px wide iPhone (AT_PHONE)
+  const { trip, runId } = await plannedTrip(page, testInfo);
+  await answerWith(page, runId, ownersExample());
+  await openRoute(page, trip, AT_PHONE);
   // Then each stop shows its total and its time under its name, without sideways scrolling
+  for (const row of [1, 2, 3, 4]) {
+    const card = step(page, row);
+    await expect(figures(card)).toBeVisible();
+    const name = (await card.locator(".name").boundingBox())!;
+    const block = (await figures(card).boundingBox())!;
+    expect(block.y).toBeGreaterThanOrEqual(name.y + name.height - 1);
+    expect(block.x + block.width).toBeLessThanOrEqual(AT_PHONE.width);
+  }
+  await noSidewaysScroll(page);
   // And tapping a stop still shows it on the map
+  await step(page, 2).click();
+  await expect(step(page, 2)).toHaveAttribute("aria-current", "step");
+  await expect(
+    page.getByRole("button", { name: "Show whole route" }),
+  ).toBeAttached();
 });
 
 // ----------------------------------------------------------------------------------------- US-33
@@ -127,12 +368,54 @@ test.fixme("The button under the itinerary says whether the route has stints", a
   // And after Marco saves 2 stints it reads "Edit stints"
 });
 
-test.fixme("Marco is told before planning again that his stints will be cleared", async () => {
+test("Marco is told before planning again that his stints will be cleared", async ({
+  page,
+}, testInfo) => {
+  laptopOnly(testInfo);
   // Given the route of TRIP is split into 2 stints
-  // When the route becomes Out of date
+  const { trip, runId } = await plannedTrip(page, testInfo);
+  await saveStints(page, runId, [
+    { starts_at: 0, name: null },
+    { starts_at: 3, name: null },
+  ]);
+  // When the route becomes Out of date (a place added to the trip)
+  const added = await page.request.post(`/api/projects/${trip.id}/pois`, {
+    data: { name: "Sestriere", lat: 44.958, lon: 6.879 },
+  });
+  expect(added.ok()).toBe(true);
+  const dialogs: string[] = [];
+  page.on("dialog", (dialog) => {
+    dialogs.push(dialog.message());
+    void dialog.dismiss();
+  });
+  await openRoute(page, trip);
   // Then it still shows its 2 stints
+  await expect(
+    itinerary(page).getByRole("heading", {
+      name: /^Stint \d · \d stops? · stint total /,
+    }),
+  ).toHaveCount(2);
+  await expect(page.getByLabel("Totals")).toContainText("· 2 stints");
   // And beside "Plan the route" it reads "Your 2 stints will be cleared."
+  const plan = page.getByRole("button", { name: "Plan the route" });
+  await expect(plan).toBeVisible();
+  await expect(plan.locator("xpath=..")).toContainText(
+    "Your 2 stints will be cleared.",
+  );
+  await page.getByRole("button", { name: "Edit trip" }).click();
+  await expect(plan).toBeVisible();
+  await expect(plan.locator("xpath=..")).toContainText(
+    "Your 2 stints will be cleared.",
+  );
   // And no confirmation is asked when he plans the route again
+  await plan.click();
+  await expect(itinerary(page).getByRole("listitem")).toHaveCount(6, {
+    timeout: 120_000,
+  });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(dialogs).toEqual([]);
+  await expect(itinerary(page).getByRole("heading")).toHaveCount(0);
+  await expect(page.getByText(/will be cleared/)).toHaveCount(0);
 });
 
 test.fixme("Stints changed from another screen are told inside the dialog", async () => {
@@ -142,9 +425,28 @@ test.fixme("Stints changed from another screen are told inside the dialog", asyn
   // And it shows the stints Giulia saved
 });
 
-test.fixme("Giulia reads the stints on her phone", async () => {
+test("Giulia reads the stints on her phone", async ({ page }, testInfo) => {
+  test.setTimeout(180_000);
   // Given the route of TRIP is split into 2 stints with the first named "Alps run"
+  const { trip, runId } = await plannedTrip(page, testInfo);
+  await saveStints(page, runId, [
+    { starts_at: 0, name: "Alps run" },
+    { starts_at: 3, name: null },
+  ]);
+  await answerWith(page, runId, ownersExample());
   // When Giulia opens it on her 390 px wide iPhone (AT_PHONE)
+  await openRoute(page, trip, AT_PHONE);
   // Then she reads "Alps run · 3 stops · stint total 4h00" and "Stint 2 · 2 stops · stint total 10h00" without
   //   sideways scrolling
+  const headings = itinerary(page).getByRole("heading");
+  await expect(headings).toHaveText([
+    "Alps run · 3 stops · stint total 4h00",
+    "Stint 2 · 2 stops · stint total 10h00",
+  ]);
+  for (const heading of await headings.all()) {
+    const box = (await heading.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(AT_PHONE.width);
+  }
+  await noSidewaysScroll(page);
 });

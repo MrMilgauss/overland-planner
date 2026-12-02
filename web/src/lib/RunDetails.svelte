@@ -2,13 +2,16 @@
   // The engine's details of a ready run (D285), behind one closed Details at the end of Your route: its number, the
   // provider line, the objective, the planner's own lines verbatim and in its order, and Re-optimise when the plan was
   // reused. The web neither parses nor rewords a line (D211). It is closed again whenever another run is shown. The
-  // Roads row comes from the run's own counts (D353): a run stored before they were counted has none.
+  // Roads row comes from the run's own counts (D353): a run stored before they were counted has none. Re-optimise also
+  // starts a new run, so it says too that the run's stints will be cleared (D428).
   import type { PlanRunDetail } from './api';
   import { planRunLabel, roadsLine } from './planState';
+  import { clearedLine } from './stintLayout';
 
   let { run, onreoptimise }: { run: PlanRunDetail; onreoptimise: () => void } = $props();
 
   const roadsRow = $derived(roadsLine(run));
+  const cleared = $derived(clearedLine(run.stints?.items.length ?? 0));
 </script>
 
 {#key run.id}
@@ -29,7 +32,12 @@
         <p class="message">{message}</p>
       {/each}
       {#if run.memo_hit}
-        <button type="button" onclick={onreoptimise}>Re-optimise (ignore previous result)</button>
+        <div class="reoptimise">
+          <button type="button" onclick={onreoptimise}>Re-optimise (ignore previous result)</button>
+          {#if cleared}
+            <span class="cleared">{cleared}</span>
+          {/if}
+        </div>
       {/if}
     </div>
   </details>
@@ -69,6 +77,16 @@
   }
   p {
     margin: 0;
+  }
+  .reoptimise {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    align-items: center;
+  }
+  .cleared {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
   }
   .run {
     font-weight: 600;

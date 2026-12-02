@@ -294,4 +294,67 @@ describe('RouteCard', () => {
 
     expect(screen.queryByText(/includes stops/)).toBeNull();
   });
+
+  it.each([
+    [1, '· 1 stint', 'Your 1 stint will be cleared.'],
+    [2, '· 2 stints', 'Your 2 stints will be cleared.'],
+  ])(
+    'with %i stints says so after the total time, and beside Plan the route that they will be cleared',
+    (n, word, line) => {
+      const stints = Array.from({ length: n }, (_, i) => ({ starts_at: i * 2, name: null }));
+      render(RouteCard, {
+        props: {
+          run: run(false, { totals: TOTALS_FOR_STINTS }),
+          look: outOfDate,
+          exportUrl: undefined,
+          onedit: vi.fn(),
+          onplan: vi.fn(),
+          stints,
+        },
+      });
+
+      expect(screen.getByLabelText('Totals')).toHaveTextContent(word);
+      const plan = screen.getByRole('button', { name: 'Plan the route' });
+      expect(plan.parentElement).toHaveTextContent(line);
+    },
+  );
+
+  it('says nothing of stints without any, nor of clearing them on an up-to-date route', () => {
+    const stints = [
+      { starts_at: 0, name: null },
+      { starts_at: 2, name: null },
+    ];
+    render(RouteCard, {
+      props: {
+        run: run(false, { totals: TOTALS_FOR_STINTS }),
+        look: ready,
+        exportUrl: undefined,
+        onedit: vi.fn(),
+        stints,
+      },
+    });
+    expect(screen.queryByText(/will be cleared/)).not.toBeInTheDocument();
+    cleanup();
+
+    render(RouteCard, {
+      props: {
+        run: run(false, { totals: TOTALS_FOR_STINTS }),
+        look: outOfDate,
+        exportUrl: undefined,
+        onedit: vi.fn(),
+        onplan: vi.fn(),
+      },
+    });
+    expect(screen.getByLabelText('Totals')).not.toHaveTextContent('stint');
+    expect(screen.queryByText(/will be cleared/)).not.toBeInTheDocument();
+  });
 });
+
+const TOTALS_FOR_STINTS = {
+  road_km: 400,
+  road_s: 27_000,
+  offroad_km: 40,
+  offroad_s: 23_400,
+  total_km: 440,
+  total_s: 50_400,
+};

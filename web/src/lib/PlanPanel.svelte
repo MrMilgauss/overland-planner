@@ -25,6 +25,7 @@
   import { durationText } from './duration';
   import { legKmText } from './legKm';
   import { pausedLine } from './roadMapView';
+  import { clearedLine } from './stintLayout';
   import {
     failureText,
     listPlanRuns,
@@ -168,6 +169,8 @@
   // date (D359), its own card.
   const previous = $derived(failedRun !== undefined || (jobFailed && look.state !== 'stale'));
   // Your route shows the badge only under a failed plan; the other phases show it whenever the state is known.
+  // The stints of the ready run on show (D426): planning again clears them, as the line beside Plan the route says.
+  const shownStints = $derived(readyRun?.stints?.items ?? []);
   const showsBadge = $derived(phase === 'route' ? previous : look.state !== 'unknown');
 
   function showRoute(): void {
@@ -443,6 +446,9 @@
         {#if notReady}
           <p id="plan-not-ready" class="not-ready">{notReady}</p>
         {/if}
+        {#if shownStints.length > 0}
+          <p class="cleared">{clearedLine(shownStints.length)}</p>
+        {/if}
       </div>
     {:else if phase === 'planning'}
       {@render trip?.()}
@@ -462,9 +468,11 @@
         onedit={() => (editing = true)}
         onplan={() => calculate()}
         stoppedWithoutRun={jobStopped}
+        stints={shownStints}
       />
       <Itinerary
         stops={readyRun.stops}
+        stints={shownStints}
         own={ownPositions(readyRun)}
         selected={selectedStop}
         onselect={onselectstop}
@@ -537,7 +545,8 @@
       animation: none;
     }
   }
-  .not-ready {
+  .not-ready,
+  .cleared {
     margin-top: var(--space-1);
     color: var(--color-text-muted);
     font-size: var(--text-sm);

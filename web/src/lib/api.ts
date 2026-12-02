@@ -226,6 +226,20 @@ export interface PlanRunDetail extends PlanRun {
   /** The roads its plan looked up and those it already knew (D353); null for a run stored before they were counted. */
   legs_new?: number | null;
   legs_cached?: number | null;
+  /** The stints Marco split the route into (D426): version 0 and no items when none; absent in an older answer. */
+  stints?: RunStints;
+}
+
+/** A stint as stored: `starts_at` is the 0-based itinerary row of its first stop; no name reads as "Stint n". */
+export interface Stint {
+  starts_at: number;
+  name: string | null;
+}
+
+/** The stints of a run as the run detail answers them (version 0 and no items when none). */
+export interface RunStints {
+  version: number;
+  items: Stint[];
 }
 
 export type PlanJobState =
@@ -643,6 +657,20 @@ export function listPlanRuns(projectId: string): Promise<PlanRun[]> {
 
 export function readPlanRun(planRunId: string): Promise<PlanRunDetail> {
   return call(`/api/plan-runs/${encodeURIComponent(planRunId)}`, {}, PLAN_READ_FAILURE);
+}
+
+/** Saves the stints of a run (D426): one PUT with the version the stints were read at. A refusal (409
+ * stints_changed or stints_not_latest, 422 run_has_no_route or validation_error) throws the planner's sentence. */
+export function saveStints(
+  planRunId: string,
+  expectedVersion: number,
+  items: Stint[],
+): Promise<RunStints> {
+  return call(
+    `/api/plan-runs/${encodeURIComponent(planRunId)}/stints`,
+    json('PUT', { expected_version: expectedVersion, items }),
+    GENERIC_WRITE_FAILURE,
+  );
 }
 
 /** The Terrain tiles, credit and top zoom, and the light base map's style and credit, as the settings choose them. */

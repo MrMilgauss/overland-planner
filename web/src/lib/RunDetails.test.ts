@@ -119,4 +119,24 @@ describe('RunDetails', () => {
 
     expect(screen.queryByText(/^Roads:/)).not.toBeInTheDocument();
   });
+
+  it.each([
+    [[], null],
+    [[{ starts_at: 0, name: null }], 'Your 1 stint will be cleared.'],
+    [
+      [
+        { starts_at: 0, name: null },
+        { starts_at: 3, name: null },
+      ],
+      'Your 2 stints will be cleared.',
+    ],
+  ])('says beside Re-optimise that the stints %j will be cleared', (items, line) => {
+    render(RunDetails, {
+      props: { run: run({ stints: { version: 1, items } }), onreoptimise: vi.fn() },
+    });
+
+    const reoptimise = screen.getByRole('button', { name: REOPTIMISE, hidden: true });
+    if (line === null) expect(reoptimise.parentElement).not.toHaveTextContent(/will be cleared/);
+    else expect(reoptimise.parentElement).toHaveTextContent(line);
+  });
 });

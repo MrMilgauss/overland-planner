@@ -3,12 +3,16 @@
   // older run's too, D208) and Edit trip. The totals are large and the road and off-road split stands beside them, each with an edge mark in the map's own line colour; a run stored before the totals has a card without numbers. Out of
   // date: 'Plan the route' is the main action and Export GPX stays, secondary (D259), also on a Previous route once the
   // trip changed since the failed run (D337). Under Couldn't plan the older ready run's card is headed 'Previous route'.
+  // A route with stints says '· N stints' after its total time, and beside its 'Plan the route' that planning again
+  // clears them (D428): no confirmation.
   import StatusBadge from './StatusBadge.svelte';
   import { estimateMarker, type PlanLook } from './planState';
   import type { PlanRunDetail } from './api';
   import { durationText } from './duration';
   import { legKmText } from './legKm';
   import { ROAD_COLOUR, TRACK_COLOUR } from './runMap';
+  import type { Stint } from './api';
+  import { clearedLine, stintsText } from './stintLayout';
 
   let {
     run,
@@ -18,6 +22,7 @@
     onedit,
     onplan,
     stoppedWithoutRun = false,
+    stints = [],
   }: {
     run: PlanRunDetail;
     /** The status of the plan: the badge of the card, but for a previous route. */
@@ -30,6 +35,8 @@
     onplan?: () => void;
     /** The last plan ended with no run: over an out-of-date route the card says so (D359). */
     stoppedWithoutRun?: boolean;
+    /** The stints of the run on show (D426). */
+    stints?: Stint[];
   } = $props();
 
   const estimate = $derived(estimateMarker(run.estimate));
@@ -80,6 +87,9 @@
         <dt>Total</dt>
         <dd class="total">{legKmText(totals.total_km)}</dd>
         <dd class="total">{durationText(totals.total_s)}</dd>
+        {#if stints.length > 0}
+          <dd class="stints">· {stintsText(stints.length)}</dd>
+        {/if}
       </div>
       <div class="part" style:border-left-color={ROAD_COLOUR}>
         <dt>Road</dt>
@@ -99,6 +109,9 @@
   <div class="actions">
     {#if planOffered}
       <button type="button" class="primary" onclick={onplan}>Plan the route</button>
+      {#if stints.length > 0}
+        <span class="cleared">{clearedLine(stints.length)}</span>
+      {/if}
     {/if}
     {#if exportUrl}
       <a class={planOffered ? 'button' : 'button primary'} href={exportUrl}>Export GPX</a>
@@ -157,6 +170,14 @@
     font-size: var(--text-2xl);
     font-weight: 700;
     line-height: 1.1;
+  }
+  .stints {
+    font-size: var(--text-lg);
+    font-weight: 600;
+  }
+  .cleared {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
   }
   .part {
     display: grid;

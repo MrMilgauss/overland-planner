@@ -1660,4 +1660,48 @@ describe('Plan panel: what the plan considered', () => {
     expect(exportLink()).toHaveAttribute('href', '/api/plan-runs/r1/export.gpx');
     expect(exportLink()).not.toHaveClass('primary');
   });
+
+  it.each([
+    [1, 'Your 1 stint will be cleared.'],
+    [2, 'Your 2 stints will be cleared.'],
+  ])(
+    'shows the stints of the route on show and, beside Plan the route while the trip is built, that %i will be cleared',
+    async (n, line) => {
+      const items = Array.from({ length: n }, (_, i) => ({ starts_at: i, name: null }));
+      stubPlanner({
+        [`GET ${RUNS}`]: listed(['r1', 1, 'ready']),
+        'GET /api/plan-runs/r1': readyRun('r1', 1, 'Briancon', TOTALS, {
+          stops: [
+            { ...CASA, cumulative_s: 0 },
+            { ...CASA, name: 'Briancon', leg_km: 12.25, leg_s: 10_800, cumulative_s: 10_800 },
+          ],
+          stints: { version: 1, items },
+        }),
+      });
+      render(PlanPanel, { props: { projectId: 'p1' } });
+      await settled();
+
+      expect(screen.getByLabelText('Totals')).toHaveTextContent(
+        n === 1 ? '· 1 stint' : '· 2 stints',
+      );
+      expect(screen.getAllByRole('heading', { name: /^Stint \d/ })).toHaveLength(n);
+      await fireEvent.click(screen.getByRole('button', { name: 'Edit trip' }));
+      const plan = screen.getByRole('button', { name: 'Plan the route' });
+      expect(plan.parentElement).toHaveTextContent(line);
+    },
+  );
+
+  it('says nothing of clearing stints when the route on show has none', async () => {
+    stubPlanner({
+      [`GET ${RUNS}`]: listed(['r1', 1, 'ready']),
+      'GET /api/plan-runs/r1': readyRun('r1', 1, 'Briancon', TOTALS, {
+        stints: { version: 0, items: [] },
+      }),
+    });
+    render(PlanPanel, { props: { projectId: 'p1' } });
+    await settled();
+    await fireEvent.click(screen.getByRole('button', { name: 'Edit trip' }));
+
+    expect(screen.queryByText(/will be cleared/)).not.toBeInTheDocument();
+  });
 });

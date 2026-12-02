@@ -228,4 +228,46 @@ describe('Itinerary', () => {
     expect(first).not.toContain('visit');
     expect(third).not.toContain('visit');
   });
+
+  it('shows each stop but the Start its total in bold over its own time, and a run without per-stop times none', () => {
+    const start = { ...casa, cumulative_s: 0, visit_s: 0 };
+    render(Itinerary, { props: { stops: [start, assietta, briancon, home] } });
+
+    const blocks = steps().map((step) => step.querySelector('.figures'));
+    expect(blocks[0]).toBeNull();
+    expect(blocks[1]).toHaveTextContent(/^total 2h17\s*this stop 2h17$/);
+    expect(blocks[2]).toHaveTextContent(/^total 2h18\s*this stop 0h02$/);
+    expect(blocks[3]?.querySelector('.total')).toHaveTextContent('total 4h18');
+    expect(blocks[3]?.querySelector('strong')).toHaveTextContent('total 4h18');
+    cleanup();
+
+    render(Itinerary, { props: { stops: [casa, oldStop, home] } });
+    expect(document.querySelector('.figures')).toBeNull();
+  });
+
+  it('heads each stint with its name, stop count and total, totals restarting, the discs numbered as before', () => {
+    const start = { ...casa, cumulative_s: 0, visit_s: 0 };
+    render(Itinerary, {
+      props: {
+        stops: [start, assietta, briancon, home],
+        stints: [
+          { starts_at: 0, name: 'Alps run' },
+          { starts_at: 2, name: null },
+        ],
+      },
+    });
+
+    expect(screen.getAllByRole('heading').map((heading) => heading.textContent)).toEqual([
+      'Alps run · 2 stops · stint total 2h17',
+      'Stint 2 · 2 stops · stint total 2h02',
+    ]);
+    expect(rows()[2]).toMatch(/^3\s*Briancon/);
+    expect(steps()[3].querySelector('.total')).toHaveTextContent('total 2h02');
+  });
+
+  it('shows no stint headings without stints', () => {
+    render(Itinerary, { props: { stops: [casa, assietta, briancon, home] } });
+
+    expect(screen.queryAllByRole('heading')).toEqual([]);
+  });
 });
