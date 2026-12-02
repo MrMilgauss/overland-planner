@@ -1,8 +1,7 @@
 """pytest-bdd binding: the stints scenarios checked at the planner (US-33; DISTILL D430-D436).
 
-The feature is `@slice-stints @pending`: `uv run pytest` skips it, `--run-pending=slice-stints` runs it RED until
-DELIVER (roadmap phase 17) builds it. DELIVER step 17-05 adds `--run-pending=slice-stints` to PENDING_FLAGS
-(.github/workflows/ci.yml) and removes `@pending`, as slices 07 and 08. The `@ui` scenarios (US-32 whole, and what the
+The feature is `@slice-stints` and blocks in CI: step 17-05 added `--run-pending=slice-stints` to PENDING_FLAGS
+(.github/workflows/ci.yml) and removed `@pending`, as slices 07 and 08. The `@ui` scenarios (US-32 whole, and what the
 dialog and the stint headings show) are checked by tests/e2e/stints.spec.ts (Playwright, CI job 7) and are not bound.
 
 Markers (D199 precedent): every scenario plans in the solver child (real OR-Tools), so each is `solver_child` and

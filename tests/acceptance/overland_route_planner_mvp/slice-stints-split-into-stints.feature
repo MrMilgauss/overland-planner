@@ -9,7 +9,7 @@
 # (D424), so the scenarios that read them are @ui. Non-@ui scenarios are checked at the planner (test_slice_stints.py);
 # @ui ones in tests/e2e/stints.spec.ts.
 
-@slice-stints @pending
+@slice-stints
 Feature: Split the planned route into stints
   As Marco, I want to see how long it takes to reach each stop and to split the planned order into stints myself,
   so that I decide where each stint ends without adding up times by hand.

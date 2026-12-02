@@ -43,6 +43,18 @@ the gap warning of the trip. A warning shows as the row's status icon, and **You
 trails it uses in its Warnings section; visits and own durations count in the itinerary and in the total.
 A plan on the offline road map is marked "estimate" (a pill and a map chip), and so is its GPX file name.
 
+**Stints** (slice stints). Each stop of the itinerary shows two figures: **this stop** is the time it adds, the drive
+into it plus any visit (for a trail, the road to it and the trail itself), and **total**, in bold, is the time from the
+start of its stint to the end of that stop. Without stints the whole route is one stint, so the End's total is the
+route's total. **Split into stints** under the itinerary opens a dialog with the same stops: "+ Start new stint here"
+between two stops (never right after the Start) cuts the route there, the ✕ of "New stint starts here · ✕ join back"
+joins two stints again, and each stint can be given a name (empty reads "Stint n"); the totals update while you edit,
+and **Save stints** keeps them. The itinerary then shows a heading per stint ("{name} · N stops · stint total Xh"), the
+totals start again in each stint, the route card adds "· N stints" and the button reads **Edit stints**. Stints never
+change the order or make the route out of date. A route that becomes out of date keeps its stints, and beside "Plan the
+route" it says "Your N stints will be cleared.": planning again starts with no stints. A past route keeps its stints,
+but they can no longer be changed.
+
 ## CI
 
 `.github/workflows/ci.yml`: lint, test-python and test-web on every push and pull request; on main pushes the

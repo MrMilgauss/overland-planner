@@ -130,12 +130,12 @@ def test_test_python_builds_web_before_pytest_and_passes_pending_flags() -> None
     # D170: slice 00b is GREEN (step 02-07), slice 01a (step 03-10), slice 01b (step 04-11), slice 02 (step 05-12),
     # slice 03 (step 06-13), slice 03b (step 07-13), slice 06a (step 09-11), slice 09 (step 10-06),
     # slice 12 (step 11-08), slice 12b (step 12-07), slice 12c (step 13-30), slice 04 (step 14-07),
-    # slice 05 (step 15-07), slices 07 and 08 (step 16-09).
+    # slice 05 (step 15-07), slices 07 and 08 (step 16-09), slice stints (step 17-05).
     assert workflow["env"]["PENDING_FLAGS"] == (
         "--run-pending=slice-00b --run-pending=slice-01a --run-pending=slice-01b --run-pending=slice-02"
         " --run-pending=slice-03 --run-pending=slice-03b --run-pending=slice-06a --run-pending=slice-09"
         " --run-pending=slice-12 --run-pending=slice-12b --run-pending=slice-12c --run-pending=slice-04"
-        " --run-pending=slice-05 --run-pending=slice-07 --run-pending=slice-08"
+        " --run-pending=slice-05 --run-pending=slice-07 --run-pending=slice-08 --run-pending=slice-stints"
     )
     assert _index(job, "vite build") < _index(job, "df -T") < job["steps"].index(pytest_step)
     assert _index(job, "npm ci") <= _index(job, "vite build")
@@ -1427,6 +1427,51 @@ def test_slices_07_08_screenshots_run_only_when_asked_and_hold_no_address_or_sec
     corpus = {path.name for path in (REPO_ROOT / "tests/fixtures/gpx").glob("*.gpx")}
     assert set(re.findall(r"[\w-]+\.gpx", spec)) - corpus == {"notes.gpx"}, "only the refused file is made in memory"
     assert "../acceptance" not in spec and 'name: "notes.gpx"' in spec
+
+
+FEATURE_STINTS = "tests/acceptance/overland_route_planner_mvp/slice-stints-split-into-stints.feature"
+SPEC_STINTS = "tests/e2e/stints.spec.ts"
+
+
+# bypass: a tag line, a flag list and one spec file; no input space to generate over
+def test_slice_stints_is_enabled_in_ci_and_its_playwright_specs_have_no_fixme_left() -> None:
+    """Step 17-05: the feature's tag line loses `@pending` and no scenario keeps one, the pending-slices module does not
+    bind it, PENDING_FLAGS enables the slice with a 17-05 comment and every test of stints.spec.ts runs (job 7 runs the
+    whole e2e folder)."""
+    pending_slices = (REPO_ROOT / "tests/acceptance/overland_route_planner_mvp/test_pending_slices.py").read_text()
+    workflow_text = (REPO_ROOT / ".github/workflows/ci.yml").read_text()
+    lines = (REPO_ROOT / FEATURE_STINTS).read_text().splitlines()
+
+    assert [line for line in lines if line.startswith("@")] == ["@slice-stints"]
+    assert [line for line in lines if "@pending" in line.split()] == []
+    assert "slice-stints" not in pending_slices
+    assert "--run-pending=slice-stints" in _workflow()["env"]["PENDING_FLAGS"].split()
+    assert "17-05 --run-pending=slice-stints" in workflow_text
+    assert "test.fixme" not in (REPO_ROOT / SPEC_STINTS).read_text()
+    assert any(
+        "playwright test --project=chromium --project=webkit-iphone14" in run and "--grep " not in run
+        for run in _runs(_job(_workflow(), "e2e"))
+    )
+
+
+# bypass: one spec file and the workflow text; no input space to generate over
+def test_slice_stints_screenshots_run_only_when_asked_and_hold_no_address_or_secret() -> None:
+    """Step 17-05: the Pi-gate screenshots spec skips itself unless SLICE_STINTS_SCREENSHOTS is set, which CI never
+    sets; the address comes from PLANNER_URL and the household password from env vars only; its demo data lives in a
+    project of its own whose name starts with '__demo'; it saves under .data/e2e/slice-stints (gitignored)."""
+    spec = (REPO_ROOT / "tests/e2e/slice-stints-screenshots.spec.ts").read_text()
+    workflows = "".join(path.read_text() for path in (REPO_ROOT / ".github/workflows").glob("*.yml"))
+
+    assert "test.skip(!process.env.SLICE_STINTS_SCREENSHOTS" in spec
+    assert "SLICE_STINTS_SCREENSHOTS" not in workflows
+    assert "process.env.PLANNER_BASIC_AUTH_USER" in spec
+    assert "process.env.PLANNER_BASIC_AUTH_PASSWORD" in spec
+    assert not re.search(r"https?://|\b\d{1,3}(\.\d{1,3}){3}\b", spec)
+    assert re.search(r"const name = `__demo screenshots slice stints \(", spec)
+    assert spec.count('"/api/projects"') == 1, "one project of its own, made once"
+    assert '.data/e2e/slice-stints"' in spec
+    assert ".data/" in (REPO_ROOT / ".gitignore").read_text().splitlines()
+    assert ".gpx" not in spec and "../acceptance" not in spec, "synthetic stops only, never a file"
 
 
 def test_job_2_runs_the_slice_06a_scenarios_that_need_no_live_engine_and_leaves_the_live_ones_out() -> None:

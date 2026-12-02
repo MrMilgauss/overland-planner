@@ -29,8 +29,8 @@ env:
   # --run-pending=slice-03b, 09-11 --run-pending=slice-06a,
   # 10-06 --run-pending=slice-09, 11-08 --run-pending=slice-12, 12-07 --run-pending=slice-12b, 13-30 --run-pending=slice-12c,
   # 14-07 --run-pending=slice-04, 15-07 --run-pending=slice-05, 16-09 --run-pending=slice-07 --run-pending=slice-08,
-  # each in the commit that turns the slice GREEN.
-  PENDING_FLAGS: "--run-pending=slice-00b --run-pending=slice-01a --run-pending=slice-01b --run-pending=slice-02 --run-pending=slice-03 --run-pending=slice-03b --run-pending=slice-06a --run-pending=slice-09 --run-pending=slice-12 --run-pending=slice-12b --run-pending=slice-12c --run-pending=slice-04 --run-pending=slice-05 --run-pending=slice-07 --run-pending=slice-08"
+  # 17-05 --run-pending=slice-stints, each in the commit that turns the slice GREEN.
+  PENDING_FLAGS: "--run-pending=slice-00b --run-pending=slice-01a --run-pending=slice-01b --run-pending=slice-02 --run-pending=slice-03 --run-pending=slice-03b --run-pending=slice-06a --run-pending=slice-09 --run-pending=slice-12 --run-pending=slice-12b --run-pending=slice-12c --run-pending=slice-04 --run-pending=slice-05 --run-pending=slice-07 --run-pending=slice-08 --run-pending=slice-stints"
   UV_VERSION: "0.11.16"
   # Trivy as a sha256-verified binary (like the lint binaries) rather than aquasecurity/trivy-action, whose tags were
   # rewritten in the March 2026 supply-chain incident.

@@ -8416,3 +8416,40 @@ is planned again, at most 3 more times). Its reverse and merge dialogs elsewhere
 | CI | Green at ab3b74b (run 46595021665) and at 9da9f70 (run 46601550596). Job 7 failed once at 7d81617: two layout specs counted the row's buttons (fixed in 94f7a55). The weekly run is green again (D377). |
 | Deploy | ab3b74b (image sha256:d399eb39...) on 2026-12-01, tags `slice-07` and `slice-08` on it; then 9da9f70 (sha256:e0abf4fa...) with the two gate fixes (D415). Migration 0012 ran with its pre-migration copy; the start-up backfill filled all 57 tracks on the first start. |
 | Pi gate | Household projects (14): items and plan runs equal on every field that existed before the deploy, and byte-identical before and after the gate runs. Real-browser screenshots (chromium) at 1440, 768 and 390 px, light and dark, in `__demo screenshots slices 07 08 (...)`: 60 images. On real Valhalla the synthetic "Colle della Lombarda" is not reached, so the real route shows no Warnings section (the Playwright test covers it). `make diag` before and after: planner under 90 MiB. The sketch deviations of D413 wait for the owner. |
+
+## Wave: DELIVER / [REF] Stints (2026-12-03)
+
+Steps 17-01 to 17-05, one commit each (hash after the step name). Gates not yet run (refactor, review, mutation,
+deploy, Pi gate) follow this step.
+
+| Step | What | Commit |
+|---|---|---|
+| 17-01 | `Stints` value object, migration 0013 and the save path with its cut rules | `a3e0cc5` |
+| 17-02 | Only the latest ready route takes stints: version check, failed runs, race and log events | `d79c215` |
+| 17-03 | Stop figures, stint headings, "· N stints" and the "will be cleared" line | `54f73a5` |
+| 17-04 | The "Split into stints" dialog and the button under the itinerary | `446b974` |
+| 17-05 | Slice stints blocking in CI, screenshots spec, docs as built | this step |
+
+**Deviations.**
+
+| Where | What |
+|---|---|
+| 17-01 | An in-memory double of the stints store in `planning_doubles.py`; four integration tests that pinned the migration head were moved to head 0013. |
+| 17-02 | The latest-ready check uses the existing `list()` method of the plan-run port (no new port method); one line in `app_factory`; the log-event tests read `capsys`, not `caplog`. |
+| 17-03 | The stint heading is an `h3` inside the first stop's list item (the list keeps one item per stop). |
+| 17-04 | The itinerary and the dialog share `StopCard.svelte`; a container query at 24rem on the card replaces 17-03's viewport media query for the figures; the Modal shell's × button takes the first focus. |
+| 17-05 | `.gitignore` unchanged: `.data/` already covers `.data/e2e/slice-stints/` (pinned). Outside the scenarios: the docstring of `test_slice_stints.py` (it said `@pending`). `stints.spec.ts` already held no `test.fixme`, so it did not change; job 7 runs the whole e2e folder. |
+
+**17-05.** `@pending` removed from the feature's tag line (no scenario keeps one; no scenario words changed);
+`--run-pending=slice-stints` in PENDING_FLAGS with a 17-05 comment; pins in `tests/ci/test_ci_workflow.py` prove the
+tag line, the flag, the comment, no `test.fixme` in `stints.spec.ts` and that job 7 runs the whole folder (RED before
+the edit, GREEN after). The 19 bound scenarios (23 tests, all `solver_child`) block in job 2 and the 15 `@ui` tests per
+project in job 7. The screenshots spec `tests/e2e/slice-stints-screenshots.spec.ts` (Pi gate evidence, real tiles)
+skips itself unless `SLICE_STINTS_SCREENSHOTS` is set, which no workflow sets (pinned); it reads the address from
+`PLANNER_URL` and a household password from `PLANNER_BASIC_AUTH_USER` and `PLANNER_BASIC_AUTH_PASSWORD`, in memory
+only, and saves under `.data/e2e/slice-stints/`. It makes one project of its own (`__demo screenshots slice stints
+...`) with four synthetic towns, sets a visit, plans for real and follows the planner's answer (D341: an `unreachable`
+plan has its failed items excluded and is planned again, at most 3 more times). It shoots the itinerary with its
+figures, the dialog with a cut and a name, the saved stints (headings, "· 2 stints", "Edit stints") and, after a place
+is added, the out-of-date route with "Your 2 stints will be cleared."; the route is not planned again. The figures are
+the real run's, so no W4 rewrite is used.
