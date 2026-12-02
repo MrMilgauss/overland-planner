@@ -1,7 +1,7 @@
 <script lang="ts">
   // The plan of a project, one phase at a time (D283, tripPhase): Build the trip with 'Plan the route', Planning with the
   // running job's state (polled every 500 ms) and Stop, then Your route: the latest ready run's card (with the Totals)
-  // and its Itinerary. Every refusal shows the planner's own message, verbatim.
+  // and its Itinerary, with 'Split into stints' (or 'Edit stints') under it (D428). Every refusal shows the planner's own message, verbatim.
   //
   // Export GPX is not offered while a job of this panel is active; the earlier run stays on show meanwhile, and its link
   // returns when the job ends without a new ready run (D208). The limit: the panel knows only the job it started, so after
@@ -20,6 +20,7 @@
   import RunDetails from './RunDetails.svelte';
   import RunWarnings from './RunWarnings.svelte';
   import StatusBadge from './StatusBadge.svelte';
+  import StintsDialog from './StintsDialog.svelte';
   import { lookingUpLine, planState, unreachableLine, type LookUpCounts } from './planState';
   import { tripPhase, type TripPhase } from './tripPhase';
   import { durationText } from './duration';
@@ -477,6 +478,17 @@
         selected={selectedStop}
         onselect={onselectstop}
       />
+      {#if readyRun.stops.length > 0}
+        <StintsDialog
+          runId={readyRun.id}
+          stops={readyRun.stops}
+          stints={readyRun.stints ?? { version: 0, items: [] }}
+          own={ownPositions(readyRun)}
+          onstints={(stints) => {
+            if (readyRun) readyRun = { ...readyRun, stints };
+          }}
+        />
+      {/if}
       <RunWarnings warnings={readyRun.report?.warnings} />
       {#if !failedRun}
         <ConsideredList run={readyRun} />

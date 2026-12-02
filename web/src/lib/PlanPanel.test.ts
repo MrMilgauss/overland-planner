@@ -1691,6 +1691,36 @@ describe('Plan panel: what the plan considered', () => {
     },
   );
 
+  it.each([
+    [{ version: 0, items: [] }, 'Split into stints'],
+    [{ version: 1, items: [{ starts_at: 0, name: null }] }, 'Edit stints'],
+  ])('offers under the itinerary, not as the primary button, %j as "%s"', async (stints, label) => {
+    stubPlanner({
+      [`GET ${RUNS}`]: listed(['r1', 1, 'ready']),
+      'GET /api/plan-runs/r1': readyRun('r1', 1, 'Briancon', TOTALS, { stints }),
+    });
+    render(PlanPanel, { props: { projectId: 'p1' } });
+    await settled();
+
+    const button = screen.getByRole('button', { name: label });
+    const itinerary = screen.getByRole('list', { name: 'Itinerary' });
+    expect(itinerary.compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(button).not.toHaveClass('primary');
+    expect(screen.getAllByRole('button', { name: /stints$/ })).toHaveLength(1);
+  });
+
+  it('offers no stints button for a Failed run nor for a run with no rows', async () => {
+    stubPlanner({
+      [`GET ${RUNS}`]: listed(['r1', 1, 'ready'], ['r2', 2, 'failed']),
+      'GET /api/plan-runs/r1': readyRun('r1', 1, 'Briancon', TOTALS, { stops: [] }),
+      'GET /api/plan-runs/r2': failedRun('r2', 2, 'unreachable'),
+    });
+    render(PlanPanel, { props: { projectId: 'p1' } });
+    await settled();
+
+    expect(screen.queryByRole('button', { name: /stints$/ })).toBeNull();
+  });
+
   it('says nothing of clearing stints when the route on show has none', async () => {
     stubPlanner({
       [`GET ${RUNS}`]: listed(['r1', 1, 'ready']),

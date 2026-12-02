@@ -1,7 +1,6 @@
 // Slice stints, see the time to each stop and split the route into stints (US-32, US-33): the @ui scenarios of
 // tests/acceptance/overland_route_planner_mvp/slice-stints-split-into-stints.feature, one test per scenario, named
-// after it (DISTILL D430-D436). Every test is `test.fixme` until DELIVER step 17-05 writes its body and turns it into
-// `test`; the Gherkin lines are kept in each body as the plan.
+// after it (DISTILL D430-D436). The Gherkin lines are kept in each body as its steps.
 //
 // Runs in CI job 7 on chromium (Desktop Chrome; 1440 x 900 set per test) and webkit-iphone14 (390 px) against the
 // packaged planner on PLANNER_URL, as gpx-import.spec.ts. A test meant for one width skips itself on the other.
@@ -45,12 +44,12 @@ import {
   TRIP,
   anchorAt,
   planOnce,
+  rowHeights,
   seedTrip,
   type Seeded,
 } from "./slices0708";
 
-// Referenced by the bodies step 17-05 writes; kept so the widths and words are decided once.
-void ROW_HEIGHT_PX;
+// Kept so the trip name is decided once.
 void TRIP;
 
 const H = 3600;
@@ -197,6 +196,33 @@ async function noSidewaysScroll(page: Page): Promise<void> {
   ).toBeLessThanOrEqual(0);
 }
 
+/** Opens the stints dialog from the button under the itinerary, named `label`. */
+async function openStints(page: Page, label: string): Promise<Locator> {
+  await page.getByRole("button", { name: label }).click();
+  const dialog = page.getByRole("dialog", { name: "Split into stints" });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+/** Presses "+ Start new stint here" right before the card at `row` (0-based). */
+async function startStintBefore(dialog: Locator, row: number): Promise<void> {
+  const card = dialog.locator(".stop-card").nth(row);
+  const cuts = await dialog
+    .getByRole("button", { name: "+ Start new stint here" })
+    .all();
+  const top = (await card.boundingBox())!.y;
+  let chosen: Locator | undefined;
+  for (const cut of cuts) {
+    if ((await cut.boundingBox())!.y < top) chosen = cut;
+  }
+  await chosen!.click();
+}
+
+async function saveAndClose(page: Page, dialog: Locator): Promise<void> {
+  await dialog.getByRole("button", { name: "Save stints" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+}
+
 function laptopOnly(testInfo: TestInfo): void {
   test.setTimeout(180_000);
   test.skip(testInfo.project.name !== "chromium", "a desktop browser");
@@ -325,47 +351,208 @@ test("On a phone the figures sit under the stop's name", async ({
 });
 
 // ----------------------------------------------------------------------------------------- US-33
-test.fixme("Each stint shows its own total, and the totals start again in each stint", async () => {
+test("Each stint shows its own total, and the totals start again in each stint", async ({
+  page,
+}, testInfo) => {
+  laptopOnly(testInfo);
   // Given Marco has set a visit of 1h00 at "Briancon" and planned the route
+  const { trip, runId } = await plannedTrip(page, testInfo);
+  await answerWith(page, runId, ownersExample(1 * H));
+  await openRoute(page, trip);
   // When Marco starts a new stint at "Via del Sale" in "Split into stints" and saves
+  const dialog = await openStints(page, "Split into stints");
+  await startStintBefore(dialog, 3);
+  await saveAndClose(page, dialog);
   // Then "Stint 1" reads "3 stops · stint total 5h00" and "Stint 2" reads "2 stops · stint total 10h00"
+  await expect(itinerary(page).getByRole("heading")).toHaveText([
+    "Stint 1 · 3 stops · stint total 5h00",
+    "Stint 2 · 2 stops · stint total 10h00",
+  ]);
   // And "Via del Sale" shows total 8h00 and the End shows total 10h00
+  await expect(figures(step(page, 3)).locator(".total")).toHaveText(
+    "total 8h00",
+  );
+  await expect(figures(step(page, 4)).locator(".total")).toHaveText(
+    "total 10h00",
+  );
   // And the route card adds "· 2 stints"
+  await expect(page.getByLabel("Totals")).toContainText("· 2 stints");
   // And the trip list rows keep one line of the same height (ROW_HEIGHT_PX)
+  await page.getByRole("button", { name: "Edit trip" }).click();
+  const heights = await rowHeights(page);
+  expect(heights).toHaveLength(PLACES.length);
+  expect(new Set(heights)).toEqual(new Set([ROW_HEIGHT_PX]));
 });
 
-test.fixme("A stint of a single stop shows that stop's time as its total", async () => {
+test("A stint of a single stop shows that stop's time as its total", async ({
+  page,
+}, testInfo) => {
+  laptopOnly(testInfo);
+  const { trip, runId } = await plannedTrip(page, testInfo);
+  await answerWith(page, runId, ownersExample());
+  await openRoute(page, trip);
   // When Marco starts a new stint at "Via del Sale" and another at the End in "Split into stints" and saves
+  const dialog = await openStints(page, "Split into stints");
+  await startStintBefore(dialog, 4);
+  await startStintBefore(dialog, 3);
+  await saveAndClose(page, dialog);
   // Then the stint holding only "Via del Sale" reads "1 stop · stint total 8h00"
+  await expect(itinerary(page).getByRole("heading")).toHaveText([
+    "Stint 1 · 3 stops · stint total 4h00",
+    "Stint 2 · 1 stop · stint total 8h00",
+    "Stint 3 · 1 stop · stint total 2h00",
+  ]);
 });
 
-test.fixme("The dialog shows the stops as the itinerary does and updates the totals while Marco edits", async () => {
+test("The dialog shows the stops as the itinerary does and updates the totals while Marco edits", async ({
+  page,
+}, testInfo) => {
+  laptopOnly(testInfo);
   // Given the route of TRIP is planned
+  const { trip, runId } = await plannedTrip(page, testInfo);
+  await answerWith(page, runId, ownersExample());
+  await openRoute(page, trip);
   // When Marco opens "Split into stints" under the itinerary
+  const dialog = await openStints(page, "Split into stints");
   // Then the dialog shows each stop with its total in bold and its time below, not as a table
+  const cards = dialog.locator(".stop-card");
+  await expect(cards).toHaveCount(5);
+  await expect(figures(cards.nth(0))).toHaveCount(0);
+  await expect(figures(cards.nth(3))).toHaveText(
+    /^total 12h00\s*this stop 8h00$/,
+  );
+  await expect(figures(cards.nth(3)).locator("strong")).toHaveText(
+    "total 12h00",
+  );
+  await expect(dialog.locator("table, [role=table], [role=grid]")).toHaveCount(
+    0,
+  );
+  await expect(dialog.getByText("stint total 14h00")).toBeVisible();
   // And after he presses "+ Start new stint here" before "Via del Sale", the line "New stint starts here · ✕ join
   //   back" appears and "Stint 2" reads "stint total 10h00"
+  await startStintBefore(dialog, 3);
+  await expect(
+    dialog.getByText(/New stint starts here · ✕ join back/),
+  ).toHaveCount(1);
+  await expect(
+    dialog.getByRole("button", { name: "Join back stint 2" }),
+  ).toBeVisible();
+  await expect(dialog.getByText("stint total 4h00")).toBeVisible();
+  await expect(dialog.getByText("stint total 10h00")).toBeVisible();
+  await expect(figures(cards.nth(3)).locator(".total")).toHaveText(
+    "total 8h00",
+  );
   // And the name of each stint shows "Stint 1", "Stint 2" until he types one
+  const first = dialog.getByLabel("Name of stint 1");
+  const second = dialog.getByLabel("Name of stint 2");
+  await expect(first).toHaveAttribute("placeholder", "Stint 1");
+  await expect(second).toHaveAttribute("placeholder", "Stint 2");
+  await first.fill("Alps run");
+  await expect(first).toHaveValue("Alps run");
+  await expect(second).toHaveValue("");
+  await expect(second).toHaveAttribute("placeholder", "Stint 2");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test.fixme("The dialog offers no new stint right after the Start", async () => {
+test("The dialog offers no new stint right after the Start", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  const phone = testInfo.project.name !== "chromium";
   // Given the route of TRIP is planned
+  const { trip, runId } = await plannedTrip(page, testInfo);
+  await answerWith(page, runId, ownersExample());
+  await openRoute(page, trip, phone ? AT_PHONE : AT_LAPTOP);
   // When Marco opens "Split into stints" under the itinerary
+  const dialog = await openStints(page, "Split into stints");
   // Then there is no "+ Start new stint here" between the Start and "Briancon"
   // And there is one between every two later stops
+  const cuts = dialog.getByRole("button", { name: "+ Start new stint here" });
+  await expect(cuts).toHaveCount(3);
+  const cards = dialog.locator(".stop-card");
+  for (const [index, row] of [
+    [0, 2],
+    [1, 3],
+    [2, 4],
+  ]) {
+    const cut = (await cuts.nth(index).boundingBox())!;
+    const before = (await cards.nth(row - 1).boundingBox())!;
+    const after = (await cards.nth(row).boundingBox())!;
+    expect(cut.y).toBeGreaterThanOrEqual(before.y + before.height - 1);
+    expect(cut.y + cut.height).toBeLessThanOrEqual(after.y + 1);
+    expect(cut.height).toBeGreaterThanOrEqual(44);
+  }
+  // And at 390 px the dialog fits the screen, each card's figures under its name, without sideways scrolling
+  await page.setViewportSize(AT_PHONE);
+  const box = (await dialog.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(AT_PHONE.width);
+  for (const row of [1, 2, 3, 4]) {
+    const name = (await cards.nth(row).locator(".name").boundingBox())!;
+    const block = (await figures(cards.nth(row)).boundingBox())!;
+    expect(block.y).toBeGreaterThanOrEqual(name.y + name.height - 1);
+    expect(block.x + block.width).toBeLessThanOrEqual(AT_PHONE.width);
+  }
+  await noSidewaysScroll(page);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
 });
 
-test.fixme("Cancelling the dialog changes nothing", async () => {
+test("Cancelling the dialog changes nothing", async ({ page }, testInfo) => {
+  laptopOnly(testInfo);
   // Given the route of TRIP is split into 2 stints
+  const { trip, runId } = await plannedTrip(page, testInfo);
+  await saveStints(page, runId, [
+    { starts_at: 0, name: null },
+    { starts_at: 3, name: null },
+  ]);
+  await openRoute(page, trip);
   // When Marco joins them back in "Split into stints" and presses Cancel
+  const dialog = await openStints(page, "Edit stints");
+  await dialog.getByRole("button", { name: "Join back stint 2" }).click();
+  await expect(dialog.getByText(/New stint starts here/)).toHaveCount(0);
+  const puts: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PUT") puts.push(request.url());
+  });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(puts).toEqual([]);
   // Then the itinerary still shows its 2 stints
+  await expect(itinerary(page).getByRole("heading")).toHaveCount(2);
   // And the button under the itinerary reads "Edit stints"
+  const button = page.getByRole("button", { name: "Edit stints" });
+  await expect(button).toBeVisible();
+  await expect(button).toBeFocused();
 });
 
-test.fixme("The button under the itinerary says whether the route has stints", async () => {
+test("The button under the itinerary says whether the route has stints", async ({
+  page,
+}, testInfo) => {
+  laptopOnly(testInfo);
   // Given the route of TRIP is planned
+  const { trip } = await plannedTrip(page, testInfo);
+  await openRoute(page, trip);
   // Then the button under the itinerary reads "Split into stints"
+  const split = page.getByRole("button", { name: "Split into stints" });
+  await expect(split).toBeVisible();
+  await expect(split).not.toHaveClass(/primary/);
+  await expect(page.getByRole("button", { name: "Edit stints" })).toHaveCount(
+    0,
+  );
   // And after Marco saves 2 stints it reads "Edit stints"
+  const dialog = await openStints(page, "Split into stints");
+  await expect(dialog.getByRole("button", { name: "Save stints" })).toHaveClass(
+    /primary/,
+  );
+  await startStintBefore(dialog, 3);
+  await saveAndClose(page, dialog);
+  const edit = page.getByRole("button", { name: "Edit stints" });
+  await expect(edit).toBeVisible();
+  await expect(edit).not.toHaveClass(/primary/);
+  await expect(
+    page.getByRole("button", { name: "Split into stints" }),
+  ).toHaveCount(0);
+  await expect(page.locator("button.primary")).toHaveCount(0);
 });
 
 test("Marco is told before planning again that his stints will be cleared", async ({
@@ -418,11 +605,35 @@ test("Marco is told before planning again that his stints will be cleared", asyn
   await expect(page.getByText(/will be cleared/)).toHaveCount(0);
 });
 
-test.fixme("Stints changed from another screen are told inside the dialog", async () => {
+test("Stints changed from another screen are told inside the dialog", async ({
+  page,
+}, testInfo) => {
+  laptopOnly(testInfo);
   // Given Marco has opened "Split into stints" while Giulia saves stints on her phone (a `page.request` PUT)
+  const { trip, runId } = await plannedTrip(page, testInfo);
+  await openRoute(page, trip);
+  const dialog = await openStints(page, "Split into stints");
+  await startStintBefore(dialog, 2);
+  await saveStints(page, runId, [
+    { starts_at: 0, name: null },
+    { starts_at: 3, name: "Coast run" },
+  ]);
   // When Marco presses "Save stints"
+  await dialog.getByRole("button", { name: "Save stints" }).click();
   // Then the dialog says "The stints were changed elsewhere. Open them again." (role="alert")
+  await expect(dialog.getByRole("alert")).toHaveText(
+    "The stints were changed elsewhere. Open them again.",
+  );
   // And it shows the stints Giulia saved
+  await expect(dialog.getByLabel("Name of stint 2")).toHaveValue("Coast run");
+  await expect(dialog.getByText(/New stint starts here/)).toHaveCount(1);
+  const cards = dialog.locator(".stop-card");
+  const cut = (await dialog.getByText(/New stint starts here/).boundingBox())!;
+  const before = (await cards.nth(2).boundingBox())!;
+  const after = (await cards.nth(3).boundingBox())!;
+  expect(cut.y).toBeGreaterThanOrEqual(before.y + before.height - 1);
+  expect(cut.y).toBeLessThanOrEqual(after.y);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
 });
 
 test("Giulia reads the stints on her phone", async ({ page }, testInfo) => {
