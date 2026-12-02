@@ -6,12 +6,12 @@
   // cumulative km and the entry and exit coordinates are in the step's title, and in the GPX. A run stored before the
   // per-stop columns shows only what it has. The page holds the selected stop: a press tells it, and a stop picked on
   // the map scrolls its step into view. Each stop but the Start has a figure block (D423, D428): "total" in bold, its
-  // own time below (StopCard, shared with the stints dialog), wrapping under the name when the card is narrow; with stints, each stint starts with its heading. The figures
-  // are StintLayout's.
+  // own time below (StopCard, shared with the stints dialog), wrapping under the name when the card is narrow; with
+  // stints, each stint starts with its heading. The figures are StintLayout's.
   import type { PlanStop, Point, Stint } from './api';
   import { durationText } from './duration';
   import { legKmText } from './legKm';
-  import StopCard from './StopCard.svelte';
+  import StopCard, { discText } from './StopCard.svelte';
   import { StintLayout, headingText } from './stintLayout';
 
   let {
@@ -42,11 +42,6 @@
   /** `seconds` is null for a run stored before the per-stop columns (05-07), and absent in an older answer still. */
   function distanceAndTime(km: number, seconds: number | null | undefined): string {
     return seconds == null ? legKmText(km) : `${legKmText(km)}, ${durationText(seconds)}`;
-  }
-
-  function disc(position: number): string {
-    if (position === 0) return 'S';
-    return position === stops.length - 1 ? 'E' : String(position + 1);
   }
 
   function titleOf(stop: PlanStop): string {
@@ -88,7 +83,7 @@
       >
         <StopCard
           {stop}
-          disc={disc(position)}
+          disc={discText(position, stops.length)}
           own={own.includes(position + 1)}
           figures={layout.figures(position)}
         />

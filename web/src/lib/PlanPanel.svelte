@@ -1,7 +1,8 @@
 <script lang="ts">
   // The plan of a project, one phase at a time (D283, tripPhase): Build the trip with 'Plan the route', Planning with the
   // running job's state (polled every 500 ms) and Stop, then Your route: the latest ready run's card (with the Totals)
-  // and its Itinerary, with 'Split into stints' (or 'Edit stints') under it (D428). Every refusal shows the planner's own message, verbatim.
+  // and its Itinerary, with 'Split into stints' (or 'Edit stints') under it (D428). Every refusal shows the planner's
+  // own message, verbatim.
   //
   // Export GPX is not offered while a job of this panel is active; the earlier run stays on show meanwhile, and its link
   // returns when the job ends without a new ready run (D208). The limit: the panel knows only the job it started, so after
@@ -26,7 +27,7 @@
   import { durationText } from './duration';
   import { legKmText } from './legKm';
   import { pausedLine } from './roadMapView';
-  import { clearedLine } from './stintLayout';
+  import { clearedLine, stintsOf } from './stintLayout';
   import {
     failureText,
     listPlanRuns,
@@ -171,7 +172,7 @@
   const previous = $derived(failedRun !== undefined || (jobFailed && look.state !== 'stale'));
   // Your route shows the badge only under a failed plan; the other phases show it whenever the state is known.
   // The stints of the ready run on show (D426): planning again clears them, as the line beside Plan the route says.
-  const shownStints = $derived(readyRun?.stints?.items ?? []);
+  const shownStints = $derived(readyRun ? stintsOf(readyRun).items : []);
   const showsBadge = $derived(phase === 'route' ? previous : look.state !== 'unknown');
 
   function showRoute(): void {
@@ -482,7 +483,7 @@
         <StintsDialog
           runId={readyRun.id}
           stops={readyRun.stops}
-          stints={readyRun.stints ?? { version: 0, items: [] }}
+          stints={stintsOf(readyRun)}
           own={ownPositions(readyRun)}
           onstints={(stints) => {
             if (readyRun) readyRun = { ...readyRun, stints };

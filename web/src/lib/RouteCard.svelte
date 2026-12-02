@@ -7,11 +7,10 @@
   // clears them (D428): no confirmation.
   import StatusBadge from './StatusBadge.svelte';
   import { estimateMarker, type PlanLook } from './planState';
-  import type { PlanRunDetail } from './api';
+  import type { PlanRunDetail, Stint } from './api';
   import { durationText } from './duration';
   import { legKmText } from './legKm';
   import { ROAD_COLOUR, TRACK_COLOUR } from './runMap';
-  import type { Stint } from './api';
   import { clearedLine, stintsText } from './stintLayout';
 
   let {

@@ -2,10 +2,18 @@
 // stints' structure. A row's "this stop" is leg_s + offroad_s + visit_s (null read as 0); its "total" is its
 // cumulative_s minus the cumulative_s of the last row before its stint (0 for the first stint), so with no stints it is
 // the stored cumulative_s and the End's total is the route total. Seconds stay unrounded: durationText rounds them.
-import type { PlanStop, Stint } from './api';
+import type { PlanRunDetail, PlanStop, RunStints, Stint } from './api';
 import { durationText } from './duration';
 
 export type { RunStints, Stint } from './api';
+
+/** No stints: the whole route is one stint, starting at the Start. */
+export const WHOLE_ROUTE: readonly Stint[] = [{ starts_at: 0, name: null }];
+
+/** The run's stints; none at version 0 when an older answer has none. */
+export function stintsOf(run: PlanRunDetail): RunStints {
+  return run.stints ?? { version: 0, items: [] };
+}
 
 export interface StintGroup {
   /** 1-based. */
@@ -33,7 +41,7 @@ export class StintLayout {
   constructor(stops: PlanStop[], stints: Stint[]) {
     this.#stops = stops;
     this.#timed = stops.length > 1 && stops.slice(1).every((stop) => stop.cumulative_s != null);
-    const starts = stints.length > 0 ? stints : [{ starts_at: 0, name: null }];
+    const starts = stints.length > 0 ? stints : WHOLE_ROUTE;
     this.groups = starts.map((stint, index) => {
       const first = stint.starts_at;
       const last = index + 1 < starts.length ? starts[index + 1].starts_at - 1 : stops.length - 1;

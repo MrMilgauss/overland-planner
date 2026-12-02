@@ -8,8 +8,8 @@
   // answer (`onstints`); a refusal's sentence stays in the dialog, and on stints_changed or stints_not_latest the run is
   // read again: the dialog then shows the stints stored, and the page has them too.
   import Modal from './Modal.svelte';
-  import StopCard from './StopCard.svelte';
-  import { StintLayout } from './stintLayout';
+  import StopCard, { discText } from './StopCard.svelte';
+  import { StintLayout, WHOLE_ROUTE, stintsOf } from './stintLayout';
   import { durationText } from './duration';
   import {
     failureText,
@@ -54,7 +54,7 @@
   );
 
   function edit(from: RunStints): void {
-    const items = from.items.length > 0 ? from.items : [{ starts_at: 0, name: null }];
+    const items = from.items.length > 0 ? from.items : WHOLE_ROUTE;
     draft = items.map(({ starts_at, name }) => ({ starts_at, name: name ?? '' }));
     version = from.version;
   }
@@ -104,7 +104,7 @@
   async function reload(): Promise<void> {
     try {
       const run = await readPlanRun(runId);
-      const stored = run.stints ?? { version: 0, items: [] };
+      const stored = stintsOf(run);
       edit(stored);
       onstints(stored);
     } catch {
@@ -158,7 +158,7 @@
           <div class="card">
             <StopCard
               {stop}
-              disc={row === 0 ? 'S' : row === stops.length - 1 ? 'E' : String(row + 1)}
+              disc={discText(row, stops.length)}
               own={own.includes(row + 1)}
               figures={layout.figures(row)}
             />

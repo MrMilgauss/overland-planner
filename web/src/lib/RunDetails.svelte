@@ -6,12 +6,12 @@
   // starts a new run, so it says too that the run's stints will be cleared (D428).
   import type { PlanRunDetail } from './api';
   import { planRunLabel, roadsLine } from './planState';
-  import { clearedLine } from './stintLayout';
+  import { clearedLine, stintsOf } from './stintLayout';
 
   let { run, onreoptimise }: { run: PlanRunDetail; onreoptimise: () => void } = $props();
 
   const roadsRow = $derived(roadsLine(run));
-  const cleared = $derived(clearedLine(run.stints?.items.length ?? 0));
+  const cleared = $derived(clearedLine(stintsOf(run).items.length));
 </script>
 
 {#key run.id}

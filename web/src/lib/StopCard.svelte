@@ -1,3 +1,11 @@
+<script module lang="ts">
+  /** The stop's number as the map has it: S for the Start, E for the End, else the position + 1. */
+  export function discText(row: number, count: number): string {
+    if (row === 0) return 'S';
+    return row === count - 1 ? 'E' : String(row + 1);
+  }
+</script>
+
 <script lang="ts">
   // One stop as a card (D423, D428), shared by the Itinerary (inside its step button) and the stints dialog (read-only):
   // the disc, the name, the type word, the road and trail lines, and the figure block, "total" in bold on top-right and
