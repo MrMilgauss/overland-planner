@@ -57,6 +57,7 @@ def sending(time: FakeTime, answer: httpx.Response | None = None) -> tuple[respx
 @given(
     gaps=st.lists(st.floats(min_value=0, max_value=5), min_size=2, max_size=8),
 )
+@example(gaps=[4.344572159720798, 4.344572159720798, 4.344572159720798, 4.726002759070859, 4.832866161085915, 0.0, 0.0])
 @settings(max_examples=40, deadline=None)
 def test_different_searches_reach_the_service_at_least_a_second_apart(gaps: list[float]) -> None:
     time = FakeTime()
@@ -67,7 +68,9 @@ def test_different_searches_reach_the_service_at_least_a_second_apart(gaps: list
             time.now += gap
             search.search(f"place {number}")
 
-    assert all(later - earlier >= 1.0 for earlier, later in itertools.pairwise(sent))
+    # The fake clock adds each wait to a float, so a send meant for a reserved second can land one rounding step
+    # (about 1e-13 s) before it; a real sleep never wakes early (D437). The rule is still one second apart.
+    assert all(later - earlier >= 1.0 - 1e-9 for earlier, later in itertools.pairwise(sent))
 
 
 @pytest.mark.heavy_property  # about 3.9 s at profile ci on the Mac (D370): job 10
