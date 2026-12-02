@@ -3012,6 +3012,7 @@
           "name": {
             "anyOf": [
               {
+                "maxLength": 500,
                 "type": "string"
               },
               {
@@ -3033,7 +3034,7 @@
         "type": "object"
       },
       "StintsChange": {
-        "description": "\"Save stints\" (D426): the version the dialog opened with and the stints, the first at the Start (0); an empty\nlist or a single unnamed stint saves none. Names are trimmed, a blank one is null; at most 60 characters.",
+        "description": "\"Save stints\" (D426): the version the dialog opened with and the stints, the first at the Start (0); an empty\nlist or a single unnamed stint saves none. Names are trimmed, a blank one is null; at most 60 characters. A body\nwith more than 1000 stints or a raw name over 500 characters is a schema `validation_error`.",
         "properties": {
           "expected_version": {
             "minimum": 0.0,
@@ -3044,6 +3045,7 @@
             "items": {
               "$ref": "#/components/schemas/StintResource"
             },
+            "maxItems": 1000,
             "title": "Items",
             "type": "array"
           }

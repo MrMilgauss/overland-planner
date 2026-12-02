@@ -108,6 +108,22 @@ def test_stints_of_an_unknown_run_are_not_found(client: TestClient) -> None:
     assert (answer.status_code, answer.json()) == (404, {"code": "not_found", "message": "Plan run not found"})
 
 
+@pytest.mark.parametrize(
+    ("items", "status", "code"),
+    [
+        ([{"starts_at": 0, "name": "x" * 501}], 422, "validation_error"),  # a raw name of at most 500 characters
+        ([{"starts_at": row, "name": None} for row in range(1001)], 422, "validation_error"),  # at most 1000 stints
+        ([{"starts_at": 0, "name": "x" * 500}], 404, "not_found"),  # within the bounds: on to the run and the rules
+    ],
+)
+def test_an_over_long_body_is_refused_before_the_run_is_read(
+    client: TestClient, items: list[dict[str, Any]], status: int, code: str
+) -> None:
+    answer = client.put(f"/api/plan-runs/{UNKNOWN_ID}/stints", json={"expected_version": 0, "items": items})
+
+    assert (answer.status_code, answer.json()["code"]) == (status, code)
+
+
 def _put(client: TestClient, run_id: str, expected_version: int) -> tuple[int, dict[str, Any]]:
     items = [{"starts_at": 0, "name": "Alps run"}, {"starts_at": 2, "name": None}]
     answer = client.put(f"/api/plan-runs/{run_id}/stints", json={"expected_version": expected_version, "items": items})

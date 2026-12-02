@@ -739,7 +739,7 @@ class StintResource(BaseModel):
     """A stint (D426): the 0-based itinerary row it starts at (0 is the Start) and its name, null for "Stint n"."""
 
     starts_at: int
-    name: str | None
+    name: str | None = Field(max_length=500)  # raw, before the domain trims it and applies its 60-character rule
 
     def stint(self) -> Stint:
         return Stint(self.starts_at, self.name)
@@ -760,10 +760,11 @@ class StintsResource(BaseModel):
 
 class StintsChange(BaseModel):
     """ "Save stints" (D426): the version the dialog opened with and the stints, the first at the Start (0); an empty
-    list or a single unnamed stint saves none. Names are trimmed, a blank one is null; at most 60 characters."""
+    list or a single unnamed stint saves none. Names are trimmed, a blank one is null; at most 60 characters. A body
+    with more than 1000 stints or a raw name over 500 characters is a schema `validation_error`."""
 
     expected_version: int = Field(ge=0)
-    items: list[StintResource]
+    items: list[StintResource] = Field(max_length=1000)
 
 
 class PlanRunDetailResource(BaseModel):
