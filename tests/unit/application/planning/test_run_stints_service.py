@@ -135,7 +135,7 @@ def test_the_latest_ready_run_under_a_later_failed_run_is_saved_and_logged_witho
 
     saved = RunStintsService(planning.unit_of_work, log).save("p1-seeded-1", 0, list(VALID))
 
-    assert saved == RunStints(Stints.for_itinerary(VALID, len(STOPS)), 1)  # type: ignore[arg-type]
+    assert (saved.stints.items, saved.version) == ((Stint(0, "Alps run"), Stint(3, None)), 1)
     assert_state_delta(
         before,
         _state(planning),
