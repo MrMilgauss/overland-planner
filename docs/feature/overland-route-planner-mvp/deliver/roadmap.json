@@ -2,7 +2,7 @@
   "roadmap": {
     "project_id": "overland-route-planner-mvp",
     "created_at": "2026-11-02T19:53:04Z",
-    "total_steps": 167
+    "total_steps": 172
   },
   "phases": [
     {
@@ -5708,12 +5708,12 @@
             "16-08"
           ],
           "estimated_hours": 3,
-          "description": "The two features lose their @pending (US-14 S7 keeps `@slice-06b @pending`, D408); slice 09's 'The map follows a reversed track' loses its `@pending` (the warnings-and-export scenario keeps `@slice-06b @pending`, D407) and DEFERRED_09 keeps one entry; PENDING_FLAGS gains `--run-pending=slice-07 --run-pending=slice-08` as 15-07 did for 05; any test.fixme left in gpx-import.spec.ts and input-hygiene.spec.ts becomes a test (none expected after 16-07 and 16-08); CI enable checks as test_slice_05_is_enabled_in_ci_and_its_playwright_specs_have_no_fixme_left. A screenshots spec tests/e2e/slice-07-08-screenshots.spec.ts for the Pi gate like slice-05-screenshots.spec.ts (the Add dialog's result step with a warning and a refused file, the track details with FROM/TO, climb, warnings and history, the reverse dialog with heights and for a loop, the merge dialog, the trip settings, a row's warning icon, Your route with the Warnings section, a visit and an own duration, at 1440, 768, 390, light and dark; opt-in by SLICE_07_08_SCREENSHOTS, never in CI; its demo data only in a project whose name starts with '__demo'; .data/e2e/slice-07-08/ gitignored) that follows the real planner's answer (D341). Docs: feature-delta gets the slices 07 and 08 DELIVER notes; README 'Using the planner' says what the planner now does with GPX files (every segment, the result step, details, reverse, merge, trip settings, warnings).",
+          "description": "The two features lose their @pending (US-14 S7 keeps `@slice-06b @pending`, D408); slice 09's 'The map follows a reversed track' loses its `@pending` (the warnings-and-export scenario keeps `@slice-06b @pending`, D407) and DEFERRED_09 keeps one entry; PENDING_FLAGS gains `--run-pending=slice-07 --run-pending=slice-08` as 15-07 did for 05; any test.fixme left in gpx-import.spec.ts and input-hygiene.spec.ts becomes a test (none expected after 16-07 and 16-08); CI enable checks as test_slice_stints_is_enabled_in_ci (modelled on the slice 05 test)_and_its_playwright_specs_have_no_fixme_left. A screenshots spec tests/e2e/slice-07-08-screenshots.spec.ts for the Pi gate like slice-05-screenshots.spec.ts (the Add dialog's result step with a warning and a refused file, the track details with FROM/TO, climb, warnings and history, the reverse dialog with heights and for a loop, the merge dialog, the trip settings, a row's warning icon, Your route with the Warnings section, a visit and an own duration, at 1440, 768, 390, light and dark; opt-in by SLICE_07_08_SCREENSHOTS, never in CI; its demo data only in a project whose name starts with '__demo'; .data/e2e/slice-07-08/ gitignored) that follows the real planner's answer (D341). Docs: feature-delta gets the slices 07 and 08 DELIVER notes; README 'Using the planner' says what the planner now does with GPX files (every segment, the result step, details, reverse, merge, trip settings, warnings).",
           "criteria": [
             "The feature tag lines become `@slice-07` and `@slice-08` (no `@pending`); S7 keeps `@slice-06b @pending`; no scenario's words change (16-04's D409 line excepted); PENDING_FLAGS in .github/workflows/ci.yml gains `--run-pending=slice-07 --run-pending=slice-08` (with the 16-09 comment as 15-07's); pins in tests/ci/test_ci_workflow.py prove both, the slice 09 check holds one deferred scenario, and no test.fixme is left in either spec; the 48 bound pytest scenarios (57 tests) and slice 09's reversed track block in CI job 2 and the 15 @ui tests per project in job 7 (job 7's spec list extended if it names specs).",
             "`uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_07.py tests/acceptance/overland_route_planner_mvp/test_slice_08.py tests/acceptance/overland_route_planner_mvp/test_slice_09.py` passes without a flag (S7 and slice 09's 06b scenario skipped); test_slice_02.py phone check run on its own and green.",
             "CI job 2 budget (40 min, D374: 16 to 25+ min before this phase): the three files above run locally with `--durations=20`, their total and the 16 `solver_child` times in the commit body with the projected job 2 time; if the projection passes 32 min (80 % of the limit), STOP and report to the orchestrator; timeout-minutes is not raised in this step.",
-            "Screenshots spec present, skipped unless SLICE_07_08_SCREENSHOTS is set, its project name starting with '__demo', no address or secret in it (pin as test_slice_05_screenshots_run_only_when_asked_and_hold_no_address_or_secret); it plans for real and shoots what the planner answered (D341), using a W4 rewrite only for a state the real answer did not reach; its files are the synthetic corpus, never the owner's; markdownlint green on feature-delta.md and README.md.",
+            "Screenshots spec present, skipped unless SLICE_07_08_SCREENSHOTS is set, its project name starting with '__demo', no address or secret in it (pin as test_slice_stints_screenshots_run_only_when_asked_and_hold_no_address_or_secret); it plans for real and shoots what the planner answered (D341), using a W4 rewrite only for a state the real answer did not reach; its files are the synthetic corpus, never the owner's; markdownlint green on feature-delta.md and README.md.",
             "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
             "`uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass (D392: a duration override and a visit are not fingerprint inputs, fp2 and the order unchanged); if either fails, STOP and report: no bless.",
             "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10, slow-properties; D221), with its measured seconds in the commit body."
@@ -5734,6 +5734,196 @@
             "docs/feature/overland-route-planner-mvp/feature-delta.md"
           ],
           "implementation_notes": "Slices 07 and 08; D378, D379, D407, D408. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slices 07 and 08 (2026-11-30)' (paragraphs marked 'Revised after review, D401' hold; its step plan 16-01 to 16-09 is this phase) with ADR-006 Amendment 2, ADR-014 Amendment 3 and ADR-018 Amendment 3, decisions D377-D410 (D402 owner rulings and the D409 PINs hold; D409's open item is ruled at 16-04), 'Wave: DISTILL / [REF] Slices 07 and 08 scenarios (2026-11-30)'; tests/acceptance/overland_route_planner_mvp/slice-07-real-gpx-import.feature, slice-08-input-data-hygiene.feature, test_slice_07.py, test_slice_08.py, steps/gpx_corpus.py, steps/gpx_import_steps.py and steps/input_hygiene_steps.py; distill/red-classification.md 'Slices 07 and 08'. Activate a scenario by binding it to run without the pending flag only at 16-09; in this step it happens. Disk on the Mac is tight: targeted runs only; Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally. Precedent: step 15-07 and tests/e2e/slice-05-screenshots.spec.ts (copy its pattern: PLANNER_URL, optional Basic auth from the environment, its own '__demo screenshots slices 07 08 (...)' project, the output folder gitignored, D341). README's 'CI budget' section changes only if job 2 or job 7 times change. Local checks targeted only; the orchestrator runs the full suite, mutation and the Pi gate, and the owner's dogfood on his own files (DoD 5) stays off the repository.",
+          "agent": "nw-software-crafter"
+        }
+      ]
+    },
+    {
+      "id": "17",
+      "name": "Slice stints: the time to each stop, and the route split into stints by Marco",
+      "status": "DRAFT 2026-12-02 (roadmap author; orchestrator approval pending)",
+      "description": "US-32 and US-33 (J-01), FR-10.2 as amended (D417); DISCUSS D417-D423 (D423 the owner's approved sketch v5 binds where DISCUSS differs), DESIGN D424-D429 (step plan 17-01 to 17-05, regrouped here: the cut rules and the save path in 17-01, the which-run and version rules, the writer-lock race and the log events in 17-02; the numbers the DISTILL files cite, 17-02 race, 17-03 StintLayout and 17-05 activation, hold), DISTILL D430-D436 with the D427 ruling (no '+ Start new stint here' right after the Start). Checks: pytest-bdd test_slice_stints.py (19 scenarios, 23 tests, all `solver_child`); Playwright tests/e2e/stints.spec.ts (15 @ui) on chromium and webkit-iphone14 in CI; the D435 list below acceptance level (StintLayout Vitest with its property, the writer-lock race inside one transaction, 404 on an unknown run, cascade on project delete, migration 0013 round trip, the log events); the Stints Hypothesis property (D436: no @property scenario, no Tier B, no scaffold). OUT (brief, D417, D422, D423): a maximum driving time per day, start-of-day times, overnight places, any automatic split, over-limit warnings, a 'driving so far' figure, a driving figure per stint, per-stint GPX export and hand-off (slice 11), clock times, dates, stint colours on the map, stints carried over to a new plan. Golden pin and order unchanged (D420, D424: stints are never a plan input nor a fingerprint input; the plan job, memo, fingerprint, solver, guard and PlanRun/PlanStop/Totals are not touched; plan_runs stays insert-only, D425). ESTIMATE: 24.5 h over 5 steps against the brief's 1.4 days (about 11 h): at risk, about twice the brief, as phases 14 to 16 ran (34 scenarios, a migration, a write path under the writer lock with a version check, one new dialog and a figure layout shared by two components). Risks: CI job 2 (40 min, D374) gains 23 solving tests (17-05 measures and stops rather than raise the limit); job 7 gains 15 tests per project; webkit-iphone14 (390 px) layout is seen only in CI, so every new block wraps (flex-wrap or container query), never a fixed width; new buttons can break the button-counting specs (trip-workflow.spec.ts:180, :292-293, :451, ui-foundation.spec.ts:397). Scenario coverage: 19 of 19 bound pytest scenarios (23 tests) in 17-01 (10 scenarios, 13 tests) and 17-02 (9 scenarios, 10 tests); 15 of 15 @ui in 17-03 (8) and 17-04 (7); 17-05 owns none. 34 of 34 scenarios mapped.",
+      "steps": [
+        {
+          "id": "17-01",
+          "name": "Stints value object, migration 0013, repository, and the save path with its cut rules",
+          "deps": [
+            "16-09"
+          ],
+          "estimated_hours": 6,
+          "description": "New pure domain src/overland_planner/domain/planning/stints.py (D424): a frozen value object `Stints`, an ordered tuple of `Stint(starts_at, name)` with `starts_at` the 0-based itinerary position of the stint's first row, built only through `Stints.for_itinerary(rows, stop_count)`, which answers the normalised value or a refusal with its sentence (D427): 'The first stint starts at the Start', 'Stints must follow the order of the route', 'A stint must start at a stop of this route', 'The first stint needs a stop after the Start', 'A stint name can be at most 60 characters' (after trimming); `Stints.none()` the empty value. A stint may start at any later row, the End and a 'Back the same way' row included; names trimmed, blank is null and reads 'Stint n'; a single unnamed stint is stored as none, a single named stint kept. Migration migrations/versions/0013_plan_run_stints.py (revises 0012, batch mode, D425): table plan_run_stints (plan_run_id text primary key, FK plan_runs.id on delete cascade; stints JSON not null, [] = none; version integer not null check > 0; updated_at). PlanRunRepository (port and SQLAlchemy adapter) gains `stints_of(plan_run_id)` and `save_stints(plan_run_id, stints, version)`; PlanRunDetail gains `stints` and `stints_version` (a run with no row reads none at version 0). New application service application/planning/run_stints_service.py `RunStintsService.save(plan_run_id, expected_version, rows)` in one unit of work under the writer lock: 404 `not_found` for an unknown run, 422 `validation_error` with the rule's sentence, else the normalised value saved at version n+1; no revision raise, no job, no solver, no road looked up. HTTP (D426): `GET /api/plan-runs/{plan_run_id}` detail gains `stints: {version, items: [{starts_at, name}]}` (version 0 and [] when none, every run stored before included); `PUT /api/plan-runs/{plan_run_id}/stints` with `{expected_version, items}` answers 200 with the saved stints. The which-run and version checks (run_has_no_route, stints_not_latest, stints_changed) arrive in 17-02; the web is untouched until 17-03.",
+          "criteria": [
+            "Bound and green with --run-pending=slice-stints (10 scenarios, 13 tests): 'Marco cuts his route into stints without changing the order', 'Marco names a stint', 'A name of only spaces reads as the default name', 'A stint name longer than 60 characters is refused', 'A stint can hold a single stop', 'A stint can begin on the way back from a trail', 'Naming the whole route without cutting it keeps one stint', 'Marco joins two stints back', 'A split the dialog cannot make is refused' (4 examples), 'A route stored before per-stop times can still be split' (W7).",
+            "Domain unit tests (tests/unit/domain/planning/test_stints.py): each refusal with its exact sentence; trimming, a blank name null and read 'Stint n' whatever the other names; a single unnamed stint normalised to none, a single named stint kept; a stint at the End; a cut between a trail and its 'Back the same way' row; Hypothesis property: any strictly increasing set of starts from 2 up to the last row, with 0 first, is accepted and round-trips (stored, read back, equal).",
+            "Integration tests on temporary SQLite: migration 0013 upgrade, downgrade to 0012 and upgrade again round trip in tests/integration/migrations/test_alembic_round_trip.py (the downgrade drops plan_run_stints and nothing else; the docstring says it loses every saved stint); a run with no row reads none at version 0; save_stints and stints_of round trip; deleting a project removes its stints (cascade); the run's own plan_runs and plan_stops rows are unchanged by a save (insert-only kept, D425).",
+            "Contract tests (tests/contract/http): the detail's `stints` for a run with none, PUT 200 shape, 404 not_found, 422 validation_error with the rule's sentence as `message`; tests/contract/http/openapi.json snapshot updated; `PlanRunResource` (the list) unchanged.",
+            "The plan job, memo, fingerprint and guard files are unchanged in the diff (D424); domain/planning stays pure (import-linter contracts in pyproject.toml).",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "`uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass (D420, D424: stints are not a plan input nor a fingerprint input, fp2 and the order unchanged); if either fails, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10, slow-properties; D221), with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/acceptance/overland_route_planner_mvp/test_slice_stints.py",
+          "scenario_name": "Marco cuts his route into stints without changing the order (and the nine others listed in the criteria)",
+          "files_to_modify": [
+            "src/overland_planner/domain/planning/stints.py",
+            "migrations/versions/0013_plan_run_stints.py",
+            "src/overland_planner/adapters/persistence/tables.py",
+            "src/overland_planner/application/ports/plan_run_repository.py",
+            "src/overland_planner/adapters/persistence/plan_run_repository.py",
+            "src/overland_planner/application/planning/run_stints_service.py",
+            "src/overland_planner/application/planning/plan_run_queries.py",
+            "src/overland_planner/adapters/http/planning_routes.py",
+            "src/overland_planner/adapters/http/schemas.py",
+            "src/overland_planner/adapters/http/errors.py",
+            "src/overland_planner/bootstrap/app_factory.py",
+            "tests/common/fakes.py",
+            "tests/unit/domain/planning/test_stints.py",
+            "tests/unit/application/planning/test_run_stints_service.py",
+            "tests/integration/migrations/test_alembic_round_trip.py",
+            "tests/integration/adapters/persistence/test_plan_run_repository.py",
+            "tests/contract/http/test_plan_run_stints_contract.py",
+            "tests/contract/http/openapi.json",
+            "tests/acceptance/overland_route_planner_mvp/test_slice_stints.py",
+            "tests/acceptance/overland_route_planner_mvp/steps/stints_steps.py"
+          ],
+          "implementation_notes": "Slice stints; D419, D424, D425, D426, D427, D432, D434. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Stints (2026-12-02)' (its step plan 17-01 to 17-05 is this phase, regrouped as the phase description says) and decisions D417-D436 (D423 the owner's sketch v5 binds; D427 with the orchestrator ruling: no '+ Start new stint here' right after the Start), 'Wave: DISTILL / [REF] Stints scenarios (2026-12-02)' (its PINs hold; DELIVER may change one with its code in the same commit and says so), the brief slices/slice-stints.md; tests/acceptance/overland_route_planner_mvp/slice-stints-split-into-stints.feature, test_slice_stints.py, steps/stints_steps.py and tests/e2e/stints.spec.ts; distill/red-classification.md (stints). Activate a scenario by binding it to run without the pending flag only at 17-05; in this step run them with `--run-pending=slice-stints`. Disk on the Mac is tight: targeted runs only; Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally. Synthetic fixtures only (D380): the persona trip and the road map script live in test code, never the owner's files. Rejected (D425): a stints column on plan_runs (plan_runs is insert-only, ADR-006, US-17 S4), stints on the project, stints as a plan input. No new driven port, adapter or dependency (D424; Earned Trust: the database probe already refuses a schema below head). The server validates structure only and never computes a figure (D424). Writes under the single writer_lock (ADR-018 database.py). File paths of tests are suggestions: use the existing files that test these modules.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "17-02",
+          "name": "Only the latest ready route takes stints: version check, failed runs, re-plan clears, the race and the log events",
+          "deps": [
+            "17-01"
+          ],
+          "estimated_hours": 4.5,
+          "description": "RunStintsService.save gains the D426 checks in their order, all inside one unit of work under the writer lock: 404 `not_found`; 422 `run_has_no_route` 'This plan run has no route to split' (a Failed run); 409 `stints_not_latest` 'A newer route exists. Stints can be changed on the latest route only.' (the run is not the project's highest-numbered ready run, read inside the transaction); 409 `stints_changed` 'The stints were changed elsewhere. Open them again.' (stored version is not expected_version); 422 `validation_error`; all or nothing. The latest ready run is the highest-numbered run with status ready, also when Out of date and also under a later Failed run (D427). A plan job in progress does not refuse the PUT. Re-plan clears without a delete: every plan job inserts a new run and never a plan_run_stints row, so a memo hit or a Re-optimise has none and the earlier run keeps its own (D425). Log events (D429): `plan_run.stints.saved` (project_id, plan_run_id, stints, version) and `plan_run.stints.refused` (project_id, plan_run_id, code); names never logged.",
+          "criteria": [
+            "Bound and green with --run-pending=slice-stints (9 scenarios, 10 tests): 'Changing stints does not make the route Out of date and looks up no road', 'A route that becomes Out of date keeps its stints until it is planned again', 'Planning again starts with no stints' (2 examples), 'A past route keeps its stints', 'The stints of a past route cannot be changed', 'Stints saved after the route was planned again are refused', 'Stints changed from another screen are not overwritten', 'The route before a failed plan can still be split', 'A failed plan cannot be split'; the 13 tests of 17-01 stay green.",
+            "Integration tests on temporary SQLite: the race (a ready run stored between the read and the PUT inside one transaction answers 409 stints_not_latest and saves nothing; stints committed first stay with the run that became past); version conflict; a Failed latest run leaves the ready run before it editable; a Failed run refused; the project revision unchanged and the route not Stale after a save; a memo-hit plan and a Re-optimise store no stints while the earlier run keeps its own.",
+            "Contract tests for 422 run_has_no_route, 409 stints_not_latest and 409 stints_changed with their exact sentences; openapi.json snapshot updated.",
+            "Log events as D429; a caplog test proves no stint name is logged.",
+            "The plan job, memo, fingerprint and guard files are unchanged in the diff (D424).",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "`uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass (D420, D424: stints are not a plan input nor a fingerprint input, fp2 and the order unchanged); if either fails, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10, slow-properties; D221), with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/acceptance/overland_route_planner_mvp/test_slice_stints.py",
+          "scenario_name": "Changing stints does not make the route Out of date and looks up no road (and the eight others listed in the criteria)",
+          "files_to_modify": [
+            "src/overland_planner/application/planning/run_stints_service.py",
+            "src/overland_planner/application/ports/plan_run_repository.py",
+            "src/overland_planner/adapters/persistence/plan_run_repository.py",
+            "src/overland_planner/adapters/http/planning_routes.py",
+            "src/overland_planner/adapters/http/errors.py",
+            "tests/unit/application/planning/test_run_stints_service.py",
+            "tests/integration/application/planning/test_run_stints.py",
+            "tests/contract/http/test_plan_run_stints_contract.py",
+            "tests/contract/http/openapi.json",
+            "tests/acceptance/overland_route_planner_mvp/test_slice_stints.py",
+            "tests/acceptance/overland_route_planner_mvp/steps/stints_steps.py"
+          ],
+          "implementation_notes": "Slice stints; D420, D425, D426, D427, D429, D433, D435. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Stints (2026-12-02)' (its step plan 17-01 to 17-05 is this phase, regrouped as the phase description says) and decisions D417-D436 (D423 the owner's sketch v5 binds; D427 with the orchestrator ruling: no '+ Start new stint here' right after the Start), 'Wave: DISTILL / [REF] Stints scenarios (2026-12-02)' (its PINs hold), the brief slices/slice-stints.md; tests/acceptance/overland_route_planner_mvp/slice-stints-split-into-stints.feature, test_slice_stints.py, steps/stints_steps.py and tests/e2e/stints.spec.ts; distill/red-classification.md (stints). Activate a scenario by binding it to run without the pending flag only at 17-05; in this step run them with `--run-pending=slice-stints`. Disk on the Mac is tight: targeted runs only; Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally. Synthetic fixtures only (D380). 'No road looked up and no route planned' is observed through the real CountingRoutingProvider and STINTS_UNIVERSE, fail-closed (D433, Mandate 8). The plan job stores its run in its own unit of work under the same writer lock; the PUT reads the highest-numbered ready run inside its transaction (D427). The acceptance race is sequential; the in-transaction race is this step's integration test (D435). File paths of tests are suggestions: use the existing files that test these modules.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "17-03",
+          "name": "Web A: each stop's 'total' and 'this stop', stint headings, the route card's 'N stints' and the 'will be cleared' line",
+          "deps": [
+            "17-02"
+          ],
+          "estimated_hours": 5,
+          "description": "Web (Svelte 5), D424 and D428 as the owner-approved sketch v5 (D423): api.ts reads `PlanRunDetail.stints` and gains `saveStints(runId, expectedVersion, items)`. New web/src/lib/stintLayout.ts `StintLayout`: given the stops and the stints, the groups (name or 'Stint n', first and last row, stop count counting every row, the Start, the End and 'Back the same way' rows included, and the stint total) and per row 'this stop' = leg_s + offroad_s + visit_s (null read as 0) and 'total' = its cumulative_s minus the cumulative_s of the last row before its stint (0 for the first), or none when the run has no per-stop times; seconds unrounded, rounded only by durationText. Itinerary.svelte gains a `stints` prop: each card a right-hand figure block, 'total Xh' bold and 'this stop Yh' below, none on the Start, none without per-stop times, wrapping under the name at 390 px (flex-wrap or container query, no sideways scroll); with stints each stint a group with a real heading '{name} · N stops · stint total Xh'; disc numbering unchanged; the cumulative km stays in the title. RouteCard: '· N stints' after the total time; 'Your N stints will be cleared.' ('Your 1 stint will be cleared.' for one) beside both 'Plan the route' buttons (PlanPanel's build phase and RouteCard's Out of date) and beside RunDetails 'Re-optimise (ignore previous result)'; no confirmation anywhere. PlanPanel passes the stints to Itinerary and RouteCard.",
+          "criteria": [
+            "Vitest + jsdom, RED first: StintLayout on the owner's example (3h00 / 4h00 / 12h00 / 14h00), the 1h00 visit, the trail 1h30 + 6h30, totals restarting per stint, a single-row stint, null per-stop times; a property test (random cuts: stint totals add up to the route total within 1 s, every row in exactly one stint, order unchanged); Itinerary figure block (none on the Start) and headings; RouteCard '· N stints'; the 'will be cleared' line in all three places, singular and plural.",
+            "The 8 tests turned from test.fixme into tests and green on chromium locally (`npx playwright test tests/e2e/stints.spec.ts --project=chromium --workers=1 --trace=off -g '<title>'`): 'Each stop shows its time and the total', 'A visit counts in its stop and in the total', \"A trail's time is the road to it and the trail itself\", \"The End's total is the route's total\", 'A route planned before per-stop times shows what it has', \"On a phone the figures sit under the stop's name\", 'Marco is told before planning again that his stints will be cleared', 'Giulia reads the stints on her phone'. Stints are seeded with a real PUT through page.request; figures through the W4 rewrite of the run detail (D434). Webkit-iphone14 (390 px: figures under the name, headings without sideways scroll) runs in CI job 7 only and is checked there.",
+            "E2e rules: after any Add a test waits for the Add dialog to be hidden before the next 'Add' (two 'Add' buttons must never be visible at once; Playwright strict mode fails); the trip is seeded through page.request; the W4 rule (D278, D367). The button-counting specs stay green: trip-workflow.spec.ts:180 and ui-foundation.spec.ts:397 (one button.primary), trip-workflow.spec.ts:451 (no button named /^Add/), trip-workflow.spec.ts:292-293 (trip rows unchanged, D343, D421), trip-grid.spec.ts.",
+            "Existing vitest and e2e changed on purpose (Itinerary, RouteCard, PlanPanel, RunDetails) named in the commit body; `make test-web`, eslint, prettier, svelte-check green.",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "`uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass (D420, D424: stints are not a plan input nor a fingerprint input, fp2 and the order unchanged); if either fails, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10, slow-properties; D221), with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/e2e/stints.spec.ts",
+          "scenario_name": "Each stop shows its time and the total (and the seven others listed in the criteria)",
+          "files_to_modify": [
+            "web/src/lib/api.ts",
+            "web/src/lib/stintLayout.ts",
+            "web/src/lib/stintLayout.test.ts",
+            "web/src/lib/Itinerary.svelte",
+            "web/src/lib/Itinerary.test.ts",
+            "web/src/lib/RouteCard.svelte",
+            "web/src/lib/RouteCard.test.ts",
+            "web/src/lib/PlanPanel.svelte",
+            "web/src/lib/PlanPanel.test.ts",
+            "web/src/lib/RunDetails.svelte",
+            "web/src/lib/RunDetails.test.ts",
+            "tests/e2e/stints.spec.ts"
+          ],
+          "implementation_notes": "Slice stints; D418, D420, D423, D424, D428, D431, D434. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Stints (2026-12-02)' (its step plan 17-01 to 17-05 is this phase, regrouped as the phase description says) and decisions D417-D436 (D423 the owner's sketch v5 binds; D427 with the orchestrator ruling: no '+ Start new stint here' right after the Start), 'Wave: DISTILL / [REF] Stints scenarios (2026-12-02)' (its PINs hold), the brief slices/slice-stints.md; tests/acceptance/overland_route_planner_mvp/slice-stints-split-into-stints.feature, test_slice_stints.py, steps/stints_steps.py and tests/e2e/stints.spec.ts (its header lists the buttons other specs count, and says the bodies are written at 17-05: they are written in 17-03 and 17-04, the header updated); distill/red-classification.md (stints). Activate a scenario by binding it to run without the pending flag only at 17-05; in this step run them with `--run-pending=slice-stints`. Disk on the Mac is tight: targeted runs only; Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally. Webkit-only phone layout bugs are caught in CI only: at 390 px use wrapping, never fixed widths. Why the web computes the figures (D424): the dialog recomputes live, one definition in StintLayout, used by Itinerary and the dialog. Figures are text in the card, not colour or weight alone; stint headings are real headings inside the itinerary's region (D428). Tokens only from web/src/app.css; no hex in components. Build web/dist (`npx vite build` in web/) before acceptance runs that serve it.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "17-04",
+          "name": "Web B: the 'Split into stints' dialog and the button under the itinerary",
+          "deps": [
+            "17-03"
+          ],
+          "estimated_hours": 6,
+          "description": "Web, D428 as sketch v5 (D423): new StintsDialog.svelte, a labelled modal like AddDialog (D375): title 'Split into stints'; the stops as read-only cards with the same figure block as the itinerary (StintLayout; never a table, never two columns); between two rows a button '+ Start new stint here', none between the Start and the first stop (D427 ruling); on a cut the line 'New stint starts here · ✕ join back' with the ✕ a button named 'Join back stint {n}'; per stint a heading with a name input (label 'Name of stint n', placeholder 'Stint n') and 'stint total Xh', live, in a polite live region per stint heading; no totals when the run has no per-stop times (it still splits and names). Footer Cancel (calls nothing, discards; Escape = Cancel) and 'Save stints' (one PUT with the version the dialog opened with; on success the dialog closes and the page shows the answer; a refusal's sentence shows in the dialog with role='alert'; on stints_changed or stints_not_latest the run is read again and the dialog shows the stints stored). Focus to the first control on open and back to the button on close; every control at least 44 px. PlanPanel: under the Itinerary a button 'Split into stints' (no stints) or 'Edit stints' (some), for the ready run on show with stops; none for a Failed run or a run with no rows; not a primary button.",
+          "criteria": [
+            "Vitest + jsdom, RED first: add and join a cut; no '+ Start new stint here' after the Start and one between every two later rows; live totals; names and placeholders; Cancel and Escape call nothing; Save sends one PUT with expected_version; a refusal shown with role='alert'; stints_changed reloads; focus on open and close; the button's two labels and its absence for a Failed run.",
+            "The 7 tests turned from test.fixme into tests and green on chromium locally (`--project=chromium --workers=1 --trace=off`): 'Each stint shows its own total, and the totals start again in each stint', \"A stint of a single stop shows that stop's time as its total\", 'The dialog shows the stops as the itinerary does and updates the totals while Marco edits', 'The dialog offers no new stint right after the Start', 'Cancelling the dialog changes nothing', 'The button under the itinerary says whether the route has stints', 'Stints changed from another screen are told inside the dialog' (Giulia's save a page.request PUT). The trip list rows keep one line of the same height; the dialog at 390 px wraps, no sideways scroll (webkit-iphone14 checked in CI job 7).",
+            "E2e rules as 17-03: never two 'Add' buttons visible at once (no stints control is named 'Add ...' and no test leaves the stints dialog open beside the Add dialog); 'Split into stints', 'Edit stints' and '+ Start new stint here' are not primary buttons, 'Save stints' is primary only inside the open dialog, so trip-workflow.spec.ts:180, :451, :292-293 and ui-foundation.spec.ts:397 stay green; seeded through page.request; W4 rule.",
+            "Existing vitest and e2e changed on purpose named in the commit body; `make test-web`, eslint, prettier, svelte-check green.",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "`uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass (D420, D424: stints are not a plan input nor a fingerprint input, fp2 and the order unchanged); if either fails, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10, slow-properties; D221), with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/e2e/stints.spec.ts",
+          "scenario_name": "The dialog shows the stops as the itinerary does and updates the totals while Marco edits (and the six others listed in the criteria)",
+          "files_to_modify": [
+            "web/src/lib/StintsDialog.svelte",
+            "web/src/lib/StintsDialog.test.ts",
+            "web/src/lib/PlanPanel.svelte",
+            "web/src/lib/PlanPanel.test.ts",
+            "web/src/lib/Itinerary.svelte",
+            "web/src/lib/api.ts",
+            "tests/e2e/stints.spec.ts"
+          ],
+          "implementation_notes": "Slice stints; D375, D419, D421, D423, D426, D427, D428. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Stints (2026-12-02)' (its step plan 17-01 to 17-05 is this phase, regrouped as the phase description says) and decisions D417-D436 (D423 the owner's sketch v5 binds; D427 with the orchestrator ruling: no '+ Start new stint here' right after the Start), 'Wave: DISTILL / [REF] Stints scenarios (2026-12-02)' (its PINs hold), the brief slices/slice-stints.md; tests/acceptance/overland_route_planner_mvp/slice-stints-split-into-stints.feature, test_slice_stints.py, steps/stints_steps.py and tests/e2e/stints.spec.ts (its header lists the buttons other specs count); distill/red-classification.md (stints). Activate a scenario by binding it to run without the pending flag only at 17-05; in this step run them with `--run-pending=slice-stints`. Disk on the Mac is tight: targeted runs only; Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally. Webkit-only phone layout bugs are caught in CI only: at 390 px use wrapping, never fixed widths. The dialog shows the same stop cards as the itinerary (StintLayout), never a two-column table (owner sketch v5). Owner feedback holds: trip rows unchanged, one line of fixed height (D343, D421); Add stays the modal dialog only (D375). Tokens only from web/src/app.css; no hex in components. Build web/dist before acceptance runs that serve it.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "17-05",
+          "name": "Slice stints blocking in CI; gate screenshots spec; docs as built",
+          "deps": [
+            "17-02",
+            "17-04"
+          ],
+          "estimated_hours": 3,
+          "description": "The feature loses its @pending; PENDING_FLAGS in .github/workflows/ci.yml gains `--run-pending=slice-stints` as 16-09 did for 07 and 08 (DEFERRED lists unchanged unless a stints scenario is deferred, none expected); any test.fixme left in stints.spec.ts becomes a test (none expected after 17-03 and 17-04); a CI enable check as test_slice_stints_is_enabled_in_ci (modelled on the slice 05 test)_and_its_playwright_specs_have_no_fixme_left; job 7's spec list extended with stints.spec.ts if it names specs. A screenshots spec tests/e2e/slice-stints-screenshots.spec.ts for the Pi gate like slice-07-08-screenshots.spec.ts (the itinerary with figures, with stint headings, the dialog with a cut and a name, the route card '· 2 stints' and the 'will be cleared' line, at 1440, 768, 390, light and dark; opt-in by SLICE_STINTS_SCREENSHOTS, never in CI; its demo data only in a project whose name starts with '__demo'; .data/e2e/slice-stints/ gitignored) that follows the real planner's answer (D341). Docs: feature-delta gets the stints DELIVER notes; README 'Using the planner' says what the itinerary's figures mean and how to split, name and join stints, and that planning again clears them.",
+          "criteria": [
+            "The feature tag line becomes `@slice-stints` (no `@pending`); no scenario's words change; PENDING_FLAGS gains `--run-pending=slice-stints` (with the 17-05 comment as 16-09's); pins in tests/ci/test_ci_workflow.py prove it and that no test.fixme is left in stints.spec.ts; the 19 bound scenarios (23 tests) block in CI job 2 and the 15 @ui tests per project in job 7.",
+            "`uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_stints.py` passes without a flag.",
+            "CI job 2 budget (40 min, D374): test_slice_stints.py run locally with `--durations=20`, its total and the 23 `solver_child` times in the commit body with the projected job 2 time; if the projection passes 32 min (80 % of the limit), STOP and report to the orchestrator; timeout-minutes is not raised in this step.",
+            "Screenshots spec present, skipped unless SLICE_STINTS_SCREENSHOTS is set, its project name starting with '__demo', no address or secret in it (pin as test_slice_stints_screenshots_run_only_when_asked_and_hold_no_address_or_secret); it plans for real and shoots what the planner answered (D341), using a W4 rewrite only for a state the real answer did not reach; synthetic data only, never the owner's; markdownlint green on feature-delta.md and README.md.",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "`uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass (D420, D424: stints are not a plan input nor a fingerprint input, fp2 and the order unchanged); if either fails, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10, slow-properties; D221), with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/ci/test_ci_workflow.py",
+          "scenario_name": "NOT_APPLICABLE: wiring and docs",
+          "files_to_modify": [
+            "tests/acceptance/overland_route_planner_mvp/slice-stints-split-into-stints.feature",
+            "tests/acceptance/overland_route_planner_mvp/test_slice_stints.py",
+            ".github/workflows/ci.yml",
+            "tests/ci/test_ci_workflow.py",
+            "tests/e2e/stints.spec.ts",
+            "tests/e2e/slice-stints-screenshots.spec.ts",
+            ".gitignore",
+            "README.md",
+            "docs/feature/overland-route-planner-mvp/feature-delta.md"
+          ],
+          "implementation_notes": "Slice stints; D341, D374, D430-D436. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Stints (2026-12-02)' (its step plan 17-01 to 17-05 is this phase, regrouped as the phase description says) and decisions D417-D436, 'Wave: DISTILL / [REF] Stints scenarios (2026-12-02)' (its DoD), the brief slices/slice-stints.md; tests/acceptance/overland_route_planner_mvp/slice-stints-split-into-stints.feature, test_slice_stints.py, steps/stints_steps.py and tests/e2e/stints.spec.ts; distill/red-classification.md (stints). Activate a scenario by binding it to run without the pending flag only at 17-05; in this step it happens. Disk on the Mac is tight: targeted runs only; Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally. Precedent: step 16-09 and tests/e2e/slice-07-08-screenshots.spec.ts (copy its pattern: PLANNER_URL, optional Basic auth from the environment, its own '__demo screenshots slice stints (...)' project, the output folder gitignored, D341). README's 'CI budget' section changes only if job 2 or job 7 times change. Local checks targeted only; the orchestrator runs the full suite, mutation (>= 80 % on the modified Python files) and the Pi gate, and the owner's dogfood on his own Spanish trip (DoD 4) stays off the repository.",
           "agent": "nw-software-crafter"
         }
       ]
@@ -5768,7 +5958,7 @@
   },
   "validation": {
     "status": "approved",
-    "scope": "phase 13 (slice 12c)",
-    "reviewer": "nw-acceptance-designer-reviewer (Haiku): 126 of 126 scenarios mapped (orchestrator script), no 8+ step; BLOCKER 13-30 deps fixed (+13-16, 13-23); BLOCKER title drift fixed in the feature (orchestrator rename recorded in D317 had not been applied); HIGH 13-22/13-23 alert scenario moved, 13-22 lists the 12b feature, 13-04 pending-change seam; LOW 13-17 after 13-16, 13-20 deps and timeout test, 13-24 AddMenu-off vitest; des-verify-integrity --roadmap-only exit 0"
+    "scope": "phase 17 (stints)",
+    "reviewer": "nw-acceptance-designer-reviewer: 34 of 34 scenarios mapped, no blockers; LOW 17-05 test name fixed (slice_05 -> slice_stints); 17-01/02/03 informational sizing (phase 16 precedent); des-verify-integrity --roadmap-only exit 0"
   }
 }
