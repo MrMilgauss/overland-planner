@@ -574,4 +574,5 @@ def then_no_road_was_looked_up_and_no_route_planned(world: PlannerWorld) -> None
     spy = world.routing_provider
     assert isinstance(spy, CountingRoutingProvider), "the scenario does not count the roads"
     assert spy.asked_since_mark() == [], f"saving the stints looked up {len(spy.asked_since_mark())} roads"
+    assert spy.shapes_since_mark() == [], f"saving the stints looked up {len(spy.shapes_since_mark())} road shapes"
     assert world.before["project.plan_runs"] == world.after["project.plan_runs"], "saving the stints planned a route"

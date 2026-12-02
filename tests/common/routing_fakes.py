@@ -5,9 +5,9 @@ distinct road legs asked of the routing port during one plan. The spy is handed 
 as `ExternalPorts(routing_provider=...)`, around the real offline road map (`MockRoutingProvider` over the scenario's
 `MOCK_PLAN` script); a restart builds a new app on the same data folder and the same spy, so the counts go on.
 
-- Counted: every (source, target) cell of every `matrix` call. Not counted: `route_shape` (road shapes are drawn
-  later, ADR-007), and the probe, which the road map answers from its own `matrix`.
-- `mark()` starts a new count; `asked_since_mark()` is what was asked since.
+- Counted: every (source, target) cell of every `matrix` call. Road shapes (`route_shape`, drawn later, ADR-007) are
+  kept apart, so the leg counts stay the A-4 ones; the probe is a health check, not a road, and is not recorded.
+- `mark()` starts a new count; `asked_since_mark()` is the legs asked since, `shapes_since_mark()` the road shapes.
 - `rebuild(road_map)` puts another road map behind the spy without a restart, as a tile rebuild changes the served
   map's identity under a running planner (D355).
 - `hold()` makes the next road-map call wait until `release()`, so a scenario can look at a plan in the middle of its
@@ -33,7 +33,9 @@ class CountingRoutingProvider:
         self._road_map_of = road_map_of
         self._road_map: RoutingProvider | None = None
         self._asked: list[RoadPair] = []
+        self._shapes: list[RoadPair] = []
         self._mark = 0
+        self._shape_mark = 0
         self._lock = threading.Lock()
         self._gate = threading.Event()
         self._gate.set()
@@ -67,6 +69,8 @@ class CountingRoutingProvider:
         return self.road_map.probe()
 
     def route_shape(self, origin: Coordinate, destination: Coordinate) -> RoadShape:
+        with self._lock:
+            self._shapes.append((origin, destination))
         return self.road_map.route_shape(origin, destination)
 
     def matrix(
@@ -83,10 +87,15 @@ class CountingRoutingProvider:
     def mark(self) -> None:
         with self._lock:
             self._mark = len(self._asked)
+            self._shape_mark = len(self._shapes)
 
     def asked_since_mark(self) -> list[RoadPair]:
         with self._lock:
             return list(self._asked[self._mark :])
+
+    def shapes_since_mark(self) -> list[RoadPair]:
+        with self._lock:
+            return list(self._shapes[self._shape_mark :])
 
     def hold(self) -> None:
         self._waiting.clear()
