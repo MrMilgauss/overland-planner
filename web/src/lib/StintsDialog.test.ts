@@ -2,7 +2,8 @@
 // "+ Start new stint here" between two rows but none right after the Start (D427), "New stint starts here · ✕ join back"
 // on a cut, a name per stint ("Stint n" until typed) and its live "stint total". Cancel and Escape call nothing; Save
 // stints sends one PUT with the version the dialog opened with; a refusal stays in the dialog (role="alert"), and on
-// stints_changed the run is read again and the dialog shows the stints stored. The fetch stub is the planner's API.
+// stints_changed the run is read again and the dialog shows the stints stored; on stints_not_latest the page is asked
+// to read its runs again (PlanPanel.test.ts shows the newest route then). The fetch stub is the planner's API.
 // bypass: no Hypothesis in the web stack (EXEMPT FROM PARADIGM, step 03-10); the stint arithmetic is property-tested in
 // stintLayout.test.ts; one example per behaviour here.
 import '@testing-library/jest-dom/vitest';
@@ -51,7 +52,14 @@ function stubPlanner(replies: Record<string, Reply>): ReturnType<typeof vi.fn> {
 }
 
 function show(props: Record<string, unknown> = {}) {
-  const all = { runId: 'r1', stops: STOPS, stints: NONE, onstints: vi.fn(), ...props };
+  const all = {
+    runId: 'r1',
+    stops: STOPS,
+    stints: NONE,
+    onstints: vi.fn(),
+    onnewer: vi.fn(async () => {}),
+    ...props,
+  };
   render(StintsDialog, { props: all });
   return all;
 }
@@ -217,42 +225,58 @@ describe('StintsDialog', () => {
     expect(props.onstints).not.toHaveBeenCalled();
   });
 
-  it.each(['stints_changed', 'stints_not_latest'])(
-    'on %s reads the run again and shows the stints stored',
-    async (code) => {
-      const stored: RunStints = {
-        version: 5,
-        items: [
-          { starts_at: 0, name: null },
-          { starts_at: 2, name: 'Coast run' },
-        ],
-      };
-      const fetch = stubPlanner({
-        'PUT /api/plan-runs/r1/stints': {
-          status: 409,
-          body: { code, message: 'The stints were changed elsewhere. Open them again.' },
-        },
-        'GET /api/plan-runs/r1': { status: 200, body: { id: 'r1', stops: STOPS, stints: stored } },
-      });
-      const props = show();
-      await open();
-      await cutBefore(3);
-      await fireEvent.click(within(dialog()).getByRole('button', { name: 'Save stints' }));
+  it('on stints_changed reads the run again and shows the stints stored', async () => {
+    const code = 'stints_changed';
+    const stored: RunStints = {
+      version: 5,
+      items: [
+        { starts_at: 0, name: null },
+        { starts_at: 2, name: 'Coast run' },
+      ],
+    };
+    const fetch = stubPlanner({
+      'PUT /api/plan-runs/r1/stints': {
+        status: 409,
+        body: { code, message: 'The stints were changed elsewhere. Open them again.' },
+      },
+      'GET /api/plan-runs/r1': { status: 200, body: { id: 'r1', stops: STOPS, stints: stored } },
+    });
+    const props = show();
+    await open();
+    await cutBefore(3);
+    await fireEvent.click(within(dialog()).getByRole('button', { name: 'Save stints' }));
 
-      expect(await within(dialog()).findByRole('alert')).toHaveTextContent(
-        'The stints were changed elsewhere. Open them again.',
-      );
-      await waitFor(() =>
-        expect(within(dialog()).getByLabelText('Name of stint 2')).toHaveValue('Coast run'),
-      );
-      expect(within(dialog()).getAllByText(/New stint starts here/)).toHaveLength(1);
-      expect(
-        cards()[1].compareDocumentPosition(within(dialog()).getByText(/New stint starts here/)),
-      ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-      expect(props.onstints).toHaveBeenCalledWith(stored);
-      expect(
-        fetch.mock.calls.map(([url, init]) => `${(init as RequestInit)?.method ?? 'GET'} ${url}`),
-      ).toEqual(['PUT /api/plan-runs/r1/stints', 'GET /api/plan-runs/r1']);
-    },
-  );
+    expect(await within(dialog()).findByRole('alert')).toHaveTextContent(
+      'The stints were changed elsewhere. Open them again.',
+    );
+    await waitFor(() =>
+      expect(within(dialog()).getByLabelText('Name of stint 2')).toHaveValue('Coast run'),
+    );
+    expect(within(dialog()).getAllByText(/New stint starts here/)).toHaveLength(1);
+    expect(
+      cards()[1].compareDocumentPosition(within(dialog()).getByText(/New stint starts here/)),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(props.onstints).toHaveBeenCalledWith(stored);
+    expect(
+      fetch.mock.calls.map(([url, init]) => `${(init as RequestInit)?.method ?? 'GET'} ${url}`),
+    ).toEqual(['PUT /api/plan-runs/r1/stints', 'GET /api/plan-runs/r1']);
+  });
+
+  it('on stints_not_latest asks the page for its newest route and does not read the old run again', async () => {
+    const sentence = 'A newer route exists. Stints can be changed on the latest route only.';
+    const fetch = stubPlanner({
+      'PUT /api/plan-runs/r1/stints': {
+        status: 409,
+        body: { code: 'stints_not_latest', message: sentence },
+      },
+    });
+    const props = show();
+    await open();
+    await fireEvent.click(within(dialog()).getByRole('button', { name: 'Save stints' }));
+
+    expect(await within(dialog()).findByRole('alert')).toHaveTextContent(sentence);
+    expect(props.onnewer).toHaveBeenCalledTimes(1);
+    expect(props.onstints).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
 });

@@ -1709,6 +1709,33 @@ describe('Plan panel: what the plan considered', () => {
     expect(screen.getAllByRole('button', { name: /stints$/ })).toHaveLength(1);
   });
 
+  it('after "A newer route exists" shows the newest route as Your route, and the dialog its stints', async () => {
+    const sentence = 'A newer route exists. Stints can be changed on the latest route only.';
+    const newer = { version: 2, items: [{ starts_at: 0, name: 'Lake days' }] };
+    const calls = stubPlanner({
+      [`GET ${RUNS}`]: [listed(['r1', 1, 'ready']), listed(['r1', 1, 'ready'], ['r2', 2, 'ready'])],
+      'GET /api/plan-runs/r1': readyRun('r1', 1, 'Briancon', TOTALS),
+      'GET /api/plan-runs/r2': readyRun('r2', 2, 'Lago del Moncenisio', TOTALS, { stints: newer }),
+      'PUT /api/plan-runs/r1/stints': {
+        status: 409,
+        body: { code: 'stints_not_latest', message: sentence },
+      },
+    });
+    render(PlanPanel, { props: { projectId: 'p1' } });
+    await settled();
+    await fireEvent.click(screen.getByRole('button', { name: 'Split into stints' }));
+    const dialog = screen.getByRole('dialog', { name: 'Split into stints' });
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Save stints' }));
+    await settled();
+
+    const itinerary = screen.getByRole('list', { name: 'Itinerary' });
+    expect(itinerary).toHaveTextContent('Lago del Moncenisio');
+    expect(itinerary).not.toHaveTextContent('Briancon');
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(sentence);
+    expect(within(dialog).getByLabelText('Name of stint 1')).toHaveValue('Lake days');
+    expect(count(calls, 'GET /api/plan-runs/r2')).toBe(1);
+  });
+
   it('offers no stints button for a Failed run nor for a run with no rows', async () => {
     stubPlanner({
       [`GET ${RUNS}`]: listed(['r1', 1, 'ready'], ['r2', 2, 'failed']),

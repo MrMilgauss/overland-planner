@@ -5,8 +5,9 @@
   // after the Start (D427); on a cut "New stint starts here · ✕ join back". Each stint has a name ("Stint n" until typed)
   // and its "stint total", live, in a polite live region. Cancel, Close and Escape call nothing and discard; "Save
   // stints" sends one PUT with the version the dialog opened with. On success the dialog closes and the page takes the
-  // answer (`onstints`); a refusal's sentence stays in the dialog, and on stints_changed or stints_not_latest the run is
-  // read again: the dialog then shows the stints stored, and the page has them too.
+  // answer (`onstints`); a refusal's sentence stays in the dialog. On stints_changed the run is read again: the dialog
+  // then shows the stints stored, and the page has them too. On stints_not_latest the page reads its runs again
+  // (`onnewer`), so Your route is the newest route, and the dialog then shows that route's stints (D438).
   import Modal from './Modal.svelte';
   import StopCard, { discText } from './StopCard.svelte';
   import { StintLayout, WHOLE_ROUTE, stintsOf } from './stintLayout';
@@ -26,6 +27,7 @@
     stints,
     own = [],
     onstints,
+    onnewer,
   }: {
     runId: string;
     stops: PlanStop[];
@@ -35,10 +37,11 @@
     own?: number[];
     /** The stints the planner now holds for the run: saved, or read again after a refusal. */
     onstints: (stints: RunStints) => void;
+    /** A newer route exists: the page reads its runs again, as after a plan, and then passes the newest route in. */
+    onnewer: () => Promise<void>;
   } = $props();
 
   type Draft = { starts_at: number; name: string };
-  const RELOAD_CODES = ['stints_changed', 'stints_not_latest'];
 
   let open = $state(false);
   let draft = $state<Draft[]>([]);
@@ -95,7 +98,11 @@
       onstints(saved);
     } catch (error) {
       problem = failureText(error);
-      if (error instanceof PlannerError && RELOAD_CODES.includes(error.code ?? '')) await reload();
+      if (error instanceof PlannerError && error.code === 'stints_changed') await reload();
+      if (error instanceof PlannerError && error.code === 'stints_not_latest') {
+        await onnewer();
+        edit(stints);
+      }
     } finally {
       busy = false;
     }

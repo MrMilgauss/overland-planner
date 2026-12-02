@@ -488,6 +488,7 @@
           onstints={(stints) => {
             if (readyRun) readyRun = { ...readyRun, stints };
           }}
+          onnewer={showLatestRuns}
         />
       {/if}
       <RunWarnings warnings={readyRun.report?.warnings} />
