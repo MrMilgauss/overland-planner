@@ -98,8 +98,7 @@ class SqlAlchemyPlanRunRepository:
         detail = _detail(self._connection.execute(query).mappings().first())
         if detail is None:
             return None
-        saved = self.stints_of(plan_run_id)
-        return replace(detail, stints=saved.stints, stints_version=saved.version)
+        return replace(detail, stints=self.stints_of(plan_run_id))
 
     def stints_of(self, plan_run_id: str) -> RunStints:
         query = (
@@ -109,7 +108,7 @@ class SqlAlchemyPlanRunRepository:
         )
         row = self._connection.execute(query).mappings().first()
         if row is None:
-            return RunStints(Stints.none(), 0)
+            return RunStints.none()
         return RunStints(_stints(row["stints"], len(_stops(row["itinerary"]))), row["version"])
 
     def save_stints(self, plan_run_id: str, stints: Stints, version: int) -> None:

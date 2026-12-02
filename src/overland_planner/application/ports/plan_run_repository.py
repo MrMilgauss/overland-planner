@@ -16,6 +16,18 @@ from overland_planner.domain.planning.stints import Stints
 
 
 @dataclass(frozen=True)
+class RunStints:
+    """A run's stints and the version of their last save (D425, D426): none at version 0 until a first save."""
+
+    stints: Stints
+    version: int
+
+    @classmethod
+    def none(cls) -> RunStints:
+        return cls(Stints.none(), 0)
+
+
+@dataclass(frozen=True)
 class PlanRunDetail:
     """A stored plan run with its itinerary and totals; a Failed run, or one stored before 0006, has no totals. A run
     stored before 0008 reads `reproducible` true and no `not_fully_optimised`. `memo_hit` is the stored column, which
@@ -28,7 +40,7 @@ class PlanRunDetail:
     the results show for them, and `estimate` whether they were the offline road map (D267); the run queries fill
     both. `legs_new` and `legs_cached` are the roads its plan looked up and those it already knew, pairs of identical
     points left out (D353, D369), as its job's poll last showed them; a run whose job noted none reads them null.
-    `stints` and `stints_version` are Marco's split of the run (D425): a run with none saved reads none at version 0."""
+    `stints` are Marco's split of the run (D425): a run with none saved reads none at version 0."""
 
     id: str
     project_id: str
@@ -52,16 +64,7 @@ class PlanRunDetail:
     estimate: bool = False
     legs_new: int | None = None
     legs_cached: int | None = None
-    stints: Stints = field(default_factory=Stints.none)
-    stints_version: int = 0
-
-
-@dataclass(frozen=True)
-class RunStints:
-    """A run's stints and the version of their last save (D425, D426): none at version 0 until a first save."""
-
-    stints: Stints
-    version: int
+    stints: RunStints = field(default_factory=RunStints.none)
 
 
 @dataclass(frozen=True)

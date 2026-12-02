@@ -315,9 +315,9 @@ def test_stints_read_none_at_version_0_until_saved_and_a_save_leaves_the_run_as_
         run_after = _run_rows(work)
 
     assert never_saved == RunStints(Stints.none(), 0)
-    assert detail is not None and (detail.stints, detail.stints_version) == (Stints.none(), 0)
+    assert detail is not None and detail.stints == RunStints(Stints.none(), 0)
     assert saved == RunStints(split, 1)
-    assert saved_detail is not None and (saved_detail.stints, saved_detail.stints_version) == (split, 1)
+    assert saved_detail is not None and saved_detail.stints == RunStints(split, 1)
     assert joined == RunStints(Stints.none(), 2)
     assert run_after == run_before
 

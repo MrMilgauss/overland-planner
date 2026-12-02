@@ -205,13 +205,12 @@ class _Runs:
                     items_planned=_items_planned(row.inputs),
                     provider_id=row.provider_id,
                     profile=row.profile,
-                    stints=self.stints_of(row.id).stints,
-                    stints_version=self.stints_of(row.id).version,
+                    stints=self.stints_of(row.id),
                 )
         return None
 
     def stints_of(self, plan_run_id: str) -> RunStints:
-        return self._stints.get(plan_run_id, RunStints(Stints.none(), 0))
+        return self._stints.get(plan_run_id, RunStints.none())
 
     def save_stints(self, plan_run_id: str, stints: Stints, version: int) -> None:
         assert any(row.id == plan_run_id for row in self._rows), "FOREIGN KEY constraint failed: plan_run_stints"

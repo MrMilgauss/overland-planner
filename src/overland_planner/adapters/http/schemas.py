@@ -825,7 +825,7 @@ class PlanRunDetailResource(BaseModel):
             estimate=run.estimate,
             legs_new=run.legs_new,
             legs_cached=run.legs_cached,
-            stints=StintsResource.of(RunStints(run.stints, run.stints_version)),
+            stints=StintsResource.of(run.stints),
         )
 
 
