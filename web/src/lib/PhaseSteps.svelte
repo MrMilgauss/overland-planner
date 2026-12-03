@@ -1,13 +1,21 @@
 <script lang="ts">
   // The three phases of the trip, in order, the current one marked (D283). 'Your route' is a button back to the result
-  // whenever a ready route exists, so that Edit trip is never a dead end.
+  // whenever a ready route exists, so that building the trip is never a dead end; on Your route 'Build the trip' is a
+  // button back to the trip (D445: it replaces Your route's Edit trip).
   import type { TripPhase } from './tripPhase';
 
   let {
     phase,
     canShowRoute,
     onshowroute,
-  }: { phase: TripPhase; canShowRoute: boolean; onshowroute: () => void } = $props();
+    onbuild,
+  }: {
+    phase: TripPhase;
+    canShowRoute: boolean;
+    onshowroute: () => void;
+    /** Back to the trip from Your route. */
+    onbuild?: () => void;
+  } = $props();
 
   const STEPS: { phase: TripPhase; name: string }[] = [
     { phase: 'build', name: 'Build the trip' },
@@ -19,11 +27,11 @@
 <ol class="steps" aria-label="Steps">
   {#each STEPS as step, index (step.phase)}
     <li class:current={step.phase === phase}>
-      {#if step.phase === 'route' && canShowRoute}
+      {#if (step.phase === 'route' && canShowRoute) || (step.phase === 'build' && phase === 'route' && onbuild)}
         <button
           type="button"
           aria-current={step.phase === phase ? 'step' : undefined}
-          onclick={onshowroute}
+          onclick={step.phase === 'route' ? onshowroute : onbuild}
         >
           <span aria-hidden="true">{index + 1}</span>
           {step.name}

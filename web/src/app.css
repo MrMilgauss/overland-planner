@@ -191,6 +191,18 @@ a.button.primary {
   color: var(--color-danger-fg);
 }
 
+/* A phase's main action, full width (Build the trip's 'Plan the route', Your route's 'Export GPX', D444); it stays in
+   reach: the bottom of the panel on a laptop, of the screen on a phone (D289). */
+.main-action {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: grid;
+  padding: var(--space-3) 0 max(var(--space-3), env(safe-area-inset-bottom));
+  border-top: 1px solid var(--color-border);
+  background: var(--color-bg);
+}
+
 /* A warning banner above the home page's heading (HealthBanner, K2Banner) */
 aside.banner {
   margin: 0 0 var(--space-4);

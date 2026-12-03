@@ -1,11 +1,12 @@
 <script lang="ts">
-  // The first route card (D286): the status, the totals large with the road and off-road split beside them, each with an
-  // edge mark in the map's own line colour (a run stored before the totals has a card without numbers), and one row of
-  // buttons that wraps on a phone (D441): 'Plan the route' when out of date, Export GPX (an older run's too, D208), the
-  // stints button (D428), Edit trip and the amber '⚠ Check N' (CheckDialog). Out of date: 'Plan the route' is the main
-  // action and Export GPX stays, secondary (D259), also on a Previous route once the trip changed since the failed run
-  // (D337). Under Couldn't plan the older ready run's card is headed 'Previous route'. A route with stints says
-  // '· N stints' after its total time, and beside its 'Plan the route' that planning again clears them (D428).
+  // Your route (D286, D441; D444, sketch Your route v7), laid out as Your trip: the title row "Your route" with, on the
+  // right, the amber '⚠ N' (CheckDialog) and the stints button (D428); the summary "{km} · {time}" in bold with the
+  // status beside it, and one muted line of the parts "Road … · Off-road … · stops … · N stints" (a run stored before
+  // the totals has the status only); the itinerary (the children); at the bottom the main action full width, as Build
+  // the trip's 'Plan the route': Export GPX (an older run's too, D208), or when out of date 'Plan the route' with, under
+  // it, that the stints will be cleared (D428) and Export GPX as a secondary (D259), also on a Previous route once the
+  // trip changed since the failed run (D337). Under Couldn't plan the status reads 'Previous route'. No Edit trip: the
+  // step '1 Build the trip' goes back to the trip.
   import type { Snippet } from 'svelte';
   import CheckDialog from './CheckDialog.svelte';
   import StatusBadge from './StatusBadge.svelte';
@@ -13,7 +14,6 @@
   import type { PlanRunDetail, Stint } from './api';
   import { durationText } from './duration';
   import { legKmText } from './legKm';
-  import { ROAD_COLOUR, TRACK_COLOUR } from './runMap';
   import { clearedLine, stintsText } from './stintLayout';
 
   let {
@@ -21,20 +21,19 @@
     look,
     previous = false,
     exportUrl,
-    onedit,
     onplan,
     stoppedWithoutRun = false,
     stints = [],
     onreoptimise = () => {},
     stintsControl,
+    children,
   }: {
     run: PlanRunDetail;
-    /** The status of the plan: the badge of the card, but for a previous route. */
+    /** The status of the plan: the badge of the summary, but for a previous route. */
     look: PlanLook;
     previous?: boolean;
     /** The export address of this run; undefined while a job is active. */
     exportUrl: string | undefined;
-    onedit: () => void;
     /** Plan again; offered as the main action when the route is out of date. */
     onplan?: () => void;
     /** The last plan ended with no run: over an out-of-date route the card says so (D359). */
@@ -43,146 +42,121 @@
     stints?: Stint[];
     /** Plan again ignoring the earlier answer: Search again in the Check dialog. */
     onreoptimise?: () => void;
-    /** The stints button ('Split into stints' / 'Edit stints') and its dialog, in the row of buttons. */
+    /** The stints button ('Split into stints' / 'Edit stints') and its dialog, in the title row. */
     stintsControl?: Snippet;
+    /** The itinerary, between the summary and the main action. */
+    children?: Snippet;
   } = $props();
 
   const totals = $derived(run.totals ?? null);
   const outOfDate = $derived(look.state === 'stale');
   const planOffered = $derived(outOfDate && onplan !== undefined);
+  const parts = $derived.by((): string => {
+    if (!totals) return '';
+    const line = [
+      `Road ${legKmText(totals.road_km)} ${durationText(totals.road_s)}`,
+      `Off-road ${legKmText(totals.offroad_km)} ${durationText(totals.offroad_s)}`,
+    ];
+    if (totals.stop_s) line.push(`stops ${durationText(totals.stop_s)}`);
+    if (stints.length > 0) line.push(stintsText(stints.length));
+    return line.join(' · ');
+  });
 </script>
 
-<div class="card">
-  <div class="pills">
-    {#if previous}
-      <StatusBadge tone="success" fill="filled" glyph="✓" label="Previous route" />
-    {:else}
-      <StatusBadge
-        tone={look.role}
-        fill={look.fill}
-        glyph={look.glyph}
-        label={look.label}
-        data-plan-state={look.state}
-      />
-    {/if}
+{#snippet status()}
+  {#if previous}
+    <StatusBadge tone="success" fill="filled" glyph="✓" label="Previous route" />
+  {:else}
+    <StatusBadge
+      tone={look.role}
+      fill={look.fill}
+      glyph={look.glyph}
+      label={look.label}
+      data-plan-state={look.state}
+    />
+  {/if}
+{/snippet}
+
+<div class="route">
+  <div class="bar">
+    <h3 id="route-heading">Your route</h3>
+    <span class="tools">
+      <CheckDialog {run} stints={stints.length} onsearchagain={onreoptimise} />
+      {@render stintsControl?.()}
+    </span>
   </div>
+  {#if totals}
+    <div class="summary" role="group" aria-label="Totals">
+      <p class="headline">
+        <strong>{legKmText(totals.total_km)} · {durationText(totals.total_s)}</strong>
+        {@render status()}
+      </p>
+      <p class="parts">{parts}</p>
+    </div>
+  {:else}
+    <p class="headline">{@render status()}</p>
+  {/if}
   {#if outOfDate && stoppedWithoutRun}
     <p class="stopped">
       The plan stopped before a new route was found. Your route below is from before the last
       changes.
     </p>
   {/if}
-  {#if totals}
-    <dl class="figures" aria-label="Totals">
-      <div class="whole">
-        <dt>Total</dt>
-        <dd class="total">{legKmText(totals.total_km)}</dd>
-        <dd class="total">{durationText(totals.total_s)}</dd>
+  {@render children?.()}
+  {#if planOffered || exportUrl}
+    <div class="main-action">
+      {#if planOffered}
+        <button type="button" class="primary" onclick={onplan}>Plan the route</button>
         {#if stints.length > 0}
-          <dd class="stints">· {stintsText(stints.length)}</dd>
+          <p class="cleared">{clearedLine(stints.length)}</p>
         {/if}
-      </div>
-      <div class="part" style:border-left-color={ROAD_COLOUR}>
-        <dt>Road</dt>
-        <dd>{legKmText(totals.road_km)}</dd>
-        <dd>{durationText(totals.road_s)}</dd>
-      </div>
-      <div class="part" style:border-left-color={TRACK_COLOUR}>
-        <dt>Off-road</dt>
-        <dd>{legKmText(totals.offroad_km)}</dd>
-        <dd>{durationText(totals.offroad_s)}</dd>
-      </div>
-    </dl>
-    {#if totals.stop_s}
-      <p class="stops">The total includes stops {durationText(totals.stop_s)}</p>
-    {/if}
-  {/if}
-  <div class="actions">
-    {#if planOffered}
-      <button type="button" class="primary" onclick={onplan}>Plan the route</button>
-      {#if stints.length > 0}
-        <span class="cleared">{clearedLine(stints.length)}</span>
       {/if}
-    {/if}
-    {#if exportUrl}
-      <a class={planOffered ? 'button' : 'button primary'} href={exportUrl}>Export GPX</a>
-    {/if}
-    {@render stintsControl?.()}
-    <button type="button" onclick={onedit}>Edit trip</button>
-    <CheckDialog {run} stints={stints.length} onsearchagain={onreoptimise} />
-  </div>
+      {#if exportUrl}
+        <a class={planOffered ? 'button' : 'button primary'} href={exportUrl}>Export GPX</a>
+      {/if}
+    </div>
+  {/if}
 </div>
 
 <style>
-  .stops {
-    margin: 0;
-    color: var(--color-text-muted);
-    font-size: var(--text-sm);
-  }
-  .card {
+  .route {
     display: grid;
-    gap: var(--space-3);
-    padding: var(--space-3);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-surface);
-  }
-  .pills,
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
     gap: var(--space-2);
-    align-items: center;
   }
-  .stopped {
-    margin: 0;
-  }
-  .figures {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-2) var(--space-3);
-    margin: 0;
-  }
-  .figures dd,
-  .figures dt {
-    margin: 0;
-  }
-  .whole {
-    grid-column: 1 / -1;
+  /* The title row, as Your trip's (TripList): the heading left, its buttons right. */
+  .bar {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1) var(--space-3);
-    align-items: baseline;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
   }
-  .whole dt {
-    flex-basis: 100%;
-    color: var(--color-text-muted);
-    font-size: var(--text-sm);
+  h3 {
+    margin: var(--space-2) 0;
   }
-  .total {
-    font-size: var(--text-2xl);
-    font-weight: 700;
-    line-height: 1.1;
+  .tools {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
   }
-  .stints {
+  p {
+    margin: 0;
+  }
+  .headline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+  }
+  .headline strong {
     font-size: var(--text-lg);
-    font-weight: 600;
   }
+  .parts,
   .cleared {
     color: var(--color-text-muted);
     font-size: var(--text-sm);
   }
-  .part {
-    display: grid;
-    gap: var(--space-1);
-    padding-left: var(--space-2);
-    border-left: 4px solid;
-  }
-  .part dt {
-    color: var(--color-text-muted);
-    font-size: var(--text-sm);
-  }
-  .part dd {
-    font-weight: 600;
+  .main-action {
+    gap: var(--space-2);
   }
 </style>

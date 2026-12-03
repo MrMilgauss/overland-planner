@@ -1099,7 +1099,7 @@ test("During the build planning is disabled and the page says until when", async
   // When Marco opens the project again on Build the trip
   await page.reload();
   await expect(page.getByRole("link", { name: "Export GPX" })).toBeVisible();
-  await page.getByRole("button", { name: "Edit trip" }).click();
+  await page.getByRole("button", { name: "Build the trip" }).click();
   // Then "Plan the route" is disabled with the line
   await expect(
     page.getByRole("button", { name: "Plan the route" }),

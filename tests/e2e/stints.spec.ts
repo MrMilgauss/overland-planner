@@ -5,12 +5,13 @@
 // Runs in CI job 7 on chromium (Desktop Chrome; 1440 x 900 set per test) and webkit-iphone14 (390 px) against the
 // packaged planner on PLANNER_URL, as gpx-import.spec.ts. A test meant for one width skips itself on the other.
 //
-// The screens (owner sketch v5 approved, D423; DESIGN D428): each itinerary card has a figure block on the right,
-// "total Xh" in bold and "this stop Yh" below (none on the Start, none for a run without per-stop times), wrapping
-// under the name at 390 px; with stints, a heading per stint "{name} · N stops · stint total Xh" (N counts every row,
-// the Start and the End included); one button "Split into stints" (no stints) or "Edit stints", in the route card's
-// row of buttons since D441 (it was under the itinerary);
-// the modal `StintsDialog` titled "Split into stints" with the same cards (never a table), "+ Start new stint here"
+// The screens (owner sketch v5 approved, D423; DESIGN D428; flat rows since D444, sketch v7): each itinerary row has
+// a figure block on the right, "total Xh" in bold and "this stop Yh" below (none on the Start, none for a run without
+// per-stop times), on the right at 390 px too (the name is one cut line, D444 supersedes D439's wrap); with stints, a
+// group row per stint named "{name} · N stops · stint total Xh" (N counts every row, the Start and the End included),
+// the total on its right; one button "Split into stints" (no stints) or "Edit stints", in Your route's title row
+// (D444; D441 put it in the route card's row of buttons);
+// the modal `StintsDialog` titled "Split into stints" with the same rows (never a table), "+ Start new stint here"
 // between two rows but not between the Start and the first stop (D427), "New stint starts here · ✕ join back" on a cut
 // (the ✕ named "Join back stint {n}"), a name input per stint (label "Name of stint n", placeholder "Stint n") and
 // "stint total Xh", live; Cancel / "Save stints"; RouteCard "· N stints"; "Your N stints will be cleared." beside both
@@ -185,7 +186,9 @@ async function openRoute(
 ): Promise<void> {
   await page.setViewportSize(viewport);
   await page.goto(`/#/projects/${trip.id}`);
-  await expect(page.getByRole("button", { name: "Edit trip" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Your route", exact: true }),
+  ).toBeVisible();
   await expect(itinerary(page).getByRole("listitem")).toHaveCount(5);
 }
 
@@ -197,7 +200,16 @@ async function noSidewaysScroll(page: Page): Promise<void> {
   ).toBeLessThanOrEqual(0);
 }
 
-/** Opens the stints dialog from the stints button of the route card (D441), named `label`. */
+/** The stint group rows of the itinerary, read by their names (D444: the stint total sits on the right). */
+async function expectStintHeadings(page: Page, names: string[]): Promise<void> {
+  const headings = itinerary(page).getByRole("heading");
+  await expect(headings).toHaveCount(names.length);
+  for (const [at, name] of names.entries()) {
+    await expect(headings.nth(at)).toHaveAccessibleName(name);
+  }
+}
+
+/** Opens the stints dialog from the stints button of Your route's title row (D444), named `label`. */
 async function openStints(page: Page, label: string): Promise<Locator> {
   await page.getByRole("button", { name: label }).click();
   const dialog = page.getByRole("dialog", { name: "Split into stints" });
@@ -207,7 +219,7 @@ async function openStints(page: Page, label: string): Promise<Locator> {
 
 /** Presses "+ Start new stint here" right before the card at `row` (0-based). */
 async function startStintBefore(dialog: Locator, row: number): Promise<void> {
-  const card = dialog.locator(".stop-card").nth(row);
+  const card = dialog.locator(".stop-row").nth(row);
   const cuts = await dialog
     .getByRole("button", { name: "+ Start new stint here" })
     .all();
@@ -286,11 +298,9 @@ test("A trail's time is the road to it and the trail itself", async ({
   await answerWith(page, runId, ownersExample());
   // When Marco plans the route
   await openRoute(page, trip);
-  // Then "Via del Sale" shows this stop 8h00
-  await expect(step(page, 3)).toContainText("Road");
-  await expect(step(page, 3)).toContainText("1h30");
-  await expect(step(page, 3)).toContainText("6h30 off-road");
+  // Then "Via del Sale" shows this stop 8h00 (the road and off-road split is no longer a line under the name, D444)
   await expect(figures(step(page, 3))).toContainText("this stop 8h00");
+  await expect(step(page, 3)).not.toContainText("off-road");
 });
 
 test("The End's total is the route's total", async ({ page }, testInfo) => {
@@ -298,12 +308,9 @@ test("The End's total is the route's total", async ({ page }, testInfo) => {
   const { trip } = await plannedTrip(page, testInfo);
   // When Marco plans the route (the planner's own answer, no rewrite)
   await openRoute(page, trip);
-  // Then the End's total equals the total time on the route card
-  const cardTotal = await page
-    .getByLabel("Totals")
-    .locator("dd.total")
-    .nth(1)
-    .innerText();
+  // Then the End's total equals the total time of Your route's summary "{km} · {time}" (D444)
+  const summary = await page.getByLabel("Totals").locator("strong").innerText();
+  const cardTotal = summary.split(" · ")[1];
   expect(cardTotal).toMatch(/^\d+h\d\d$/);
   await expect(figures(step(page, 4)).locator(".total")).toHaveText(
     `total ${cardTotal}`,
@@ -325,23 +332,31 @@ test("A route planned before per-stop times shows what it has", async ({
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
-test("On a phone the figures sit under the stop's name", async ({
+test("The figures sit on the right of the stop's name, on a laptop and on a phone", async ({
   page,
 }, testInfo) => {
   test.setTimeout(180_000);
-  // Given Giulia has the planned route of TRIP open on her 390 px wide iPhone (AT_PHONE)
+  // Given Marco has the planned route of TRIP open on his 1440 x 900 laptop, the itinerary in the side panel
   const { trip, runId } = await plannedTrip(page, testInfo);
   await answerWith(page, runId, ownersExample());
-  await openRoute(page, trip, AT_PHONE);
-  // Then each stop shows its total and its time under its name, without sideways scrolling
-  for (const row of [1, 2, 3, 4]) {
-    const card = step(page, row);
-    await expect(figures(card)).toBeVisible();
-    const name = (await card.locator(".name").boundingBox())!;
-    const block = (await figures(card).boundingBox())!;
-    expect(block.y).toBeGreaterThanOrEqual(name.y + name.height - 1);
-    expect(block.x + block.width).toBeLessThanOrEqual(AT_PHONE.width);
+  await openRoute(page, trip, AT_LAPTOP);
+  // Then each stop's figures are on the right of its name, on the name's line (D423), at 1280 x 800 as well, and on
+  //   Giulia's 390 px wide iPhone (AT_PHONE): the name is one cut line, so nothing wraps (D444, superseding D439)
+  for (const viewport of [AT_LAPTOP, { width: 1280, height: 800 }, AT_PHONE]) {
+    await page.setViewportSize(viewport);
+    for (const row of [1, 2, 3, 4]) {
+      const card = step(page, row);
+      await expect(figures(card)).toBeVisible();
+      const name = (await card.locator(".name").boundingBox())!;
+      const main = (await card.locator(".main").boundingBox())!;
+      const block = (await figures(card).boundingBox())!;
+      expect(block.y).toBeLessThan(name.y + name.height);
+      expect(block.x).toBeGreaterThanOrEqual(main.x + main.width - 1);
+      expect(block.x + block.width).toBeLessThanOrEqual(viewport.width);
+      expect((await card.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
   }
+  // And on the phone there is no sideways scrolling
   await noSidewaysScroll(page);
   // And tapping a stop still shows it on the map
   await step(page, 2).click();
@@ -349,29 +364,6 @@ test("On a phone the figures sit under the stop's name", async ({
   await expect(
     page.getByRole("button", { name: "Show whole route" }),
   ).toBeAttached();
-});
-
-test("On a laptop the figures sit on the right of the stop's name", async ({
-  page,
-}, testInfo) => {
-  laptopOnly(testInfo);
-  // Given Marco has the planned route of TRIP open on his 1440 x 900 laptop, the itinerary in the side panel (D439)
-  const { trip, runId } = await plannedTrip(page, testInfo);
-  await answerWith(page, runId, ownersExample());
-  await openRoute(page, trip, AT_LAPTOP);
-  // Then each stop's figures are on the right of its name, on the name's line (D423), at 1280 x 800 as well
-  for (const viewport of [AT_LAPTOP, { width: 1280, height: 800 }]) {
-    await page.setViewportSize(viewport);
-    for (const row of [1, 2, 3, 4]) {
-      const card = step(page, row);
-      await expect(figures(card)).toBeVisible();
-      const name = (await card.locator(".name").boundingBox())!;
-      const body = (await card.locator(".body").boundingBox())!;
-      const block = (await figures(card).boundingBox())!;
-      expect(block.y).toBeLessThan(name.y + name.height);
-      expect(block.x).toBeGreaterThanOrEqual(body.x + body.width - 1);
-    }
-  }
 });
 
 // ----------------------------------------------------------------------------------------- US-33
@@ -388,7 +380,7 @@ test("Each stint shows its own total, and the totals start again in each stint",
   await startStintBefore(dialog, 3);
   await saveAndClose(page, dialog);
   // Then "Stint 1" reads "3 stops · stint total 5h00" and "Stint 2" reads "2 stops · stint total 10h00"
-  await expect(itinerary(page).getByRole("heading")).toHaveText([
+  await expectStintHeadings(page, [
     "Stint 1 · 3 stops · stint total 5h00",
     "Stint 2 · 2 stops · stint total 10h00",
   ]);
@@ -402,7 +394,7 @@ test("Each stint shows its own total, and the totals start again in each stint",
   // And the route card adds "· 2 stints"
   await expect(page.getByLabel("Totals")).toContainText("· 2 stints");
   // And the trip list rows keep one line of the same height (ROW_HEIGHT_PX)
-  await page.getByRole("button", { name: "Edit trip" }).click();
+  await page.getByRole("button", { name: "Build the trip" }).click();
   const heights = await rowHeights(page);
   expect(heights).toHaveLength(PLACES.length);
   expect(new Set(heights)).toEqual(new Set([ROW_HEIGHT_PX]));
@@ -421,7 +413,7 @@ test("A stint of a single stop shows that stop's time as its total", async ({
   await startStintBefore(dialog, 3);
   await saveAndClose(page, dialog);
   // Then the stint holding only "Via del Sale" reads "1 stop · stint total 8h00"
-  await expect(itinerary(page).getByRole("heading")).toHaveText([
+  await expectStintHeadings(page, [
     "Stint 1 · 3 stops · stint total 4h00",
     "Stint 2 · 1 stop · stint total 8h00",
     "Stint 3 · 1 stop · stint total 2h00",
@@ -439,7 +431,7 @@ test("The dialog shows the stops as the itinerary does and updates the totals wh
   // When Marco opens "Split into stints" under the itinerary
   const dialog = await openStints(page, "Split into stints");
   // Then the dialog shows each stop with its total in bold and its time below, not as a table
-  const cards = dialog.locator(".stop-card");
+  const cards = dialog.locator(".stop-row");
   await expect(cards).toHaveCount(5);
   await expect(figures(cards.nth(0))).toHaveCount(0);
   await expect(figures(cards.nth(3))).toHaveText(
@@ -494,7 +486,7 @@ test("The dialog offers no new stint right after the Start", async ({
   // And there is one between every two later stops
   const cuts = dialog.getByRole("button", { name: "+ Start new stint here" });
   await expect(cuts).toHaveCount(3);
-  const cards = dialog.locator(".stop-card");
+  const cards = dialog.locator(".stop-row");
   for (const [index, row] of [
     [0, 2],
     [1, 3],
@@ -507,14 +499,16 @@ test("The dialog offers no new stint right after the Start", async ({
     expect(cut.y + cut.height).toBeLessThanOrEqual(after.y + 1);
     expect(cut.height).toBeGreaterThanOrEqual(44);
   }
-  // And at 390 px the dialog fits the screen, each card's figures under its name, without sideways scrolling
+  // And at 390 px the dialog fits the screen, each row's figures on the right of its name (D444), without sideways
+  //   scrolling
   await page.setViewportSize(AT_PHONE);
   const box = (await dialog.boundingBox())!;
   expect(box.x + box.width).toBeLessThanOrEqual(AT_PHONE.width);
   for (const row of [1, 2, 3, 4]) {
     const name = (await cards.nth(row).locator(".name").boundingBox())!;
     const block = (await figures(cards.nth(row)).boundingBox())!;
-    expect(block.y).toBeGreaterThanOrEqual(name.y + name.height - 1);
+    expect(block.y).toBeLessThan(name.y + name.height);
+    expect(block.x).toBeGreaterThanOrEqual(name.x + name.width - 1);
     expect(block.x + block.width).toBeLessThanOrEqual(AT_PHONE.width);
   }
   await noSidewaysScroll(page);
@@ -630,7 +624,7 @@ test("Marco is told before planning again that his stints will be cleared", asyn
   await expect(plan.locator("xpath=..")).toContainText(
     "Your 2 stints will be cleared.",
   );
-  await page.getByRole("button", { name: "Edit trip" }).click();
+  await page.getByRole("button", { name: "Build the trip" }).click();
   await expect(plan).toBeVisible();
   await expect(plan.locator("xpath=..")).toContainText(
     "Your 2 stints will be cleared.",
@@ -668,7 +662,7 @@ test("Stints changed from another screen are told inside the dialog", async ({
   // And it shows the stints Giulia saved
   await expect(dialog.getByLabel("Name of stint 2")).toHaveValue("Coast run");
   await expect(dialog.getByText(/New stint starts here/)).toHaveCount(1);
-  const cards = dialog.locator(".stop-card");
+  const cards = dialog.locator(".stop-row");
   const cut = (await dialog.getByText(/New stint starts here/).boundingBox())!;
   const before = (await cards.nth(2).boundingBox())!;
   const after = (await cards.nth(3).boundingBox())!;
@@ -690,11 +684,11 @@ test("Giulia reads the stints on her phone", async ({ page }, testInfo) => {
   await openRoute(page, trip, AT_PHONE);
   // Then she reads "Alps run · 3 stops · stint total 4h00" and "Stint 2 · 2 stops · stint total 10h00" without
   //   sideways scrolling
-  const headings = itinerary(page).getByRole("heading");
-  await expect(headings).toHaveText([
+  await expectStintHeadings(page, [
     "Alps run · 3 stops · stint total 4h00",
     "Stint 2 · 2 stops · stint total 10h00",
   ]);
+  const headings = itinerary(page).getByRole("heading");
   for (const heading of await headings.all()) {
     const box = (await heading.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);

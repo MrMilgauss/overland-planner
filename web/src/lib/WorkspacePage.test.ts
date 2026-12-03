@@ -559,7 +559,7 @@ describe('Workspace page: a stop selected on the itinerary or on the map (D286)'
     await fireEvent.click(steps()[1]);
     await vi.waitFor(() => expect(map.props?.selectedStop).toBe(2));
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Edit trip' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Build the trip' }));
 
     await vi.waitFor(() => expect(map.props?.planRunId).toBeUndefined());
     expect(map.props?.selectedStop).toBeUndefined();

@@ -1,7 +1,8 @@
 <script lang="ts">
   // The plan of a project, one phase at a time (D283, tripPhase): Build the trip with 'Plan the route', Planning with the
-  // running job's state (polled every 500 ms) and Stop, then Your route: the latest ready run's card (with the Totals and
-  // its row of buttons: 'Split into stints' or 'Edit stints' (D428) and '⚠ Check N' among them, D441) and its Itinerary.
+  // running job's state (polled every 500 ms) and Stop, then Your route (D444): the latest ready run's title row ('⚠ N'
+  // and 'Split into stints' or 'Edit stints', D428, D441), its summary, its Itinerary and its main action; the step
+  // 'Build the trip' goes back to the trip (D445).
   // Every refusal shows the planner's own message, verbatim.
   //
   // Export GPX is not offered while a job of this panel is active; the earlier run stays on show meanwhile, and its link
@@ -102,7 +103,7 @@
   } = $props();
 
   let pressing = $state(false);
-  let editing = $state(false); // Edit trip pressed on a ready route and no plan accepted since
+  let editing = $state(false); // back to Build the trip from a ready route and no plan accepted since
   let jobFailed = $state(false); // the last job ended without a run: failed or timed out
   let watchedJobId = $state<string | undefined>();
   let jobState = $state<PlanJobState>('queued');
@@ -356,16 +357,6 @@
       stopWatching();
     };
   });
-
-  /** The itinerary rows of the trails that have Marco's own duration (D392), from what the run considered. */
-  function ownPositions(run: PlanRunDetail): number[] {
-    const own = new Set(
-      (items ?? []).filter((i) => i.duration_override_min != null).map((i) => i.id),
-    );
-    return (run.report?.considered ?? [])
-      .filter((row) => own.has(row.item_id))
-      .flatMap((row) => row.positions);
-  }
 </script>
 
 {#snippet stintsControl()}
@@ -374,7 +365,6 @@
       runId={readyRun.id}
       stops={readyRun.stops}
       stints={stintsOf(readyRun)}
-      own={ownPositions(readyRun)}
       onstints={(stints) => {
         if (readyRun) readyRun = { ...readyRun, stints };
       }}
@@ -390,7 +380,12 @@
 {/snippet}
 
 <div class="plan">
-  <PhaseSteps {phase} canShowRoute={readyRun !== undefined && !jobActive} onshowroute={showRoute} />
+  <PhaseSteps
+    {phase}
+    canShowRoute={readyRun !== undefined && !jobActive}
+    onshowroute={showRoute}
+    onbuild={() => (editing = true)}
+  />
 
   <section class="phase" aria-label={PHASE_NAMES[phase]}>
     {#if showsBadge}
@@ -450,7 +445,7 @@
 
     {#if phase === 'build'}
       {@render build?.()}
-      <div class="action">
+      <div class="main-action">
         <button
           type="button"
           class="primary"
@@ -468,7 +463,7 @@
     {:else if phase === 'planning'}
       {@render trip?.()}
       {#if watchedJobId && stoppable}
-        <div class="action">
+        <div class="main-action">
           <button type="button" class="danger" disabled={stopPressed} onclick={stop}
             >Stop and use best so far</button
           >
@@ -480,20 +475,19 @@
         {look}
         {previous}
         exportUrl={planRunExportUrl(readyRun.id)}
-        onedit={() => (editing = true)}
         onplan={() => calculate()}
         onreoptimise={() => calculate(true)}
         stoppedWithoutRun={jobStopped}
         stints={shownStints}
         stintsControl={readyRun.stops.length > 0 ? stintsControl : undefined}
-      />
-      <Itinerary
-        stops={readyRun.stops}
-        stints={shownStints}
-        own={ownPositions(readyRun)}
-        selected={selectedStop}
-        onselect={onselectstop}
-      />
+      >
+        <Itinerary
+          stops={readyRun.stops}
+          stints={shownStints}
+          selected={selectedStop}
+          onselect={onselectstop}
+        />
+      </RouteCard>
     {/if}
   </section>
 </div>
@@ -519,16 +513,6 @@
   .phase > :global(ol),
   .phase > :global(section) {
     justify-self: stretch;
-  }
-  /* The main action stays in reach: the bottom of the panel on a laptop, of the screen on a phone (D289) */
-  .action {
-    position: sticky;
-    bottom: 0;
-    z-index: 1;
-    display: grid;
-    padding: var(--space-3) 0 max(var(--space-3), env(safe-area-inset-bottom));
-    border-top: 1px solid var(--color-border);
-    background: var(--color-bg);
   }
   p {
     margin: 0;

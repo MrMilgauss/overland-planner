@@ -1,4 +1,4 @@
-// "⚠ Check N" on the route card and its dialog "Check before you go" (D441, sketch Your route v6 rev 2): one box per
+// "⚠ N" (accessible name "Check before you go, N", D444) on Your route's title row and its dialog "Check before you go" (D441, sketch Your route v6 rev 2): one box per
 // thing to check before driving, each only when it applies, in the order Not fully optimised, roads not confirmed,
 // Import warnings, Straight-line estimate; N counts the boxes and the button is absent at 0. "Search again" in Not
 // fully optimised plans again ignoring the earlier answer (what Re-optimise did), says the stints will be cleared, and
@@ -28,7 +28,7 @@ function run(fields: Record<string, unknown> = {}, report: Record<string, unknow
   } as unknown as PlanRunDetail;
 }
 
-const checkButton = () => screen.queryByRole('button', { name: /^Check \d+$/ });
+const checkButton = () => screen.queryByRole('button', { name: /^Check before you go, \d+$/ });
 
 async function openDialog(): Promise<HTMLElement> {
   await fireEvent.click(checkButton() as HTMLElement);
@@ -103,7 +103,7 @@ describe('CheckDialog', () => {
   ])('shows one box, counted as Check 1, for %s', async (_, checked, box) => {
     render(CheckDialog, { props: { run: checked, stints: 0, onsearchagain: vi.fn() } });
 
-    expect(checkButton()).toHaveTextContent('Check 1');
+    expect(checkButton()).toHaveAccessibleName('Check before you go, 1');
     expect(boxes(await openDialog())).toEqual([box]);
   });
 
@@ -117,7 +117,8 @@ describe('CheckDialog', () => {
     );
     render(CheckDialog, { props: { run: all, stints: 0, onsearchagain: vi.fn() } });
 
-    expect(checkButton()).toHaveTextContent('⚠ Check 4');
+    expect(checkButton()).toHaveTextContent(/^⚠\s*4$/);
+    expect(checkButton()).toHaveAccessibleName('Check before you go, 4');
     const dialog = await openDialog();
     expect(boxes(dialog).map((box) => box.split(' | ')[0])).toEqual([
       'Not fully optimised',

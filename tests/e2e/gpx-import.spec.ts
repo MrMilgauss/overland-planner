@@ -11,8 +11,9 @@
 // refused file its reason, with "Done" as its only button; the row name is a button opening `TrackDetailsDialog` /
 // `PlaceDetailsDialog` (rows stay one 44 px line, D343); "Merge" joins the Select bulk bar for 2 or more trails
 // (`MergeDialog`: parts in file order, "One trail, joined in the order of the file", refusals inside it); the trip
-// toolbar's settings button opens `TripSettingsDialog` (off-road speed, loop distance, gap warning); the itinerary marks
-// an own duration "set by you" and a visit "visit 2h00", the totals line "stops 2h00".
+// toolbar's settings button opens `TripSettingsDialog` (off-road speed, loop distance, gap warning); the itinerary
+// counted an own duration and a visit in each stop's "this stop" (its "set by you" and "visit 2h00" line went with
+// the detail line, D444), Your route's parts line "· stops 2h00".
 //
 // Files: the synthetic corpus of slices 07/08 (`steps/gpx_corpus.py`, D403), never the owner's files. DELIVER writes
 // them for the browser from the same builders (or commits the few the specs need under tests/e2e/fixtures/) and seeds
@@ -240,7 +241,7 @@ test("Marco sets the loop distance and the gap warning in the trip settings", as
   await anchorAt(page, trip, HOME);
   await planOnce(page, trip);
   await openRoute(page, trip);
-  await page.getByRole("button", { name: "Edit trip" }).click();
+  await page.getByRole("button", { name: "Build the trip" }).click();
   // When he opens the trip settings and sets the loop distance to 100 m and the gap warning to 2 km
   await page.getByRole("button", { name: "Trip settings" }).click();
   let settings = page.getByRole("dialog", { name: "Trip settings" });
@@ -296,7 +297,7 @@ test("Marco edits a trail in its details and the itinerary marks his own duratio
   await anchorAt(page, trip, HOME);
   await planOnce(page, trip);
   await openRoute(page, trip);
-  await page.getByRole("button", { name: "Edit trip" }).click();
+  await page.getByRole("button", { name: "Build the trip" }).click();
   // When he opens the details of "Strada dell'Assietta", sets difficulty "4 Very hard", the note "ford at km 12" and
   //   the duration "3:00", and saves
   let details = await openDetails(page, ASSIETTA);
@@ -312,14 +313,20 @@ test("Marco edits a trail in its details and the itinerary marks his own duratio
   await expect(details).toBeHidden();
   // And the route is marked Out of date
   await expect(page.locator("[data-plan-state]")).toHaveText(/Out of date/);
-  // And after he plans the route the itinerary shows "Strada dell'Assietta" with 3h00 marked "set by you"
+  // And after he plans the route the itinerary counts his 3h00 in "Strada dell'Assietta"'s own time (D444: the line
+  //   "3h00 off-road, set by you" under the name is gone with the detail line; the details say "set by you")
   await planFromPage(page);
-  await expect(
-    page
-      .getByRole("list", { name: "Itinerary" })
-      .getByRole("listitem")
-      .filter({ hasText: ASSIETTA }),
-  ).toContainText("3h00 off-road, set by you");
+  const ownTime = page
+    .getByRole("list", { name: "Itinerary" })
+    .getByRole("listitem")
+    .filter({ hasText: ASSIETTA })
+    .locator(".this-stop");
+  await expect(ownTime).toHaveText(/^this stop \d+h\d\d$/);
+  const [h, m] = (await ownTime.innerText())
+    .replace("this stop ", "")
+    .split("h")
+    .map(Number);
+  expect(h * 60 + m).toBeGreaterThanOrEqual(180);
 });
 
 test("A place's visit time shows on its stop and in the totals", async ({
@@ -342,30 +349,36 @@ test("A place's visit time shows on its stop and in the totals", async ({
   await planOnce(page, trip);
   await openRoute(page, trip);
   const totals = page.getByLabel("Totals");
-  const before = await totals.locator(".total").last().textContent();
+  /** The total time of Your route's summary "{km} · {time}" (D444). */
+  const totalTime = async (): Promise<string> =>
+    (await totals.locator("strong").innerText()).split(" · ")[1];
+  const before = await totalTime();
   // When he sets a visit of "2:00" in the details of "Briancon" and plans the route
-  await page.getByRole("button", { name: "Edit trip" }).click();
+  await page.getByRole("button", { name: "Build the trip" }).click();
   const details = await openDetails(page, "Briancon");
   await details.getByLabel("Visit time").fill("2:00");
   await details.getByRole("button", { name: "Save" }).click();
   await expect(details).toBeHidden();
   await planFromPage(page);
-  // Then the stop "Briancon" shows "visit 2h00"
-  await expect(
-    page
-      .getByRole("list", { name: "Itinerary" })
-      .getByRole("listitem")
-      .filter({ hasText: "Briancon" }),
-  ).toContainText("visit 2h00");
+  // Then the stop "Briancon" counts the visit in its own time (D444: no "visit 2h00" line under the name)
+  const ownTime = page
+    .getByRole("list", { name: "Itinerary" })
+    .getByRole("listitem")
+    .filter({ hasText: "Briancon" })
+    .locator(".this-stop");
+  await expect(ownTime).toHaveText(/^this stop \d+h\d\d$/);
+  const [h, m] = (await ownTime.innerText())
+    .replace("this stop ", "")
+    .split("h")
+    .map(Number);
+  expect(h * 60 + m).toBeGreaterThanOrEqual(120);
   // And the totals line shows "stops 2h00" and a total that includes it
-  await expect(page.getByText("The total includes stops 2h00")).toBeVisible();
+  await expect(totals).toContainText("· stops 2h00");
   const minutes = (text: string | null): number => {
     const [h, m] = (text ?? "").split("h").map(Number);
     return h * 60 + m;
   };
   await expect
-    .poll(async () =>
-      minutes(await totals.locator(".total").last().textContent()),
-    )
+    .poll(async () => minutes(await totalTime()))
     .toBe(minutes(before) + 120);
 });

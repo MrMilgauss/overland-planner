@@ -1,4 +1,4 @@
-// The "Split into stints" dialog (D428, sketch v5 D423): the stops as the itinerary's cards with their figure block, a
+// The "Split into stints" dialog (D428, sketch v5 D423, D444): the stops as the itinerary's own flat rows with their figures, a
 // "+ Start new stint here" between two rows but none right after the Start (D427), "New stint starts here · ✕ join back"
 // on a cut, a name per stint ("Stint n" until typed) and its live "stint total". Cancel and Escape call nothing; Save
 // stints sends one PUT with the version the dialog opened with; a refusal stays in the dialog (role="alert"), and on
@@ -66,7 +66,7 @@ function show(props: Record<string, unknown> = {}) {
 
 const dialog = (): HTMLElement => screen.getByRole('dialog', { name: 'Split into stints' });
 const cuts = (): HTMLElement[] => within(dialog()).queryAllByRole('button', { name: CUT });
-const cards = (): HTMLElement[] => [...dialog().querySelectorAll<HTMLElement>('.stop-card')];
+const cards = (): HTMLElement[] => [...dialog().querySelectorAll<HTMLElement>('.stop-row')];
 
 async function open(label = 'Split into stints'): Promise<HTMLElement> {
   const opener = screen.getByRole('button', { name: label });
@@ -104,6 +104,22 @@ describe('StintsDialog', () => {
     await fireEvent.click(within(dialog()).getByRole('button', { name: 'Join back stint 2' }));
     expect(within(dialog()).queryByText(/New stint starts here/)).toBeNull();
     expect(cuts()).toHaveLength(3);
+  });
+
+  it("draws each stop as the itinerary's flat row: the disc, the name on one line with its title, no detail line", async () => {
+    stubPlanner({});
+    show();
+    await open();
+
+    expect(cards().map((card) => card.querySelector('.disc')?.textContent)).toEqual([
+      'S',
+      '2',
+      '3',
+      '4',
+      'E',
+    ]);
+    expect(cards()[3].querySelector('.name')).toHaveAttribute('title', 'Via del Sale');
+    expect(cards()[3]).not.toHaveTextContent(/Place|Road|km/);
   });
 
   it('shows the figure block on each card and updates the stint totals live, in a polite region', async () => {

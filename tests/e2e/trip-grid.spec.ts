@@ -403,7 +403,7 @@ test("The in/out circle takes an item out of the plan and back", async ({
   //   "Include in the plan"
   // And the route reads "Out of date"
   // And pressing it again fills the circle with the tooltip "Exclude from the plan"
-  await page.getByRole("button", { name: "Edit trip" }).click();
+  await page.getByRole("button", { name: "Build the trip" }).click();
   await expect(tripList(page).getByRole("listitem")).toHaveCount(12);
   const circle = inOut(page, "Via del Sale");
   await expect(circle).toHaveAttribute("aria-pressed", "true");

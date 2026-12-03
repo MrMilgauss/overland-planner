@@ -300,7 +300,7 @@ test("a POI with the Add dialog: typed, placed, cancelled", async ({
       `POI ${testInfo.project.name} ${Date.now()}`,
     );
 
-  await page.getByRole("button", { name: "Edit trip" }).click();
+  await page.getByRole("button", { name: "Build the trip" }).click();
   const items = page.getByRole("list", { name: "Your trip" });
   const dialog = page.getByRole("dialog");
   const action = (name: string): boolean =>

@@ -1,10 +1,10 @@
 <script lang="ts">
-  // "⚠ Check N" on the route card (D441, sketch Your route v6 rev 2): amber, absent when there is nothing to check;
-  // it opens "Check before you go", one box per thing that applies, in this order: Not fully optimised (why, from the
-  // run's own reason, with "Search again", which plans again ignoring the earlier answer and says the stints will be
-  // cleared), the roads not confirmed (the run's count, the itinerary marks them "Unconfirmed"), the import warnings
-  // of the items in the plan ("{name}: {text}", D394), and the straight-line estimate of a run on the offline road map
-  // (D267). N is the number of boxes.
+  // "⚠ N" on Your route's title row (D441, D444: sketch v7; read "Check before you go, N"): amber, absent when there is
+  // nothing to check; it opens "Check before you go", one box per thing that applies, in this order: Not fully
+  // optimised (why, from the run's own reason, with "Search again", which plans again ignoring the earlier answer and
+  // says the stints will be cleared), the roads not confirmed (the run's count, the itinerary marks them
+  // "Unconfirmed"), the import warnings of the items in the plan ("{name}: {text}", D394), and the straight-line
+  // estimate of a run on the offline road map (D267). N is the number of boxes.
   import Modal from './Modal.svelte';
   import { clearedLine } from './stintLayout';
   import type { NotFullyOptimised, PlanRunDetail } from './api';
@@ -49,8 +49,12 @@
 </script>
 
 {#if count > 0}
-  <button type="button" class="check" aria-haspopup="dialog" onclick={() => (open = true)}
-    ><span aria-hidden="true">⚠</span> Check {count}</button
+  <button
+    type="button"
+    class="check"
+    aria-haspopup="dialog"
+    aria-label={`Check before you go, ${count}`}
+    onclick={() => (open = true)}><span aria-hidden="true">⚠</span> {count}</button
   >
 {/if}
 

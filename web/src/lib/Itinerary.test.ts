@@ -1,5 +1,6 @@
-// The stops of a plan run as steps (FR-6.1, D286): the stop's number as the map has it (S and E for the Start and the
-// End), name, type word, road leg in km and time, a trail's length and off-road time; each step is a button that tells
+// The stops of a plan run as flat rows (FR-6.1, D286, D444): the stop's number as the map has it (S and E for the Start
+// and the End) on a disc coloured as the trip's type tile, the name on one line (the full name in its title), an amber
+// "Unconfirmed" tag on a stop with an unconfirmed road, and the figures; no detail line. Each step is a button that tells
 // the page which stop is selected. The cumulative km and the entry and exit coordinates are in the step's title, not
 // in view (D202 kept for the GPX); the totals are the route card's.
 // bypass: no Hypothesis in the web stack (EXEMPT FROM PARADIGM, steps 04-10 and 05-11); the itinerary and totals are
@@ -94,18 +95,27 @@ describe('Itinerary', () => {
     expect(fourth).toMatch(/^E\s*Casa Marco, Torino/);
   });
 
-  it('shows each step its type word, road leg, and a trail its length and off-road time', () => {
-    render(Itinerary, { props: { stops: [casa, assietta, briancon, home] } });
+  it('draws each stop as one line: the name (full name in its title) with no type word, road, trail or visit line', () => {
+    render(Itinerary, {
+      props: { stops: [casa, assietta, { ...briancon, visit_s: 7_200 }, home] },
+    });
 
-    const [first, second, third] = rows();
-    expect(first).toContain('Place');
-    expect(first).not.toContain('km');
-    expect(second).toContain('Trail');
-    expect(second).toContain('Road 52.1 km, 1h05');
-    expect(second).toContain('Trail 34.0 km, 1h12 off-road');
-    expect(third).toContain('Place');
-    expect(third).toContain('Road 12.2 km, 0h02');
-    expect(third).not.toContain('off-road');
+    const [first, second, third] = steps();
+    expect(second.querySelector('.name')).toHaveTextContent("Strada dell'Assietta");
+    expect(second.querySelector('.name')).toHaveAttribute('title', "Strada dell'Assietta");
+    for (const step of [first, second, third]) {
+      const text = step.textContent ?? '';
+      for (const word of ['Trail', 'Place', 'Road', 'off-road', 'visit', 'km']) {
+        expect(text).not.toContain(word);
+      }
+    }
+  });
+
+  it("colours each stop's disc as the trip's type tile: a trail green, a place blue", () => {
+    render(Itinerary, { props: { stops: [casa, assietta, retrace, home] } });
+
+    const kinds = steps().map((step) => step.querySelector('.disc')?.getAttribute('data-kind'));
+    expect(kinds).toEqual(['place', 'trail', 'trail', 'place']);
   });
 
   it('keeps the cumulative km and the entry and exit out of view, in the step title', () => {
@@ -128,40 +138,36 @@ describe('Itinerary', () => {
     expect(screen.queryByLabelText('Totals')).not.toBeInTheDocument();
   });
 
-  it('still shows a run stored before the per-stop columns, with only its road legs', () => {
+  it('still shows a run stored before the per-stop columns, with its names and no figures', () => {
     render(Itinerary, { props: { stops: [casa, oldStop, home] } });
 
     const [first, second] = rows();
     expect(first).toContain('Casa Marco, Torino');
-    expect(second).toContain('Road 12.2 km');
-    expect(second).not.toContain('h');
+    expect(second).toContain('Briancon');
+    expect(document.querySelector('.figures')).toBeNull();
     expect(steps()[1].getAttribute('title') ?? '').not.toContain('Cumulative');
   });
 
   // bypass: no Hypothesis in the web stack; one case per row type and leg confidence (slice 03b, step 07-09).
-  it("shows a retrace as Back the same way, with the planner's reason verbatim and its km and time off-road, no Trail, Road or Place", () => {
-    render(Itinerary, { props: { stops: [casa, assietta, retrace, briancon] } });
+  it("tags a retrace and a stop reached by an Unconfirmed road 'Unconfirmed', the planner's reason in the tag's title; not a Confirmed or an old one", () => {
+    render(Itinerary, {
+      props: { stops: [casa, retrace, unconfirmedLeg, confirmedLeg, briancon] },
+    });
 
-    const third = rows()[2];
-    expect(third).toMatch(/^3\s*Retrace Strada dell'Assietta/);
-    expect(third).toContain('Back the same way');
-    expect(third).toContain('Unconfirmed');
-    expect(third).toContain('retraces the trail backwards; check it is drivable in reverse');
-    expect(third).toContain('34.0 km, 1h12 off-road');
-    expect(third).not.toContain('Trail');
-    expect(third).not.toContain('Road');
-    expect(third).not.toContain('Place');
-  });
-
-  it('marks a stop reached by an Unconfirmed road leg with its reason and leaves a Confirmed or an old one as before', () => {
-    render(Itinerary, { props: { stops: [casa, unconfirmedLeg, confirmedLeg, briancon] } });
-
-    const [, unconfirmed, confirmed, old] = rows();
-    expect(unconfirmed).toContain('Unconfirmed');
-    expect(unconfirmed).toContain('entry is 1.2 km from the nearest road - check on the ground');
-    expect(unconfirmed).toContain('Road 12.2 km, 0h02');
-    expect(confirmed).not.toContain('Unconfirmed');
-    expect(old).not.toContain('Unconfirmed');
+    const tags = steps().map((step) => step.querySelector('.unconfirmed'));
+    expect(tags[0]).toBeNull();
+    expect(tags[1]).toHaveTextContent(/^Unconfirmed$/);
+    expect(tags[1]).toHaveAttribute(
+      'title',
+      'retraces the trail backwards; check it is drivable in reverse',
+    );
+    expect(tags[2]).toHaveTextContent(/^Unconfirmed$/);
+    expect(tags[2]).toHaveAttribute(
+      'title',
+      'entry is 1.2 km from the nearest road - check on the ground',
+    );
+    expect(tags[3]).toBeNull();
+    expect(tags[4]).toBeNull();
   });
 
   it('tells the page the stop number of the step pressed, and highlights the selected step only', async () => {
@@ -206,29 +212,6 @@ describe('Itinerary', () => {
 
     expect(scrolled).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
   });
-  it('marks the off-road time of a trail with an own duration "set by you", and no other step', () => {
-    render(Itinerary, { props: { stops: [casa, assietta, retrace, home], own: [2] } });
-
-    const [first, second, third] = rows();
-    expect(second).toContain('Trail 34.0 km, 1h12 off-road, set by you');
-    expect(third).not.toContain('set by you');
-    expect(first).not.toContain('set by you');
-  });
-
-  it.each([
-    [7_200, 'Place, visit 2h00'],
-    [2_700, 'Place, visit 0h45'],
-  ])('shows a place with a visit of %i s as "%s"; none without one', (seconds, text) => {
-    render(Itinerary, {
-      props: { stops: [{ ...casa, visit_s: 0 }, { ...briancon, visit_s: seconds }, home] },
-    });
-
-    const [first, second, third] = rows();
-    expect(second).toContain(text);
-    expect(first).not.toContain('visit');
-    expect(third).not.toContain('visit');
-  });
-
   it('shows each stop but the Start its total in bold over its own time, and a run without per-stop times none', () => {
     const start = { ...casa, cumulative_s: 0, visit_s: 0 };
     render(Itinerary, { props: { stops: [start, assietta, briancon, home] } });
@@ -257,10 +240,15 @@ describe('Itinerary', () => {
       },
     });
 
-    expect(screen.getAllByRole('heading').map((heading) => heading.textContent)).toEqual([
+    const headings = screen.getAllByRole('heading');
+    expect(headings.map((heading) => heading.getAttribute('aria-label'))).toEqual([
       'Alps run · 2 stops · stint total 2h17',
       'Stint 2 · 2 stops · stint total 2h02',
     ]);
+    expect(
+      [...headings[0].children].map((part) => part.textContent),
+      'the name and stops on the left, the stint total on the right',
+    ).toEqual(['Alps run · 2 stops', 'stint total 2h17']);
     expect(rows()[2]).toMatch(/^3\s*Briancon/);
     expect(steps()[3].querySelector('.total')).toHaveTextContent('total 2h02');
   });

@@ -81,9 +81,14 @@ export class StintLayout {
 
 /** "{name} · N stops · stint total Xh"; without per-stop times no total. */
 export function headingText(group: StintGroup): string {
-  const stops = `${group.stops} ${group.stops === 1 ? 'stop' : 'stops'}`;
+  const stops = stopsText(group.stops);
   const total = group.total_s === null ? '' : ` · stint total ${durationText(group.total_s)}`;
   return `${group.name} · ${stops}${total}`;
+}
+
+/** "1 stop", "N stops". */
+export function stopsText(count: number): string {
+  return `${count} ${count === 1 ? 'stop' : 'stops'}`;
 }
 
 /** "1 stint", "N stints". */

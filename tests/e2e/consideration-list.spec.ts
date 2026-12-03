@@ -334,7 +334,7 @@ test("A change marks the route Out of date and no plan starts", async ({
   // When Marco presses the in/out circle of "Via del Sale"
   // Then the route reads "Out of date" with "Plan the route" as the main action
   // And no plan is being made (the planner's plan runs, read with page.request, are still #1 to #3)
-  await page.getByRole("button", { name: "Edit trip" }).click();
+  await page.getByRole("button", { name: "Build the trip" }).click();
   await expect(tripList(page).getByRole("listitem")).toHaveCount(12);
   await switchOf(page, "Via del Sale").click();
   await expect(switchOf(page, "Via del Sale")).toHaveAttribute(
@@ -456,7 +456,9 @@ test("The Check dialog counts the roads not confirmed of the route (D441)", asyn
   // When Marco opens "Your route"
   // Then "Check before you go" has the box "2 roads not confirmed", and the itinerary marks the two stops "Unconfirmed"
   await openTrip(page, testInfo, trip, false);
-  await page.getByRole("button", { name: /^Check \d+$/ }).click();
+  await page
+    .getByRole("button", { name: /^Check before you go, \d+$/ })
+    .click();
   await expect(
     page
       .getByRole("dialog", { name: "Check before you go" })
@@ -502,7 +504,7 @@ test("On a phone the list and the route fit without sideways scrolling", async (
     page.getByRole("list", { name: "Itinerary" }).getByRole("listitem").first(),
   ).toBeVisible();
   await expectNoSidewaysScroll(page);
-  await page.getByRole("button", { name: "Edit trip" }).click();
+  await page.getByRole("button", { name: "Build the trip" }).click();
   await expect(tripList(page).getByRole("listitem")).toHaveCount(12);
   await expectNoSidewaysScroll(page);
   const switches = tripList(page).getByRole("button", { name: /^In plan: / });

@@ -131,7 +131,7 @@ test("Screenshots of planning again with the roads the planner knows", async ({
     await shootBoth(page, testInfo, "route-card", width);
 
     // The trip grid: at rest, a cut name's tooltip, a Remove? asked in place, Select mode
-    await page.getByRole("button", { name: "Edit trip" }).click();
+    await page.getByRole("button", { name: "Build the trip" }).click();
     await expect(tripList(page).getByRole("listitem")).toHaveCount(12);
     await shootBoth(page, testInfo, "trip-grid", width);
 
@@ -216,9 +216,11 @@ async function openPage(page: Page, address: string): Promise<void> {
 const openTrip = openPage;
 
 async function pressPlan(page: Page): Promise<void> {
-  const edit = page.getByRole("button", { name: "Edit trip" });
+  const edit = page.getByRole("button", { name: "Build the trip" });
   await expect(
-    page.getByRole("button", { name: /Plan the route|Edit trip/ }).first(),
+    page
+      .getByRole("button", { name: /^(Plan the route|Build the trip)$/ })
+      .first(),
   ).toBeVisible({ timeout: 60_000 });
   if (await edit.isVisible()) await edit.click();
   await page.getByRole("button", { name: "Plan the route" }).click();

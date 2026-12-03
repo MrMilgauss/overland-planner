@@ -90,7 +90,7 @@ for (const [project, width] of WIDTHS) {
     });
     await shootAll(page, testInfo, "your-route", width);
 
-    await page.getByRole("button", { name: "Edit trip" }).click();
+    await page.getByRole("button", { name: "Build the trip" }).click();
     await expect(
       page.getByRole("button", { name: "Plan the route" }),
     ).toBeVisible();

@@ -215,8 +215,10 @@ test("Your route lists its warnings in the Check dialog, and a clean plan has no
   await anchorAt(page, trip, "Casa Marco, Torino");
   await planOnce(page, trip);
   await openRoute(page, trip);
-  // When he presses "⚠ Check N" on the route card (D441)
-  const check = page.getByRole("button", { name: /^Check \d+$/ });
+  // When he presses "⚠ N" on Your route's title row (D441, D444)
+  const check = page.getByRole("button", {
+    name: /^Check before you go, \d+$/,
+  });
   expect((await check.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await check.click();
   // Then "Check before you go" has the box "Import warnings" with "Colle della Lombarda: " + LOMBARDA_JUMP

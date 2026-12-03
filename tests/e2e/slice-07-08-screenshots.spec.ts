@@ -152,7 +152,9 @@ test("Screenshots of real GPX import and input data hygiene", async ({
     await expect(page.getByRole("link", { name: "Export GPX" })).toBeVisible({
       timeout: 60_000,
     });
-    const check = page.getByRole("button", { name: /^Check \d+$/ });
+    const check = page.getByRole("button", {
+      name: /^Check before you go, \d+$/,
+    });
     if ((await check.count()) > 0) await check.click();
     else
       console.log(
@@ -163,7 +165,7 @@ test("Screenshots of real GPX import and input data hygiene", async ({
       await page.getByRole("button", { name: "Close" }).click();
 
     // The trip list: a row's warning icon, pointed at
-    await page.getByRole("button", { name: "Edit trip" }).click();
+    await page.getByRole("button", { name: "Build the trip" }).click();
     const icon = rowOf(page, LOMBARDA).getByRole("img", {
       name: /^Check this: /,
     });
@@ -255,7 +257,7 @@ async function openPage(page: Page, address: string): Promise<void> {
   await page.goto("about:blank");
   await page.goto(address);
   await expect(
-    page.getByRole("button", { name: /^(Add|Edit trip)$/ }).first(),
+    page.getByRole("button", { name: /^(Add|Build the trip)$/ }).first(),
   ).toBeVisible({ timeout: 60_000 });
 }
 

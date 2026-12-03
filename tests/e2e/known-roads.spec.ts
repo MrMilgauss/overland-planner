@@ -234,7 +234,7 @@ async function openRoadMap(page: Page, testInfo: TestInfo): Promise<Locator> {
 
 const rowOf = (box: Locator, trip: Seeded): Locator =>
   box.getByRole("listitem").filter({ hasText: trip.name });
-const card = (page: Page): Locator => page.locator(".card");
+const card = (page: Page): Locator => page.locator(".route");
 
 // W4 without a race (as consideration-list.spec.ts): the planner's real answer at `address` is read once now,
 // changed, and every later request of `method` matching `pattern` is fulfilled with that copy (with `status`); the
@@ -274,9 +274,11 @@ async function holdJob(
 }
 
 async function pressPlan(page: Page): Promise<void> {
-  const edit = page.getByRole("button", { name: "Edit trip" });
+  const edit = page.getByRole("button", { name: "Build the trip" });
   await expect(
-    page.getByRole("button", { name: /Plan the route|Edit trip/ }).first(),
+    page
+      .getByRole("button", { name: /^(Plan the route|Build the trip)$/ })
+      .first(),
   ).toBeVisible();
   if (await edit.isVisible()) await edit.click();
   await page.getByRole("button", { name: "Plan the route" }).click();
@@ -611,7 +613,7 @@ test("A plan that stopped without a new route offers to plan again", async ({
     /Out of date/,
   );
   await expect(card(page)).toContainText(NO_RUN_CARD);
-  // And "Plan the route" is its main action (Export GPX secondary, Edit trip as under Out of date)
+  // And "Plan the route" is its main action (Export GPX secondary; the step "Build the trip" goes back, D445)
   await expect(
     card(page).getByRole("button", { name: "Plan the route" }),
   ).toHaveClass(/primary/);
@@ -619,7 +621,7 @@ test("A plan that stopped without a new route offers to plan again", async ({
     card(page).getByRole("link", { name: "Export GPX" }),
   ).not.toHaveClass(/primary/);
   await expect(
-    card(page).getByRole("button", { name: "Edit trip" }),
+    page.getByRole("button", { name: "Build the trip" }),
   ).toBeVisible();
 });
 

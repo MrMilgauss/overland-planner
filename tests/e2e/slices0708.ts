@@ -155,13 +155,17 @@ export async function planOnce(page: Page, trip: Seeded): Promise<void> {
 export async function openRoute(page: Page, trip: Seeded): Promise<void> {
   await page.setViewportSize(AT_LAPTOP);
   await page.goto(`/#/projects/${trip.id}`);
-  await expect(page.getByRole("button", { name: "Edit trip" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Your route", exact: true }),
+  ).toBeVisible();
 }
 
-/** "Edit trip", then "Plan the route", and Your route again. */
+/** "Plan the route" (from an out-of-date Your route or Build the trip), and Your route again. */
 export async function planFromPage(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Plan the route" }).click();
-  await expect(page.getByRole("button", { name: "Edit trip" })).toBeVisible({
+  await expect(
+    page.getByRole("heading", { name: "Your route", exact: true }),
+  ).toBeVisible({
     timeout: 120_000,
   });
 }

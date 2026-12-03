@@ -102,7 +102,7 @@ test("Screenshots of the consideration list", async ({ page }, testInfo) => {
     });
     await shootBoth(page, testInfo, "your-route", width);
 
-    await page.getByRole("button", { name: "Edit trip" }).click();
+    await page.getByRole("button", { name: "Build the trip" }).click();
     await page.getByRole("radio", { name: "Trails 5" }).check();
     await expect(
       page.getByRole("button", {

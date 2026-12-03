@@ -99,7 +99,7 @@ async function makeAPlannedProject(
 // ===================== US-20 One product: map first, one look, on any screen =====================
 
 // "Plan run #4" is reached as Marco reaches it: the same project is planned four times on the offline road map
-// (makeAPlannedProject presses Plan the route once, three more rounds of Edit trip and Plan the route follow); the planner's own run list says when the
+// (makeAPlannedProject presses Plan the route once, three more rounds of Build the trip and Plan the route follow); the planner's own run list says when the
 // fourth run is ready, so the test never reads the page's wording of the run.
 async function makeRunFour(page: Page, testInfo: TestInfo): Promise<string> {
   return makeRuns(page, testInfo, 4);
@@ -123,7 +123,7 @@ async function makeRuns(
     return runs.filter((run) => run.status === "ready").length;
   };
   for (let ready = 1; ready < runs; ready += 1) {
-    await page.getByRole("button", { name: "Edit trip" }).click();
+    await page.getByRole("button", { name: "Build the trip" }).click();
     await page.getByRole("button", { name: "Plan the route" }).click();
     await expect.poll(readyRuns, { timeout: 120_000 }).toBe(ready + 1);
     await expect(page.getByRole("link", { name: "Export GPX" })).toBeVisible({
@@ -460,15 +460,12 @@ test("Keyboard focus is always visible", async ({ page }, testInfo) => {
   const exportGpx = page.getByRole("link", { name: "Export GPX" });
   await expect(exportGpx).toBeVisible({ timeout: 30_000 });
 
-  // The last control of Your route: the itinerary's last step (no Details since D442).
-  const lastStep = page
-    .getByRole("list", { name: "Itinerary" })
-    .getByRole("button")
-    .last();
+  // The last control of Your route: its main action Export GPX, under the itinerary (D444; no Details since D442).
+  const lastStep = exportGpx;
   await page.keyboard.press("Tab"); // keyboard use is on; from here focus() shows a focus ring as Tab does
   await page.getByRole("button", { name: "Your route" }).focus(); // the first of the phase steps
   const seen: string[] = [];
-  for (let step = 0; step < 12; step += 1) {
+  for (let step = 0; step < 20; step += 1) {
     const look = await readColours(page, "focus");
     seen.push(look.element);
     expect(look.outlineStyle, `${look.element} has an outline`).not.toBe(
@@ -487,10 +484,10 @@ test("Keyboard focus is always visible", async ({ page }, testInfo) => {
   }
   expect(
     await lastStep.evaluate((el) => el === document.activeElement),
-    "Tab reaches the last step of the itinerary",
+    "Tab reaches Export GPX, the last control of Your route",
   ).toBe(true);
   expect(seen.join("|")).toContain("Export GPX");
-  expect(seen.join("|")).toContain("Edit trip");
+  expect(seen.join("|")).toContain("Split into stints");
 });
 
 // The run's geometry with a 12.4 km retrace of "Colle del Sommeiller" added (W4: the packaged planner's one-track run
@@ -826,7 +823,7 @@ test("A failed plan shows Couldn't plan and the planner's own words", async ({
       .getByTitle(/^estimate:/),
   ).toHaveCount(0);
   await expect(
-    planPanel(page).getByRole("button", { name: /^Check \d+$/ }),
+    planPanel(page).getByRole("button", { name: /^Check before you go, \d+$/ }),
   ).toHaveCount(1);
 });
 
@@ -854,7 +851,7 @@ test("A plan on the offline road map is marked as an estimate", async ({
     planPanel(page).getByRole("note", { name: ESTIMATE }),
   ).toHaveCount(0);
   await planPanel(page)
-    .getByRole("button", { name: /^Check \d+$/ })
+    .getByRole("button", { name: /^Check before you go, \d+$/ })
     .click();
   const dialog = page.getByRole("dialog", { name: "Check before you go" });
   await expect(

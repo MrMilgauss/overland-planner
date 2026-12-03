@@ -1,4 +1,5 @@
-// The three phase steps (D283): their order, the current one marked, and 'Your route' as the way back to a ready result.
+// The three phase steps (D283): their order, the current one marked, 'Your route' as the way back to a ready result, and
+// 'Build the trip' as the way from Your route back to the trip (D445, Edit trip gone).
 // bypass: no Hypothesis in the web stack (EXEMPT FROM PARADIGM); one example per phase.
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
@@ -48,4 +49,19 @@ describe('PhaseSteps', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Your route' }));
     expect(back).toHaveBeenCalledOnce();
   });
+
+  it.each<TripPhase>(['build', 'planning', 'loading'])(
+    'makes Build the trip a button back to the trip on Your route only, not on %s',
+    async (other) => {
+      const build = vi.fn();
+      const { rerender } = render(PhaseSteps, {
+        props: { phase: other, canShowRoute: true, onshowroute: () => {}, onbuild: build },
+      });
+      expect(screen.queryByRole('button', { name: 'Build the trip' })).not.toBeInTheDocument();
+
+      await rerender({ phase: 'route', canShowRoute: true, onshowroute: () => {}, onbuild: build });
+      await fireEvent.click(screen.getByRole('button', { name: 'Build the trip' }));
+      expect(build).toHaveBeenCalledOnce();
+    },
+  );
 });

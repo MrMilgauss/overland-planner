@@ -123,10 +123,10 @@ async function settled(): Promise<void> {
   for (let turn = 0; turn < 10; turn += 1) await new Promise((done) => setImmediate(done));
 }
 
-/** Plan the route, from Build the trip; on a ready route Marco first presses Edit trip, as the page asks of him. */
+/** Plan the route, from Build the trip; on a ready route Marco first goes back to the step Build the trip (D445). */
 async function clickCalculate(): Promise<void> {
   await settled();
-  const edit = screen.queryByRole('button', { name: 'Edit trip' });
+  const edit = screen.queryByRole('button', { name: 'Build the trip' });
   if (edit) await fireEvent.click(edit);
   await fireEvent.click(screen.getByRole('button', { name: 'Plan the route' }));
 }
@@ -307,11 +307,11 @@ describe('Plan panel: calculating', () => {
 
     const itinerary = screen.getByRole('list', { name: 'Itinerary' });
     expect(within(itinerary).getAllByRole('listitem')).toHaveLength(2);
-    expect(itinerary).toHaveTextContent('12.2 km');
+    expect(itinerary).toHaveTextContent('Briancon');
     const link = exportLink();
     expect(link).toHaveAttribute('href', '/api/plan-runs/r1/export.gpx');
     expect(link).not.toHaveAttribute('download');
-    expect(screen.getByRole('button', { name: 'Edit trip' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Build the trip' })).toBeEnabled();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     const asked = count(calls, `GET ${JOB}`);
     await tick(2000);
@@ -449,7 +449,7 @@ describe('Plan panel: refusals and failures', () => {
     expect(alert).not.toHaveTextContent('invariant_violation');
   });
 
-  it('shows the Totals of the ready run in its card', async () => {
+  it('sums up the ready run: "{km} · {time}" and the road and off-road parts', async () => {
     stubPlanner({
       [`GET ${RUNS}`]: listed(['r1', 1, 'ready']),
       'GET /api/plan-runs/r1': readyRun('r1', 1, 'Briancon', TOTALS),
@@ -459,9 +459,8 @@ describe('Plan panel: refusals and failures', () => {
     await settled();
 
     const totals = screen.getByLabelText('Totals');
-    expect(totals).toHaveTextContent(/Road\s*412\.2 km\s*9h40/);
-    expect(totals).toHaveTextContent(/Off-road\s*98\.8 km\s*8h10/);
-    expect(totals).toHaveTextContent(/Total\s*511\.0 km\s*17h50/);
+    expect(totals).toHaveTextContent('511.0 km · 17h50');
+    expect(totals).toHaveTextContent('Road 412.2 km 9h40 · Off-road 98.8 km 8h10');
   });
 
   it('gives the page the selected stop, and the stop of the step pressed back to it', async () => {
@@ -764,7 +763,7 @@ describe('Plan panel: Stop and use best so far', () => {
     expect(stop).toBeDisabled();
 
     await tick();
-    expect(screen.getByRole('button', { name: 'Check 1' })).toBeInTheDocument(); // Not fully optimised (D441)
+    expect(screen.getByRole('button', { name: 'Check before you go, 1' })).toBeInTheDocument(); // Not fully optimised (D441)
     expect(stopButton()).not.toBeInTheDocument();
     expect(exportLink()).toHaveAttribute('href', '/api/plan-runs/r1/export.gpx');
   });
@@ -833,7 +832,7 @@ describe('Plan panel: labels, messages and notices', () => {
       await settled();
 
       expect(screen.queryByText('Not fully optimised')).not.toBeInTheDocument();
-      await fireEvent.click(screen.getByRole('button', { name: 'Check 1' }));
+      await fireEvent.click(screen.getByRole('button', { name: 'Check before you go, 1' }));
       const dialog = screen.getByRole('dialog', { name: 'Check before you go' });
       expect(within(dialog).getByRole('group', { name: 'Not fully optimised' })).toBeVisible();
       expect(screen.queryByText('Planned 5 items in 2.4 s')).not.toBeInTheDocument();
@@ -883,7 +882,7 @@ describe('Plan panel: Search again a run not fully optimised (D441)', () => {
     await settled();
     expect(screen.queryByText('Reused the identical plan of run #1')).not.toBeInTheDocument();
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Check 1' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Check before you go, 1' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Search again' }));
     await settled();
 
@@ -1298,7 +1297,7 @@ describe('Plan panel: one plan state at a time', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Plan the route' }));
     await tick();
 
-    const card = document.querySelector('.card') as HTMLElement;
+    const card = document.querySelector('.route') as HTMLElement;
     expect(within(card).getByText(/^Out of date/)).toBeInTheDocument();
     expect(card).toHaveTextContent(
       'The plan stopped before a new route was found. Your route below is from before the last changes.',
@@ -1358,7 +1357,7 @@ describe('Plan panel: the roads looked up (D353)', () => {
 
 /** The Check dialog's boxes by title, opened from the route card; none when there is no Check button. */
 async function checkBoxes(): Promise<string[]> {
-  const check = screen.queryByRole('button', { name: /^Check \d+$/ });
+  const check = screen.queryByRole('button', { name: /^Check before you go, \d+$/ });
   if (!check) return [];
   await fireEvent.click(check);
   const dialog = screen.getByRole('dialog', { name: 'Check before you go' });
@@ -1428,7 +1427,7 @@ describe('Plan panel: the straight-line estimate (D267, D441)', () => {
     expect(badge()).toHaveTextContent("Couldn't plan");
     expect(exportLink()).toHaveAttribute('href', '/api/plan-runs/r4/export.gpx');
     expect(container.querySelectorAll('a')).toHaveLength(1);
-    expect(screen.getAllByRole('button', { name: /^Check \d+$/ })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /^Check before you go, \d+$/ })).toHaveLength(1);
     expect(await checkBoxes()).toEqual(['Straight-line estimate']);
   });
 
@@ -1449,7 +1448,7 @@ describe('Plan panel: the straight-line estimate (D267, D441)', () => {
 });
 
 describe('Plan panel: one phase at a time (D283)', () => {
-  it('opens a project with a ready route on Your route, with the card, and Edit trip goes back to building', async () => {
+  it('opens a project with a ready route on Your route, and the step Build the trip goes back to building (D445)', async () => {
     stubPlanner({
       [`GET ${RUNS}`]: listed(['r1', 1, 'ready']),
       'GET /api/plan-runs/r1': readyRun('r1', 1),
@@ -1459,7 +1458,8 @@ describe('Plan panel: one phase at a time (D283)', () => {
 
     expect(screen.getByRole('region', { name: 'Your route' })).toBeInTheDocument();
     expect(document.querySelector('[aria-current="step"]')).toHaveTextContent('Your route');
-    await fireEvent.click(screen.getByRole('button', { name: 'Edit trip' }));
+    expect(screen.queryByRole('button', { name: 'Edit trip' })).not.toBeInTheDocument();
+    await fireEvent.click(screen.getByRole('button', { name: 'Build the trip' }));
 
     expect(screen.getByRole('region', { name: 'Build the trip' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Export GPX' })).not.toBeInTheDocument();
@@ -1654,7 +1654,7 @@ describe('Plan panel: what the plan considered', () => {
         n === 1 ? '· 1 stint' : '· 2 stints',
       );
       expect(screen.getAllByRole('heading', { name: /^Stint \d/ })).toHaveLength(n);
-      await fireEvent.click(screen.getByRole('button', { name: 'Edit trip' }));
+      await fireEvent.click(screen.getByRole('button', { name: 'Build the trip' }));
       const plan = screen.getByRole('button', { name: 'Plan the route' });
       expect(plan.parentElement).toHaveTextContent(line);
     },
@@ -1664,7 +1664,7 @@ describe('Plan panel: what the plan considered', () => {
     [{ version: 0, items: [] }, 'Split into stints'],
     [{ version: 1, items: [{ starts_at: 0, name: null }] }, 'Edit stints'],
   ])(
-    'offers in the route card, before Edit trip, not as the primary button, %j as "%s"',
+    'offers in the title row, right of "Your route", not as the primary button, %j as "%s"',
     async (stints, label) => {
       stubPlanner({
         [`GET ${RUNS}`]: listed(['r1', 1, 'ready']),
@@ -1676,9 +1676,8 @@ describe('Plan panel: what the plan considered', () => {
       const button = screen.getByRole('button', { name: label });
       const itinerary = screen.getByRole('list', { name: 'Itinerary' });
       expect(itinerary.compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
-      const edit = screen.getByRole('button', { name: 'Edit trip' });
-      expect(edit.parentElement).toContainElement(button);
-      expect(button.compareDocumentPosition(edit)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      const heading = screen.getByRole('heading', { name: 'Your route' });
+      expect(heading.parentElement).toContainElement(button);
       expect(button).not.toHaveClass('primary');
       expect(screen.getAllByRole('button', { name: /stints$/ })).toHaveLength(1);
     },
@@ -1732,7 +1731,7 @@ describe('Plan panel: what the plan considered', () => {
     });
     render(PlanPanel, { props: { projectId: 'p1' } });
     await settled();
-    await fireEvent.click(screen.getByRole('button', { name: 'Edit trip' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Build the trip' }));
 
     expect(screen.queryByText(/will be cleared/)).not.toBeInTheDocument();
   });

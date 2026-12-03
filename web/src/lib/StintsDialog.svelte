@@ -1,7 +1,7 @@
 <script lang="ts">
   // "Split into stints" (D428, sketch v5 D423): the button in the route card's row (D441; "Split into stints" with no stints,
-  // "Edit stints" with some) opens a modal over the page. The stops are the itinerary's own cards (StopCard), read-only,
-  // with the figure block of the stints being edited (StintLayout); between two rows "+ Start new stint here", none right
+  // "Edit stints" with some) opens a modal over the page. The stops are the itinerary's own flat rows (StopRow, D444),
+  // read-only, with the figures of the stints being edited (StintLayout); between two rows "+ Start new stint here", none right
   // after the Start (D427); on a cut "New stint starts here · ✕ join back". Each stint has a name ("Stint n" until typed)
   // and its "stint total", live, in a polite live region. Cancel, Close and Escape call nothing and discard; "Save
   // stints" sends one PUT with the version the dialog opened with. On success the dialog closes and the page takes the
@@ -9,7 +9,7 @@
   // then shows the stints stored, and the page has them too. On stints_not_latest the page reads its runs again
   // (`onnewer`), so Your route is the newest route, and the dialog then shows that route's stints (D438).
   import Modal from './Modal.svelte';
-  import StopCard, { discText } from './StopCard.svelte';
+  import StopRow, { discText } from './StopRow.svelte';
   import { StintLayout, WHOLE_ROUTE, stintsOf } from './stintLayout';
   import { durationText } from './duration';
   import {
@@ -25,7 +25,6 @@
     runId,
     stops,
     stints,
-    own = [],
     onstints,
     onnewer,
   }: {
@@ -33,8 +32,6 @@
     stops: PlanStop[];
     /** The run's stints as the page last read them. */
     stints: RunStints;
-    /** The positions (1-based) of the trails driven in Marco's own duration. */
-    own?: number[];
     /** The stints the planner now holds for the run: saved, or read again after a refusal. */
     onstints: (stints: RunStints) => void;
     /** A newer route exists: the page reads its runs again, as after a plan, and then passes the newest route in. */
@@ -162,13 +159,8 @@
               >+ Start new stint here</button
             >
           {/if}
-          <div class="card">
-            <StopCard
-              {stop}
-              disc={discText(row, stops.length)}
-              own={own.includes(row + 1)}
-              figures={layout.figures(row)}
-            />
+          <div class="row">
+            <StopRow {stop} disc={discText(row, stops.length)} figures={layout.figures(row)} />
           </div>
         </li>
       {/each}
@@ -189,24 +181,23 @@
   }
   .rows {
     display: grid;
-    gap: var(--space-2);
     margin: 0;
     padding: 0;
     list-style: none;
   }
   li {
     display: grid;
-    gap: var(--space-2);
+    gap: var(--space-1);
     min-width: 0;
   }
-  .card {
-    padding: var(--space-2) var(--space-3);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-surface);
+  /* A flat row with a divider, as the itinerary's and the trip's rows. */
+  .row {
+    padding: var(--space-1) var(--space-2);
+    border-bottom: 1px solid var(--color-border);
   }
   .stint {
     display: flex;
+    margin-top: var(--space-2);
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
@@ -221,6 +212,7 @@
   }
   .cut {
     display: flex;
+    margin-top: var(--space-2);
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-1);
@@ -232,6 +224,7 @@
   }
   .add-cut {
     justify-self: start;
+    margin-top: var(--space-1);
     border-style: dashed;
   }
   .buttons {

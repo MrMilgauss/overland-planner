@@ -1,31 +1,26 @@
 <script lang="ts">
-  // The stops of a plan run as steps, in order (FR-6.1, D286): each a button (44 px) with the stop's number as the map
-  // has it (the itinerary position + 1; S and E for the Start and the End), the name, the type word (Trail, Place; a
-  // retrace reads 'Back the same way' and keeps the planner's reason), the road leg, a trail's length and off-road
-  // time ("set by you" when it is Marco's own), a place's visit, and the Unconfirmed warning of a reason. The
-  // cumulative km and the entry and exit coordinates are in the step's title, and in the GPX. A run stored before the
-  // per-stop columns shows only what it has. The page holds the selected stop: a press tells it, and a stop picked on
-  // the map scrolls its step into view. Each stop but the Start has a figure block (D423, D428): "total" in bold, its
-  // own time below (StopCard, shared with the stints dialog), wrapping under the name when the card is narrow; with
-  // stints, each stint starts with its heading. The figures are StintLayout's.
+  // The stops of a plan run as steps, in order (FR-6.1, D286), flat rows with dividers as the trip's list (D444): each a
+  // button (44 px) holding the stop's row (StopRow, shared with the stints dialog): the disc with the stop's number as
+  // the map has it (S and E for the Start and the End), the name on one line, the Unconfirmed tag, and each stop but the
+  // Start its figures, "total" in bold over "this stop" (D423, D428). The cumulative km and the entry and exit
+  // coordinates are in the step's title, and in the GPX. The page holds the selected stop: a press tells it, and a stop
+  // picked on the map scrolls its step into view. With stints, each stint starts with a thin group row, "{name} · N
+  // stops" on the left and "stint total X" on the right. The figures are StintLayout's.
   import type { PlanStop, Point, Stint } from './api';
   import { durationText } from './duration';
   import { legKmText } from './legKm';
-  import StopCard, { discText } from './StopCard.svelte';
-  import { StintLayout, headingText } from './stintLayout';
+  import StopRow, { discText } from './StopRow.svelte';
+  import { StintLayout, headingText, stopsText } from './stintLayout';
 
   let {
     stops,
     selected = undefined,
-    own = [],
     stints = [],
     onselect,
   }: {
     stops: PlanStop[];
     /** The stints of the run (D426); none shows no headings. */
     stints?: Stint[];
-    /** The positions (1-based) of the trails driven in Marco's own duration: marked "set by you" (D392). */
-    own?: number[];
     selected?: number | undefined;
     onselect?: (stop: number) => void;
   } = $props();
@@ -71,7 +66,12 @@
     {@const group = stints.length > 0 ? layout.startingAt(position) : undefined}
     <li>
       {#if group}
-        <h3 class="stint">{headingText(group)}</h3>
+        <h3 class="stint" aria-label={headingText(group)}>
+          <span class="stint-name">{group.name} · {stopsText(group.stops)}</span>
+          {#if group.total_s !== null}
+            <span>stint total {durationText(group.total_s)}</span>
+          {/if}
+        </h3>
       {/if}
       <button
         type="button"
@@ -81,10 +81,9 @@
         bind:this={buttons[position + 1]}
         onclick={() => press(position + 1)}
       >
-        <StopCard
+        <StopRow
           {stop}
           disc={discText(position, stops.length)}
-          own={own.includes(position + 1)}
           figures={layout.figures(position)}
         />
       </button>
@@ -94,8 +93,6 @@
 
 <style>
   ol {
-    display: grid;
-    gap: var(--space-2);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -103,26 +100,44 @@
   li {
     min-width: 0;
   }
+  /* A flat row with a divider, as the trip's rows (TripRow); the selected one is tinted, with an accent edge. */
   .step {
     display: block;
     box-sizing: border-box;
     width: 100%;
     min-width: 44px;
     min-height: 44px;
-    padding: var(--space-2) var(--space-3);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-surface);
+    padding: var(--space-1) var(--space-2);
+    border: 0;
+    border-bottom: 1px solid var(--color-border);
+    border-radius: 0;
+    background: transparent;
     color: var(--color-text);
     text-align: left;
   }
-  .step[aria-current='step'] {
-    border-color: var(--color-accent);
-    box-shadow: inset 0 0 0 2px var(--color-accent);
+  .step:hover {
+    background: var(--color-surface);
   }
+  .step[aria-current='step'] {
+    background: var(--color-surface);
+    box-shadow: inset 3px 0 0 var(--color-accent);
+  }
+  /* A stint's group row: thin, muted, as a list's group header. */
   .stint {
-    margin: var(--space-2) 0 var(--space-1);
-    font-size: var(--text-base);
-    overflow-wrap: anywhere;
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin: var(--space-2) 0 0;
+    padding: var(--space-1) var(--space-2);
+    border-bottom: 1px solid var(--color-border);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .stint-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 </style>

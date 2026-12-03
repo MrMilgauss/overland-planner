@@ -1,5 +1,7 @@
-// The first route card (D286, D441): status, its one row of buttons (Plan the route, Export GPX, stints, Edit trip, Check); the older route under
-// Couldn't plan is headed 'Previous route' and keeps its export (D208).
+// Your route (D286, D441, D444, sketch v7): the title row "Your route" with '⚠ N' (Check) and the stints button on the
+// right, as Your trip's; the summary line "{km} · {time}" with the status, a muted line of the parts; the itinerary
+// below; the full-width main action at the bottom (Export GPX, or Plan the route when out of date with Export GPX as a
+// secondary under it). The older route under Couldn't plan says 'Previous route' and keeps its export (D208).
 // bypass: no Hypothesis in the web stack (EXEMPT FROM PARADIGM); one example per card variant.
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
@@ -7,16 +9,9 @@ import { createRawSnippet } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import RouteCard from './RouteCard.svelte';
 import { planState } from './planState';
-import { ROAD_COLOUR, TRACK_COLOUR } from './runMap';
 import type { PlanRunDetail } from './api';
 
 afterEach(cleanup);
-
-/** jsdom reports a colour as rgb(r, g, b). */
-function hexToRgb(hex: string): string {
-  const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
-  return `rgb(${r}, ${g}, ${b})`;
-}
 
 const outOfDate = planState({
   loading: false,
@@ -54,25 +49,19 @@ function run(estimate: boolean, fields: Record<string, unknown> = {}): PlanRunDe
 }
 
 describe('RouteCard', () => {
-  it('shows the status, the export of its run and Edit trip, and no badge of the roads', async () => {
-    const edit = vi.fn();
+  it('is headed "Your route", shows the status and the export of its run, and offers no Edit trip (D444)', () => {
     render(RouteCard, {
-      props: {
-        run: run(false),
-        look: ready,
-        exportUrl: '/api/plan-runs/r7/export.gpx',
-        onedit: edit,
-      },
+      props: { run: run(false), look: ready, exportUrl: '/api/plan-runs/r7/export.gpx' },
     });
 
+    expect(screen.getByRole('heading', { name: 'Your route' })).toBeInTheDocument();
     expect(screen.getByText('Route ready')).toBeInTheDocument();
     expect(screen.queryByText('Real roads')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Export GPX' })).toHaveAttribute(
       'href',
       '/api/plan-runs/r7/export.gpx',
     );
-    await fireEvent.click(screen.getByRole('button', { name: 'Edit trip' }));
-    expect(edit).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('button', { name: 'Edit trip' })).not.toBeInTheDocument();
   });
 
   it('puts no Estimate nor Not fully optimised badge on the card: they are boxes of the Check dialog (D441)', () => {
@@ -81,51 +70,56 @@ describe('RouteCard', () => {
         run: run(true, { not_fully_optimised: 'time_limit' }),
         look: ready,
         exportUrl: '/x',
-        onedit: () => {},
       },
     });
 
     expect(screen.queryByRole('note')).not.toBeInTheDocument();
     expect(screen.queryByText('Estimate')).not.toBeInTheDocument();
     expect(screen.queryByText('Not fully optimised')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Check 2' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Check before you go, 2' })).toHaveTextContent(
+      /^⚠\s*2$/,
+    );
   });
 
-  it('lines up Plan the route, Export GPX, the stints button, Edit trip and Check, in that order (D441)', async () => {
+  it('puts ⚠ N and the stints button right of the heading, and the main action under the itinerary (D444)', async () => {
     const reoptimise = vi.fn();
     render(RouteCard, {
       props: {
         run: run(false, { not_fully_optimised: 'stopped' }),
         look: outOfDate,
         exportUrl: '/x',
-        onedit: () => {},
         onplan: () => {},
         onreoptimise: reoptimise,
         stintsControl: createRawSnippet(() => ({
           render: () => '<button type="button">Split into stints</button>',
         })),
+        children: createRawSnippet(() => ({ render: () => '<ol aria-label="Itinerary"></ol>' })),
       },
     });
 
-    const row = screen.getByRole('button', { name: 'Edit trip' }).parentElement as HTMLElement;
-    const controls = [...row.querySelectorAll('a, button')].map((c) =>
-      c.textContent?.replace(/^⚠\s*/, '').trim(),
-    );
-    expect(controls).toEqual([
-      'Plan the route',
-      'Export GPX',
-      'Split into stints',
-      'Edit trip',
-      'Check 1',
-    ]);
-    await fireEvent.click(screen.getByRole('button', { name: 'Check 1' }));
+    const heading = screen.getByRole('heading', { name: 'Your route' });
+    const titleRow = heading.parentElement as HTMLElement;
+    expect(
+      [...titleRow.querySelectorAll('a, button')].map(
+        (control) => control.getAttribute('aria-label') ?? control.textContent?.trim(),
+      ),
+    ).toEqual(['Check before you go, 1', 'Split into stints']);
+    const itinerary = screen.getByRole('list', { name: 'Itinerary' });
+    const main = screen.getByRole('button', { name: 'Plan the route' });
+    expect(itinerary.compareDocumentPosition(main)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(
+      [...(main.parentElement as HTMLElement).querySelectorAll('a, button')].map((c) =>
+        c.textContent?.trim(),
+      ),
+    ).toEqual(['Plan the route', 'Export GPX']);
+    await fireEvent.click(screen.getByRole('button', { name: 'Check before you go, 1' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Search again' }));
     expect(reoptimise).toHaveBeenCalledOnce();
   });
 
   it('offers no export without an address, as while a job runs', () => {
     render(RouteCard, {
-      props: { run: run(false), look: ready, exportUrl: undefined, onedit: () => {} },
+      props: { run: run(false), look: ready, exportUrl: undefined },
     });
 
     expect(screen.queryByRole('link', { name: 'Export GPX' })).not.toBeInTheDocument();
@@ -133,7 +127,7 @@ describe('RouteCard', () => {
 
   it("is headed Previous route, with its export, under Couldn't plan", () => {
     render(RouteCard, {
-      props: { run: run(false), look: ready, previous: true, exportUrl: '/old', onedit: () => {} },
+      props: { run: run(false), look: ready, previous: true, exportUrl: '/old' },
     });
 
     expect(screen.getByText('Previous route')).toBeInTheDocument();
@@ -148,7 +142,6 @@ describe('RouteCard', () => {
         run: run(true),
         look: outOfDate,
         exportUrl: '/api/plan-runs/r7/export.gpx',
-        onedit: () => {},
         onplan: plan,
       },
     });
@@ -170,7 +163,6 @@ describe('RouteCard', () => {
         look: outOfDate,
         previous: true,
         exportUrl: '/old',
-        onedit: () => {},
         onplan: plan,
       },
     });
@@ -192,7 +184,7 @@ describe('RouteCard', () => {
     'keeps Export GPX the main action, and offers no Plan the route, on $case',
     ({ look, onplan }) => {
       render(RouteCard, {
-        props: { run: run(false), look, exportUrl: '/x', onedit: () => {}, onplan },
+        props: { run: run(false), look, exportUrl: '/x', onplan },
       });
 
       expect(screen.queryByRole('button', { name: 'Plan the route' })).not.toBeInTheDocument();
@@ -209,43 +201,23 @@ describe('RouteCard', () => {
     total_s: 64_200,
   };
 
-  it('shows the total km and time large, and the road and off-road km and time side by side', () => {
+  it('sums the route up in one bold line, "{km} · {time}" before the status, and its parts in one muted line', () => {
     render(RouteCard, {
-      props: {
-        run: run(false, { totals: TOTALS }),
-        look: ready,
-        exportUrl: '/x',
-        onedit: () => {},
-      },
+      props: { run: run(false, { totals: TOTALS }), look: ready, exportUrl: '/x' },
     });
 
     const totals = screen.getByLabelText('Totals');
-    expect(within(totals).getByText('511.0 km')).toHaveClass('total');
-    expect(within(totals).getByText('17h50')).toHaveClass('total');
-    expect(within(totals).getByText('Road').parentElement).toHaveTextContent(/412\.2 km\s*9h40/);
-    expect(within(totals).getByText('Off-road').parentElement).toHaveTextContent(/98\.8 km\s*8h10/);
-  });
-
-  it("marks the road and off-road figures with the colours of the map's road and track lines", () => {
-    render(RouteCard, {
-      props: {
-        run: run(false, { totals: TOTALS }),
-        look: ready,
-        exportUrl: '/x',
-        onedit: () => {},
-      },
-    });
-
-    const totals = screen.getByLabelText('Totals');
-    const edge = (label: string) =>
-      (within(totals).getByText(label).parentElement as HTMLElement).style.borderLeftColor;
-    expect(edge('Road')).toBe(hexToRgb(ROAD_COLOUR));
-    expect(edge('Off-road')).toBe(hexToRgb(TRACK_COLOUR));
+    const line = within(totals).getByText('511.0 km · 17h50');
+    expect(line.tagName).toBe('STRONG');
+    expect(line.nextElementSibling).toHaveTextContent('Route ready');
+    expect(within(totals).getByText(/^Road/)).toHaveTextContent(
+      /^Road 412\.2 km 9h40 · Off-road 98\.8 km 8h10$/,
+    );
   });
 
   it('shows the card without numbers for a run stored before the totals', () => {
     render(RouteCard, {
-      props: { run: run(false, { totals: null }), look: ready, exportUrl: '/x', onedit: () => {} },
+      props: { run: run(false, { totals: null }), look: ready, exportUrl: '/x' },
     });
 
     expect(screen.queryByLabelText('Totals')).not.toBeInTheDocument();
@@ -260,7 +232,6 @@ describe('RouteCard', () => {
         look: outOfDate,
         stoppedWithoutRun: true,
         exportUrl: '/x',
-        onedit: () => {},
         onplan: () => {},
       },
     });
@@ -281,26 +252,24 @@ describe('RouteCard', () => {
         look: ready,
         stoppedWithoutRun: true,
         exportUrl: '/x',
-        onedit: () => {},
       },
     });
 
     expect(screen.queryByText(/The plan stopped/)).not.toBeInTheDocument();
   });
   it.each([
-    [7_200, 'The total includes stops 2h00'],
-    [4_500, 'The total includes stops 1h15'],
-  ])('says the total includes the stops when they take %i s', (stopS, line) => {
+    [7_200, '· stops 2h00'],
+    [4_500, '· stops 1h15'],
+  ])('adds the stops to the parts line when they take %i s', (stopS, line) => {
     render(RouteCard, {
       props: {
         run: run(false, { totals: { ...TOTALS, stop_s: stopS } }),
         look: ready,
         exportUrl: '/x',
-        onedit: () => {},
       },
     });
 
-    expect(screen.getByText(line)).toBeInTheDocument();
+    expect(screen.getByText(/^Road/)).toHaveTextContent(new RegExp(`Off-road .* ${line}$`));
   });
 
   it.each([[0], [undefined]])('says nothing of stops when they take %s s', (stopS) => {
@@ -309,18 +278,17 @@ describe('RouteCard', () => {
         run: run(false, { totals: { ...TOTALS, stop_s: stopS } }),
         look: ready,
         exportUrl: '/x',
-        onedit: () => {},
       },
     });
 
-    expect(screen.queryByText(/includes stops/)).toBeNull();
+    expect(screen.getByText(/^Road/)).not.toHaveTextContent('stops');
   });
 
   it.each([
     [1, '· 1 stint', 'Your 1 stint will be cleared.'],
     [2, '· 2 stints', 'Your 2 stints will be cleared.'],
   ])(
-    'with %i stints says so after the total time, and beside Plan the route that they will be cleared',
+    'with %i stints says so at the end of the parts line, and under Plan the route that they will be cleared',
     (n, word, line) => {
       const stints = Array.from({ length: n }, (_, i) => ({ starts_at: i * 2, name: null }));
       render(RouteCard, {
@@ -328,13 +296,12 @@ describe('RouteCard', () => {
           run: run(false, { totals: TOTALS_FOR_STINTS }),
           look: outOfDate,
           exportUrl: undefined,
-          onedit: vi.fn(),
           onplan: vi.fn(),
           stints,
         },
       });
 
-      expect(screen.getByLabelText('Totals')).toHaveTextContent(word);
+      expect(screen.getByText(/^Road/)).toHaveTextContent(new RegExp(`${word}$`));
       const plan = screen.getByRole('button', { name: 'Plan the route' });
       expect(plan.parentElement).toHaveTextContent(line);
     },
@@ -350,7 +317,6 @@ describe('RouteCard', () => {
         run: run(false, { totals: TOTALS_FOR_STINTS }),
         look: ready,
         exportUrl: undefined,
-        onedit: vi.fn(),
         stints,
       },
     });
@@ -362,11 +328,10 @@ describe('RouteCard', () => {
         run: run(false, { totals: TOTALS_FOR_STINTS }),
         look: outOfDate,
         exportUrl: undefined,
-        onedit: vi.fn(),
         onplan: vi.fn(),
       },
     });
-    expect(screen.getByLabelText('Totals')).not.toHaveTextContent('stint');
+    expect(screen.getByText(/^Road/)).not.toHaveTextContent('stint');
     expect(screen.queryByText(/will be cleared/)).not.toBeInTheDocument();
   });
 });

@@ -359,7 +359,7 @@ test("Your route on Build the trip looks like the other steps, with no box, and 
   test.setTimeout(300_000);
   await serveTheBaseMap(page, testInfo);
   await planOnTheOfflineMap(page, testInfo);
-  await page.getByRole("button", { name: "Edit trip" }).click();
+  await page.getByRole("button", { name: "Build the trip" }).click();
 
   const steps = page.getByRole("list", { name: "Steps" });
   const route = steps.getByRole("button", { name: /Your route/ });
@@ -434,7 +434,7 @@ test("While planning, the trip is read-only and nothing is exported", async ({
   );
   await page.reload();
   await expect(page.getByRole("link", { name: "Export GPX" })).toBeVisible();
-  await page.getByRole("button", { name: "Edit trip" }).click();
+  await page.getByRole("button", { name: "Build the trip" }).click();
   await addPlaceOnTheForm(page, "Lago del Moncenisio", "45.2280", "6.9420");
   await holdPlanning(page);
 
@@ -473,9 +473,11 @@ async function expectNoDetails(page: Page): Promise<void> {
   await expect(page.getByText("Details", { exact: true })).toHaveCount(0);
 }
 
-// "⚠ Check N" on the route card opens "Check before you go" (D441).
+// "⚠ N" on Your route's title row opens "Check before you go" (D441, D444).
 async function openCheck(page: Page): Promise<Locator> {
-  await page.getByRole("button", { name: /^Check \d+$/ }).click();
+  await page
+    .getByRole("button", { name: /^Check before you go, \d+$/ })
+    .click();
   const dialog = page.getByRole("dialog", { name: "Check before you go" });
   await expect(dialog).toBeVisible();
   return dialog;
@@ -545,7 +547,7 @@ test("Stopping shows the best route found so far", async ({
           },
     }),
   );
-  await page.getByRole("button", { name: "Edit trip" }).click();
+  await page.getByRole("button", { name: "Build the trip" }).click();
   await page.getByRole("button", { name: "Plan the route" }).click();
   await page.getByRole("button", { name: "Stop and use best so far" }).click();
 
@@ -564,14 +566,14 @@ test("Stopping shows the best route found so far", async ({
   await expect(box.getByRole("button", { name: "Search again" })).toBeVisible();
 });
 
-test("Edit trip goes back to building and the shown route goes out of date", async ({
+test("The step Build the trip goes back to building and the shown route goes out of date", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "chromium", "the laptop browser only");
   test.setTimeout(240_000);
   await serveTheBaseMap(page, testInfo);
   await planOnTheOfflineMap(page, testInfo);
-  await page.getByRole("button", { name: "Edit trip" }).click();
+  await page.getByRole("button", { name: "Build the trip" }).click();
   const map = page.getByRole("region", { name: "Map of the trip" });
   await expect(map.locator("canvas.maplibregl-canvas")).toBeVisible({
     timeout: 60_000,
@@ -841,21 +843,29 @@ test("On a laptop the summary card and the first steps are in view", async ({
   const main = region.getByRole("link", { name: "Export GPX" });
   await expect(main).toBeVisible();
   await expect(main).toHaveClass(/primary/);
-  // D441: one row of buttons on the card, in this order, 44 px targets; nothing under the itinerary but its stops.
-  const edit = region.getByRole("button", { name: "Edit trip" });
-  await expect(edit).toBeVisible();
-  const row = edit.locator("xpath=..");
-  await expect(row.locator("a, button")).toHaveText([
-    "Export GPX",
+  // D444: the title row "Your route" holds the stints button on the right (44 px), no Edit trip; Export GPX is the
+  //   full-width main action under the itinerary.
+  await expect(region.getByRole("button", { name: "Edit trip" })).toHaveCount(
+    0,
+  );
+  const titleRow = region
+    .getByRole("heading", { name: "Your route", exact: true })
+    .locator("xpath=..");
+  await expect(titleRow.locator("a, button").last()).toHaveText(
     "Split into stints",
-    "Edit trip",
-  ]);
-  for (const control of await row.locator("a, button").all())
+  );
+  for (const control of await titleRow.locator("a, button").all())
     expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   const split = region.getByRole("button", { name: "Split into stints" });
   await expect(split).toHaveCount(1);
   const last = (await first.last().boundingBox())!;
   expect((await split.boundingBox())!.y).toBeLessThan(last.y);
+  const list = (await region
+    .getByRole("list", { name: "Itinerary" })
+    .boundingBox())!;
+  const exportBox = (await main.boundingBox())!;
+  expect(exportBox.width).toBeGreaterThanOrEqual(list.width - 1);
+  expect(exportBox.height).toBeGreaterThanOrEqual(44);
   await expect(
     region.getByRole("region", { name: "What this plan included" }),
   ).toHaveCount(0);
@@ -980,16 +990,15 @@ test("A retrace is its own step, linked to its own line", async ({
   const view = await mapView(page);
   expect(view.centre[0]).toBeCloseTo(lon, 2);
   expect(view.centre[1]).toBeCloseTo(lat, 2);
-  await expect(step).toContainText(RETRACE_REASON);
-  await expect(step).toContainText(`${RETRACE_KM} km`);
-  await expect(step).toContainText("off-road");
-  await expect(step).toContainText("Back the same way");
+  // D444: one line per stop, no detail line; the retrace is tagged "Unconfirmed", the planner's reason in its title
+  const tag = step.locator(".unconfirmed");
+  await expect(tag).toHaveText("Unconfirmed");
+  await expect(tag).toHaveAttribute("title", RETRACE_REASON);
+  await expect(step).not.toContainText(`${RETRACE_KM} km`);
   const named = steps(page).filter({ hasText: SOMMEILLER });
   await expect(named).toHaveCount(2);
-  await expect(named.filter({ hasText: /Sommeiller\s*Trail/ })).toHaveCount(1);
-  await expect(
-    named.filter({ hasText: /Sommeiller\s*Back the same way/ }),
-  ).toHaveCount(1);
+  await expect(named.locator('.disc[data-kind="trail"]')).toHaveCount(2);
+  await expect(named.locator(".unconfirmed")).toHaveCount(1);
 });
 
 test("On a phone the map follows the selected step", async ({
@@ -1185,7 +1194,7 @@ for (const status of Object.keys(STATE_LOOKS)) {
       ).toBeVisible();
     } else {
       await planOnTheOfflineMap(page, testInfo);
-      await page.getByRole("button", { name: "Edit trip" }).click();
+      await page.getByRole("button", { name: "Build the trip" }).click();
       await addPlaceOnTheForm(page, "Rifugio Selleries", "45.0123", "7.0456");
       await page.reload();
       await expect(
@@ -1371,7 +1380,7 @@ test("An out-of-date route asks to be planned again and can still be exported", 
   test.setTimeout(300_000);
   await serveTheBaseMap(page, testInfo);
   await planOnTheOfflineMap(page, testInfo);
-  await page.getByRole("button", { name: "Edit trip" }).click();
+  await page.getByRole("button", { name: "Build the trip" }).click();
   await addPlaceOnTheForm(page, "Lago del Moncenisio", "45.2280", "6.9420");
 
   await page.reload();
@@ -1380,9 +1389,9 @@ test("An out-of-date route asks to be planned again and can still be exported", 
   const route = page.getByRole("region", { name: "Your route", exact: true });
   // the estimate is a box of the Check dialog since D441, no longer a badge
   await expect(route.getByRole("note", { name: /^estimate:/ })).toHaveCount(0);
-  await expect(route.getByRole("button", { name: /^Check \d+$/ })).toHaveCount(
-    1,
-  );
+  await expect(
+    route.getByRole("button", { name: /^Check before you go, \d+$/ }),
+  ).toHaveCount(1);
   await expect(route.getByRole("list", { name: "Itinerary" })).toBeVisible();
   await expect(
     route.getByRole("button", { name: "Plan the route" }),
@@ -1438,7 +1447,7 @@ test("Planning an unchanged trip with a retrace reuses the route and keeps each 
   await page.reload();
   await expect(page.getByText(COLLE).first()).toBeVisible();
 
-  await page.getByRole("button", { name: "Edit trip" }).click();
+  await page.getByRole("button", { name: "Build the trip" }).click();
   await page.getByRole("button", { name: "Plan the route" }).click();
   await expect
     .poll(async () => (await readyRunIds(page, id)).length, {
@@ -1466,15 +1475,10 @@ test("Planning an unchanged trip with a retrace reuses the route and keeps each 
   await expect(
     itinerary.getByRole("listitem").filter({ hasText: COLLE }),
   ).toHaveCount(2);
-  await expect(
-    itinerary.getByText("Back the same way", { exact: true }),
-  ).toHaveCount(1);
-  await expect(
-    itinerary
-      .getByRole("listitem")
-      .filter({ hasText: COLLE })
-      .getByText("Trail", { exact: true }),
-  ).toHaveCount(1);
+  // D444: the retrace is tagged "Unconfirmed"; both rows have a trail's disc
+  const colle = itinerary.getByRole("listitem").filter({ hasText: COLLE });
+  await expect(colle.locator(".unconfirmed")).toHaveCount(1);
+  await expect(colle.locator('.disc[data-kind="trail"]')).toHaveCount(2);
   await expectNoDetails(page);
   await expect(page.getByText(reuse, { exact: true })).toHaveCount(0);
 });

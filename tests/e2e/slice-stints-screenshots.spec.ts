@@ -197,13 +197,15 @@ async function openPage(page: Page, address: string): Promise<void> {
   await page.goto("about:blank");
   await page.goto(address);
   await expect(
-    page.getByRole("button", { name: /^(Add|Edit trip)$/ }).first(),
+    page.getByRole("button", { name: /^(Add|Build the trip)$/ }).first(),
   ).toBeVisible({ timeout: 60_000 });
 }
 
 async function openRoute(page: Page, address: string): Promise<void> {
   await openPage(page, address);
-  await expect(page.getByRole("button", { name: "Edit trip" })).toBeVisible({
+  await expect(
+    page.getByRole("heading", { name: "Your route", exact: true }),
+  ).toBeVisible({
     timeout: 60_000,
   });
   await expect(itinerary(page).getByRole("listitem").first()).toBeVisible();
@@ -229,7 +231,7 @@ async function openStints(page: Page, label: string): Promise<Locator> {
 
 /** Presses "+ Start new stint here" right before the card at `row` (0-based). */
 async function startStintBefore(dialog: Locator, row: number): Promise<void> {
-  const top = (await dialog.locator(".stop-card").nth(row).boundingBox())!.y;
+  const top = (await dialog.locator(".stop-row").nth(row).boundingBox())!.y;
   let chosen: Locator | undefined;
   for (const cut of await dialog
     .getByRole("button", { name: "+ Start new stint here" })
