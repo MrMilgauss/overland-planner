@@ -1,7 +1,7 @@
 {
   "project_id": "",
   "total_steps": 172,
-  "completed_steps": 171,
+  "completed_steps": 172,
   "completed_step_ids": [
     "01-01",
     "01-02",
@@ -173,11 +173,10 @@
     "17-01",
     "17-02",
     "17-03",
-    "17-04"
-  ],
-  "pending_step_ids": [
+    "17-04",
     "17-05"
   ],
-  "all_steps_done": false,
+  "pending_step_ids": [],
+  "all_steps_done": true,
   "phases_completed": {}
 }

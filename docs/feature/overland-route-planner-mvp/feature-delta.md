@@ -7979,6 +7979,7 @@ DoD (slice stints): (1) the 19 bound scenarios (23 tests) and the 15 Playwright 
 | D437 | 2026-12-03 | Pre-push hook on step 17-05 (`2a1de63`); `tests/unit/adapters/geocoding/test_nominatim_place_search.py` | Hypothesis found gaps `[4.3446, 4.3446, 4.3446, 4.7260, 4.8329, 0, 0]` for which two searches were sent 0.9999999999999 s apart on the fake clock. The fake clock adds each wait to a float, so `now + (slot - now)` can land one rounding step before the reserved second. A real `time.sleep` never wakes early, so production keeps one second between searches. Not a stints change. | **Fix (test only, under the owner's gate-bug authority):** the falsifying example is pinned with `@example` (seen RED first) and the check allows 1e-9 s of float rounding. Production code and the golden order are unchanged. |
 | D438 | 2026-12-03 | Stints adversarial review (after the refactor `e6de9d1`); `StintsDialog.svelte`, `PlanPanel.svelte`, `schemas.py`, `tests/common/routing_fakes.py`, `test_run_stints_service.py`, `stints.spec.ts` | Stints adversarial review: 7 findings, 5 fixed, 2 kept. Fixed: (1) the ✕ join back under 44 px: not reproduced (the global `button` rule in `app.css` already sets `min-height: var(--target-min)`; every dialog control measures 44 px, also at 390 px), the e2e 44 px check now covers every control of the dialog with a cut; (2) "no road was looked up" could not see a road shape: the counting spy records `route_shape` calls apart from the matrix legs (probe not recorded) and the step fails on either; (3) circular oracle in the run-stints service test: literal expected stints; (4) the Save stints body is bounded: at most 1000 stints and a raw name of at most 500 characters (schema `validation_error`; the 60-character rule still answers its own sentence); (5) after "A newer route exists" the dialog asks the page to read its runs again (the same path as after a plan), so Your route is the newest route. Kept: the domain unit tests on `Stints.for_itinerary` (a pure domain value object, its own driving port); the README `docker login` line (pre-existing, the public repo owner's name, not in this slice's diff). | **Fix (tests first, each seen RED, except (1), which was green on first run).** No visible wording changed; the golden order is unchanged. |
 | D439 | 2026-12-03 | Pi gate 2026-12-03 (real chromium at 1440 x 900); `StopCard.svelte`, `stints.spec.ts` | Figures on the right of the card on a laptop. | **Orchestrator decision (gate bug):** at 1440 the side-panel cards (~387 px) wrapped the figures under the name because of the 24rem container query. Measured (chromium, local planner): side-panel card 325 px at 1280 x 800 and 361 px at 1440 x 900, dialog 420 px at 1440, itinerary 710 px at 768; at 390 x 844 itinerary 332 px and dialog 298 px. A 1280 side-panel card is narrower than a phone's, so no card-width threshold can tell them apart. Fixed to: the figures wrap under the name only on a phone-width window (`@media (max-width: 599.98px)`, the workspace's own 600 px phone breakpoint), in the itinerary and the dialog alike; wider, they stay on the right. Test first: new e2e "On a laptop the figures sit on the right of the stop's name" (1440 x 900 and 1280 x 800, chromium) seen RED, then green; the phone assertions are kept. Golden order unchanged. |
+| D440 | 2026-12-03 | Stints gates (refactor, review D438, mutation, DES integrity, CI, deploy of 3b49263 with tag `slice-stints` and of e63daed with D439, Pi gate) | Every gate of the stints slice has run; household projects byte-identical across the deploy and the gate. | **Orchestrator decision:** slice stints gates passed and the archive `docs/evolution/2026-12-03-overland-route-planner-mvp-slice-stints.md` written; pending the owner's cold-start review (the sketch deviations and the minute rounding of stint totals included). |
 
 ## Wave: DELIVER / [REF] Demo Evidence
 
@@ -8422,8 +8423,8 @@ is planned again, at most 3 more times). Its reverse and merge dialogs elsewhere
 
 ## Wave: DELIVER / [REF] Stints (2026-12-03)
 
-Steps 17-01 to 17-05, one commit each (hash after the step name). Gates not yet run (refactor, review, mutation,
-deploy, Pi gate) follow this step.
+Steps 17-01 to 17-05, one commit each (hash after the step name). The gates (refactor, review, mutation, CI, deploy,
+Pi gate) are in the table at the end of this section.
 
 | Step | What | Commit |
 |---|---|---|
@@ -8457,10 +8458,25 @@ figures, the dialog with a cut and a name, the saved stints (headings, "· 2 sti
 is added, the out-of-date route with "Your 2 stints will be cleared."; the route is not planned again. The figures are
 the real run's, so no W4 rewrite is used.
 
-**Adversarial review (D438).** 7 findings: 5 fixed, 2 kept with their reason. The join-back ✕ was already 44 px tall
-(the global button rule), so only the e2e check was widened to every control of the dialog. The road-counting spy now
+**Adversarial review (D438).** 7 findings: 4 fixed, 1 not reproduced, 2 kept with their reason. The join-back ✕ was
+already 44 px tall (the global button rule), so only the e2e check was widened to every control of the dialog. The road-counting spy now
 also records road shapes, so "no road was looked up" fails on a shape look-up too (shown by a unit test of the spy and a
 temporary shape call in the save step, removed). The run-stints service test compares with literal stints. A Save
 stints body takes at most 1000 stints and raw names of at most 500 characters (422 `validation_error`, openapi snapshot
 updated). After "A newer route exists" the page reads its runs again and shows the newest route, with its stints in the
 dialog. Kept: the domain tests of `Stints.for_itinerary` and the README `docker login` line.
+
+**Gates.**
+
+| Gate | Outcome |
+|---|---|
+| Refactor (L1-L6) | 2 commits, behaviour unchanged: 8708a77 (a run detail carries `RunStints`, L4) and e6de9d1 (one place for "no stints", the whole-route stint and the disc text, L1+L2). L3, L5 and L6: nothing to change. |
+| Adversarial review | 7 findings, each checked by the orchestrator (D438). 4 fixed test first: road shapes counted by the road spy (95074c0), literal expectations in the run-stints service test (150d254), the Save stints body bounded to 1000 stints and 500-character names (db50154), the newest route shown after "A newer route exists" (98898bb). 1 not reproduced: the 44 px join back (`app.css` already sets `min-height` on every button; the orchestrator's first check missed that rule); the e2e check now covers every control of the dialog (5427a5b). 2 kept: the domain unit tests of the `Stints` value object, and the README `docker login` line, which predates the slice. |
+| Mutation | `make mutate BASE=slice-08`: 99.2 % (129 of 130) on `facade.py`, `run_stints_service.py`, `ports/plan_run_repository.py` and `domain/planning/stints.py`. The web code (`StintLayout`, `StopCard`, `StintsDialog`) has no mutation tool in this project; vitest (a property test included) and Playwright cover it. |
+| DES integrity | `des-verify-integrity` exit 0, all 172 steps traced. |
+| CI | Green at 3b49263 (run 47003261773, every job including the webkit-iphone14 e2e) and at e63daed (run 47016470076). One earlier run (46985468479, d79c215) failed only in `image-amd64` on a GitHub registry authorisation outage ("circuit breaker is open"), not a code failure; later runs passed. |
+| Push hook | One finding, D437: float rounding in the place-search pacing test (test only). |
+| Deploy | 3b49263 (image sha256:21d53d51...) on 2026-12-03, migration 0013 ran, tag `slice-stints` on it; then e63daed (sha256:cec63591...) with the gate fix D439. The tag stays on 3b49263, the same rule as slices 07/08. |
+| Pi gate | Household projects (14, names not starting "__"): project, items and plan-run lists byte-identical before the deploy, after the deploy and after the gate. `make diag` before: planner 105 MiB (9da9f70); after: 87 MiB (e63daed), status ok. Real-browser screenshots (chromium against the Pi) at 1440, 768 and 390 px, light and dark, in `__demo screenshots slice stints (...)`: 30 images, taken twice (before and after D439). D439: at 1440 the side-panel cards wrapped the figures under the name; now they wrap only below the 600 px phone breakpoint, test first. |
+| Known, not fixed | Each figure is rounded to the minute on its own, so stint totals can differ from the route total by a minute (screenshot: 0h53 + 3h38 = 4h31 against the route's 4h32). Recorded for the owner's review. |
+| Sketch deviations (v5) | No "+ Start new stint here" right after the Start (D427 ruling); the dialog uses the Modal shell with a Close (×) as first focus; the stint heading is an `h3` in the first stop's list item. Pending the owner's review. |
