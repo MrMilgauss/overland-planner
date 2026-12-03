@@ -350,6 +350,29 @@ test("On a phone the figures sit under the stop's name", async ({
   ).toBeAttached();
 });
 
+test("On a laptop the figures sit on the right of the stop's name", async ({
+  page,
+}, testInfo) => {
+  laptopOnly(testInfo);
+  // Given Marco has the planned route of TRIP open on his 1440 x 900 laptop, the itinerary in the side panel (D439)
+  const { trip, runId } = await plannedTrip(page, testInfo);
+  await answerWith(page, runId, ownersExample());
+  await openRoute(page, trip, AT_LAPTOP);
+  // Then each stop's figures are on the right of its name, on the name's line (D423), at 1280 x 800 as well
+  for (const viewport of [AT_LAPTOP, { width: 1280, height: 800 }]) {
+    await page.setViewportSize(viewport);
+    for (const row of [1, 2, 3, 4]) {
+      const card = step(page, row);
+      await expect(figures(card)).toBeVisible();
+      const name = (await card.locator(".name").boundingBox())!;
+      const body = (await card.locator(".body").boundingBox())!;
+      const block = (await figures(card).boundingBox())!;
+      expect(block.y).toBeLessThan(name.y + name.height);
+      expect(block.x).toBeGreaterThanOrEqual(body.x + body.width - 1);
+    }
+  }
+});
+
 // ----------------------------------------------------------------------------------------- US-33
 test("Each stint shows its own total, and the totals start again in each stint", async ({
   page,

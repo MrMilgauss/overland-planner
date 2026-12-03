@@ -9,8 +9,10 @@
 <script lang="ts">
   // One stop as a card (D423, D428), shared by the Itinerary (inside its step button) and the stints dialog (read-only):
   // the disc, the name, the type word, the road and trail lines, and the figure block, "total" in bold on top-right and
-  // "this stop" under it. The card is a size container: when the card itself is narrow (a phone, a side panel, the
-  // dialog) the figures wrap under the name, whatever the width of the window; never a two-column table.
+  // "this stop" under it. On a phone-width window (under 600 px, the workspace's own phone breakpoint) the figures wrap
+  // under the name, in the itinerary and in the dialog alike; wider, they stay on the right, even in the laptop side
+  // panel, whose cards (~325 px at 1280) are narrower than a phone's (~332 px at 390), so the card's own width cannot
+  // tell the two apart (D439). Never a two-column table.
   import type { PlanStop } from './api';
   import { durationText } from './duration';
   import { legKmText } from './legKm';
@@ -82,7 +84,6 @@
 <style>
   .stop-card {
     display: block;
-    container: stop-card / inline-size;
     overflow-wrap: anywhere;
   }
   .row {
@@ -119,8 +120,8 @@
     color: var(--color-text-muted);
     font-size: var(--text-sm);
   }
-  /* A narrow card (its own width, not the window's): the figures sit under the stop's name (D428). */
-  @container stop-card (max-width: 24rem) {
+  /* A phone (D428, D439): the figures sit under the stop's name. */
+  @media (max-width: 599.98px) {
     .row {
       flex-wrap: wrap;
     }
