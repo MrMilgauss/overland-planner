@@ -81,5 +81,5 @@ Feature: First ordered plan and GPX
     Given Marco's project "Alpi Occidentali giugno 2027" is open in his desktop browser with the Assietta, Briancon and home as Start and End
     And he has pressed Calculate
     When he presses "Export GPX"
-    Then the browser shows the stops in itinerary order with their road legs
+    Then the browser shows the stops in itinerary order with their times
     And a file "alpi-occidentali-giugno-2027-run1-estimate.gpx" is downloaded

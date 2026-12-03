@@ -69,6 +69,7 @@ from tests.acceptance.overland_route_planner_mvp.steps.plan_steps import (
     export_the_plan,
     exported_file,
     gpx_tracks,
+    hours_minutes,
     prepare_day_trip,
     press_calculate,
     stop_named,
@@ -100,12 +101,6 @@ HEALTH_CHECKS = [HealthCheck.too_slow, HealthCheck.data_too_large, HealthCheck.l
 
 
 # ----------------------------------------------------------------------------------------------- helpers
-def hours_minutes(seconds: float) -> str:
-    """How the planner shows a duration: "2h17", to the nearest minute."""
-    minutes = round(seconds / 60)
-    return f"{minutes // 60}h{minutes % 60:02d}"
-
-
 def runs_by_number(world: PlannerWorld) -> dict[int, dict[str, Any]]:
     assert world.project_id is not None, "no project is open"
     answer = world.marco().plan_runs(world.project_id)

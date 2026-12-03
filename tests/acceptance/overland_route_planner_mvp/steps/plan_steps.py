@@ -160,6 +160,12 @@ def assert_export_changed_nothing(world: PlannerWorld) -> None:
     assert_state_delta(world.before, world.after, PLANNING_UNIVERSE, {})
 
 
+def hours_minutes(seconds: float) -> str:
+    """How the planner shows a duration: "2h17", to the nearest minute."""
+    minutes = round(seconds / 60)
+    return f"{minutes // 60}h{minutes % 60:02d}"
+
+
 def stops(world: PlannerWorld) -> list[dict[str, Any]]:
     answer = world.marco().plan_run(_plan_run_id(world))
     assert answer.status_code == 200, f"the plan run did not open: {answer.status_code} {answer.text[:300]}"
@@ -510,8 +516,10 @@ def then_only_one_plan_run_is_created(world: PlannerWorld) -> None:
 
 
 # ---------------------------------------------------------------------------------------- Then: the browser
-@then("the browser shows the stops in itinerary order with their road legs")
+@then("the browser shows the stops in itinerary order with their times")
 def then_browser_shows_the_stops(world: PlannerWorld) -> None:
+    """Each row shows its stop's name and, after the Start, its figures (D444, D446): "total" is the stored cumulative
+    time (no stints here) and "this stop" its leg, off-road and visit time; the per-leg km stay in the API only."""
     run: BrowserRun = world.scratch["browser_run"]
     answer = world.marco().plan_runs(str(world.project_id))
     assert answer.status_code == 200, f"the plan runs did not open: {answer.status_code}"
@@ -520,8 +528,12 @@ def then_browser_shows_the_stops(world: PlannerWorld) -> None:
     assert len(run.stop_rows) == len(itinerary), f"the browser shows {run.stop_rows}"
     for number, (row, stop) in enumerate(zip(run.stop_rows, itinerary, strict=True)):
         assert stop["name"] in row, f"row {number + 1} should be {stop['name']!r}: {row!r}"
-        if number > 0:
-            assert f"{stop['leg_km']:.1f} km" in row, f"row {number + 1} shows no {stop['leg_km']:.1f} km: {row!r}"
+        if number == 0:
+            assert "total" not in row and "this stop" not in row, f"the Start shows figures: {row!r}"
+            continue
+        this_stop_s = sum(stop[field] or 0 for field in ("leg_s", "offroad_s", "visit_s"))
+        figures = f"total {hours_minutes(stop['cumulative_s'])}\nthis stop {hours_minutes(this_stop_s)}"
+        assert figures in row, f"row {number + 1} should show {figures!r}: {row!r}"
 
 
 @then(parsers.re(r'a file "(?P<file_name>[^"]+)" is downloaded'))
