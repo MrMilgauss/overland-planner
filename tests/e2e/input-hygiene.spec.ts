@@ -1,6 +1,6 @@
 // Slice 08, backwards and broken trail data fixed or flagged (US-13, US-14): the @ui scenarios of
 // tests/acceptance/overland_route_planner_mvp/slice-08-input-data-hygiene.feature, one test per scenario, named after
-// it (DISTILL D403-D410). DELIVER step 16-07 wrote the bodies of the screens' tests; 16-08 that of Your route's Warnings;
+// it (DISTILL D403-D410). DELIVER step 16-07 wrote the bodies of the screens' tests; 16-08 that of Your route's Warnings (in the Check dialog since D441);
 // the Gherkin lines are kept in each body as the plan.
 //
 // Runs in CI job 7 on chromium (Desktop Chrome; 1440 x 900 set per test) and webkit-iphone14 (390 px) against the
@@ -12,8 +12,8 @@
 // ending at the {side} end"), Reverse / Cancel, Cancel calls nothing. The history ("Reversed on ...") is in the
 // details only, newest first. A warning is the row's status icon ("Check this: {first warning}", only when neither
 // "Not reached" nor "Outside the road map" is shown) and a line with "Dismiss" in the details; a place added by Search
-// or Coordinates closes the Add dialog as today (D375), its near-place warning on the row icon only. `RunWarnings`:
-// the "Warnings" section of Your route, one line "{name}: {text}", hidden when empty or null.
+// or Coordinates closes the Add dialog as today (D375), its near-place warning on the row icon only. `CheckDialog`
+// (D441, was RunWarnings): the box "Import warnings" of "Check before you go", one line "{name}: {text}".
 //
 // Files: the synthetic corpus of slices 07/08 (`steps/gpx_corpus.py`, D403), never the owner's files.
 import { expect, test, type Page } from "@playwright/test";
@@ -201,7 +201,7 @@ test("A place added next to another closes the Add dialog and its row shows the 
   ).toBeVisible();
 });
 
-test("Your route lists its warnings, and shows no Warnings section when there are none", async ({
+test("Your route lists its warnings in the Check dialog, and a clean plan has no Check button", async ({
   page,
 }, testInfo) => {
   test.setTimeout(240_000);
@@ -215,19 +215,36 @@ test("Your route lists its warnings, and shows no Warnings section when there ar
   await anchorAt(page, trip, "Casa Marco, Torino");
   await planOnce(page, trip);
   await openRoute(page, trip);
-  // When he reads Your route
-  const warnings = page.getByRole("group", { name: "Warnings" });
-  await expect(warnings).toBeVisible();
-  await warnings.locator("summary").click();
-  // Then the Warnings section shows "Colle della Lombarda: " + LOMBARDA_JUMP
+  // When he presses "⚠ Check N" on the route card (D441)
+  const check = page.getByRole("button", { name: /^Check \d+$/ });
+  expect((await check.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await check.click();
+  // Then "Check before you go" has the box "Import warnings" with "Colle della Lombarda: " + LOMBARDA_JUMP
+  const dialog = page.getByRole("dialog", { name: "Check before you go" });
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
+  const warnings = dialog.getByRole("group", { name: "Import warnings" });
   await expect(warnings.getByRole("listitem")).toHaveText([
     `Colle della Lombarda: ${LOMBARDA_JUMP}`,
   ]);
-  // And a route of a trip without warnings shows no Warnings section
+  await expect(check).toContainText(
+    String(await dialog.getByRole("group").count()),
+  );
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByText("Warnings", { exact: true })).toHaveCount(0);
+  // And a clean route of a trip without warnings (on real roads, W4: its detail read once and rewritten) has no Check
   const clean = await seedTrip(page, testInfo, ["assietta.gpx"], home);
   await anchorAt(page, clean, "Casa Marco, Torino");
   await planOnce(page, clean);
+  const [run] = (await (
+    await page.request.get(`/api/projects/${clean.id}/plan-runs`)
+  ).json()) as { id: string }[];
+  const real = (await (
+    await page.request.get(`/api/plan-runs/${run.id}`)
+  ).json()) as Record<string, unknown>;
+  await page.route(new RegExp(`/api/plan-runs/${run.id}$`), (route) =>
+    route.fulfill({ json: { ...real, estimate: false } }),
+  );
   await openRoute(page, clean);
   await expect(page.getByLabel("Totals")).toBeVisible();
-  await expect(warnings).toHaveCount(0);
+  await expect(check).toHaveCount(0);
 });

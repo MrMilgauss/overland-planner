@@ -579,7 +579,7 @@ describe('Plan panel: Export GPX during a recalculation', () => {
     showsTheOldRunWithoutExport('Solving');
     await tick();
 
-    expect(screen.getByText('Plan run #2')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Itinerary' })).toHaveTextContent('Aosta');
     expect(exportLink()).toHaveAttribute('href', '/api/plan-runs/r2/export.gpx');
   });
 
@@ -635,7 +635,7 @@ describe('Plan panel: Export GPX during a recalculation', () => {
     expect(exportLink()).not.toBeInTheDocument();
     await tick();
 
-    expect(screen.getByText('Plan run #1')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Itinerary' })).toBeInTheDocument();
     expect(exportLink()).toHaveAttribute('href', '/api/plan-runs/r1/export.gpx');
   });
 
@@ -695,7 +695,6 @@ describe('Plan panel: reopening a project', () => {
 
     const itinerary = screen.getByRole('list', { name: 'Itinerary' });
     expect(within(itinerary).getByText('Aosta')).toBeInTheDocument();
-    expect(screen.getByText('Plan run #3')).toBeInTheDocument();
     expect(exportLink()).toHaveAttribute('href', '/api/plan-runs/r3/export.gpx');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
@@ -712,7 +711,6 @@ describe('Plan panel: reopening a project', () => {
 
     expect(screen.getByRole('list', { name: 'Itinerary' })).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('This plan run failed (optimizer_failed)');
-    expect(screen.getByText('Plan run #1')).toBeInTheDocument();
     expect(screen.getByText('Previous route')).toBeInTheDocument();
     expect(exportLink()).toHaveAttribute('href', '/api/plan-runs/r1/export.gpx'); // the older run keeps its export (D208)
   });
@@ -766,8 +764,7 @@ describe('Plan panel: Stop and use best so far', () => {
     expect(stop).toBeDisabled();
 
     await tick();
-    expect(screen.getByText(STOPPED_LABEL)).toBeInTheDocument();
-    expect(screen.getByText('Plan run #1')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Check 1' })).toBeInTheDocument(); // Not fully optimised (D441)
     expect(stopButton()).not.toBeInTheDocument();
     expect(exportLink()).toHaveAttribute('href', '/api/plan-runs/r1/export.gpx');
   });
@@ -822,7 +819,7 @@ describe('Plan panel: labels, messages and notices', () => {
     ['time_limit', 'not fully optimised (time limit)'],
     ['stopped', 'not fully optimised (stopped)'],
   ])(
-    'tags a run %s on its card and keeps its line verbatim inside Details',
+    'puts a run %s in the Check dialog, and shows none of the planner lines (D441)',
     async (code, label) => {
       stubPlanner({
         [`GET ${RUNS}`]: listed(['r1', 1, 'ready']),
@@ -835,10 +832,12 @@ describe('Plan panel: labels, messages and notices', () => {
       render(PlanPanel, { props: { projectId: 'p1' } });
       await settled();
 
-      expect(screen.getByText('Not fully optimised')).toBeVisible();
-      const inside = within(screen.getByText('Details').closest('details') as HTMLElement);
-      expect(inside.getByText('Planned 5 items in 2.4 s')).not.toBeVisible();
-      expect(inside.getByText(label)).not.toBeVisible();
+      expect(screen.queryByText('Not fully optimised')).not.toBeInTheDocument();
+      await fireEvent.click(screen.getByRole('button', { name: 'Check 1' }));
+      const dialog = screen.getByRole('dialog', { name: 'Check before you go' });
+      expect(within(dialog).getByRole('group', { name: 'Not fully optimised' })).toBeVisible();
+      expect(screen.queryByText('Planned 5 items in 2.4 s')).not.toBeInTheDocument();
+      expect(screen.queryByText(label)).not.toBeInTheDocument();
     },
   );
 
@@ -863,31 +862,29 @@ describe('Plan panel: labels, messages and notices', () => {
     expect(screen.getByText(notice)).toBeInTheDocument();
     await tick();
 
-    expect(screen.getByText('Plan run #1')).not.toBeVisible(); // inside the closed Details
     expect(screen.getAllByText(notice)).toHaveLength(1);
     expect(screen.getByText(notice)).toBeVisible(); // the planner's notice stays in view
   });
 });
 
-describe('Plan panel: Re-optimise a reused plan', () => {
-  const REOPTIMISE = 'Re-optimise (ignore previous result)';
-
-  it('offers Re-optimise on a reused plan, which calculates ignoring the previous result', async () => {
+describe('Plan panel: Search again a run not fully optimised (D441)', () => {
+  it('plans again ignoring the earlier answer from the Check dialog', async () => {
     const calls = stubPlanner({
       [`GET ${RUNS}`]: listed(['r2', 2, 'ready']),
       [`POST ${RUNS}?ignore_memo=true`]: ACCEPTED,
       [`GET ${JOB}`]: job('solving', { stoppable: true }),
       'GET /api/plan-runs/r2': readyRun('r2', 2, 'Briancon', null, {
         memo_hit: true,
+        not_fully_optimised: 'time_limit',
         messages: ['Planned 5 items in 0.1 s', 'Reused the identical plan of run #1'],
       }),
     });
     render(PlanPanel, { props: { projectId: 'p1' } });
     await settled();
-    expect(screen.getByText('Reused the identical plan of run #1')).not.toBeVisible();
+    expect(screen.queryByText('Reused the identical plan of run #1')).not.toBeInTheDocument();
 
-    await fireEvent.click(screen.getByText('Details'));
-    await fireEvent.click(screen.getByRole('button', { name: REOPTIMISE }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Check 1' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Search again' }));
     await settled();
 
     expect(count(calls, `POST ${RUNS}?ignore_memo=true`)).toBe(1);
@@ -903,7 +900,7 @@ describe('Plan panel: provider header, objective and the engine messages', () =>
   const NOT_READY = 'The road map service is still loading its map';
   const OLD_RUN = readyRun('r1', 1, 'Briancon', TOTALS);
 
-  it('puts the provider header and the objective label inside Details, after the itinerary, and not with the totals', async () => {
+  it('shows neither the provider header nor the objective label (D442)', async () => {
     stubPlanner({
       [`GET ${RUNS}`]: listed(['r1', 1, 'ready']),
       'GET /api/plan-runs/r1': readyRun('r1', 1, 'Briancon', TOTALS, {
@@ -916,17 +913,9 @@ describe('Plan panel: provider header, objective and the engine messages', () =>
     render(PlanPanel, { props: { projectId: 'p1' } });
     await settled();
 
-    const header = screen.getByText(HEADER);
-    const itinerary = screen.getByRole('list', { name: 'Itinerary' });
-    expect(header).not.toBeVisible();
-    expect(header.closest('details')).not.toBeNull();
-    expect(
-      itinerary.compareDocumentPosition(header) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      within(header.closest('details') as HTMLElement).getByText('Minimised road time'),
-    ).toBeInTheDocument();
-    expect(within(screen.getByLabelText('Totals')).queryByText('Minimised road time')).toBeNull();
+    expect(screen.getByRole('list', { name: 'Itinerary' })).toBeInTheDocument();
+    expect(screen.queryByText(HEADER)).not.toBeInTheDocument();
+    expect(screen.queryByText('Minimised road time')).not.toBeInTheDocument();
   });
 
   it('shows a run stored before the header with neither line and no "undefined"', async () => {
@@ -1155,8 +1144,7 @@ describe('Plan panel: one plan state at a time', () => {
     expect(badge()).toHaveTextContent("Couldn't plan");
     expect(badge().querySelector('[aria-hidden="true"]')).toHaveTextContent('\u2715');
     expect(screen.getByRole('alert')).toHaveTextContent(words);
-    await fireEvent.click(screen.getByText('Details'));
-    expect(screen.getByText('Plan run #1')).toBeVisible(); // the Previous route's own Details names its run
+    expect(screen.getByText('Previous route')).toBeInTheDocument();
     expect(exportLink()).toHaveAttribute('href', '/api/plan-runs/r1/export.gpx');
   });
 
@@ -1339,7 +1327,7 @@ describe('Plan panel: one plan state at a time', () => {
 });
 
 describe('Plan panel: the roads looked up (D353)', () => {
-  it('counts the new roads as they are found, then shows the Roads row of the run it made', async () => {
+  it('counts the new roads as they are found while the plan is made', async () => {
     const counts = { legs_total: 132, legs_cached: 110 };
     stubPlanner({
       [`GET ${RUNS}`]: [NO_RUNS, listed(['r1', 1, 'ready'])],
@@ -1365,40 +1353,29 @@ describe('Plan panel: the roads looked up (D353)', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Looking up roads: 22 new, 110 already known',
     );
-    await tick();
-    await fireEvent.click(screen.getByText('Details'));
-    expect(screen.getByText(/^Roads:/)).toHaveTextContent('Roads: 22 looked up, 110 already known');
-  });
-
-  it('shows the Roads row of a route opened later, from the run it serves', async () => {
-    stubPlanner({
-      [`GET ${RUNS}`]: listed(['r1', 1, 'ready']),
-      'GET /api/plan-runs/r1': readyRun('r1', 1, 'Briancon', null, {
-        legs_new: 0,
-        legs_cached: 132,
-      }),
-    });
-    render(PlanPanel, { props: { projectId: 'p1' } });
-
-    await fireEvent.click(await screen.findByText('Details'));
-    expect(screen.getByText(/^Roads:/)).toHaveTextContent('Roads: 0 looked up, 132 already known');
   });
 });
 
-const ESTIMATE = 'estimate: road legs are straight-line guesses, not real roads';
-
-function pills(): HTMLElement[] {
-  return screen.queryAllByRole('note', { name: ESTIMATE });
+/** The Check dialog's boxes by title, opened from the route card; none when there is no Check button. */
+async function checkBoxes(): Promise<string[]> {
+  const check = screen.queryByRole('button', { name: /^Check \d+$/ });
+  if (!check) return [];
+  await fireEvent.click(check);
+  const dialog = screen.getByRole('dialog', { name: 'Check before you go' });
+  return within(dialog)
+    .getAllByRole('group')
+    .map((box) => box.getAttribute('aria-labelledby') ?? '')
+    .map((id) => document.getElementById(id)?.textContent?.trim() ?? '');
 }
 
-describe('Plan panel: the estimate pill (D267)', () => {
+describe('Plan panel: the straight-line estimate (D267, D441)', () => {
   const ESTIMATED = [
     'Briancon',
     null,
     { estimate: true, provider_header: 'Road legs: offline map' },
   ] as const;
 
-  it('sits in the route card, not by the provider line, when the run says estimate', async () => {
+  it('is a box of the Check dialog, not a badge, when the run says estimate', async () => {
     stubPlanner({
       [`GET ${RUNS}`]: listed(['r1', 1, 'ready']),
       'GET /api/plan-runs/r1': readyRun('r1', 1, ...ESTIMATED),
@@ -1406,19 +1383,12 @@ describe('Plan panel: the estimate pill (D267)', () => {
     render(PlanPanel, { props: { projectId: 'p1' } });
     await settled();
 
-    expect(pills()).toHaveLength(1);
-    const pill = pills()[0];
-    expect(pill).toHaveTextContent('Estimate');
-    expect(pill).toHaveAttribute('title', ESTIMATE);
-    expect(pill.querySelector('[aria-hidden="true"]')).toHaveTextContent('\u2248');
-    expect(pill).toHaveAttribute('data-role', 'warning');
-    expect(pill.style.borderStyle).toBe('dashed');
-    expect(screen.getByRole('region', { name: 'Your route' })).toContainElement(pill);
-    expect(screen.getByText('Road legs: offline map')).toBeInTheDocument();
-    expect(screen.queryByText('Real roads')).not.toBeInTheDocument();
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    expect(screen.queryByText('Road legs: offline map')).not.toBeInTheDocument();
+    expect(await checkBoxes()).toEqual(['Straight-line estimate']);
   });
 
-  it('is not shown for a run on real roads', async () => {
+  it('is not there for a run on real roads, which says nothing of its roads', async () => {
     stubPlanner({
       [`GET ${RUNS}`]: listed(['r1', 1, 'ready']),
       'GET /api/plan-runs/r1': readyRun('r1', 1, 'Briancon', null, { provider_header: 'Valhalla' }),
@@ -1426,9 +1396,9 @@ describe('Plan panel: the estimate pill (D267)', () => {
     render(PlanPanel, { props: { projectId: 'p1' } });
     await settled();
 
-    expect(screen.getByText('Valhalla')).toBeInTheDocument();
-    expect(screen.getByText('Real roads')).toBeInTheDocument();
-    expect(pills()).toHaveLength(0);
+    expect(screen.queryByText('Real roads')).not.toBeInTheDocument();
+    expect(screen.queryByText('Valhalla')).not.toBeInTheDocument();
+    expect(await checkBoxes()).toEqual([]);
   });
 
   it('stays beside Stale', async () => {
@@ -1443,11 +1413,10 @@ describe('Plan panel: the estimate pill (D267)', () => {
     await settled();
 
     expect(badge()).toHaveTextContent('Out of date, plan again');
-    expect(screen.getByText('Plan run #1')).toBeInTheDocument();
-    expect(pills()).toHaveLength(1);
+    expect(await checkBoxes()).toEqual(['Straight-line estimate']);
   });
 
-  it('is never on a Failed run; the older ready run keeps its own pill and its export', async () => {
+  it('is never on a Failed run; the older ready run keeps its own Check and its export', async () => {
     stubPlanner({
       [`GET ${RUNS}`]: listed(['r4', 4, 'ready'], ['r5', 5, 'failed']),
       'GET /api/plan-runs/r4': readyRun('r4', 4, ...ESTIMATED),
@@ -1457,10 +1426,10 @@ describe('Plan panel: the estimate pill (D267)', () => {
     await settled();
 
     expect(badge()).toHaveTextContent("Couldn't plan");
-    expect(pills()).toHaveLength(1);
-    expect(within(screen.getByRole('alert')).queryByRole('note')).not.toBeInTheDocument();
     expect(exportLink()).toHaveAttribute('href', '/api/plan-runs/r4/export.gpx');
     expect(container.querySelectorAll('a')).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /^Check \d+$/ })).toHaveLength(1);
+    expect(await checkBoxes()).toEqual(['Straight-line estimate']);
   });
 
   it('is not shown for a Failed run that says estimate, when no run is ready', async () => {
@@ -1475,7 +1444,7 @@ describe('Plan panel: the estimate pill (D267)', () => {
     await settled();
 
     expect(badge()).toHaveTextContent("Couldn't plan");
-    expect(pills()).toHaveLength(0);
+    expect(await checkBoxes()).toEqual([]);
   });
 });
 
@@ -1575,7 +1544,7 @@ describe('Plan panel: what the plan considered', () => {
   }
   const state = () => document.querySelector('[data-plan-state]');
 
-  it('shows the report of a ready run under its itinerary', async () => {
+  it('shows no report of what a ready run included (D442)', async () => {
     stubPlanner({
       [`GET ${RUNS}`]: listed(['r4', 4, 'ready']),
       'GET /api/plan-runs/r4': readyRun('r4', 4, 'Briancon', null, {
@@ -1585,11 +1554,11 @@ describe('Plan panel: what the plan considered', () => {
     render(PlanPanel, { props: { projectId: 'p1' } });
     await settled();
 
-    const report = screen.getByRole('region', { name: 'What this plan included' });
-    const itinerary = screen.getByRole('list', { name: 'Itinerary' });
-    expect(
-      itinerary.compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Itinerary' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'What this plan included' })).toBeNull();
+    expect(screen.queryByText('Unconfirmed roads: 0')).toBeNull();
+    expect(screen.queryByRole('searchbox', { name: 'Find an item' })).toBeNull();
+    expect(screen.queryByText('Details')).toBeNull();
   });
 
   it('shows a failed run’s report under its failure lines and tells the page the ids not reached', async () => {
@@ -1694,20 +1663,26 @@ describe('Plan panel: what the plan considered', () => {
   it.each([
     [{ version: 0, items: [] }, 'Split into stints'],
     [{ version: 1, items: [{ starts_at: 0, name: null }] }, 'Edit stints'],
-  ])('offers under the itinerary, not as the primary button, %j as "%s"', async (stints, label) => {
-    stubPlanner({
-      [`GET ${RUNS}`]: listed(['r1', 1, 'ready']),
-      'GET /api/plan-runs/r1': readyRun('r1', 1, 'Briancon', TOTALS, { stints }),
-    });
-    render(PlanPanel, { props: { projectId: 'p1' } });
-    await settled();
+  ])(
+    'offers in the route card, before Edit trip, not as the primary button, %j as "%s"',
+    async (stints, label) => {
+      stubPlanner({
+        [`GET ${RUNS}`]: listed(['r1', 1, 'ready']),
+        'GET /api/plan-runs/r1': readyRun('r1', 1, 'Briancon', TOTALS, { stints }),
+      });
+      render(PlanPanel, { props: { projectId: 'p1' } });
+      await settled();
 
-    const button = screen.getByRole('button', { name: label });
-    const itinerary = screen.getByRole('list', { name: 'Itinerary' });
-    expect(itinerary.compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(button).not.toHaveClass('primary');
-    expect(screen.getAllByRole('button', { name: /stints$/ })).toHaveLength(1);
-  });
+      const button = screen.getByRole('button', { name: label });
+      const itinerary = screen.getByRole('list', { name: 'Itinerary' });
+      expect(itinerary.compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+      const edit = screen.getByRole('button', { name: 'Edit trip' });
+      expect(edit.parentElement).toContainElement(button);
+      expect(button.compareDocumentPosition(edit)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(button).not.toHaveClass('primary');
+      expect(screen.getAllByRole('button', { name: /stints$/ })).toHaveLength(1);
+    },
+  );
 
   it('after "A newer route exists" shows the newest route as Your route, and the dialog its stints', async () => {
     const sentence = 'A newer route exists. Stints can be changed on the latest route only.';

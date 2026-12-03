@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Split into stints" (D428, sketch v5 D423): the button under the itinerary ("Split into stints" with no stints,
+  // "Split into stints" (D428, sketch v5 D423): the button in the route card's row (D441; "Split into stints" with no stints,
   // "Edit stints" with some) opens a modal over the page. The stops are the itinerary's own cards (StopCard), read-only,
   // with the figure block of the stints being edited (StintLayout); between two rows "+ Start new stint here", none right
   // after the Start (D427); on a cut "New stint starts here · ✕ join back". Each stint has a name ("Stint n" until typed)

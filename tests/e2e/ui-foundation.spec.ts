@@ -460,7 +460,11 @@ test("Keyboard focus is always visible", async ({ page }, testInfo) => {
   const exportGpx = page.getByRole("link", { name: "Export GPX" });
   await expect(exportGpx).toBeVisible({ timeout: 30_000 });
 
-  const detailsSummary = planPanel(page).locator("details > summary");
+  // The last control of Your route: the itinerary's last step (no Details since D442).
+  const lastStep = page
+    .getByRole("list", { name: "Itinerary" })
+    .getByRole("button")
+    .last();
   await page.keyboard.press("Tab"); // keyboard use is on; from here focus() shows a focus ring as Tab does
   await page.getByRole("button", { name: "Your route" }).focus(); // the first of the phase steps
   const seen: string[] = [];
@@ -478,11 +482,13 @@ test("Keyboard focus is always visible", async ({ page }, testInfo) => {
       contrastRatio(look.outlineColour, look.background),
       `${look.element} outline against the page`,
     ).toBeGreaterThanOrEqual(3);
-    if (await detailsSummary.evaluate((el) => el === document.activeElement))
-      break;
+    if (await lastStep.evaluate((el) => el === document.activeElement)) break;
     await page.keyboard.press("Tab");
   }
-  expect(seen.at(-1)).toContain("Details"); // the last control of Your route
+  expect(
+    await lastStep.evaluate((el) => el === document.activeElement),
+    "Tab reaches the last step of the itinerary",
+  ).toBe(true);
   expect(seen.join("|")).toContain("Export GPX");
   expect(seen.join("|")).toContain("Edit trip");
 });
@@ -810,15 +816,9 @@ test("A failed plan shows Couldn't plan and the planner's own words", async ({
   ).toBeVisible();
   // the route of plan run #4 stays under "Previous route" with its own export; plan run #5 offers none (D208, D276)
   await expect(page.getByText("Previous route")).toBeVisible();
-  await expect(page.getByText("Plan run #4", { exact: true })).toBeHidden(); // inside the closed Details
-  await planPanel(page).locator("details > summary").click();
-  await expect(
-    planPanel(page)
-      .locator("details")
-      .getByText("Plan run #4", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText("Plan run #4", { exact: true })).toHaveCount(0); // no run number since D442
   await expect(page.getByRole("link", { name: "Export GPX" })).toHaveCount(1);
-  // the failed plan carries no estimate marker; run #4 is the real offline-road-map run, so its own pill shows below
+  // the failed plan carries no estimate marker; run #4 is the real offline-road-map run, so its own Check shows below
   await expect(
     page
       .getByRole("alert")
@@ -826,7 +826,7 @@ test("A failed plan shows Couldn't plan and the planner's own words", async ({
       .getByTitle(/^estimate:/),
   ).toHaveCount(0);
   await expect(
-    planPanel(page).getByRole("note", { name: ESTIMATE }),
+    planPanel(page).getByRole("button", { name: /^Check \d+$/ }),
   ).toHaveCount(1);
 });
 
@@ -849,15 +849,18 @@ test("A plan on the offline road map is marked as an estimate", async ({
   await page.reload();
 
   await expect(stateBadge(page)).toContainText("Route ready");
-  const pill = planPanel(page).getByRole("note", { name: ESTIMATE });
-  await expect(pill).toBeVisible();
-  await expect(pill).toHaveText(/Estimate/);
-  await expect(pill).toHaveAttribute("title", ESTIMATE);
-  await expect(pill.locator('[aria-hidden="true"]')).toHaveText("\u2248");
-  // in the summary card, beside the status
-  const badge = await boxOf(stateBadge(page));
-  const pillBox = await boxOf(pill);
-  expect(Math.abs(pillBox.y - badge.y)).toBeLessThan(20);
+  // D441: no pill on the card; the estimate is a box of the Check dialog, the map keeps its chip
+  await expect(
+    planPanel(page).getByRole("note", { name: ESTIMATE }),
+  ).toHaveCount(0);
+  await planPanel(page)
+    .getByRole("button", { name: /^Check \d+$/ })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Check before you go" });
+  await expect(
+    dialog.getByRole("group", { name: "Straight-line estimate" }),
+  ).toContainText("Road legs are straight-line guesses, not real roads.");
+  await dialog.getByRole("button", { name: "Close" }).click();
 
   const chip = mapArea(page).getByRole("note", { name: ESTIMATE });
   await expect(chip).toBeVisible();
@@ -888,7 +891,7 @@ test("A plan on real roads shows no estimate marker", async ({
   await page.reload();
 
   await expect(stateBadge(page)).toContainText("Route ready");
-  await expect(planPanel(page).getByText("Real roads")).toBeVisible();
+  await expect(planPanel(page).getByText("Real roads")).toHaveCount(0); // gone since D441
   await expect(page.getByRole("link", { name: "Export GPX" })).toBeVisible();
   await expect(page.getByRole("note", { name: ESTIMATE })).toHaveCount(0);
   await expect(page.getByTitle(/^estimate:/)).toHaveCount(0);

@@ -8,8 +8,7 @@
 // consideration-list.spec.ts (slice 04). A test meant for one width skips itself on the other project.
 //
 // Words are the owner's (D363): the planning line "Looking up roads: {done} of {new} new, {known} already known",
-// then "Looking up roads: {new} new, {known} already known"; the Details row "Roads" with "{new} looked up, {known}
-// already known"; the Road map screen box "Roads the planner remembers" with its sub line, one row per trip with
+// then "Looking up roads: {new} new, {known} already known" (the Details row "Roads" is gone since D442); the Road map screen box "Roads the planner remembers" with its sub line, one row per trip with
 // "{n} roads" and a bin ("Forget the roads of {trip}", then "Forget?" with "Yes, forget the roads of {trip}" and
 // "Keep them"), "Forget all" then "Forget all {total} roads?", "Forgot {n} roads of {trip}" / "Forgot every road";
 // the diagnostics section "Planning again"; the card after a plan with no run (D359); the unreachable lines (D360).
@@ -364,82 +363,6 @@ test("The planning line counts the new roads as they are found", async ({
   );
 });
 
-test("The route's details say how its roads were found", async ({
-  page,
-}, testInfo) => {
-  test.setTimeout(300_000);
-  await serveTheBaseMap(page, testInfo);
-  const trip = await seedAlpi(page, testInfo);
-  await planOnce(page, trip);
-  await addPlaces(page, trip, [newRifugio()]);
-  await openTrip(page, testInfo, trip);
-
-  // Given plan run #5 of "Alpi Occidentali giugno 2027" looked up 22 new roads and knew 110
-  await pressPlan(page);
-  await expect(page.getByRole("link", { name: "Export GPX" })).toBeVisible({
-    timeout: 120_000,
-  });
-  // When Marco opens the details of "Your route" (RunDetails)
-  await page.getByText("Details", { exact: true }).click();
-  // Then the row "Roads" reads "22 looked up, 110 already known"
-  await expect(page.getByText(/^Roads:/)).toHaveText(
-    "Roads: 22 looked up, 110 already known",
-  );
-});
-
-test("A route opened again after a reload still says how its roads were found", async ({
-  page,
-}, testInfo) => {
-  test.setTimeout(300_000);
-  await serveTheBaseMap(page, testInfo);
-  const trip = await seedAlpi(page, testInfo);
-  await planOnce(page, trip);
-  await addPlaces(page, trip, [newRifugio()]);
-  await openTrip(page, testInfo, trip);
-
-  // Given Marco planned the route and its details say how its roads were found
-  await pressPlan(page);
-  await expect(page.getByRole("link", { name: "Export GPX" })).toBeVisible({
-    timeout: 120_000,
-  });
-  await page.getByText("Details", { exact: true }).click();
-  const roads = page.getByText(/^Roads:/);
-  await expect(roads).toHaveText(
-    /^Roads: [\d,]+ looked up, [\d,]+ already known$/,
-  );
-  const said = await roads.textContent();
-  // When he reloads the page and opens the details of "Your route" again
-  await page.reload();
-  await page.getByText("Details", { exact: true }).click();
-  // Then the row "Roads" still reads as it did
-  await expect(page.getByText(/^Roads:/)).toHaveText(said!);
-});
-
-test("A route made before the planner counted its roads has no Roads row", async ({
-  page,
-}, testInfo) => {
-  test.setTimeout(300_000);
-  await serveTheBaseMap(page, testInfo);
-  const trip = await seedAlpi(page, testInfo);
-  const { job } = await planOnce(page, trip);
-  // W4: the run's detail is answered as a run stored before the planner counted its roads (no counts)
-  const runId = job.plan_run_id!;
-  await answerWith<Record<string, unknown>>(
-    page,
-    new RegExp(`/api/plan-runs/${runId}$`),
-    `/api/plan-runs/${runId}`,
-    (real) => ({ ...real, legs_new: null, legs_cached: null }),
-  );
-  await openTrip(page, testInfo, trip);
-
-  // Given plan run #1 of "Alpi Occidentali giugno 2027" was made before the planner counted its roads
-  // When Marco opens the details of "Your route"
-  await page.getByText("Details", { exact: true }).click();
-  await expect(page.getByText("Plan run #1")).toBeVisible();
-  // Then the details show no "Roads" row
-  await expect(page.getByText(/^Roads:/)).toHaveCount(0);
-});
-
 test("The diagnostics page shows how planning again went", async ({
   page,
 }, testInfo) => {
@@ -716,7 +639,7 @@ test("A plan that stopped without a new route over an up-to-date route keeps the
   await expect(page.getByRole("alert")).toContainText(
     "The routing engine could not be reached",
   );
-  // Then it reads as an up-to-date route with "Export GPX" as its main action (Re-optimise stays in Details)
+  // Then it reads as an up-to-date route with "Export GPX" as its main action
   await expect(
     card(page).getByRole("link", { name: "Export GPX" }),
   ).toHaveClass(/primary/);

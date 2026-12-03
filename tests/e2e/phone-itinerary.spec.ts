@@ -45,30 +45,10 @@ test("Giulia opens the results on her phone", async ({ page }) => {
   const totalsText =
     (await totals.count()) > 0 ? await totals.first().innerText() : null;
 
-  const headerLine = page.locator(".provider");
-  const headerText =
-    (await headerLine.count()) > 0
-      ? await headerLine.first().innerText()
-      : null;
-  // The objective is not a control on Your route: its label (the run's objective_label) is a line inside the closed
-  // Details (D285), opened here so that the widest engine lines are on screen too when the width is measured below.
-  await page
-    .getByRole("region", { name: "Your route", exact: true })
-    .getByText("Details", { exact: true })
-    .click();
-  await expect(
-    page
-      .getByRole("region", { name: "Your route", exact: true })
-      .locator(".objective"),
-  ).toBeVisible();
   const pageWidth = await page.evaluate(() =>
     Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
   );
-  expect(
-    pageWidth,
-    "no horizontal scroll with the header line and the objective line",
-  ).toBeLessThanOrEqual(screenWidth);
-  if (headerText !== null) await expect(headerLine.first()).toBeVisible();
+  expect(pageWidth, "no horizontal scroll").toBeLessThanOrEqual(screenWidth);
 
   await writeFile(
     path.join(resultDir!, "result.json"),
@@ -77,7 +57,6 @@ test("Giulia opens the results on her phone", async ({ page }) => {
       page_width: pageWidth,
       rows,
       totals_text: totalsText,
-      header_text: headerText,
     }),
   );
 });

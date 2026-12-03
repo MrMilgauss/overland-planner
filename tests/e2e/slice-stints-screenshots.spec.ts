@@ -219,7 +219,7 @@ async function openDetails(page: Page, name: string): Promise<Locator> {
   return details;
 }
 
-/** Opens the stints dialog from the button under the itinerary, named `label`. */
+/** Opens the stints dialog from the stints button of the route card (D441), named `label`. */
 async function openStints(page: Page, label: string): Promise<Locator> {
   await page.getByRole("button", { name: label }).click();
   const dialog = page.getByRole("dialog", { name: "Split into stints" });

@@ -32,9 +32,6 @@ export interface PlanLook {
   glyph: string | undefined;
 }
 
-/** The heading of the ready run on show (shown at the top of the run's Details). */
-export const planRunLabel = (number: number): string => `Plan run #${number}`;
-
 const CHECK = '✓';
 const CROSS = '✕';
 
@@ -131,12 +128,6 @@ export function lookingUpLine(job: LookUpCounts): string {
   const newPart =
     done < fresh ? `${countText(done)} of ${countText(fresh)} new` : `${countText(fresh)} new`;
   return `${LOOKING_UP}: ${newPart}, ${countText(known)} already known`;
-}
-
-/** The Details row "Roads" of a run (D353); none without the counts of its job. */
-export function roadsLine(counts: LookUpCounts | undefined): string | undefined {
-  if (counts?.legs_new == null || counts.legs_cached == null) return undefined;
-  return `${countText(counts.legs_new)} looked up, ${countText(counts.legs_cached)} already known`;
 }
 
 function joined(names: string[]): string {

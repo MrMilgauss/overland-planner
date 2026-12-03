@@ -1,5 +1,5 @@
 // Evidence for the orchestrator's Pi gate (slice 04): full-page screenshots of Build the trip with an Excluded item and
-// the filter, the Select bar, Your route with "What this plan included", and Couldn't plan with a Not reached row, at
+// the filter, the Select bar, Your route (no "What this plan included" since D442), and Couldn't plan with a Not reached row, at
 // 1440, 768 and 390 px (chromium; 390 px also on webkit-iphone14), light and dark, saved under .data/e2e/slice-04/
 // (gitignored). Unlike the CI tests the real base map loads. Never compared, never run by CI: it skips itself unless
 // SLICE_04_SCREENSHOTS is set.
@@ -97,12 +97,9 @@ test("Screenshots of the consideration list", async ({ page }, testInfo) => {
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
     await openTrip(page, address);
-    await expect(
-      page.getByRole("region", {
-        name: "What this plan included",
-        exact: true,
-      }),
-    ).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByRole("list", { name: "Itinerary" })).toBeVisible({
+      timeout: 60_000,
+    });
     await shootBoth(page, testInfo, "your-route", width);
 
     await page.getByRole("button", { name: "Edit trip" }).click();

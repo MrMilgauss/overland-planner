@@ -1,12 +1,15 @@
 <script lang="ts">
-  // The first route card (D286): the status, whether the roads are real, the 'Not fully optimised' tag, Export GPX (an
-  // older run's too, D208) and Edit trip. The totals are large and the road and off-road split stands beside them, each with an edge mark in the map's own line colour; a run stored before the totals has a card without numbers. Out of
-  // date: 'Plan the route' is the main action and Export GPX stays, secondary (D259), also on a Previous route once the
-  // trip changed since the failed run (D337). Under Couldn't plan the older ready run's card is headed 'Previous route'.
-  // A route with stints says '· N stints' after its total time, and beside its 'Plan the route' that planning again
-  // clears them (D428): no confirmation.
+  // The first route card (D286): the status, the totals large with the road and off-road split beside them, each with an
+  // edge mark in the map's own line colour (a run stored before the totals has a card without numbers), and one row of
+  // buttons that wraps on a phone (D441): 'Plan the route' when out of date, Export GPX (an older run's too, D208), the
+  // stints button (D428), Edit trip and the amber '⚠ Check N' (CheckDialog). Out of date: 'Plan the route' is the main
+  // action and Export GPX stays, secondary (D259), also on a Previous route once the trip changed since the failed run
+  // (D337). Under Couldn't plan the older ready run's card is headed 'Previous route'. A route with stints says
+  // '· N stints' after its total time, and beside its 'Plan the route' that planning again clears them (D428).
+  import type { Snippet } from 'svelte';
+  import CheckDialog from './CheckDialog.svelte';
   import StatusBadge from './StatusBadge.svelte';
-  import { estimateMarker, type PlanLook } from './planState';
+  import type { PlanLook } from './planState';
   import type { PlanRunDetail, Stint } from './api';
   import { durationText } from './duration';
   import { legKmText } from './legKm';
@@ -22,6 +25,8 @@
     onplan,
     stoppedWithoutRun = false,
     stints = [],
+    onreoptimise = () => {},
+    stintsControl,
   }: {
     run: PlanRunDetail;
     /** The status of the plan: the badge of the card, but for a previous route. */
@@ -36,9 +41,12 @@
     stoppedWithoutRun?: boolean;
     /** The stints of the run on show (D426). */
     stints?: Stint[];
+    /** Plan again ignoring the earlier answer: Search again in the Check dialog. */
+    onreoptimise?: () => void;
+    /** The stints button ('Split into stints' / 'Edit stints') and its dialog, in the row of buttons. */
+    stintsControl?: Snippet;
   } = $props();
 
-  const estimate = $derived(estimateMarker(run.estimate));
   const totals = $derived(run.totals ?? null);
   const outOfDate = $derived(look.state === 'stale');
   const planOffered = $derived(outOfDate && onplan !== undefined);
@@ -56,22 +64,6 @@
         label={look.label}
         data-plan-state={look.state}
       />
-    {/if}
-    {#if estimate}
-      <StatusBadge
-        tone={estimate.role}
-        fill={estimate.fill}
-        glyph={estimate.glyph}
-        label={estimate.label}
-        role="note"
-        title={estimate.note}
-        aria-label={estimate.note}
-      />
-    {:else}
-      <StatusBadge tone="success" fill="outline" label="Real roads" />
-    {/if}
-    {#if run.not_fully_optimised}
-      <StatusBadge tone="warning" fill="outline" label="Not fully optimised" />
     {/if}
   </div>
   {#if outOfDate && stoppedWithoutRun}
@@ -115,7 +107,9 @@
     {#if exportUrl}
       <a class={planOffered ? 'button' : 'button primary'} href={exportUrl}>Export GPX</a>
     {/if}
+    {@render stintsControl?.()}
     <button type="button" onclick={onedit}>Edit trip</button>
+    <CheckDialog {run} stints={stints.length} onsearchagain={onreoptimise} />
   </div>
 </div>
 

@@ -1,8 +1,8 @@
 <script lang="ts">
   // The plan of a project, one phase at a time (D283, tripPhase): Build the trip with 'Plan the route', Planning with the
-  // running job's state (polled every 500 ms) and Stop, then Your route: the latest ready run's card (with the Totals)
-  // and its Itinerary, with 'Split into stints' (or 'Edit stints') under it (D428). Every refusal shows the planner's
-  // own message, verbatim.
+  // running job's state (polled every 500 ms) and Stop, then Your route: the latest ready run's card (with the Totals and
+  // its row of buttons: 'Split into stints' or 'Edit stints' (D428) and '⚠ Check N' among them, D441) and its Itinerary.
+  // Every refusal shows the planner's own message, verbatim.
   //
   // Export GPX is not offered while a job of this panel is active; the earlier run stays on show meanwhile, and its link
   // returns when the job ends without a new ready run (D208). The limit: the panel knows only the job it started, so after
@@ -11,15 +11,13 @@
   // While the job is stoppable (ADR-015) 'Stop and use best so far' is offered, and posted once per job; polling then
   // shows how the job ended. The run's messages (run time, label, reuse, a Failed run's failure) and the job's notices
   // are the planner's lines, shown verbatim: the web composes no wording (D211, D223 b), but for a Failed run stored
-  // before its messages, which names its reason. The engine's details (run number, provider, objective, the run's
-  // messages, Re-optimise on a reused plan) wait in RunDetails.
+  // before its messages, which names its reason. A ready run's engine details (run number, provider, objective, its
+  // messages, what it included) are not shown (D442): what Marco must check before driving is in the Check dialog.
   import { onMount, type Snippet } from 'svelte';
   import ConsideredList from './ConsideredList.svelte';
   import Itinerary from './Itinerary.svelte';
   import PhaseSteps from './PhaseSteps.svelte';
   import RouteCard from './RouteCard.svelte';
-  import RunDetails from './RunDetails.svelte';
-  import RunWarnings from './RunWarnings.svelte';
   import StatusBadge from './StatusBadge.svelte';
   import StintsDialog from './StintsDialog.svelte';
   import { lookingUpLine, planState, unreachableLine, type LookUpCounts } from './planState';
@@ -370,6 +368,21 @@
   }
 </script>
 
+{#snippet stintsControl()}
+  {#if readyRun}
+    <StintsDialog
+      runId={readyRun.id}
+      stops={readyRun.stops}
+      stints={stintsOf(readyRun)}
+      own={ownPositions(readyRun)}
+      onstints={(stints) => {
+        if (readyRun) readyRun = { ...readyRun, stints };
+      }}
+      onnewer={showLatestRuns}
+    />
+  {/if}
+{/snippet}
+
 {#snippet outsideTheRoadMap(run: PlanRunDetail)}
   {#if run.failure_reason === UNREACHABLE}
     <p>{unreachableLine(unreachedNames, outsideIds, coverageKnown, roadMapRegions)}</p>
@@ -469,8 +482,10 @@
         exportUrl={planRunExportUrl(readyRun.id)}
         onedit={() => (editing = true)}
         onplan={() => calculate()}
+        onreoptimise={() => calculate(true)}
         stoppedWithoutRun={jobStopped}
         stints={shownStints}
+        stintsControl={readyRun.stops.length > 0 ? stintsControl : undefined}
       />
       <Itinerary
         stops={readyRun.stops}
@@ -479,23 +494,6 @@
         selected={selectedStop}
         onselect={onselectstop}
       />
-      {#if readyRun.stops.length > 0}
-        <StintsDialog
-          runId={readyRun.id}
-          stops={readyRun.stops}
-          stints={stintsOf(readyRun)}
-          own={ownPositions(readyRun)}
-          onstints={(stints) => {
-            if (readyRun) readyRun = { ...readyRun, stints };
-          }}
-          onnewer={showLatestRuns}
-        />
-      {/if}
-      <RunWarnings warnings={readyRun.report?.warnings} />
-      {#if !failedRun}
-        <ConsideredList run={readyRun} />
-      {/if}
-      <RunDetails run={readyRun} onreoptimise={() => calculate(true)} />
     {/if}
   </section>
 </div>

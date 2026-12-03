@@ -9,8 +9,9 @@
 //
 // Words are the owner's (D329), drawn as the slice 05 grid (D357, D358): the in/out circle "In plan: <name>"
 // (aria-pressed), the anchor's lock with the anchor line as its tooltip, "Select", "Exclude", "Include", "Done", the bulk
-// bar's "N excluded" / "N included", the filter "All N" / "Trails N" / "Places N", "N of M in plan", "What this plan
-// included" / "What plan #N considered", "Unconfirmed roads: N", "Find an item", the status icon "Not reached" (the
+// bar's "N excluded" / "N included", the filter "All N" / "Trails N" / "Places N", "N of M in plan", "What plan #N
+// considered" and "Find an item" of a failed plan (a ready plan shows no report since D442, its roads not confirmed
+// are a box of the Check dialog, D441), the status icon "Not reached" (the
 // circle excludes it), "Stop <n>" as the map's discs (D332).
 //
 // Seeding: each test makes its own project through the page and `page.request` to the planner's own API (the 12-item
@@ -429,55 +430,7 @@ async function planWithTwoExcluded(
   return { trip, run };
 }
 
-test("Marco finds out whether Via del Sale is in this plan", async ({
-  page,
-}, testInfo) => {
-  test.setTimeout(300_000);
-  await serveTheBaseMap(page, testInfo);
-  const { trip } = await planWithTwoExcluded(page, testInfo);
-  await openTrip(page, testInfo, trip, false);
-
-  // Given plan run #4 was computed with "Via del Sale" and "Colle del Sommeiller" Excluded
-  // When Marco types "via del sale" in "Find an item" under "What this plan included"
-  // Then the only row left is "Via del Sale" reading "Excluded" (case- and accent-insensitive match)
-  // And the report heading line reads "12 items: 10 in the plan, 2 excluded"
-  const report = reportOf(page, "What this plan included");
-  await expect(report).toContainText("12 items: 10 in the plan, 2 excluded");
-  await expect(report.getByRole("listitem")).toHaveCount(12);
-  await report
-    .getByRole("searchbox", { name: "Find an item" })
-    .fill("via del sale");
-  const rows = report.getByRole("listitem");
-  await expect(rows).toHaveCount(1);
-  await expect(rows).toContainText("Via del Sale");
-  await expect(rows).toContainText("Excluded");
-});
-
-test("The report numbers the stops as the map does", async ({
-  page,
-}, testInfo) => {
-  test.setTimeout(300_000);
-  await serveTheBaseMap(page, testInfo);
-  const { trip, run } = await planWithTwoExcluded(page, testInfo);
-  await openTrip(page, testInfo, trip, false);
-
-  // Given plan run #4 was computed with "Via del Sale" and "Colle del Sommeiller" Excluded
-  // When Marco opens "Your route"
-  // Then "Casa Marco, Torino" reads "Start and End" in the report
-  // And the first stop after the Start reads "Stop 2", as its disc on the map (D332)
-  const report = reportOf(page, "What this plan included");
-  await expect(reportRow(report, HOME)).toContainText("Start and End");
-  const second = run.stops[1].name;
-  await expect(reportRow(report, second)).toContainText("Stop 2");
-  const step = page
-    .getByRole("list", { name: "Itinerary" })
-    .getByRole("listitem")
-    .nth(1);
-  await expect(step).toContainText(second);
-  await expect(step.locator(".disc")).toHaveText("2");
-});
-
-test("The report counts the Unconfirmed roads of the route", async ({
+test("The Check dialog counts the roads not confirmed of the route (D441)", async ({
   page,
 }, testInfo) => {
   test.setTimeout(300_000);
@@ -501,36 +454,22 @@ test("The report counts the Unconfirmed roads of the route", async ({
   );
   // Given a plan run of "Alpi Occidentali giugno 2027" uses 2 Unconfirmed roads
   // When Marco opens "Your route"
-  // Then the report header reads "Unconfirmed roads: 2"
+  // Then "Check before you go" has the box "2 roads not confirmed", and the itinerary marks the two stops "Unconfirmed"
   await openTrip(page, testInfo, trip, false);
-  await expect(reportOf(page, "What this plan included")).toContainText(
-    "Unconfirmed roads: 2",
-  );
-});
-
-test("A plan made before the planner listed what it considered says so on screen", async ({
-  page,
-}, testInfo) => {
-  test.setTimeout(300_000);
-  await serveTheBaseMap(page, testInfo);
-  const { trip, run } = await planWithTwoExcluded(page, testInfo);
-
-  // W4: the run detail answers `report.considered` null (a run stored before slice 04)
-  await answerWith<RunDetail>(
-    page,
-    new RegExp(`/api/plan-runs/${run.id}$`),
-    `/api/plan-runs/${run.id}`,
-    (real) => ({ ...real, report: { ...real.report, considered: null } }),
-  );
-  // Given plan run #1 of "Alpi Occidentali giugno 2027" was made before the planner listed what it considered
-  // When Marco opens "Your route"
-  // Then the report section reads "This plan was made before the planner listed what it considered."
-  await openTrip(page, testInfo, trip, false);
-  const report = reportOf(page, "What this plan included");
-  await expect(report).toContainText(
-    "This plan was made before the planner listed what it considered.",
-  );
-  await expect(report.getByRole("listitem")).toHaveCount(0);
+  await page.getByRole("button", { name: /^Check \d+$/ }).click();
+  await expect(
+    page
+      .getByRole("dialog", { name: "Check before you go" })
+      .getByRole("group", { name: "2 roads not confirmed" }),
+  ).toContainText('Shown as "Unconfirmed" on their stops in the itinerary.');
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect(
+    page
+      .getByRole("list", { name: "Itinerary" })
+      .getByRole("listitem")
+      .filter({ hasText: "Unconfirmed" }),
+  ).toHaveCount(2);
+  await expect(page.getByText("Unconfirmed roads: 2")).toHaveCount(0);
 });
 
 // Neither the page nor any of its parts scrolls sideways at this width.
@@ -542,7 +481,7 @@ async function expectNoSidewaysScroll(page: Page): Promise<void> {
   expect(scroll, "the page scrolls sideways").toBeLessThanOrEqual(width);
 }
 
-test("On a phone the list and the report fit without sideways scrolling", async ({
+test("On a phone the list and the route fit without sideways scrolling", async ({
   page,
 }, testInfo) => {
   test.skip(
@@ -560,8 +499,8 @@ test("On a phone the list and the report fit without sideways scrolling", async 
   // Then neither page scrolls sideways (document scrollWidth <= viewport width)
   // And every in/out circle can be tapped (at least 36 x 40 px, D357)
   await expect(
-    reportOf(page, "What this plan included").getByRole("listitem"),
-  ).toHaveCount(12);
+    page.getByRole("list", { name: "Itinerary" }).getByRole("listitem").first(),
+  ).toBeVisible();
   await expectNoSidewaysScroll(page);
   await page.getByRole("button", { name: "Edit trip" }).click();
   await expect(tripList(page).getByRole("listitem")).toHaveCount(12);

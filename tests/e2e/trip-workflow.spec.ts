@@ -463,20 +463,22 @@ async function exportName(page: Page, href: string): Promise<string> {
   return /filename="?([^";]+)"?/.exec(header)![1];
 }
 
-// The panel's own Details (the map's attribution control is a <details> too).
-const detailsOf = (page: Page): Locator =>
-  page
-    .getByRole("region", { name: "Your route", exact: true })
-    .locator("details");
-const openDetails = async (page: Page): Promise<void> => {
-  await detailsOf(page).locator("summary").click();
-};
+// No engine details on Your route (D442): no "Details" disclosure in the panel (the map's attribution is a <details>).
+async function expectNoDetails(page: Page): Promise<void> {
+  await expect(
+    page
+      .getByRole("region", { name: "Your route", exact: true })
+      .locator("details"),
+  ).toHaveCount(0);
+  await expect(page.getByText("Details", { exact: true })).toHaveCount(0);
+}
 
-// The page's own Details: one, closed, at the end of Your route.
-async function expectOneClosedDetails(page: Page): Promise<void> {
-  await expect(detailsOf(page)).toHaveCount(1);
-  await expect(detailsOf(page).locator("summary")).toHaveText("Details");
-  await expect(detailsOf(page)).not.toHaveAttribute("open", /.*/);
+// "⚠ Check N" on the route card opens "Check before you go" (D441).
+async function openCheck(page: Page): Promise<Locator> {
+  await page.getByRole("button", { name: /^Check \d+$/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Check before you go" });
+  await expect(dialog).toBeVisible();
+  return dialog;
 }
 
 test("Stopping shows the best route found so far", async ({
@@ -551,24 +553,15 @@ test("Stopping shows the best route found so far", async ({
     page.getByRole("region", { name: "Your route", exact: true }),
   ).toBeVisible();
   await expect(stateBadge(page)).toHaveText(/Route ready/);
-  await expect(
-    page.getByText("Not fully optimised", { exact: true }),
-  ).toBeVisible();
-  await expectOneClosedDetails(page);
-  // Slice 04 (D329): the report under the itinerary heads its list with the run's label, in the planner's words; in
-  // the closed Details the line stays hidden until it is opened.
-  await expect(
-    page
-      .getByRole("region", { name: "What this plan included", exact: true })
-      .getByText(STOPPED, { exact: true }),
-  ).toBeVisible();
-  await expect(
-    detailsOf(page).getByText(STOPPED, { exact: true }),
-  ).toBeHidden();
-  await openDetails(page);
-  await expect(
-    detailsOf(page).getByText(STOPPED, { exact: true }),
-  ).toBeVisible();
+  // D441: not a badge on the card but the first box of the Check dialog, in words; the planner's line is not shown.
+  await expect(page.getByText(STOPPED, { exact: true })).toHaveCount(0);
+  await expectNoDetails(page);
+  const dialog = await openCheck(page);
+  const box = dialog.getByRole("group", { name: "Not fully optimised" });
+  await expect(box).toContainText(
+    "The planning was stopped early. A better order may exist.",
+  );
+  await expect(box.getByRole("button", { name: "Search again" })).toBeVisible();
 });
 
 test("Edit trip goes back to building and the shown route goes out of date", async ({
@@ -823,7 +816,7 @@ test("On a laptop the summary card and the first steps are in view", async ({
     hoursMinutes(detail.totals!.offroad_s),
   ])
     await expect(totals).toContainText(text);
-  await expect(region.getByText("Real roads")).toBeVisible();
+  await expect(region.getByText("Real roads")).toHaveCount(0);
 
   const viewport = page.viewportSize()!;
   const map = (await page
@@ -848,18 +841,28 @@ test("On a laptop the summary card and the first steps are in view", async ({
   const main = region.getByRole("link", { name: "Export GPX" });
   await expect(main).toBeVisible();
   await expect(main).toHaveClass(/primary/);
-  await expect(region.getByRole("button", { name: "Edit trip" })).toBeVisible();
-  // Slice 04 (D332): the report section follows the itinerary.
-  const report = region.getByRole("region", {
-    name: "What this plan included",
-    exact: true,
-  });
-  await expect(report).toBeVisible();
+  // D441: one row of buttons on the card, in this order, 44 px targets; nothing under the itinerary but its stops.
+  const edit = region.getByRole("button", { name: "Edit trip" });
+  await expect(edit).toBeVisible();
+  const row = edit.locator("xpath=..");
+  await expect(row.locator("a, button")).toHaveText([
+    "Export GPX",
+    "Split into stints",
+    "Edit trip",
+  ]);
+  for (const control of await row.locator("a, button").all())
+    expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  const split = region.getByRole("button", { name: "Split into stints" });
+  await expect(split).toHaveCount(1);
   const last = (await first.last().boundingBox())!;
-  expect((await report.boundingBox())!.y).toBeGreaterThan(last.y);
+  expect((await split.boundingBox())!.y).toBeLessThan(last.y);
+  await expect(
+    region.getByRole("region", { name: "What this plan included" }),
+  ).toHaveCount(0);
+  await expectNoDetails(page);
 });
 
-test("An estimate route says Estimate in the card and on the map", async ({
+test("An estimate route says so in the Check dialog and on the map", async ({
   page,
 }, testInfo) => {
   test.setTimeout(240_000);
@@ -880,9 +883,13 @@ test("An estimate route says Estimate in the card and on the map", async ({
 
   expect(download.suggestedFilename()).toBe(planners);
   const card = page.getByRole("region", { name: "Your route" });
-  await expect(card.getByRole("note", { name: ESTIMATE_NOTE })).toHaveText(
-    /Estimate/,
-  );
+  // D441: the card's badge became a box of the Check dialog; the map keeps its chip.
+  await expect(card.getByRole("note", { name: ESTIMATE_NOTE })).toHaveCount(0);
+  const dialog = await openCheck(page);
+  await expect(
+    dialog.getByRole("group", { name: "Straight-line estimate" }),
+  ).toContainText("Road legs are straight-line guesses, not real roads.");
+  await dialog.getByRole("button", { name: "Close" }).click();
   await expect(
     page
       .getByRole("region", { name: "Map of the trip" })
@@ -1189,7 +1196,7 @@ for (const status of Object.keys(STATE_LOOKS)) {
   });
 }
 
-test("Engine details wait behind one closed Details", async ({
+test("A reused plan shows none of the engine's details (D442)", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "chromium", "the laptop browser only");
@@ -1221,43 +1228,18 @@ test("Engine details wait behind one closed Details", async ({
 
   await page.reload();
 
-  const heading = `Plan run #${real.number}`;
-  const REOPTIMISE = "Re-optimise (ignore previous result)";
   const lines = [
-    heading,
+    `Plan run #${real.number}`,
     rewritten.provider_header as string,
     ...real.messages,
   ];
   await expect(stateBadge(page)).toHaveText(/Route ready/);
   for (const line of lines)
-    await expect(page.getByText(line, { exact: true }).first()).toBeHidden();
-  await expect(page.getByRole("button", { name: REOPTIMISE })).toBeHidden();
-  await expectOneClosedDetails(page);
-  // The summary looks like a control: a disclosure glyph that flips with the state, and a visible border.
-  const marker = (): Promise<string> =>
-    detailsOf(page)
-      .locator("summary")
-      .evaluate((el) => getComputedStyle(el, "::before").content);
-  const closedMarker = await marker();
-  const summaryBorder = await detailsOf(page)
-    .locator("summary")
-    .evaluate((el) => getComputedStyle(el).borderTopWidth);
-  expect(summaryBorder).not.toBe("0px");
-
-  await openDetails(page);
-  expect(await marker()).not.toBe(closedMarker);
-  expect(closedMarker).toContain("\u25b8");
-  const inside = detailsOf(page);
-  const tops: number[] = [];
-  for (const line of lines) {
-    const found = inside.getByText(line, { exact: true });
-    await expect(found).toBeVisible();
-    tops.push((await found.boundingBox())!.y);
-  }
-  const button = inside.getByRole("button", { name: REOPTIMISE });
-  await expect(button).toBeVisible();
-  tops.push((await button.boundingBox())!.y);
-  expect(tops, "the planner's order").toEqual([...tops].sort((a, b) => a - b));
+    await expect(page.getByText(line, { exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Re-optimise (ignore previous result)" }),
+  ).toHaveCount(0);
+  await expectNoDetails(page);
 });
 
 test("Couldn't plan keeps the previous route and its export", async ({
@@ -1328,11 +1310,7 @@ test("Couldn't plan keeps the previous route and its export", async ({
   ).toContainText(
     "This plan was made before the planner listed what it considered.",
   );
-  await expectOneClosedDetails(page);
-  await openDetails(page);
-  await expect(
-    detailsOf(page).getByText(`Plan run #${real.number}`, { exact: true }),
-  ).toBeVisible();
+  await expectNoDetails(page);
   const link = page.getByRole("link", { name: "Export GPX" });
   await expect(link).toHaveCount(1);
   const own = await exportName(page, (await link.getAttribute("href"))!);
@@ -1400,7 +1378,11 @@ test("An out-of-date route asks to be planned again and can still be exported", 
 
   await expect(stateBadge(page)).toHaveText(/Out of date, plan again/);
   const route = page.getByRole("region", { name: "Your route", exact: true });
-  await expect(route.getByRole("note", { name: /^estimate:/ })).toHaveCount(1);
+  // the estimate is a box of the Check dialog since D441, no longer a badge
+  await expect(route.getByRole("note", { name: /^estimate:/ })).toHaveCount(0);
+  await expect(route.getByRole("button", { name: /^Check \d+$/ })).toHaveCount(
+    1,
+  );
   await expect(route.getByRole("list", { name: "Itinerary" })).toBeVisible();
   await expect(
     route.getByRole("button", { name: "Plan the route" }),
@@ -1493,14 +1475,8 @@ test("Planning an unchanged trip with a retrace reuses the route and keeps each 
       .filter({ hasText: COLLE })
       .getByText("Trail", { exact: true }),
   ).toHaveCount(1);
-  await expectOneClosedDetails(page);
-  await openDetails(page);
-  await expect(detailsOf(page).getByText(reuse, { exact: true })).toBeVisible();
-  await expect(
-    detailsOf(page).getByRole("button", {
-      name: "Re-optimise (ignore previous result)",
-    }),
-  ).toBeVisible();
+  await expectNoDetails(page);
+  await expect(page.getByText(reuse, { exact: true })).toHaveCount(0);
 });
 
 test("The planner's notices stay in view", async ({ page }, testInfo) => {
@@ -1532,8 +1508,8 @@ test("The planner's notices stay in view", async ({ page }, testInfo) => {
 
   await page.getByRole("button", { name: "Plan the route" }).click();
 
+  await expect(page.getByText(NOTICE, { exact: true })).toHaveCount(1);
   await expect(page.getByText(NOTICE, { exact: true })).toBeVisible();
-  await expect(detailsOf(page).getByText(NOTICE)).toHaveCount(0);
 });
 
 // ===================== US-26 A calm map on which the route stands out =====================

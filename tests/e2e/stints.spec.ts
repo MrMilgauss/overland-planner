@@ -8,12 +8,13 @@
 // The screens (owner sketch v5 approved, D423; DESIGN D428): each itinerary card has a figure block on the right,
 // "total Xh" in bold and "this stop Yh" below (none on the Start, none for a run without per-stop times), wrapping
 // under the name at 390 px; with stints, a heading per stint "{name} · N stops · stint total Xh" (N counts every row,
-// the Start and the End included); under the itinerary one button "Split into stints" (no stints) or "Edit stints";
+// the Start and the End included); one button "Split into stints" (no stints) or "Edit stints", in the route card's
+// row of buttons since D441 (it was under the itinerary);
 // the modal `StintsDialog` titled "Split into stints" with the same cards (never a table), "+ Start new stint here"
 // between two rows but not between the Start and the first stop (D427), "New stint starts here · ✕ join back" on a cut
 // (the ✕ named "Join back stint {n}"), a name input per stint (label "Name of stint n", placeholder "Stint n") and
 // "stint total Xh", live; Cancel / "Save stints"; RouteCard "· N stints"; "Your N stints will be cleared." beside both
-// "Plan the route" buttons and "Re-optimise".
+// "Plan the route" buttons and "Search again" (the Check dialog's, D441; it was "Re-optimise").
 //
 // Figures: CI job 7 plans on the offline road map (straight line x 1.3), which cannot give the owner's 3h00 / 1h00 /
 // 8h00 / 2h00. DELIVER seeds the trip through `page.request` (as slices0708.ts) and, for the figures, rewrites the
@@ -196,7 +197,7 @@ async function noSidewaysScroll(page: Page): Promise<void> {
   ).toBeLessThanOrEqual(0);
 }
 
-/** Opens the stints dialog from the button under the itinerary, named `label`. */
+/** Opens the stints dialog from the stints button of the route card (D441), named `label`. */
 async function openStints(page: Page, label: string): Promise<Locator> {
   await page.getByRole("button", { name: label }).click();
   const dialog = page.getByRole("dialog", { name: "Split into stints" });

@@ -6,7 +6,6 @@ import {
   estimateMarker,
   lookingUpLine,
   planState,
-  roadsLine,
   unreachableLine,
   type PlanFacts,
   type PlanStateName,
@@ -131,19 +130,6 @@ describe('lookingUpLine (D353)', () => {
     [counts(null, null, null), 'Looking up roads'],
   ])('reads %j as %s', (job, line) => {
     expect(lookingUpLine(job)).toBe(line);
-  });
-});
-
-describe('roadsLine (D353)', () => {
-  it('says how the roads of a run were found, en-GB thousands', () => {
-    expect(roadsLine({ legs_new: 22, legs_cached: 4_210 })).toBe(
-      '22 looked up, 4,210 already known',
-    );
-  });
-
-  it('says nothing without the counts of the job', () => {
-    expect(roadsLine(undefined)).toBeUndefined();
-    expect(roadsLine({ legs_new: null, legs_cached: 3 })).toBeUndefined();
   });
 });
 

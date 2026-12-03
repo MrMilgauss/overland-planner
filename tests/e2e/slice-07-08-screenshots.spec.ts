@@ -1,7 +1,7 @@
 // Evidence for the orchestrator's Pi gate (slices 07 and 08): full-page screenshots of the Add dialog's result step
 // (a trail with a warning and a refused file), a trail's details (FROM/TO, climb, its warnings and its history), the
 // reverse dialog (heights, and for a loop), the merge dialog, the trip settings, a row's warning icon and Your route
-// (its Warnings section, a visit and an own duration), at 1440, 768 and 390 px (chromium; 390 px also on
+// (its Check dialog, a visit and an own duration), at 1440, 768 and 390 px (chromium; 390 px also on
 // webkit-iphone14), light and dark, saved under .data/e2e/slice-07-08/ (gitignored). Unlike the CI tests the real base
 // map loads. Never compared, never run by CI: it skips itself unless SLICE_07_08_SCREENSHOTS is set.
 //
@@ -147,15 +147,20 @@ test("Screenshots of real GPX import and input data hygiene", async ({
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
 
-    // Your route: the itinerary with the visit and the own duration, the Warnings section open when the run has one
+    // Your route: the itinerary with the visit and the own duration, the Check dialog open when the run has something to check (D441)
     await openPage(page, address);
     await expect(page.getByRole("link", { name: "Export GPX" })).toBeVisible({
       timeout: 60_000,
     });
-    const warnings = page.getByRole("group", { name: "Warnings" });
-    if ((await warnings.count()) > 0) await warnings.locator("summary").click();
-    else console.log(`plan run #${run.number} has no warnings: ${about(run)}`);
+    const check = page.getByRole("button", { name: /^Check \d+$/ });
+    if ((await check.count()) > 0) await check.click();
+    else
+      console.log(
+        `plan run #${run.number} has nothing to check: ${about(run)}`,
+      );
     await shootBoth(page, testInfo, "your-route", width, true);
+    if ((await check.count()) > 0)
+      await page.getByRole("button", { name: "Close" }).click();
 
     // The trip list: a row's warning icon, pointed at
     await page.getByRole("button", { name: "Edit trip" }).click();

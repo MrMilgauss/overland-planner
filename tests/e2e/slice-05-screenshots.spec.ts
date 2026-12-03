@@ -123,14 +123,12 @@ test("Screenshots of planning again with the roads the planner knows", async ({
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
 
-    // Your route's Details, read afresh after the plan made again
+    // Your route read afresh after the plan made again (no Details since D442)
     await openTrip(page, address);
     await expect(page.getByRole("link", { name: "Export GPX" })).toBeVisible({
       timeout: 60_000,
     });
-    await page.getByText("Details", { exact: true }).click();
-    await expect(page.getByText(/^Roads:/)).toBeVisible();
-    await shootBoth(page, testInfo, "route-details", width);
+    await shootBoth(page, testInfo, "route-card", width);
 
     // The trip grid: at rest, a cut name's tooltip, a Remove? asked in place, Select mode
     await page.getByRole("button", { name: "Edit trip" }).click();
