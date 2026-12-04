@@ -1008,8 +1008,14 @@ test("On a phone the map follows the selected step", async ({
   const { detail } = await openARealRoadRun(page, testInfo);
   const stop = detail.stops.findIndex((s) => s.type === "track") + 1;
   const step = steps(page).nth(stop - 1);
-  await step.scrollIntoViewIfNeeded();
+  // D447: since v7 (D444) Your route is short, so on the 664 px tall iPhone 14 the page cannot scroll the map out of
+  // view. A shorter phone screen (map at its 16rem floor) and the step scrolled to the top of the screen make room for
+  // "the map is out of view" to hold again; the iPhone 14 screen is put back for the layout checks below.
+  const phone = page.viewportSize()!;
+  await page.setViewportSize({ width: phone.width, height: 480 });
+  await step.evaluate((el) => el.scrollIntoView({ block: "start" }));
   const frame = page.getByRole("region", { name: "Map of the trip" });
+  await expect(step).toBeInViewport();
   await expect(frame).not.toBeInViewport({ ratio: 0.5 });
 
   await step.tap();
@@ -1017,6 +1023,7 @@ test("On a phone the map follows the selected step", async ({
   await expect(frame).toBeInViewport({ ratio: 0.5 });
   expect((await mapView(page)).selected).toBe(String(stop));
   await expect(numberMarker(page, stop)).toHaveClass(/selected/);
+  await page.setViewportSize(phone);
   const frameMap = page.getByRole("region", { name: "Map of the trip" });
   await terrainButton(frameMap).tap();
   await expect(terrainButton(frameMap)).toHaveAttribute("aria-pressed", "true");
