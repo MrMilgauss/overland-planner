@@ -1,8 +1,8 @@
 <script lang="ts">
   // The stops of a plan run as steps, in order (FR-6.1, D286), flat rows with dividers as the trip's list (D444): each a
   // button (44 px) holding the stop's row (StopRow, shared with the stints dialog): the disc with the stop's number as
-  // the map has it (S and E for the Start and the End), the name on one line, the Unconfirmed tag, and each stop but the
-  // Start its figures, "total" in bold over "this stop" (D423, D428). The cumulative km and the entry and exit
+  // the map has it (S and E for the Start and the End), the name on one line, the tag of a road to check on the ground
+  // (D460), and each stop but the Start its figures, "total" in bold over "this stop" (D423, D428). The cumulative km and the entry and exit
   // coordinates are in the step's title, and in the GPX. The page holds the selected stop: a press tells it, and a stop
   // picked on the map scrolls its step into view. With stints, each stint is one item holding a thin group row, "{name} ·
   // N stops" on the left and "stint total X" on the right, and its stops as a nested list; two or more stints alternate
