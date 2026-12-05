@@ -58,11 +58,22 @@ figures and stint headings 17-03, the dialog 17-04, CI and docs 17-05. The step 
   says (D438).
 - **A float fake clock can wake a hair early.** The place-search pacing test now allows 1e-9 s of rounding (D437).
 
+## Follow-ups after the gate (2026-12-03 to 2026-12-05)
+
+- **Your route v6 rev 2 (D441-D443), deployed 5a19bf8.** One button row (Export GPX, Split/Edit stints, Edit trip,
+  ⚠ Check N); a "Check before you go" dialog shows only what deserves attention; "What this plan included", Details and
+  the "Real roads" badge are gone; re-optimise lives on only as "Search again" when the plan is not fully optimised.
+- **Your route v7 (D444-D447), deployed 0411079.** Step 3 in the look of step 1: title row with small buttons, flat
+  one-line stop rows (`StopRow`, also in the stints dialog), Export GPX at the bottom, Edit trip dropped. Two test
+  follow-ups: slice 01b browser rows (D446) and the phone map-follow precondition on webkit (D447).
+- **Stint bands (D448), deployed cd2182c.** Each stint sits on its own alternating background in Your route and in the
+  dialog, so stint boundaries read at a glance.
+- **Closed (D449).** The owner's cold-start review passed: "I think we're good to go."
+
 ## Open items carried to later slices
 
 - Each figure is rounded to the minute on its own, so stint totals can differ from the route total by a minute (0h53 +
   3h38 = 4h31 against 4h32). Recorded for the owner's review.
-- The owner's cold-start review of the slice, the sketch deviations included (D440).
 - Per-stint GPX export and hand-off stay in slice 11 (D422).
 - Earlier carry-overs stay open (slices 07/08 and earlier archives).
 
@@ -71,4 +82,4 @@ figures and stint headings 17-03, the dialog 17-04, CI and docs 17-05. The step 
 - Slice brief: `docs/feature/overland-route-planner-mvp/slices/slice-stints.md`
 - Scenarios: `tests/acceptance/overland_route_planner_mvp/slice-stints-split-into-stints.feature`,
   `tests/e2e/stints.spec.ts`, `tests/e2e/slice-stints-screenshots.spec.ts`
-- Decisions: `feature-delta.md` D417 to D440
+- Decisions: `feature-delta.md` D417 to D449
