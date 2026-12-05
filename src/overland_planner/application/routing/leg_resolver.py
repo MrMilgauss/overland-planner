@@ -32,7 +32,7 @@ from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 
-from overland_planner.application.ports.leg_store import LegStore
+from overland_planner.application.ports.leg_store import FarNoRoad, LegStore, StoredAnswer
 from overland_planner.application.ports.routing_provider import RoutingObserver, RoutingProvider
 from overland_planner.application.routing.process_leg_store import ProcessLegStore
 from overland_planner.domain.catalog.coordinate import Coordinate
@@ -173,9 +173,10 @@ class _Request:
         return self._keys[pair]
 
     def held(self, store: LegStore) -> dict[RoadPair, RoadMeasure | None]:
-        """The servable pairs the store knows, from one batch read."""
+        """The servable pairs the store knows, from one batch read; a far no road is no road at any level here (step
+        18-05 reads its distance in the ladder)."""
         stored = store.known(self.road_map, set(self._servable.values()))
-        return {pair: stored[key] for pair, key in self._servable.items() if key in stored}
+        return {pair: _as_road(stored[key]) for pair, key in self._servable.items() if key in stored}
 
 
 def _table_of(held: Mapping[RoadPair, RoadMeasure | None]) -> LegTable:
@@ -197,3 +198,7 @@ def _missing_by_origin(
         if (origin, destination) not in held:
             targets_by_origin.setdefault(origin, []).append(destination)
     return targets_by_origin
+
+
+def _as_road(answer: StoredAnswer) -> RoadMeasure | None:
+    return None if isinstance(answer, FarNoRoad) else answer

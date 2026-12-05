@@ -19,11 +19,13 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from overland_planner.application.catalog.facade import ProjectNotFoundError
+from overland_planner.application.ports.leg_store import FarNoRoad
 from overland_planner.application.routing.known_roads_service import (
     FORGET_REFUSED,
     KnownRoadsService,
     PlanJobActiveError,
 )
+from overland_planner.domain.routing.compromise import Compromise
 from overland_planner.domain.routing.leg_key import LegKey, RoadMapKey
 from overland_planner.domain.routing.road_leg import RoadMeasure
 from tests.common.fakes import InMemoryLegStore
@@ -40,7 +42,13 @@ keys = st.builds(
     st.just("auto"),
     *(st.integers(0, 3) for _ in range(4)),
 )
-answers = st.one_of(st.none(), st.builds(RoadMeasure, st.integers(1, 900_000), st.integers(1, 60_000)))
+# Every kind of stored answer counts as one remembered road (D458): a road, a compromise road, no road, a far no road.
+answers = st.one_of(
+    st.none(),
+    st.builds(RoadMeasure, st.integers(1, 900_000), st.integers(1, 60_000)),
+    st.just(RoadMeasure(41_000, 3_100, "unconfirmed", "closed_road+off_road_link", Compromise(True, 300, 1200))),
+    st.just(FarNoRoad(from_off_road_m=2000)),
+)
 usage = st.dictionaries(st.sampled_from(sorted(TRIPS)), st.sets(keys, max_size=12), max_size=3)
 
 

@@ -5,11 +5,15 @@ writer lock (WAL readers). Writes: one `keep` per road-map call in one upsert tr
 UPDATE`) under the database's single writer lock, so two jobs keeping one key never fail; usage rows `INSERT OR
 IGNORE`. The resolver calls `keep` after the road map answered, so the lock is never held while it is asked.
 
+Slice 06b (D458): a compromise road keeps its code in `reason` and its links in `from_off_road_m`/`to_off_road_m`; a
+far no road keeps the far ends' distances in the same columns. `known` serves a row only while it agrees with the
+store's link limit (`link_max_m`, the setting `OFFNETWORK_LINK_MAX_M`): any other row reads unknown and is asked again.
+
 A failing database never ends a job: a failed read logs `leg_cache.read_failed` and answers every key unknown (the
 road map is asked: slower, never wrong); a failed write logs `leg_cache.write_failed` and the job goes on with the
 answers in hand, asked again next time. The probe writes one `leg_cache` row under the reserved identity
-`("__probe__", "__probe__")`, reads it back and rolls back, no usage row: a table missing, a read-only database or a
-value read back different refuses the start like the database (fatal).
+`("__probe__", "__probe__")` with a link at each end, reads it back and rolls back, no usage row: a table missing, a
+schema below 0014, a read-only database or a value read back different refuses the start like the database (fatal).
 
 The ledger (D351, D352, D369): `remembered` counts every `leg_cache` row, of every road map, and per trip the rows its
 usage names. `forget` is one transaction under the writer lock: it asks `refuse` first (any plan job active) and
@@ -38,16 +42,19 @@ from overland_planner.adapters.persistence.tables import (
 )
 from overland_planner.application.ports.clock import Clock
 from overland_planner.application.ports.event_log import EventLog
-from overland_planner.application.ports.leg_store import RoadsRemembered
+from overland_planner.application.ports.leg_store import FarNoRoad, RoadsRemembered, StoredAnswer, agrees_with
 from overland_planner.application.ports.probe import ProbeCheck, ProbeResult, first_failure
+from overland_planner.domain.routing.compromise import CLOSED_ROAD, OFF_ROAD_LINK, OFFNETWORK_LINK_MAX_M, Compromise
 from overland_planner.domain.routing.leg_key import LegKey, RoadMapKey
 from overland_planner.domain.routing.road_leg import RoadMeasure
 
 READ_CHUNK = 500  # keys per SELECT: six variables each, well under SQLite's limit
 _KEY_COLUMNS = ("provider_id", "profile", *LEG_KEY_E5_COLUMNS)
-_MEASURE_COLUMNS = ("no_road", "distance_m", "duration_s", "level", "reason")
+_MEASURE_COLUMNS = ("no_road", "distance_m", "duration_s", "level", "reason", "from_off_road_m", "to_off_road_m")
+_COMPROMISE_CODES = frozenset({CLOSED_ROAD, OFF_ROAD_LINK})
 _PROBE_KEY = LegKey("__probe__", "__probe__", 0, 0, 0, 0)
-_PROBE_MEASURE = RoadMeasure(123_457, 6_789, "unconfirmed", "probe")
+_PROBE_COMPROMISE = Compromise(closed_road=True, link_from_m=301, link_to_m=402)
+_PROBE_MEASURE = RoadMeasure(123_457, 6_789, "unconfirmed", _PROBE_COMPROMISE.reason_code, _PROBE_COMPROMISE)
 
 
 def _key_of(key: LegKey) -> dict[str, object]:
@@ -62,39 +69,68 @@ def _key_columns(table: Any) -> list[Any]:
     return [table.c[name] for name in _KEY_COLUMNS]
 
 
-def _measure_columns(measure: RoadMeasure | None) -> dict[str, object]:
-    if measure is None:
-        return {"no_road": True, "distance_m": None, "duration_s": None, "level": None, "reason": None}
+def _measure_columns(answer: StoredAnswer) -> dict[str, object]:
+    no_road: dict[str, object] = {
+        "no_road": True,
+        "distance_m": None,
+        "duration_s": None,
+        "level": None,
+        "reason": None,
+    }
+    if answer is None:
+        return no_road | {"from_off_road_m": None, "to_off_road_m": None}
+    if isinstance(answer, FarNoRoad):
+        return no_road | {"from_off_road_m": answer.from_off_road_m, "to_off_road_m": answer.to_off_road_m}
+    links = (0, 0) if answer.compromise is None else (answer.compromise.link_from_m, answer.compromise.link_to_m)
     return {
         "no_road": False,
-        "distance_m": measure.distance_m,
-        "duration_s": measure.duration_s,
-        "level": measure.level,
-        "reason": measure.reason,
+        "distance_m": answer.distance_m,
+        "duration_s": answer.duration_s,
+        "level": answer.level,
+        "reason": answer.reason,
+        "from_off_road_m": links[0] or None,
+        "to_off_road_m": links[1] or None,
     }
 
 
-def _measure_of(row: Row[Any]) -> RoadMeasure | None:
+def _answer_of(row: Row[Any]) -> StoredAnswer:
     if row.no_road:
+        far = row.from_off_road_m is not None or row.to_off_road_m is not None
+        return FarNoRoad(row.from_off_road_m, row.to_off_road_m) if far else None
+    return RoadMeasure(row.distance_m, row.duration_s, row.level, row.reason, _compromise_of(row))
+
+
+def _compromise_of(row: Row[Any]) -> Compromise | None:
+    """The compromise a road row keeps: its reason is a compromise code (a scripted reason before 06b is not)."""
+    codes = set(row.reason.split("+")) if row.reason else set()
+    if row.level != "unconfirmed" or not codes or not codes <= _COMPROMISE_CODES:
         return None
-    return RoadMeasure(row.distance_m, row.duration_s, row.level, row.reason)
+    return Compromise(CLOSED_ROAD in codes, row.from_off_road_m or 0, row.to_off_road_m or 0)
 
 
 class SqlAlchemyLegStore:
-    def __init__(self, database: SqliteDatabase, *, event_log: EventLog, clock: Clock) -> None:
+    def __init__(
+        self,
+        database: SqliteDatabase,
+        *,
+        event_log: EventLog,
+        clock: Clock,
+        link_max_m: int = OFFNETWORK_LINK_MAX_M,
+    ) -> None:
         self._database = database
+        self._link_max_m = link_max_m
         self._event_log = event_log
         self._clock = clock
 
-    def known(self, road_map: RoadMapKey, keys: Collection[LegKey]) -> Mapping[LegKey, RoadMeasure | None]:
+    def known(self, road_map: RoadMapKey, keys: Collection[LegKey]) -> Mapping[LegKey, StoredAnswer]:
         wanted = [key for key in keys if key.road_map == road_map]
         try:
-            return dict(self._read(wanted))
+            return {key: answer for key, answer in self._read(wanted) if agrees_with(answer, self._link_max_m)}
         except SQLAlchemyError as error:
             self._event_log.warning("leg_cache.read_failed", keys=len(wanted), error_class=type(error).__name__)
             return {}
 
-    def keep(self, road_map: RoadMapKey, kept: Mapping[LegKey, RoadMeasure | None]) -> None:
+    def keep(self, road_map: RoadMapKey, kept: Mapping[LegKey, StoredAnswer]) -> None:
         rows = [
             _key_of(key) | _measure_columns(measure) | {"fetched_at": self._clock.now()}
             for key, measure in kept.items()
@@ -157,19 +193,19 @@ class SqlAlchemyLegStore:
         check = ProbeCheck("leg_cache_round_trip_failed", self._round_trip)
         return first_failure((check,), failing_errors=(SQLAlchemyError,))
 
-    def _read(self, keys: Sequence[LegKey]) -> Iterator[tuple[LegKey, RoadMeasure | None]]:
+    def _read(self, keys: Sequence[LegKey]) -> Iterator[tuple[LegKey, StoredAnswer]]:
         for chunk in batched(keys, READ_CHUNK):
             with self._database.engine.connect() as connection:
                 yield from self._select(connection, chunk)
 
     @staticmethod
-    def _select(connection: Connection, keys: Sequence[LegKey]) -> Iterator[tuple[LegKey, RoadMeasure | None]]:
+    def _select(connection: Connection, keys: Sequence[LegKey]) -> Iterator[tuple[LegKey, StoredAnswer]]:
         columns = _key_columns(leg_cache)
         query = select(*columns, *(leg_cache.c[name] for name in _MEASURE_COLUMNS)).where(
             tuple_(*columns).in_([_key_tuple(key) for key in keys])
         )
         for row in connection.execute(query):
-            yield LegKey(*row[: len(_KEY_COLUMNS)]), _measure_of(row)
+            yield LegKey(*row[: len(_KEY_COLUMNS)]), _answer_of(row)
 
     def _write(self, rows: list[dict[str, object]], statement: Any) -> None:
         try:

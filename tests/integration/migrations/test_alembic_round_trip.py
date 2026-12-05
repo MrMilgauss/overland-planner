@@ -396,7 +396,7 @@ def test_a_0006_release_refuses_a_0007_database(data_dir: Path, tmp_path: Path) 
     shutil.copytree(
         REPO_ROOT / "migrations",
         release_0006,
-        ignore=shutil.ignore_patterns("__pycache__", *(f"00{n:02d}_*.py" for n in range(7, 14))),
+        ignore=shutil.ignore_patterns("__pycache__", *(f"00{n:02d}_*.py" for n in range(7, 15))),
     )
     database = SqliteDatabase(data_dir)
     try:
@@ -792,4 +792,93 @@ def test_the_0013_downgrade_says_it_loses_every_saved_stint() -> None:
     assert script is not None
     downgrade_doc = " ".join((script.module.downgrade.__doc__ or "").split())
     assert "loses every saved stint" in downgrade_doc
+    assert "pre-migration copy" in downgrade_doc
+
+
+_LEG_COLUMNS_OF_0013 = (
+    "provider_id, profile, from_lat_e5, from_lon_e5, to_lat_e5, to_lon_e5, no_road, distance_m, duration_s, level, "
+    "reason, fetched_at"
+)
+_INSERT_LEG_0013 = f"INSERT INTO leg_cache ({_LEG_COLUMNS_OF_0013}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"  # noqa: S608
+_INSERT_LEG_0014 = (
+    f"INSERT INTO leg_cache ({_LEG_COLUMNS_OF_0013}, from_off_road_m, to_off_road_m) "  # noqa: S608 - fixed names
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+)
+_ROAD_MAP_KEY = ("valhalla-3.9.1", "4x4.v1")
+_CONFIRMED_ROAD = (*_ROAD_MAP_KEY, 4507020, 768690, 4489915, 664328, 0, 98000, 5400, "confirmed", None, "2026-11-29")
+_SCRIPTED_UNCONFIRMED_ROAD = (*_ROAD_MAP_KEY, 4489915, 664328, 4507020, 768690, 0, 97000, 5300, "unconfirmed", "ford",
+                              "2026-11-29")  # fmt: skip
+_LEGAL_ONLY_NO_ROADS = [
+    (*_ROAD_MAP_KEY, 4507020, 768690, 4550000, 600000, 1, None, None, None, None, "2026-11-29"),
+    (*_ROAD_MAP_KEY, 4550000, 600000, 4507020, 768690, 1, None, None, None, None, "2026-11-29"),
+]
+_COMPROMISE_ROAD = (*_ROAD_MAP_KEY, 4507020, 768690, 4510000, 770000, 0, 41000, 3100, "unconfirmed",
+                    "closed_road+off_road_link", "2026-12-05", None, 640)  # fmt: skip
+_FAR_NO_ROAD = (*_ROAD_MAP_KEY, 4510000, 770000, 4550000, 600000, 1, None, None, None, None, "2026-12-05", 2400, None)
+_NO_ROAD_AT_ANY_LEVEL = (*_ROAD_MAP_KEY, 4550000, 600000, 4510000, 770000, 1, None, None, None, None, "2026-12-05",
+                         None, None)  # fmt: skip
+
+
+def _legs(file: Path) -> list[tuple[Any, ...]]:
+    """Every `leg_cache` row in its 0013 columns, cell for cell."""
+    with sqlite3.connect(file) as connection:
+        rows = connection.execute(f"SELECT {_LEG_COLUMNS_OF_0013} FROM leg_cache ORDER BY 3, 4, 5, 6").fetchall()  # noqa: S608
+    connection.close()
+    return rows
+
+
+def _usage(file: Path) -> list[tuple[Any, ...]]:
+    with sqlite3.connect(file) as connection:
+        rows = connection.execute("SELECT * FROM leg_cache_project ORDER BY 3, 4, 5, 6").fetchall()
+    connection.close()
+    return rows
+
+
+@BOTH_DOWNGRADE_PATHS
+def test_0014_forgets_every_legal_only_no_road_keeps_every_road_and_its_downgrade_deletes_what_0013_would_misread(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, downgrade: Any
+) -> None:
+    file = database_file(data_dir)
+    config = _config(f"sqlite:///{file}")
+    command.upgrade(config, "0013")
+    _seed_trip_at_head(file)
+    with sqlite3.connect(file) as seeded:
+        seeded.executemany(_INSERT_LEG_0013, [_CONFIRMED_ROAD, _SCRIPTED_UNCONFIRMED_ROAD, *_LEGAL_ONLY_NO_ROADS])
+        seeded.executemany(_INSERT_USAGE, [_CONFIRMED_ROAD[:6], _LEGAL_ONLY_NO_ROADS[0][:6]])
+    seeded.close()
+    schema_of_0013, usage, trip = _schema(file), _usage(file), (_trip(file), _plan_runs(file))
+
+    command.upgrade(config, "0014")
+    assert (_schema(file), _revision(file)) == (
+        {**schema_of_0013, "leg_cache": schema_of_0013["leg_cache"] | {"from_off_road_m", "to_off_road_m"}},
+        ["0014"],
+    )
+    assert _legs(file) == sorted([_CONFIRMED_ROAD, _SCRIPTED_UNCONFIRMED_ROAD], key=lambda row: row[2:6]), (
+        "every road kept cell for cell, every no-road row (found with legal costing only) deleted"
+    )
+    assert (_usage(file), (_trip(file), _plan_runs(file))) == (usage, trip), "usage rows, trips and runs stay"
+    with sqlite3.connect(file) as connection:
+        off_road = connection.execute("SELECT from_off_road_m, to_off_road_m FROM leg_cache").fetchall()
+        assert off_road == [(None, None)] * 2, "a road stored before 0014 has no link"
+        connection.executemany(_INSERT_LEG_0014, [_COMPROMISE_ROAD, _FAR_NO_ROAD, _NO_ROAD_AT_ANY_LEVEL])
+    connection.close()
+
+    downgrade(config, data_dir, monkeypatch, "0013")
+    assert (_schema(file), _revision(file)) == (schema_of_0013, ["0013"])
+    assert _legs(file) == sorted([_CONFIRMED_ROAD, _NO_ROAD_AT_ANY_LEVEL[:-2]], key=lambda row: row[2:6]), (
+        "the unconfirmed roads and the far no road are deleted, nothing else"
+    )
+    assert (_usage(file), (_trip(file), _plan_runs(file))) == (usage, trip)
+
+    command.upgrade(config, "0014")
+    assert (_tables(file), _revision(file)) == (HEAD_TABLES, ["0014"])
+    assert _legs(file) == [_CONFIRMED_ROAD], "a no road stored by a 0013 planner is asked again"
+
+
+def test_the_0014_downgrade_says_it_loses_the_compromise_roads_and_the_far_no_roads() -> None:
+    script = ScriptDirectory.from_config(_config()).get_revision("0014")
+    assert script is not None
+    downgrade_doc = " ".join((script.module.downgrade.__doc__ or "").split())
+    for lost in ("Unconfirmed", "far no-road"):
+        assert lost in downgrade_doc
     assert "pre-migration copy" in downgrade_doc

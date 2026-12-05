@@ -11,21 +11,21 @@ from __future__ import annotations
 import threading
 from collections.abc import Collection, Mapping
 
+from overland_planner.application.ports.leg_store import StoredAnswer
 from overland_planner.application.ports.probe import ProbeResult
 from overland_planner.domain.routing.leg_key import LegKey, RoadMapKey
-from overland_planner.domain.routing.road_leg import RoadMeasure
 
 
 class ProcessLegStore:
     def __init__(self) -> None:
-        self._rows: dict[LegKey, RoadMeasure | None] = {}
+        self._rows: dict[LegKey, StoredAnswer] = {}
         self._lock = threading.Lock()
 
-    def known(self, road_map: RoadMapKey, keys: Collection[LegKey]) -> Mapping[LegKey, RoadMeasure | None]:
+    def known(self, road_map: RoadMapKey, keys: Collection[LegKey]) -> Mapping[LegKey, StoredAnswer]:
         with self._lock:
             return {key: self._rows[key] for key in keys if key in self._rows and key.road_map == road_map}
 
-    def keep(self, road_map: RoadMapKey, kept: Mapping[LegKey, RoadMeasure | None]) -> None:
+    def keep(self, road_map: RoadMapKey, kept: Mapping[LegKey, StoredAnswer]) -> None:
         with self._lock:
             self._rows.update({key: measure for key, measure in kept.items() if key.road_map == road_map})
 

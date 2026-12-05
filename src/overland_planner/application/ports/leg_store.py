@@ -1,9 +1,12 @@
 """Leg store port (D346, D351, D364): the roads a road map answered, kept by `LegKey` beyond the planner's process.
 
-`known` is one batch read: a key absent from the answer is unknown, a key present with `None` is a road the road map
-said does not exist. `keep` is one batch write of the road map's own answers, a measure or no road; an `OffNetwork`
-cell is never handed to it, so a far place is asked again in the next plan, also after a restart (D245). `used`
-records that a trip used those roads, for the counts and the forgetting (D351).
+`known` is one batch read: a key absent from the answer is unknown, a key present with `None` is a pair with no road
+at any level, a `FarNoRoad` one with no road because an end lies too far from any road (with how far). `keep` is one
+batch write of the answers, a measure (with its compromise, slice 06b), no road or far no road; a raw `OffNetwork`
+cell is never handed to it, it only sends the pair down the ladder (D245, D458). A stored answer is served only while
+it agrees with the store's link limit (`OFFNETWORK_LINK_MAX_M`): a road with a link above it, or a far no road whose
+far ends all lie within it, is answered unknown, so it is asked again (D458). `used` records that a trip used those
+roads, for the counts and the forgetting (D351).
 
 `KnownRoadsLedger` is the store's other face, for Marco (D351, D352, D369): `remembered` counts every stored road of
 every road map, and per trip every stored road its usage names; `forget` deletes, in one transaction under the
@@ -23,10 +26,43 @@ from overland_planner.domain.routing.leg_key import LegKey, RoadMapKey
 from overland_planner.domain.routing.road_leg import RoadMeasure
 
 
-class LegStore(Probeable, Protocol):
-    def known(self, road_map: RoadMapKey, keys: Collection[LegKey]) -> Mapping[LegKey, RoadMeasure | None]: ...
+@dataclass(frozen=True)
+class FarNoRoad:
+    """No road at any level because an end lies beyond the link limit: how far each far end is from the nearest road,
+    in metres (`None` for an end that is not far)."""
 
-    def keep(self, road_map: RoadMapKey, kept: Mapping[LegKey, RoadMeasure | None]) -> None: ...
+    from_off_road_m: int | None = None
+    to_off_road_m: int | None = None
+
+    def __post_init__(self) -> None:
+        distances = (self.from_off_road_m, self.to_off_road_m)
+        if all(distance is None for distance in distances) or any(
+            distance is not None and distance <= 0 for distance in distances
+        ):
+            raise ValueError(f"a far no road names how far at least one end is (got {distances})")
+
+    @property
+    def farthest_m(self) -> int:
+        return max(distance for distance in (self.from_off_road_m, self.to_off_road_m) if distance is not None)
+
+
+StoredAnswer = RoadMeasure | FarNoRoad | None
+
+
+def agrees_with(answer: StoredAnswer, link_max_m: int) -> bool:
+    """Whether a stored answer still holds under the link limit `link_max_m` (D458): a road whose links are all within
+    it, a far no road with an end beyond it, or a no road at any level."""
+    if isinstance(answer, FarNoRoad):
+        return answer.farthest_m > link_max_m
+    if answer is None or answer.compromise is None:
+        return True
+    return max(answer.compromise.link_from_m, answer.compromise.link_to_m) <= link_max_m
+
+
+class LegStore(Probeable, Protocol):
+    def known(self, road_map: RoadMapKey, keys: Collection[LegKey]) -> Mapping[LegKey, StoredAnswer]: ...
+
+    def keep(self, road_map: RoadMapKey, kept: Mapping[LegKey, StoredAnswer]) -> None: ...
 
     def used(self, project_id: str, road_map: RoadMapKey, keys: Collection[LegKey]) -> None: ...
 

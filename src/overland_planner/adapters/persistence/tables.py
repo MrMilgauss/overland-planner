@@ -190,7 +190,8 @@ def _leg_key_columns() -> list[Column[Any]]:
 LEG_KEY_E5_COLUMNS = ("from_lat_e5", "from_lon_e5", "to_lat_e5", "to_lon_e5")
 
 # The known roads (D346, D348; 0011): the road map's own answers, a measure (`no_road` false, `distance_m`,
-# `duration_s`, `level`, `reason`) or no road (`no_road` true, the measure columns NULL); never an off-network answer.
+# `duration_s`, `level`, `reason` holding the compromise code from 06b) or no road (`no_road` true, the measure columns
+# NULL; from 06b nothing at any level, or a far end with its distance); never a raw off-network answer.
 leg_cache = Table(
     "leg_cache",
     metadata,
@@ -201,6 +202,10 @@ leg_cache = Table(
     Column("level", Text, nullable=True),
     Column("reason", Text, nullable=True),
     Column("fetched_at", DateTime(timezone=True), nullable=False),
+    # An end's distance to the nearest road when above 250 m (D458; 0014): the link on a road row, how far the end
+    # is on a far no-road row; NULL otherwise.
+    Column("from_off_road_m", Integer, nullable=True),
+    Column("to_off_road_m", Integer, nullable=True),
 )
 
 # The trips that used a road (D351; 0011), cascade on trip delete; no foreign key to `leg_cache` (a usage row may

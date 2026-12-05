@@ -6350,6 +6350,41 @@
       "s": "EXECUTED",
       "d": "PASS",
       "t": "2026-12-05T15:53:28Z"
+    },
+    {
+      "sid": "18-04",
+      "p": "PREPARE",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-12-05T19:10:06Z"
+    },
+    {
+      "sid": "18-04",
+      "p": "RED_ACCEPTANCE",
+      "s": "SKIPPED",
+      "d": "NOT_APPLICABLE: migration and store integration tests (D474); owns no acceptance scenario",
+      "t": "2026-12-05T19:10:06Z"
+    },
+    {
+      "sid": "18-04",
+      "p": "RED_UNIT",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-12-05T19:12:24Z"
+    },
+    {
+      "sid": "18-04",
+      "p": "GREEN",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-12-05T19:32:05Z"
+    },
+    {
+      "sid": "18-04",
+      "p": "COMMIT",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-12-05T19:32:19Z"
     }
   ]
 }

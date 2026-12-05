@@ -12,6 +12,8 @@ Test Budget: 9 behaviours (contract, reused: 3 tests; chunked read; two keeps an
 probe ok and leaves no row; probe faults; read and write failures warn and the job goes on; the ledger counts and
 forgets as the service's rules say; a forget asks under the writer lock and a refusal changes nothing; a trip deleted
 takes its usage rows and leaves the roads, 15-03) x 2 = 18; 9 new + 3 reused.
+Slice 06b (D458): the two 06b contract tests reused (`store_at_a_limit` hands SQL stores on one database); the probe's
+row uses the two off-road columns, so a schema below 0014 is fatal (one more fault of the probe test).
 """
 
 from __future__ import annotations
@@ -54,6 +56,13 @@ test_the_roads_of_one_road_map_are_never_known_to_another = (
 test_a_pair_answered_off_the_network_is_never_kept_so_the_next_resolve_on_the_store_asks_it_again = (
     contract.test_a_pair_answered_off_the_network_is_never_kept_so_the_next_resolve_on_the_store_asks_it_again
 )
+# The 06b contract (D458), against SQL stores on one database (`store_at_a_limit` below).
+test_a_compromise_road_and_a_far_no_road_with_its_distances_are_kept_and_read_back_as_kept = (
+    contract.test_a_compromise_road_and_a_far_no_road_with_its_distances_are_kept_and_read_back_as_kept
+)
+test_a_stored_answer_is_served_only_while_it_agrees_with_the_link_limit = (
+    contract.test_a_stored_answer_is_served_only_while_it_agrees_with_the_link_limit
+)
 
 
 @pytest.fixture
@@ -86,6 +95,14 @@ def new_store(database: SqliteDatabase) -> Callable[[], LegStore]:
         return _store(database)
 
     return emptied
+
+
+@pytest.fixture
+def store_at_a_limit(database: SqliteDatabase) -> Callable[[int], LegStore]:
+    """SQL stores at the link limit given, on one database, as a planner restarted with another limit."""
+    return lambda link_max_m: SqlAlchemyLegStore(
+        database, event_log=RecordingEventLog(), clock=FakeClock(), link_max_m=link_max_m
+    )
 
 
 def _rows(database: SqliteDatabase, table: str) -> int:
@@ -175,7 +192,25 @@ def _value_mangled(database: SqliteDatabase) -> None:
         )
 
 
-@pytest.mark.parametrize("fault", [_table_missing, _read_only, _value_mangled], ids=lambda fault: fault.__name__)
+def _below_0014(database: SqliteDatabase) -> None:
+    with database.engine.begin() as connection:
+        connection.execute(text("ALTER TABLE leg_cache DROP COLUMN to_off_road_m"))
+        connection.execute(text("ALTER TABLE leg_cache DROP COLUMN from_off_road_m"))
+
+
+def _link_mangled(database: SqliteDatabase) -> None:
+    with database.engine.begin() as connection:
+        connection.execute(
+            text(
+                "CREATE TRIGGER mangle AFTER INSERT ON leg_cache BEGIN "
+                "UPDATE leg_cache SET to_off_road_m = from_off_road_m WHERE rowid = NEW.rowid; END"
+            )
+        )
+
+
+@pytest.mark.parametrize(
+    "fault", [_table_missing, _read_only, _value_mangled, _below_0014, _link_mangled], ids=lambda fault: fault.__name__
+)
 def test_the_probe_is_fatal_when_leg_cache_cannot_be_written_and_read_back_the_same(
     database: SqliteDatabase, fault: Callable[[SqliteDatabase], None]
 ) -> None:
