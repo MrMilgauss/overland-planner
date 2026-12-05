@@ -208,13 +208,15 @@ Feature: Backwards and broken trail data is fixed or flagged
     When Marco plans the route
     Then the Warnings section of the route lists only "Strada dell'Assietta (2): Possible duplicate of 'Strada dell'Assietta'"
 
-  @US-14 @J-02 @FR-5.8 @FR-6.7 @edge @slice-06b @pending
-  Scenario: The results list Unconfirmed legs under Warnings
-    Given a route of "Alpi Occidentali giugno 2027" has an Unconfirmed leg from "Briancon" to "Strada dell'Assietta" because its entry is 1.2 km from the nearest road
-    And the same route has a retrace of "Colle del Sommeiller"
+  # D467 (slice 06b DISTILL, 2026-12-05): reworded to the Check dialog (D441) in the owner's words (D453). The planner
+  # gives each row to check its words; the box "N roads to check on the ground" is the browser's (compromise-legs.spec.ts).
+  @US-14 @US-10b @J-02 @FR-5.8 @FR-6.7 @D457 @D460 @edge @slice-06b @pending
+  Scenario: Check before you go lists the roads to check on the ground, retraces included
+    Given a route of "Alpi Occidentali giugno 2027" drives "Colle del Sommeiller" back the way it came
+    And then it reaches "Rifugio Barbara" only by a road closed to traffic
     When Marco opens that route
-    Then the Warnings section lists "Briancon -> Strada dell'Assietta - Unconfirmed: entry is 1.2 km from the nearest road - check on the ground"
-    And it lists "Retrace Colle del Sommeiller - Unconfirmed: retraces the trail backwards; check it is drivable in reverse"
+    Then the roads to check on the ground are "Colle del Sommeiller" with "Drives the trail back the way it came. Check it can be driven in reverse." and "Rifugio Barbara" with "Uses a road closed to traffic (no access, closed or restricted).", in route order
+    And no other stop of the route is tagged
 
   @US-14 @J-02 @FR-2.6 @FR-8.3 @ui
   Scenario: A warning shows as the row's status icon and in the details with Dismiss

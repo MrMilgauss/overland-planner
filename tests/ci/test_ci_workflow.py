@@ -1216,14 +1216,16 @@ FEATURE_09 = "tests/acceptance/overland_route_planner_mvp/slice-09-directional-m
 DEFERRED_09 = (  # D378, D407: the reversed track runs since slice 08 (step 16-09); the warnings on the map wait for 06b
     "Marco reviews the route with its warnings on the map and exports it",
 )
+COMPROMISE_SPEC = "tests/e2e/compromise-legs.spec.ts"  # D467: the browser test of the scenario that waits for 06b
 REVERSED_09 = "The map follows a reversed track"
 
 
 # bypass: tag lines and a flag list; no input space to generate over
 def test_slice_09_is_enabled_in_ci_and_only_the_scenario_that_waits_for_slice_06b_stays_pending() -> None:
     """Steps 10-06 and 16-09: the Feature tag line has no `@pending`; the reversed track lost its own with slice 08
-    and stays bound in test_slice_09.py; the warnings on the map (slice 06b) keep theirs and the pending-slices module
-    binds only them (D378); PENDING_FLAGS enables the slice."""
+    and stays bound in test_slice_09.py; the warnings on the map (slice 06b) keep theirs (D378) and, since the slice
+    06b DISTILL (D467), are a browser test of compromise-legs.spec.ts, bound by no pytest module; PENDING_FLAGS enables
+    the slice."""
     lines = (REPO_ROOT / FEATURE_09).read_text().splitlines()
     pending_scenarios = [
         lines[index + 1].strip().removeprefix("Scenario: ")
@@ -1235,8 +1237,9 @@ def test_slice_09_is_enabled_in_ci_and_only_the_scenario_that_waits_for_slice_06
 
     assert [line for line in lines if line.startswith("@")] == ["@slice-09"]
     assert pending_scenarios == list(DEFERRED_09)
-    assert "scenarios(" not in pending_slices.split("SLICE_09")[1] and pending_slices.count("@scenario(SLICE_09") == 1
-    assert DEFERRED_09[0] in pending_slices and f'@scenario(FEATURE, "{REVERSED_09}")' in bound_09
+    assert "@scenario(SLICE_09" not in pending_slices and DEFERRED_09[0] not in bound_09
+    assert DEFERRED_09[0] in (REPO_ROOT / COMPROMISE_SPEC).read_text()
+    assert f'@scenario(FEATURE, "{REVERSED_09}")' in bound_09
     assert '"slice-09-directional-map.feature",' not in pending_slices
     assert "--run-pending=slice-09" in _workflow()["env"]["PENDING_FLAGS"].split()
 
@@ -1381,7 +1384,9 @@ FEATURES_07_08 = {
     "slice-08": "tests/acceptance/overland_route_planner_mvp/slice-08-input-data-hygiene.feature",
 }
 SPECS_07_08 = ("tests/e2e/gpx-import.spec.ts", "tests/e2e/input-hygiene.spec.ts")
-WAITS_FOR_06B_08 = "The results list Unconfirmed legs under Warnings"  # US-14 S7 (D408)
+WAITS_FOR_06B_08 = (
+    "Check before you go lists the roads to check on the ground, retraces included"  # US-14 S7 (D408, D467)
+)
 
 
 # bypass: tag lines, a flag list and two spec files; no input space to generate over

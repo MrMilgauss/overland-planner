@@ -52,6 +52,13 @@ PLACES = {
         Place("Forte di Fenestrelle", 45.0347, 7.0547),
         Place("Isola del Giglio", 42.3600, 10.9010),
         Place("Isola di Capraia", 43.0510, 9.8410),
+        # slice 06b (synthetic coordinates, D466): how far each lies from the nearest road is the offline road map's
+        # script. "Lago Nero" lies due south of "Casa Marco, Torino" (same longitude), so the road to the nearest road
+        # point the offline road map gives it (that many metres north of it, DESIGN D455) is the straight line less
+        # the straight part, and the test can work out the road's distance with and without it.
+        Place("Lago Nero", 44.9500, 7.6869),
+        Place("Rifugio Barbara", 44.7740, 7.0400),
+        Place("Rifugio Gardetta", 44.4050, 7.1800),
     )
 }
 

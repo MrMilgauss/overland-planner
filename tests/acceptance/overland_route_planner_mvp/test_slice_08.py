@@ -1,8 +1,9 @@
 """pytest-bdd binding: the slice 08 scenarios checked at the planner (US-13, US-14; DISTILL D403-D410).
 
 The feature is `@slice-08` and blocks in CI: step 16-09 added `--run-pending=slice-08` to PENDING_FLAGS
-(.github/workflows/ci.yml) and removed `@pending`. "The results list Unconfirmed legs under Warnings" keeps
-`@slice-06b @pending` and waits for slice 06b (D379: no fake, D408).
+(.github/workflows/ci.yml) and removed `@pending`. "Check before you go lists the roads to check on the ground,
+retraces included" (US-14 S7, reworded by D467) keeps `@slice-06b @pending` and waits for slice 06b (D379,
+D408).
 The `@ui` scenarios are checked by tests/e2e/input-hygiene.spec.ts (Playwright, CI job 7) and are not bound here.
 
 A plan "being made" is held at its first road-map call by the counting spy (`held_plans_are_released` lets it go at
@@ -152,6 +153,8 @@ def test_the_warnings_of_a_trail_out_of_the_plan_are_not_listed() -> None:
     """D394: Included items only."""
 
 
-@scenario(FEATURE, "The results list Unconfirmed legs under Warnings")
-def test_the_results_list_unconfirmed_legs_under_warnings() -> None:
-    """US-14 S7: `@slice-06b @pending` (D379); stays skipped until slice 06b builds compromise legs."""
+@pytest.mark.solver_child
+@scenario(FEATURE, "Check before you go lists the roads to check on the ground, retraces included")
+def test_check_before_you_go_lists_the_roads_to_check_on_the_ground() -> None:
+    """US-14 S7: `@slice-06b @pending` (D379, D408), reworded to the Check dialog by slice 06b DISTILL (D467); runs once
+    step 18-09 enables slice 06b. Steps: steps/compromise_steps.py."""

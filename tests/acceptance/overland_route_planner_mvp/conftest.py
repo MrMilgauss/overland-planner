@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 
 from tests.acceptance.overland_route_planner_mvp.steps.catalog_steps import *  # noqa: F403
+from tests.acceptance.overland_route_planner_mvp.steps.compromise_steps import *  # noqa: F403
 from tests.acceptance.overland_route_planner_mvp.steps.consideration_steps import *  # noqa: F403
 from tests.acceptance.overland_route_planner_mvp.steps.direction_steps import *  # noqa: F403
 from tests.acceptance.overland_route_planner_mvp.steps.gpx_import_steps import *  # noqa: F403
@@ -39,8 +40,8 @@ from tests.common.workspace import workspace_data_dir
 def pytest_bdd_before_step(
     request: pytest.FixtureRequest, feature: Any, scenario: Any, step: Any, step_func: Any
 ) -> None:
-    """Slice 05 (A-4, D186): every When starts a fresh count of the roads the planner looks up."""
-    if step.type != "when" or request.node.get_closest_marker("slice_05") is None:
+    """Slices 05 (A-4, D186) and 06b (D470): every When starts a fresh count of the roads the planner looks up."""
+    if step.type != "when" or not any(request.node.get_closest_marker(name) for name in ("slice_05", "slice_06b")):
         return
     spy = request.getfixturevalue("world").routing_provider
     if isinstance(spy, CountingRoutingProvider):

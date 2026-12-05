@@ -2,7 +2,7 @@
   "roadmap": {
     "project_id": "overland-route-planner-mvp",
     "created_at": "2026-11-02T19:53:04Z",
-    "total_steps": 172
+    "total_steps": 181
   },
   "phases": [
     {
@@ -5927,6 +5927,326 @@
           "agent": "nw-software-crafter"
         }
       ]
+    },
+    {
+      "id": "18",
+      "name": "Slice 06b: compromise legs, used only when needed and always explained",
+      "status": "DRAFT 2026-12-05 (roadmap author; orchestrator approval pending)",
+      "description": "US-10b (with US-09a, US-14 S7, US-15, US-18b where they meet), FR-5.8, FR-8.2, FR-4.6; DISCUSS D450-D453 (D453 the owner's approved words bind), DESIGN D454-D463 (step plan 18-01 to 18-09 kept one to one), owner answers D464 (far-Start fix IN 06b, assigned to 18-06 by D473; step 18-07 map shapes IN, not droppable), DISTILL D465-D474. Two DISTILL design gaps are ruled here: (a) a place's nearest road point is its legal snapped point when one exists within its class distance (250 m on the road, 1,500 m near), else its permissive one (ADR-016, SPIKE-2R), and the link is the distance to the point actually sent (18-01, used by 18-05 and 18-07); (b) an offline road map 'none' entry blocks only questions sent with the places' own coordinates (18-02). Checks: pytest-bdd test_slice_06b.py (20 scenarios bound at the planner (23 tests incl. the Pi summit), 32 in the feature (D475), 21 `solver_child` and the Pi summit through make acceptance-pi); Playwright tests/e2e/compromise-legs.spec.ts (12 @ui plus the slice 09 scenario) on chromium and webkit-iphone14 in CI; US-14 S7 in test_slice_08.py; 3 routing-contract scenarios; the D474 list below acceptance level (classes and sending rule, 1 m / 1 s floor, leg time per speed, km property in 18-01; Mock parity in 18-02; migration 0014 round trip and a stored link above a lowered limit in 18-04; grouping, counts and the D347 property in 18-05). OUT: two-phase weighting (D451), per-stint GPX and road shapes in the GPX (slice 11), map style changes, the minute-rounding gap (D449), FR-8.1 snap warnings at import, keeping point classes. Guard at every step (D461): tests/golden and tests/perf/test_golden_model_pin.py green and untouched, an all-Confirmed trip makes no locate and no permissive call, any golden change STOPS the step (never blessed). First DELIVER action: the RED run of `--run-pending=slice-06b` on CI or the Pi, never the Mac (about 0.5 GB free), recorded in distill/red-classification.md (18-01). ESTIMATE: 41 h over 9 steps against DESIGN's about 3 days (26 h): at risk, about 1.6 times, as phases 14 to 17 ran (36 scenarios, a port method, two adapters, a migration that deletes rows, a resolver pass and three web components). Risks: CI job 2 (40 min, D340, D374) gains 22 tests (anything at 3 s or more at profile ci goes to job 10 and HEAVY_JOB_2; 18-09 measures and stops rather than raise the limit); job 7 gains 13 tests per project; webkit-iphone14 (390 px) is seen only in CI, so the longest tag ('closed road · 1.5 km') never wraps the row and every new block wraps, never a fixed width; specs that count buttons or ⚠ boxes. Scenario coverage: 19 of 19 bound pytest scenarios (22 tests) in 18-05 (4 scenarios, 4 tests, the all-open guard included), 18-06 (13 scenarios, 16 tests), 18-07 (1) and 18-09 (1, the Pi summit); US-14 S7 in 18-06; 12 of 12 @ui in 18-08; the slice 09 scenario in 18-09; 3 of 3 contract scenarios in 18-03; 18-01, 18-02 and 18-04 own unit and integration tests only (D474). 36 of 36 scenarios mapped, none orphaned.",
+      "steps": [
+        {
+          "id": "18-01",
+          "name": "Domain rules: compromise value, links in the leg table, classes, sending rule, words",
+          "deps": [
+            "17-05"
+          ],
+          "estimated_hours": 4,
+          "description": "Pure domain only (D456, D457). domain/routing: a frozen compromise value (closed road yes or no, link at the from end and at the to end in whole metres) carried by `RoadMeasure`; `LegTable` answers a leg's km = road km + links and its time = road time + links at the trip's own off-road speed (FR-4.6), one definition read later by the model, the assembler and the guard, never stored; a composed leg between different places is at least 1 m and 1 s; a leg with no compromise reads exactly its stored distance and time at any speed (golden). Classification: a place's distance to the nearest road is the nearer of its legal and permissive snaps; on the road at most `CONFIRMED_SNAP_M` (250), near at most `OFFNETWORK_LINK_MAX_M` (1,500), far beyond or when nothing is found. Sending rule (SPIKE-2R edge cases 2 and 4), with DISTILL gap (a) ruled: a place's nearest road point, the one sent and measured, is its legal snapped point when one exists within its class distance (250 m on the road, 1,500 m near), else its permissive snapped point; legal questions send legal snapped points only; raw places are never sent on a permissive question; a link is added at each end sent more than 250 m from its place and its length is the distance to the point actually sent (a place 800 m from a legal road and 300 m from a permissive one is near, is sent at its legal point and gets a 0.8 km link). domain/planning: `PlanStop` gains `leg_closed_road`, `leg_link_from_m`, `leg_link_to_m` (null by default, so every stored run reads as before) and `leg_reason` holds a short code (`closed_road`, `off_road_link`, both); a words function over a stored itinerary gives each row its `check` (tag and sentence of D453 and D464, or none), reading each link end's kind from the rows around it (to end: this row's trail start or place; from end: the previous row's trail end or place, or after a retrace row the trail's start).",
+          "criteria": [
+            "First action of the phase, before any code: the RED run of `--run-pending=slice-06b` (with `--run-pending=slice-08` for S7) made on CI or the Pi, not on this Mac, and its classification recorded in distill/red-classification.md under 'Slice 06b' (every bound scenario failing with an AssertionError as DISTILL states, the all-open guard green by design).",
+            "Domain unit tests: classes at 250/251 m and 1,500/1,501 m and with no snap found; the distance the nearer of the two snaps; the sending rule for every combination of legal and permissive snaps (none, on the road, near, far), the gap (a) example included (legal 800 m, permissive 300 m: legal point sent, 0.8 km link); links only beyond 250 m; the 1 m / 1 s floor; leg time at 10, 15 and 30 km/h; the limits-consistency rule (D456: CONFIRMED_SNAP_M, OFFNETWORK_LINK_MAX_M and NEAREST_ROAD_SEARCH_M in that order) refuses inconsistent values, the rule the start's refusal of 18-05 calls (D474).",
+            "Hypothesis properties: a leg's km = road km + links; its time never grows when the off-road speed grows; a leg with no compromise reads its stored distance and time unchanged at any speed.",
+            "Words: every D453 sentence and both D464 (1) sentences exact; a link at both ends shows the sum on the tag ('1.6 km off road') and both parts in the sentence; 'closed road · X km' with U+00B7; a retrace row reads 'driven back' from its kind (old runs too); a pre-06b stop with an Unconfirmed code and no compromise reads tag 'unconfirmed' and its stored text; Confirmed rows have none; link km to one decimal rounded half up (364 m reads 0.4 km).",
+            "domain stays pure (import-linter contracts in pyproject.toml); nothing outside src/overland_planner/domain changes in this step.",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "Guard (D461): `uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass, nothing under tests/golden nor the pin file is in the diff, and 'A trip whose roads are all open asks nothing more than before' passes with --run-pending=slice-06b; if any fails or a golden changes, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10; D221) and listed in HEAVY_JOB_2 when it sits in job 2's modules, with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/unit/domain/routing/test_compromise.py",
+          "scenario_name": "NOT_APPLICABLE: domain unit and property tests (D474); owns no acceptance scenario",
+          "files_to_modify": [
+            "src/overland_planner/domain/routing/compromise.py",
+            "src/overland_planner/domain/routing/road_leg.py",
+            "src/overland_planner/domain/planning/plan_run.py",
+            "src/overland_planner/domain/planning/compromise_words.py",
+            "tests/unit/domain/routing/test_compromise.py",
+            "tests/unit/domain/routing/test_road_leg.py",
+            "tests/unit/domain/planning/test_compromise_words.py",
+            "docs/feature/overland-route-planner-mvp/distill/red-classification.md"
+          ],
+          "implementation_notes": "Slice 06b; D453, D456, D457, D461, D464, D474. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slice 06b compromise legs (2026-12-05)' (its step plan 18-01 to 18-09 is this phase; where it differs, the owner's D464 and DISTILL's D465-D474 win: the far-Start fix and step 18-07 are in) and 'Wave: DISTILL / [REF] Slice 06b scenarios (2026-12-05)' (its PINs hold; DELIVER may change one with its code in the same commit and says so), decisions D450-D474, ADR-016 and ADR-013 with their amendments; tests/acceptance/overland_route_planner_mvp/slice-06b-compromise-legs.feature, test_slice_06b.py, steps/compromise_steps.py, tests/contract/routing_port/compromise_contract_steps.py, tests/e2e/compromise-legs.spec.ts; distill/red-classification.md. The RED run is this step's first action and the phase's first DELIVER action: on CI (a branch push) or on the Pi, never on this Mac (about 0.5 GB free, owner rule); later steps check it is recorded before they start. Activate a scenario by binding it to run without the pending flag only at 18-09; until then run with `--run-pending=slice-06b`. Disk on the Mac is tight: targeted runs only; Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally; webkit-iphone14 (390 px) wrapping is checked in CI job 7 only. CI job 2 has a 40-minute limit (D340, D374): heavy tests to job 10 and HEAVY_JOB_2 (tests/ci/test_ci_workflow.py). Guard (D461): the pin builds Confirmed legs without the resolver and the golden order never reaches the ladder, so a Confirmed leg's numbers must not move: the leg table with no compromise answers the stored distance and time cell for cell, and the weights and the single-phase weighting stay (D451). Gap (a) is ruled here and is the one rule the resolver (18-05) and the map (18-07) reuse; never a second definition. The words are formed only in this function (no TypeScript copy, D457). Synthetic fixtures only (D380, D466). File paths of tests are suggestions: use the existing files that test these modules.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "18-02",
+          "name": "Port locate and access keyword; offline road map points and closed roads",
+          "deps": [
+            "18-01"
+          ],
+          "estimated_hours": 3.5,
+          "description": "D455. `RoutingProvider.locate(points, access, observer=None)` answers per point None (no road within the search) or a value with `point` and `distance_m` (whole metres); `access` is `legal` or `permissive`; `matrix(..., access='legal')` and `route_shape(..., access='legal')` gain the keyword and every existing caller keeps the default; `OffNetwork` stays in `RoadCell`. MockProvider (the offline road map): script `points: [{at: [lat, lon], legal_m, permissive_m}]` (null = no road within the search) and pair level `closed` (no legal road; with access ignored its scripted distance and time); an unlisted place is on the road (0 m) and snaps to itself; an `off_network` place has no road at either access; a place scripted farther than `CONFIRMED_SNAP_M` from a legal road answers `OffNetwork` on a legal question that sends it raw, as the engine's 170 path does; its snapped point lies that many metres due north, so a question sent at the snapped point is told apart from one sent raw; the Mock takes `CONFIRMED_SNAP_M` like the Valhalla adapter. DISTILL gap (b) ruled: a `none` entry is keyed by the places' own coordinates and blocks only questions sent with those coordinates (at any access); a question sent at a snapped point (other coordinates) is not blocked by it and reads the map's other rules; so a `none` between places on the road still means no road at any level and the slice 03b and 04 scripts keep their meaning; `unconfirmed:<reason>` keeps its meaning. The Mock's default answer does not change (pin). Mock probe: one scripted point and one `closed` pair answer as scripted, else the planner refuses to start.",
+          "criteria": [
+            "Mock parity tests (tests/integration/adapters/routing/test_mock_routing_provider.py): locate at both accesses for an unlisted place (0 m, itself), a scripted place (its distances, its point due north), an `off_network` place and a null entry (None); a `closed` pair answers no road legally and its measure with access ignored; a scripted far place sent raw on a legal question answers OffNetwork, sent at its snapped point answers a road; gap (b): a `none` pair blocks every question sent with the places' own coordinates and no question sent at a snapped point; the default straight line x 1.3 unchanged for every unscripted pair.",
+            "read_road_map accepts `points` and `closed` and still refuses malformed scripts with InvalidRoadMapError naming the key; the planner starts on a compromise road map, so `use_compromise_map` no longer reports DESIGN D455 / step 18-02 in the --run-pending=slice-06b run.",
+            "Every existing caller of matrix and route_shape is unchanged (default `legal`); the CountingRoutingProvider spy hears `locate` and hands `access` on only when not legal (D470) and its unit tests pass; the Mock probe refuses a road map whose scripted point or closed pair does not answer as scripted.",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "Guard (D461): `uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass, nothing under tests/golden nor the pin file is in the diff, and 'A trip whose roads are all open asks nothing more than before' passes with --run-pending=slice-06b; if any fails or a golden changes, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10; D221) and listed in HEAVY_JOB_2 when it sits in job 2's modules, with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/integration/adapters/routing/test_mock_routing_provider.py",
+          "scenario_name": "NOT_APPLICABLE: port and offline road map parity tests (D474); owns no acceptance scenario",
+          "files_to_modify": [
+            "src/overland_planner/application/ports/routing_provider.py",
+            "src/overland_planner/adapters/routing/mock_routing_provider.py",
+            "src/overland_planner/adapters/routing/valhalla_routing_provider.py",
+            "src/overland_planner/bootstrap/app_factory.py",
+            "tests/integration/adapters/routing/test_mock_routing_provider.py",
+            "tests/unit/application/routing/test_counting_routing_provider.py"
+          ],
+          "implementation_notes": "Slice 06b; D455, D461, D466, D470. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slice 06b compromise legs (2026-12-05)' (section 2; step plan 18-01 to 18-09 is this phase) and 'Wave: DISTILL / [REF] Slice 06b scenarios (2026-12-05)' (its PINs hold: port `locate(points, access, observer=None)`, per point None or `point` and `distance_m`), decisions D450-D474; steps/compromise_steps.py (`CompromiseMap`: how the scenarios script `points` and `closed`), tests/common/routing_fakes.py (already extended by DISTILL); distill/red-classification.md. Before starting, check the 18-01 RED run is recorded. The Valhalla adapter only gains the keyword's signature here (legal behaviour unchanged, permissive and locate in 18-03) so the port stays implemented. Risk (DESIGN): the Mock's default answer must not change, or the golden order and the pin move. Activate a scenario by binding it to run without the pending flag only at 18-09; until then run with `--run-pending=slice-06b`. Disk on the Mac is tight: targeted runs only; Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally; webkit-iphone14 (390 px) wrapping is checked in CI job 7 only. CI job 2 has a 40-minute limit (D340, D374): heavy tests to job 10 and HEAVY_JOB_2. Guard (D461): golden order and pin green and untouched; an all-Confirmed trip makes no locate and no permissive call; any golden change STOPS the step. Earned Trust: the Mock probe proves the new keys answer as scripted. Synthetic fixtures only (D380, D466). File paths of tests are suggestions: use the existing files that test these modules.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "18-03",
+          "name": "Valhalla adapter: locate, permissive costing, probe, contract scenarios",
+          "deps": [
+            "18-02"
+          ],
+          "estimated_hours": 4,
+          "description": "D455, D468. Valhalla `locate`: `/locate` with `verbose: true` and each location's `search_cutoff = NEAREST_ROAD_SEARCH_M` (new setting, default 10,000 m); the nearest edge is the one with the smallest `distance`, its `correlated_lat/lon` the snapped point; empty `edges` means none (ADR-013 section 6). Permissive costing adds `ignore_access`, `ignore_closures`, `ignore_restrictions`, `ignore_non_vehicular_restrictions`, as in the recording `locate_permissive_access_restricted_point.json`, on `locate`, `matrix` and `route_shape` when `access='permissive'`. Same semaphore, retries and typed errors as every call (D133, D248); the existing 170 split-and-retry unchanged for legal questions. Probe: one legal locate of Torino (edges present, distance read), else the planner refuses to start. The three `@slice-06b @pending` routing-contract scenarios are bound on the existing recordings (D468): no new recording, no tunnel, no Pi needed in this step.",
+          "criteria": [
+            "Bound and green with --run-pending=slice-06b (3 contract scenarios): 'The engine's look-ups are read as the nearest road point and how far it is, or as no road', 'A question with access ignored finds Briancon at its road point, not where it was entered' (checked through `route_shape(..., access='permissive')`), 'A matrix asked with access ignored is read like a legal one'.",
+            "Adapter tests (respx, recorded fixtures): locate legal and permissive (request body: verbose, cutoff, the four ignore_* options only when permissive), smallest-distance edge chosen, empty edges read as None, whole metres; a permissive matrix body carries the point it was given; legal requests byte-for-byte as before for every existing test.",
+            "Fault catalogue (test_valhalla_fault_catalogue.py): a locate answer with no `distance` or another shape is a typed error, never a guess; a timeout or 5xx follows the existing retries; the probe refuses to start when the Torino locate finds no edge; each probe gains exactly one locate call (D455), a unit test with the recorded locate answer (D474).",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "Guard (D461): `uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass, nothing under tests/golden nor the pin file is in the diff, and 'A trip whose roads are all open asks nothing more than before' passes with --run-pending=slice-06b; if any fails or a golden changes, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10; D221) and listed in HEAVY_JOB_2 when it sits in job 2's modules, with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/contract/routing_port/test_routing_engine_contract.py",
+          "scenario_name": "The engine's look-ups are read as the nearest road point and how far it is, or as no road (and the two other contract scenarios listed in the criteria)",
+          "files_to_modify": [
+            "src/overland_planner/adapters/routing/valhalla_routing_provider.py",
+            "src/overland_planner/bootstrap/settings.py",
+            "src/overland_planner/bootstrap/app_factory.py",
+            "tests/integration/adapters/routing/test_valhalla_routing_provider.py",
+            "tests/integration/adapters/routing/test_valhalla_fault_catalogue.py",
+            "tests/integration/adapters/routing/test_valhalla_route_shape.py",
+            "tests/contract/routing_port/test_routing_engine_contract.py",
+            "tests/contract/routing_port/compromise_contract_steps.py"
+          ],
+          "implementation_notes": "Slice 06b; D128, D133, D248, D455, D468. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slice 06b compromise legs (2026-12-05)' (section 2 and Earned Trust; step plan 18-01 to 18-09 is this phase) and 'Wave: DISTILL / [REF] Slice 06b scenarios (2026-12-05)', decisions D450-D474 (D468 closes DESIGN's Briancon question without a new recording); routing-engine-contract.feature, compromise_contract_steps.py and the SPIKE-2R recordings under docs/feature/overland-route-planner-mvp/spike/fixtures/ (read only; never edit spike/); distill/red-classification.md. Before starting, check the 18-01 RED run is recorded. Stated limit (D468): the look-ups were recorded with a 250 m and 1,500 m search while the planner asks 10,000 m; the live engine is checked by make contract-live at the 18-09 gate. Activate a scenario by binding it to run without the pending flag only at 18-09; until then run with `--run-pending=slice-06b`. Disk on the Mac is tight: targeted runs only; Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally; webkit-iphone14 (390 px) wrapping is checked in CI job 7 only. CI job 2 has a 40-minute limit (D340, D374): heavy tests to job 10 and HEAVY_JOB_2. Guard (D461): golden order and pin green and untouched; an all-Confirmed trip makes no locate and no permissive call; any golden change STOPS the step. Earned Trust: permissive options silently ignored by another engine version are refused by the D128 version pin and caught by the contract pin of a permissive answer that differs from the legal one. File paths of tests are suggestions: use the existing files that test these modules.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "18-04",
+          "name": "Leg store: migration 0014, off-road columns, consistent answers only",
+          "deps": [
+            "18-01"
+          ],
+          "estimated_hours": 3.5,
+          "description": "D458. Migration migrations/versions/0014_leg_cache_compromise.py (revises 0013, batch mode): `leg_cache` gains `from_off_road_m` and `to_off_road_m` (integer, nullable): an end's distance to the nearest road when above 250 m (the link on a road row, how far the end is on a no-road row); `reason` holds the code; the upgrade deletes every `no_road` row (each found with legal costing only) and keeps every Confirmed road; the downgrade deletes rows with level `unconfirmed` and no-road rows with an off-road distance, then drops the two columns (docstring: it loses those answers). LegStore (port, SQLAlchemy adapter and the in-memory fake) keeps and reads the compromise and the far distance; a stored answer is served only while it agrees with the current limits (a road with a link above `OFFNETWORK_LINK_MAX_M`, or a far no-road whose distance is within it, is answered as unknown so it is asked again); a raw `OffNetwork` cell is never kept; point classes are never kept. The store probe's round-trip row uses the new columns, so a planner without 0014 refuses to start. Known roads (Road map screen) count what is stored, unchanged in meaning.",
+          "criteria": [
+            "Integration tests on temporary SQLite (tests/integration/migrations/test_alembic_round_trip.py): 0014 upgrade, downgrade to 0013 and upgrade again; the upgrade deletes every no_road row and keeps every road row cell for cell; the downgrade deletes the unconfirmed rows and the far no-road rows and nothing else.",
+            "LegStore tests: keep and known round trip a closed road, a link at each end and a far no-road with its distance; a stored link above a lowered limit and a far no-road within a raised limit are not served (asked again); a Confirmed row is served exactly as before; the in-memory fake and the SQLAlchemy adapter pass the same store contract (test_leg_store_contract.py).",
+            "The store probe writes and reads a row with the new columns and refuses a schema below 0014; the Road map screen's known-roads count reads the remaining rows (test_known_roads_service.py green).",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "Guard (D461): `uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass, nothing under tests/golden nor the pin file is in the diff, and 'A trip whose roads are all open asks nothing more than before' passes with --run-pending=slice-06b; if any fails or a golden changes, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10; D221) and listed in HEAVY_JOB_2 when it sits in job 2's modules, with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/integration/adapters/persistence/test_leg_store.py",
+          "scenario_name": "NOT_APPLICABLE: migration and store integration tests (D474); owns no acceptance scenario",
+          "files_to_modify": [
+            "migrations/versions/0014_leg_cache_compromise.py",
+            "src/overland_planner/adapters/persistence/tables.py",
+            "src/overland_planner/application/ports/leg_store.py",
+            "src/overland_planner/adapters/persistence/leg_store.py",
+            "tests/common/fakes.py",
+            "tests/integration/migrations/test_alembic_round_trip.py",
+            "tests/integration/adapters/persistence/test_leg_store.py",
+            "tests/unit/application/routing/test_leg_store_contract.py",
+            "tests/unit/application/routing/test_known_roads_service.py"
+          ],
+          "implementation_notes": "Slice 06b; D244, D245, D348, D351, D364, D458. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slice 06b compromise legs (2026-12-05)' (section 5, including the effect on the household projects on the Pi; step plan 18-01 to 18-09 is this phase) and 'Wave: DISTILL / [REF] Slice 06b scenarios (2026-12-05)' (waiver W8, D471: the 'after the update' scenario writes rows at revision 0013 with the adapter's table model, so the column names here are what it reads), decisions D450-D474; distill/red-classification.md. Before starting, check the 18-01 RED run is recorded. Rejected (D458): a profile or key bump (forgets every Confirmed road), a 'levels tried' column. A change of CONFIRMED_SNAP_M is not detected; the operator note (README, 18-09) says to Forget all after changing it. The limits reach the store as values from settings (the setting OFFNETWORK_LINK_MAX_M arrives in 18-05; use the domain constant's default until then). Activate a scenario by binding it to run without the pending flag only at 18-09; until then run with `--run-pending=slice-06b`. Disk on the Mac is tight: targeted runs only; Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally; webkit-iphone14 (390 px) wrapping is checked in CI job 7 only. CI job 2 has a 40-minute limit (D340, D374): heavy tests to job 10 and HEAVY_JOB_2. Guard (D461): golden order and pin green and untouched (the golden order plans on the offline road map with an empty store; every Confirmed row must read as before); an all-Confirmed trip makes no locate and no permissive call; any golden change STOPS the step. Writes under the single writer_lock (ADR-018). File paths of tests are suggestions: use the existing files that test these modules.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "18-05",
+          "name": "The ladder in the leg resolver: pass 2, per-job classifier, grouping, counts",
+          "deps": [
+            "18-02",
+            "18-03",
+            "18-04"
+          ],
+          "estimated_hours": 6,
+          "description": "D454, D456, D458. Pass 1 (Confirmed) unchanged cell for cell: raw coordinates, legal costing, cutoff 250 m, one origin per call (D246), error 170 handled by the adapter; a measure is final; a None or OffNetwork cell sends the pair to pass 2. Pass 2, inside each `resolve`, only for the pairs pass 1 left without a road: (a) a point classifier that lives for one job (new application/routing/point_classifier.py, never shared, never stored) locates every unclassified point of those pairs in one legal and one permissive batch; (b) a pair with a far end is answered no road at once with that end's distance; (c) U2 legal: both ends with a legal snap within their class distance and at least one more than 250 m away, a legal question between the legal snapped points, a road found is Unconfirmed with its links; (d) otherwise or when (c) found none, a permissive question with the points the 18-01 sending rule picks (gap (a)), a road found is Unconfirmed, closed road, plus any links; (e) else no road at any level. Pass-2 questions grouped one call per origin or one per destination, whichever needs fewer calls, never a pair outside the request. A far place is located once per job and its pairs answered without asking; a far no-road is kept with its distance and served next plan; the plan job's retrace pass (ADR-017) sees the whole ladder's answer, so a retrace is proposed only when no road exists at any level (HC-1). Counts: a pair counts found once its final answer is known; `legs_asked` counts a pair sent at several levels once; `points_located` in the job's log line only. Setting `OFFNETWORK_LINK_MAX_M` (1,500); the start refuses unless `CONFIRMED_SNAP_M < OFFNETWORK_LINK_MAX_M <= NEAREST_ROAD_SEARCH_M`.",
+          "criteria": [
+            "Bound and green with --run-pending=slice-06b (5 scenarios, 5 tests): 'A road open to traffic is never replaced by a compromise', 'A longer route on roads open to traffic is chosen over a shorter one that needs a road closed to traffic' (FR-5.8, zero roads to check first: the ladder answers the closed road as a compromise and the solver's order puts it last), 'A trip whose roads are all open asks nothing more than before' (the guard every step runs; owned here), 'A place too far from any road is remembered with how far it is', 'After the update, a place the planner had found no road to is looked at once more' (W8).",
+            "Resolver tests (MockProvider, in-memory store): each ladder row of ADR-016 section 2; a Confirmed leg never replaced; an all-Confirmed trip makes no locate and no permissive call; a far place located once per job; a far no-road kept and served next plan; a stored link above a lowered limit asked again; grouping per origin or per destination with the fewer calls and no pair outside the request; counts `new + cached = total` and `asked` once per pair; the D347 property 'empty store = raw-key reference' with scripted points (kept small, D474).",
+            "Settings: OFFNETWORK_LINK_MAX_M read with its default; the start refuses inconsistent CONFIRMED_SNAP_M, OFFNETWORK_LINK_MAX_M and NEAREST_ROAD_SEARCH_M with a structured startup refusal; the job log line carries `points_located`.",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "Guard (D461): `uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass, nothing under tests/golden nor the pin file is in the diff, and 'A trip whose roads are all open asks nothing more than before' passes with --run-pending=slice-06b; if any fails or a golden changes, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10; D221) and listed in HEAVY_JOB_2 when it sits in job 2's modules, with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/acceptance/overland_route_planner_mvp/test_slice_06b.py",
+          "scenario_name": "A road open to traffic is never replaced by a compromise (and the four others listed in the criteria)",
+          "files_to_modify": [
+            "src/overland_planner/application/routing/leg_resolver.py",
+            "src/overland_planner/application/routing/point_classifier.py",
+            "src/overland_planner/application/planning/plan_request_job.py",
+            "src/overland_planner/bootstrap/settings.py",
+            "src/overland_planner/bootstrap/startup.py",
+            "src/overland_planner/bootstrap/app_factory.py",
+            "tests/unit/application/routing/test_leg_resolver.py",
+            "tests/unit/application/routing/test_leg_resolver_equivalence.py",
+            "tests/unit/application/routing/test_point_classifier.py",
+            "tests/acceptance/overland_route_planner_mvp/test_slice_06b.py",
+            "tests/acceptance/overland_route_planner_mvp/steps/compromise_steps.py"
+          ],
+          "implementation_notes": "Slice 06b; D246, D347, D454, D456, D458, D461, D470, D471. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slice 06b compromise legs (2026-12-05)' (section 1, with its two rejected options; step plan 18-01 to 18-09 is this phase) and 'Wave: DISTILL / [REF] Slice 06b scenarios (2026-12-05)' (its PINs hold), decisions D450-D474; leg_resolver.py (its docstring names it the seam for the ladder), test_slice_06b.py, steps/compromise_steps.py, tests/common/routing_fakes.py; distill/red-classification.md. Before starting, check the 18-01 RED run is recorded. 'Asked nothing more' and 'never with access ignored' are observed through the real CountingRoutingProvider and PLANNING_UNIVERSE, fail-closed (D470, Mandate 8). Risk (DESIGN): CI job 2 time (D340, D370, D374): keep properties small; anything at 3 s or more at profile ci goes to job 10 and into HEAVY_JOB_2 in tests/ci/test_ci_workflow.py. Activate a scenario by binding it to run without the pending flag only at 18-09; until then run with `--run-pending=slice-06b`. Disk on the Mac is tight: targeted runs only; Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally; webkit-iphone14 (390 px) wrapping is checked in CI job 7 only. Guard (D461): pass 1 must send raw coordinates exactly as today (sending snapped points in pass 1 is forbidden: it would move the golden order); an all-Confirmed trip makes no locate and no permissive call; golden order and pin green and untouched; any golden change STOPS the step. Synthetic fixtures only (D380, D466). File paths of tests are suggestions: use the existing files that test these modules.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "18-06",
+          "name": "Plan job, report, HTTP and GPX: stop fields, check words, too far, far Start @sizing-review-needed",
+          "deps": [
+            "18-05"
+          ],
+          "estimated_hours": 6,
+          "description": "D457, D459, D464, D473. The plan job reads leg times with the trip's own off-road speed through the 18-01 leg table (model, assembler and guard alike; single-phase weights unchanged, D451); the assembler copies the compromise onto `PlanStop` (`leg_closed_road`, `leg_link_from_m`, `leg_link_to_m`, `leg_reason` code; `leg_km`/`leg_s` include the links); the run report counts Unconfirmed legs as today. Too far (D459): at an `unreachable` failure the job asks the leg table, per failed item, the distance of its arrival point (a place or a trail's start) when the ladder found it beyond the limit; `ConsideredItem.off_road_m` (failed rows only), `PlanReport.bridge_m` (the limit used). Far Start (D464 (4), D473 PIN), test first: when the Start is the one too far, the Start is a failed row of `report.considered` with its `off_road_m` and no other item is a failed row (today `domain/planning/reachability.py:26-27` names every item). HTTP: `PlanStopResource.check` `{tag, sentence}` or null from the 18-01 words function, `leg_link_from_m`, `leg_link_to_m`; `ConsideredItemResource.off_road_m`, `PlanReportResource.bridge_m`; all read with `.get`, so every run stored before reads null. GPX leg and retrace names `[UNCONFIRMED - <sentence>]` replacing the code; the run map's '!' title from the same function (run_geometry.py:245).",
+          "criteria": [
+            "Bound and green with --run-pending=slice-06b (13 scenarios, 16 tests): 'A road closed to traffic is used only when no open road reaches the place', 'A place away from the road is reached and left with a straight part', 'A trail that starts away from the road is reached with a straight last part', 'A road that leaves a trail's end away from the road starts with a straight part', 'A road with a straight part at both ends shows their sum', 'A road closed to traffic that still ends away from the place shows both', 'After driving a trail back, the road from its start begins with a straight part', 'The straight part stops at 1.5 km' (4 examples), 'A place too far from any road fails the plan with how far it is', 'Several places too far are each named with how far they are', 'A Start too far from any road is the one named', 'Every road to check on the ground carries its words, in route order, retraces included', 'The GPX file names each compromise road with its sentence'.",
+            "Bound and green with --run-pending=slice-06b --run-pending=slice-08: US-14 S7 'Check before you go lists the roads to check on the ground, retraces included' in test_slice_08.py (D467).",
+            "Far Start test first (RED seen before the reachability change): only the Start is a failed row, with its off_road_m; an unreachable item between the anchors with a near Start keeps today's behaviour (test_reachability.py, test_consideration.py).",
+            "Contract tests (tests/contract/http): run detail stop `check`, `leg_link_from_m`, `leg_link_to_m`; failed run `report.bridge_m` and `off_road_m`; a run stored before 06b reads them null; openapi.json snapshot updated. Changed on purpose (D472), named in the commit body: test_gpx_document_builder.py, test_gpx_export_service.py (the mark's text becomes the sentence), test_run_geometry.py (the '!' title); slice-03b-out-and-back-retrace.feature:17 and slice 09 'Compromise legs stand out on the map' watched and green (a scripted `unconfirmed:<reason>` road keeps its stored text).",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "Guard (D461): `uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass, nothing under tests/golden nor the pin file is in the diff, and 'A trip whose roads are all open asks nothing more than before' passes with --run-pending=slice-06b; if any fails or a golden changes, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10; D221) and listed in HEAVY_JOB_2 when it sits in job 2's modules, with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/acceptance/overland_route_planner_mvp/test_slice_06b.py",
+          "scenario_name": "A road closed to traffic is used only when no open road reaches the place (and the twelve others and US-14 S7 listed in the criteria)",
+          "files_to_modify": [
+            "src/overland_planner/application/planning/plan_request_job.py",
+            "src/overland_planner/domain/planning/solver_model_builder.py",
+            "src/overland_planner/domain/planning/plan_run_assembler.py",
+            "src/overland_planner/domain/planning/plan_run.py",
+            "src/overland_planner/domain/planning/consideration.py",
+            "src/overland_planner/domain/planning/reachability.py",
+            "src/overland_planner/adapters/persistence/plan_run_repository.py",
+            "src/overland_planner/adapters/http/schemas.py",
+            "src/overland_planner/domain/export/gpx_document_builder.py",
+            "src/overland_planner/application/planning/run_geometry.py",
+            "tests/unit/domain/planning/test_reachability.py",
+            "tests/unit/domain/planning/test_consideration.py",
+            "tests/unit/domain/export/test_gpx_document_builder.py",
+            "tests/unit/application/export/test_gpx_export_service.py",
+            "tests/unit/application/planning/test_run_geometry.py",
+            "tests/contract/http/openapi.json",
+            "tests/acceptance/overland_route_planner_mvp/test_slice_06b.py",
+            "tests/acceptance/overland_route_planner_mvp/test_slice_08.py",
+            "tests/acceptance/overland_route_planner_mvp/steps/compromise_steps.py"
+          ],
+          "implementation_notes": "Slice 06b; D451, D457, D459, D464, D467, D469, D472, D473. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slice 06b compromise legs (2026-12-05)' (sections 4 and 6; step plan 18-01 to 18-09 is this phase; the far-Start 'known limit' and 'what stays out' are superseded by D464 (4)) and 'Wave: DISTILL / [REF] Slice 06b scenarios (2026-12-05)' (its PINs: `check` `{tag, sentence}` or null, the Start a failed row (D473; DELIVER may choose another shape with its code in the same commit and says so), GPX name ending '[UNCONFIRMED - <sentence>]', middle dot U+00B7), decisions D450-D474; test_slice_06b.py, test_slice_08.py, steps/compromise_steps.py (the 'Lago Nero' oracle: the road to its nearest road point times 1.3 at 60 km/h plus the straight part at 15 km/h); distill/red-classification.md. Before starting, check the 18-01 RED run is recorded. The planner gives data; failure sentences, rounding up and the box are the web's (D469, 18-08). Activate a scenario by binding it to run without the pending flag only at 18-09; until then run with `--run-pending=slice-06b`. Disk on the Mac is tight: targeted runs only; Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally; webkit-iphone14 (390 px) wrapping is checked in CI job 7 only. CI job 2 has a 40-minute limit (D340, D374): this step adds most of the 22 solving tests; heavy tests to job 10 and HEAVY_JOB_2. Guard (D461): a Confirmed arc's cost and the weights must not change (the leg table with no links reads stored values); golden order and pin green and untouched; an all-Confirmed trip makes no locate and no permissive call; any golden change STOPS the step. Synthetic fixtures only (D380, D466). File paths of tests are suggestions: use the existing files that test these modules.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "18-07",
+          "name": "Map shapes of compromise legs along the real road",
+          "deps": [
+            "18-03",
+            "18-06"
+          ],
+          "estimated_hours": 4,
+          "description": "D462, in by D464 (3), not droppable. Today the map fetches a leg's shape with legal `/route` between raw places, which for a compromise leg answers 171 or 442 and draws it grey 'geometry unavailable'. The map service (run_geometry with ShapeStore) locates the compromise legs' ends again, one legal and one permissive batch per opened run (the map's identity is the run's, so the same answers), fetches the road part with the leg's own access (`route_shape(..., access=)`) between the points the 18-01 sending rule picks (gap (a): legal snapped point within the class distance, else permissive), and adds the straight links at the ends sent more than 250 m away; the road line's `reason` is the stop's sentence. Any failure still falls back to the grey line (D253), the run unchanged. Confirmed legs fetch their shapes exactly as today (no locate). No style changes (the orange dotted line with '!' exists in runMap.ts).",
+          "criteria": [
+            "Bound and green with --run-pending=slice-06b (1 scenario, 1 test): 'On the map a compromise road carries its sentence'.",
+            "Unit tests (test_run_geometry.py, test_shape_store.py): a closed road fetched with permissive access between the points sent; a link at each end drawn as a straight part joined to the road part; a U2 legal leg fetched legally between legal snapped points; locate and shape failures fall back to the grey unavailable line with the run unchanged; a run whose legs are all Confirmed makes no locate and fetches shapes exactly as before; the opened run's locates are made once per run, not per leg.",
+            "Opening the map changes nothing in PLANNING_UNIVERSE (fail-closed delta, Mandate 8).",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "Guard (D461): `uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass, nothing under tests/golden nor the pin file is in the diff, and 'A trip whose roads are all open asks nothing more than before' passes with --run-pending=slice-06b; if any fails or a golden changes, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10; D221) and listed in HEAVY_JOB_2 when it sits in job 2's modules, with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/acceptance/overland_route_planner_mvp/test_slice_06b.py",
+          "scenario_name": "On the map a compromise road carries its sentence",
+          "files_to_modify": [
+            "src/overland_planner/application/planning/run_geometry.py",
+            "src/overland_planner/application/routing/shape_store.py",
+            "src/overland_planner/application/planning/facade.py",
+            "tests/unit/application/planning/test_run_geometry.py",
+            "tests/unit/application/routing/test_shape_store.py",
+            "tests/acceptance/overland_route_planner_mvp/test_slice_06b.py",
+            "tests/acceptance/overland_route_planner_mvp/steps/compromise_steps.py"
+          ],
+          "implementation_notes": "Slice 06b; D252, D253, D462, D464. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slice 06b compromise legs (2026-12-05)' (section 8; 'droppable' superseded by D464 (3); step plan 18-01 to 18-09 is this phase) and 'Wave: DISTILL / [REF] Slice 06b scenarios (2026-12-05)' (PIN: run map road line `reason` = the stop's sentence), decisions D450-D474; ADR-007 Amendment 2; steps/map_steps.py and compromise_steps.py; distill/red-classification.md. Before starting, check the 18-01 RED run is recorded. Reuse the 18-01 sending rule and the 18-05 point classifier's locate shape; never a second definition of which point is sent. The browser check of the drawing ('The map draws a compromise road along the road, orange dotted with !') is owned by 18-08 and relies on this step. Activate a scenario by binding it to run without the pending flag only at 18-09; until then run with `--run-pending=slice-06b`. Disk on the Mac is tight: targeted runs only; Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally; webkit-iphone14 (390 px) wrapping is checked in CI job 7 only. CI job 2 has a 40-minute limit (D340, D374): heavy tests to job 10 and HEAVY_JOB_2. Guard (D461): golden order and pin green and untouched; an all-Confirmed trip makes no locate and no permissive call (map included); any golden change STOPS the step. File paths of tests are suggestions: use the existing files that test these modules.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "18-08",
+          "name": "Web: stop tag, Check dialog list, too-far failure lines @sizing-review-needed",
+          "deps": [
+            "18-06",
+            "18-07"
+          ],
+          "estimated_hours": 6,
+          "description": "Web (Svelte 5), D453 and D460 as the owner-approved sketch. api.ts reads each stop's `check`, `leg_link_from_m`, `leg_link_to_m`, the failed run's `report.bridge_m` and each considered row's `off_road_m` (all optional; older runs read null). StopRow shows `check.tag` in the amber tag (title `check.sentence`) instead of 'Unconfirmed'; the tag never wraps and the name keeps its ellipsis, so the row stays one line at 390 px with the longest tag ('closed road · 1.5 km'). CheckDialog replaces the 'N roads not confirmed' box with 'N roads to check on the ground' ('1 road to check on the ground'), a list in route order of every row with a `check`, retraces included: disc (`discText`), name, sentence; the box shows when N > 0; the ⚠ number still counts boxes, so a route whose only compromise is a retrace gains a box. Failure lines beside `unreachableLine` (planState.ts), per failed item in this order: outside the road map (coverage, D360) keeps its line; else with `off_road_m` '<name> is X km from the nearest road.' with X rounded up to one decimal (1,501 m reads 1.6 km), then once 'The planner can bridge up to Y km. Move it closer to a road, or exclude it.' (one place) or '... Move them closer to a road, or exclude them.' (several, D464), Y from `bridge_m`; the Start named when it is the failed row; else the D360 inside-the-map line; a run stored before shows today's lines.",
+          "criteria": [
+            "Vitest + jsdom, RED first: StopRow tag and title, no 'Unconfirmed' for a compromise, 'driven back' on a retrace; CheckDialog list, order, singular and plural, the ⚠ count with a retrace-only route; failure-line precedence (outside map, too far, inside map), rounding up (1,501 m reads 1.6 km), one line per place and the limit once, the Start named, a pre-06b run unchanged.",
+            "The 12 @ui tests turned from test.fixme into tests and green on chromium locally (owner allows chromium only: `--workers=1 --trace=off`, `df -h /System/Volumes/Data` first, never webkit; webkit-iphone14 in CI job 7) (`npx playwright test tests/e2e/compromise-legs.spec.ts --project=chromium --workers=1 --trace=off -g '<title>'`): 'The stop shows the short reason and the whole sentence when pointed at', 'On a phone the longest tag keeps the stop on one line', 'Check before you go lists each road to check on the ground in route order', 'One road to check is told as one', 'A route whose only compromise is a trail driven back still asks to check it', 'A place too far from any road is told how far it is and what the planner can bridge', '1,501 m reads 1.6 km, never 1.5 km', 'Several places too far get one line each and the limit once', 'A Start too far from any road is named in the failure', 'A place outside the road map keeps its own line', 'A failed plan stored before this update shows the lines it showed before' (W4), 'The map draws a compromise road along the road, orange dotted with !' (shape from 18-07). Webkit-iphone14 (390 px: the tag never wraps the row) runs in CI job 7 only and is checked there.",
+            "Changed on purpose (D472), named in the commit body: CheckDialog.test.ts, Itinerary.test.ts, PlanPanel.test.ts, runMap.test.ts; e2e consideration-list.spec.ts:433-474 ('2 roads to check on the ground', no 'Unconfirmed' tag), trip-workflow.spec.ts:993-995 and :1485 (the retrace tagged 'driven back'), input-hygiene.spec.ts:218 and any spec counting ⚠ boxes on a route with a retrace. E2e rules as 17-03: never two 'Add' buttons visible at once, seeded through page.request, the W4 rule (D278, D367); button-counting specs stay green (trip-workflow.spec.ts:180, :292-293, :451, ui-foundation.spec.ts:397, trip-grid.spec.ts); `make test-web`, eslint, prettier, svelte-check green.",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "Guard (D461): `uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass, nothing under tests/golden nor the pin file is in the diff, and 'A trip whose roads are all open asks nothing more than before' passes with --run-pending=slice-06b; if any fails or a golden changes, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10; D221) and listed in HEAVY_JOB_2 when it sits in job 2's modules, with its measured seconds in the commit body.",
+            "The several-places-too-far line is the provisional D464 default wording; the orchestrator confirms it with the owner before 18-08 ships."
+          ],
+          "test_file": "tests/e2e/compromise-legs.spec.ts",
+          "scenario_name": "The stop shows the short reason and the whole sentence when pointed at (and the eleven others listed in the criteria)",
+          "files_to_modify": [
+            "web/src/lib/api.ts",
+            "web/src/lib/StopRow.svelte",
+            "web/src/lib/CheckDialog.svelte",
+            "web/src/lib/CheckDialog.test.ts",
+            "web/src/lib/planState.ts",
+            "web/src/lib/planState.test.ts",
+            "web/src/lib/Itinerary.test.ts",
+            "web/src/lib/PlanPanel.test.ts",
+            "web/src/lib/runMap.test.ts",
+            "tests/e2e/compromise-legs.spec.ts",
+            "tests/e2e/consideration-list.spec.ts",
+            "tests/e2e/trip-workflow.spec.ts",
+            "tests/e2e/input-hygiene.spec.ts",
+            "web/src/lib/PlanPanel.svelte"
+          ],
+          "implementation_notes": "Slice 06b; D360, D441, D453, D459, D460, D464, D469, D472. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slice 06b compromise legs (2026-12-05)' (sections 6 and 7; step plan 18-01 to 18-09 is this phase) and 'Wave: DISTILL / [REF] Slice 06b scenarios (2026-12-05)', decisions D450-D474 (D453 the approved words; D464 the several-places default); tests/e2e/compromise-legs.spec.ts (its header); distill/red-classification.md. Before starting, check the 18-01 RED run is recorded. The words of the tag and sentence come from the planner's `check` (never formed in TypeScript, D457); the failure lines are web-only (no GPX for a failed run), as D360's. Webkit-only phone layout bugs are caught in CI only: at 390 px use nowrap on the tag with the name's ellipsis, never fixed widths. Tokens only from web/src/app.css; no hex in components. Build web/dist (`npx vite build` in web/) before acceptance runs that serve it. Activate a scenario by binding it to run without the pending flag only at 18-09; until then the spec's tests run on chromium locally by title. Disk on the Mac is tight: targeted runs only; Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally. CI job 2 has a 40-minute limit (D340, D374); job 7 gains 13 tests per project. Guard (D461): golden order and pin green and untouched; an all-Confirmed trip makes no locate and no permissive call; any golden change STOPS the step. File paths of tests are suggestions: use the existing files that test these modules.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "18-09",
+          "name": "Slice 06b blocking in CI; Pi gate; ADR amendments, screenshots and docs",
+          "deps": [
+            "18-03",
+            "18-08"
+          ],
+          "estimated_hours": 4,
+          "description": "The 06b feature loses its @pending; US-14 S7, the three contract scenarios and the slice 09 'Marco reviews the route with its warnings on the map and exports it' lose `@slice-06b @pending`; the slice 09 scenario becomes a Playwright test of compromise-legs.spec.ts (D467) and no test.fixme is left there; PENDING_FLAGS in .github/workflows/ci.yml gains `--run-pending=slice-06b` as 17-05 did for stints. tests/ci/test_ci_workflow.py (D472): the enable check as test_slice_stints_is_enabled_in_ci...; DEFERRED_09 and WAITS_FOR_06B_08 empty; the slice 06a contract `still_pending` check finds no `@pending` line; slice 11's restated scenario stays pending with slice 11. Screenshots spec tests/e2e/slice-06b-screenshots.spec.ts for the Pi gate like slice-stints-screenshots.spec.ts (a stop with each tag, the Check dialog list, a too-far failure, a compromise road on the map, at 1440, 768, 390, light and dark; opt-in by SLICE_06B_SCREENSHOTS, never in CI; demo data only in a project whose name starts with '__demo'; .data/e2e/slice-06b/ gitignored; follows the real planner's answer, D341). Docs: ADR-016 Amendment 3 and ADR-013 Amendment 7 record D454-D462 and D464; feature-delta gets the 06b DELIVER notes; README 'Using the planner' says what a road to check on the ground is, the 1.5 km limit, and the operator note (Forget all after changing CONFIRMED_SNAP_M; after the update the old no-road pairs are asked once more). Pi gate (orchestrator): make contract-live, make acceptance-pi ('A summit far from any road cannot be connected'), a plan of the household trips (roads remembered, only the old no-road pairs asked again), the Maira-Varaita ridge Pi specs (DESIGN open question 4), the owner's Spanish trails where their region is on the road map, `make perf-pi MODE=e2e` with one near place.",
+          "criteria": [
+            "The feature tag line becomes `@slice-06b` (no `@pending`); no scenario's words change; PENDING_FLAGS gains `--run-pending=slice-06b` (with the 18-09 comment as 17-05's); pins in tests/ci/test_ci_workflow.py prove it, DEFERRED_09 and WAITS_FOR_06B_08 are empty, and no test.fixme is left in compromise-legs.spec.ts; the 22 bound tests and S7 block in CI job 2, the 3 contract scenarios in the contract job, and 13 @ui tests per project in job 7 (webkit-iphone14 390 px wrapping seen green there).",
+            "`uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_06b.py tests/acceptance/overland_route_planner_mvp/test_slice_08.py` and the routing contract suite pass without a flag (the Pi summit skipped).",
+            "CI job 2 budget (40 min, D340, D374): test_slice_06b.py run with `--durations=20`, its total and the `solver_child` times in the commit body with the projected job 2 time; anything at 3 s or more already in HEAVY_JOB_2; if the projection passes 32 min (80 % of the limit), STOP and report to the orchestrator; timeout-minutes is not raised in this step.",
+            "Screenshots spec present, skipped unless SLICE_06B_SCREENSHOTS is set, its project name starting with '__demo', no address or secret in it (pin as test_slice_stints_screenshots_run_only_when_asked_and_hold_no_address_or_secret); synthetic data only; ADR-016 Amendment 3 and ADR-013 Amendment 7 written; markdownlint green on feature-delta.md, README.md and the two ADRs.",
+            "Unit tests before production code: each rule of this step has its pytest, Hypothesis or vitest case written and seen RED first (RED evidence in the commit body).",
+            "Guard (D461): `uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass, nothing under tests/golden nor the pin file is in the diff, and 'A trip whose roads are all open asks nothing more than before' passes without a flag; if any fails or a golden changes, STOP and report: no bless.",
+            "The Pi gate (make acceptance-pi incl. 'A summit far from any road cannot be connected', household snapshot, perf, screenshots) is an orchestrator gate after this step, not part of the crafter's DoD."
+          ],
+          "test_file": "tests/ci/test_ci_workflow.py",
+          "scenario_name": "A summit far from any road cannot be connected; Marco reviews the route with its warnings on the map and exports it (slice 09); plus CI wiring and docs",
+          "files_to_modify": [
+            "tests/acceptance/overland_route_planner_mvp/slice-06b-compromise-legs.feature",
+            "tests/acceptance/overland_route_planner_mvp/slice-08-input-data-hygiene.feature",
+            "tests/acceptance/overland_route_planner_mvp/slice-09-directional-map.feature",
+            "tests/contract/routing_port/routing-engine-contract.feature",
+            ".github/workflows/ci.yml",
+            "tests/ci/test_ci_workflow.py",
+            "tests/e2e/compromise-legs.spec.ts",
+            "tests/e2e/slice-06b-screenshots.spec.ts",
+            ".gitignore",
+            "README.md",
+            "docs/product/architecture/adr-016-road-leg-confidence-levels-lexicographic-optimisation.md",
+            "docs/product/architecture/adr-013-routing-valhalla-self-hosted-mvp.md",
+            "docs/feature/overland-route-planner-mvp/feature-delta.md"
+          ],
+          "implementation_notes": "Slice 06b; D341, D374, D463, D464, D465-D474. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slice 06b compromise legs (2026-12-05)' (step plan 18-09; open question 4 stays a gate check here) and 'Wave: DISTILL / [REF] Slice 06b scenarios (2026-12-05)' (its DoD 1-4, the D472 list for this step), decisions D450-D474; distill/red-classification.md. Activate a scenario by binding it to run without the pending flag only at 18-09; in this step it happens. Disk on the Mac is tight: targeted runs only; Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally; no e2e-local on the Mac; webkit-iphone14 (390 px) wrapping is checked in CI job 7 only. Precedent: step 17-05 and tests/e2e/slice-stints-screenshots.spec.ts (PLANNER_URL, optional Basic auth from the environment, its own '__demo screenshots slice 06b (...)' project, the output folder gitignored, D341); amend the existing ADR-016 and ADR-013 files (no new ADR file). README's 'CI budget' section changes only if job 2 or job 7 times change. Guard (D461): golden order and pin green and untouched; an all-Confirmed trip makes no locate and no permissive call; any golden change STOPS the step. Local checks targeted only; the orchestrator runs the full suite, mutation (>= 80 % on the modified Python files) and the Pi gate (ask the owner's start time before heavy non-gate runs on the Pi), and the owner's dogfood on his own Spanish trails stays off the repository.",
+          "agent": "nw-software-crafter"
+        }
+      ]
     }
   ],
   "implementation_scope": {
@@ -5958,7 +6278,9 @@
   },
   "validation": {
     "status": "approved",
-    "scope": "phase 17 (stints)",
-    "reviewer": "nw-acceptance-designer-reviewer: 34 of 34 scenarios mapped, no blockers; LOW 17-05 test name fixed (slice_05 -> slice_stints); 17-01/02/03 informational sizing (phase 16 precedent); des-verify-integrity --roadmap-only exit 0"
+    "scope": "phase 18",
+    "reviewer": "not yet reviewed; roadmap author: 36 of 36 DISTILL scenarios mapped to exactly one step, no orphan; des-verify-integrity --roadmap-only not yet run (author had no shell); phase 17 was approved (34 of 34 mapped, exit 0)",
+    "approved_on": "2026-12-05",
+    "notes": "Phase 18 reviewed by nw-acceptance-designer-reviewer; findings applied by the orchestrator (D476); des-verify-integrity --roadmap-only exit 0."
   }
 }

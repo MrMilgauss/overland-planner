@@ -1,22 +1,15 @@
-"""pytest-bdd binding: scenarios of slices 06b, 10 and 11. All @pending: their step definitions and RED scaffolds
-are written when DELIVER reaches each slice (user decision 2026-11-02). Collected here so the Gherkin is parsed in
-every run.
+"""pytest-bdd binding: scenarios of slices 10 and 11. All @pending: their step definitions and RED scaffolds are written
+when DELIVER reaches each slice (user decision 2026-11-02). Collected here so the Gherkin is parsed in every run.
+
+Slice 06b is bound in test_slice_06b.py since its DISTILL (2026-12-05, D465); the slice 09 scenario that waited for it,
+"Marco reviews the route with its warnings on the map and exports it", is a browser scenario checked by
+tests/e2e/compromise-legs.spec.ts and is no longer bound here (D467).
 """
 
-from pytest_bdd import scenario, scenarios
+from pytest_bdd import scenarios
 
 for _feature in (
-    "slice-06b-compromise-legs.feature",
     "slice-10-run-diff-history.feature",
     "slice-11-device-ready-gpx.feature",
 ):
     scenarios(_feature)
-
-
-# Slice 09 is enabled in CI (step 10-06); this one waits for slice 06b and carries its own `@pending` (D256, D378).
-SLICE_09 = "slice-09-directional-map.feature"
-
-
-@scenario(SLICE_09, "Marco reviews the route with its warnings on the map and exports it")
-def test_marco_reviews_the_route_with_its_warnings_on_the_map_and_exports_it() -> None:
-    """Waits for slice 06b's Unconfirmed legs (D378)."""

@@ -65,14 +65,16 @@ Feature: Direction on the map, and POIs added with the Add dialog
     Then the planner refuses to start
     And the planner log names the part that failed and the reason
 
-  @US-15 @US-14 @US-18b @J-02 @ui @driving_adapter @slice-06b @pending
+  # D467 (slice 06b DISTILL, 2026-12-05): "Warnings" is now "Check before you go" (D441), in the owner's words (D453);
+  # a browser scenario, checked by tests/e2e/compromise-legs.spec.ts, no longer bound in pytest.
+  @US-15 @US-14 @US-18b @US-10b @J-02 @ui @driving_adapter @slice-06b @pending
   Scenario: Marco reviews the route with its warnings on the map and exports it
     Given Marco's project "Alpi Occidentali giugno 2027" with its 12 items is open in his desktop browser
-    And one trail entry is 1.2 km from the nearest road
-    And he has pressed Recalculate and opened the map
+    And one trail starts 1.2 km from the nearest road
+    And he has planned the route and opened the map
     When he presses "Export GPX"
     Then the browser shows the numbered route with arrows on every trail
-    And the Warnings section shows the Unconfirmed leg with "check on the ground"
+    And "Check before you go" lists the road to that trail with "The trail starts 1.2 km from the nearest road. The last part is a straight line."
     And a GPX file of the run is downloaded
 
   # ===================== US-16 Add a POI (J-01) =====================

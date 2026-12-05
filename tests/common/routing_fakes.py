@@ -12,12 +12,18 @@ as `ExternalPorts(routing_provider=...)`, around the real offline road map (`Moc
   map's identity under a running planner (D355).
 - `hold()` makes the next road-map call wait until `release()`, so a scenario can look at a plan in the middle of its
   look-up, or keep a plan "being made" (the routing engine is an external port: no waiver, unlike W1).
+- Slice 06b (DISTILL D470): the spy also hears the port's `locate(points, access, observer)` and the `access` keyword
+  of `matrix` and `route_shape` (DESIGN D455, `legal` by default); `located_since_mark()` is the points located since
+  the mark with the access asked, `asked_with_access_ignored_since_mark()` the legs asked with access ignored. The
+  `access` keyword is handed on only when it is not `legal`, so a road map built before 06b keeps answering every
+  question it can.
 """
 
 from __future__ import annotations
 
 import threading
 from collections.abc import Callable, Sequence
+from typing import Any
 
 from overland_planner.application.ports.probe import ProbeResult
 from overland_planner.application.ports.routing_provider import RoadCell, RoutingObserver, RoutingProvider
@@ -25,6 +31,7 @@ from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.routing.road_leg import RoadPair
 from overland_planner.domain.routing.road_shape import RoadShape
 
+LEGAL = "legal"  # DESIGN D455: the port's `access` is `legal` (the default) or `permissive`
 HOLD_LIMIT_S = 60.0  # a held call never outlives a scenario that forgot to release it
 
 
@@ -34,8 +41,12 @@ class CountingRoutingProvider:
         self._road_map: RoutingProvider | None = None
         self._asked: list[RoadPair] = []
         self._shapes: list[RoadPair] = []
+        self._located: list[tuple[Coordinate, str]] = []
+        self._permissive: list[RoadPair] = []
         self._mark = 0
         self._shape_mark = 0
+        self._located_mark = 0
+        self._permissive_mark = 0
         self._lock = threading.Lock()
         self._gate = threading.Event()
         self._gate.set()
@@ -68,26 +79,46 @@ class CountingRoutingProvider:
     def probe(self) -> ProbeResult:
         return self.road_map.probe()
 
-    def route_shape(self, origin: Coordinate, destination: Coordinate) -> RoadShape:
+    def route_shape(self, origin: Coordinate, destination: Coordinate, *, access: str = LEGAL) -> RoadShape:
         with self._lock:
             self._shapes.append((origin, destination))
-        return self.road_map.route_shape(origin, destination)
+        if access == LEGAL:
+            return self.road_map.route_shape(origin, destination)
+        return self.road_map.route_shape(origin, destination, access=access)  # type: ignore[call-arg]
 
     def matrix(
-        self, sources: Sequence[Coordinate], targets: Sequence[Coordinate], observer: RoutingObserver | None = None
+        self,
+        sources: Sequence[Coordinate],
+        targets: Sequence[Coordinate],
+        observer: RoutingObserver | None = None,
+        *,
+        access: str = LEGAL,
     ) -> Sequence[Sequence[RoadCell]]:
         if not self._gate.is_set():
             self._waiting.set()
             self._gate.wait(HOLD_LIMIT_S)
         with self._lock:
-            self._asked.extend((source, target) for source in sources for target in targets)
-        return self.road_map.matrix(sources, targets, observer)
+            pairs = [(source, target) for source in sources for target in targets]
+            self._asked.extend(pairs)
+            if access != LEGAL:
+                self._permissive.extend(pairs)
+        if access == LEGAL:
+            return self.road_map.matrix(sources, targets, observer)
+        return self.road_map.matrix(sources, targets, observer, access=access)  # type: ignore[call-arg]
+
+    def locate(self, points: Sequence[Coordinate], access: str, observer: RoutingObserver | None = None) -> Any:
+        """Slice 06b (DESIGN D455): the nearest road of each point, as the road map behind the spy answers it."""
+        with self._lock:
+            self._located.extend((point, access) for point in points)
+        return self.road_map.locate(points, access, observer)  # type: ignore[attr-defined]
 
     # --- what the scenario reads ----------------------------------------------------------------------
     def mark(self) -> None:
         with self._lock:
             self._mark = len(self._asked)
             self._shape_mark = len(self._shapes)
+            self._located_mark = len(self._located)
+            self._permissive_mark = len(self._permissive)
 
     def asked_since_mark(self) -> list[RoadPair]:
         with self._lock:
@@ -96,6 +127,14 @@ class CountingRoutingProvider:
     def shapes_since_mark(self) -> list[RoadPair]:
         with self._lock:
             return list(self._shapes[self._shape_mark :])
+
+    def located_since_mark(self) -> list[tuple[Coordinate, str]]:
+        with self._lock:
+            return list(self._located[self._located_mark :])
+
+    def asked_with_access_ignored_since_mark(self) -> list[RoadPair]:
+        with self._lock:
+            return list(self._permissive[self._permissive_mark :])
 
     def hold(self) -> None:
         self._waiting.clear()

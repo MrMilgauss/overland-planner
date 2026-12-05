@@ -79,11 +79,14 @@ Feature: A device-ready GPX that says what to trust
     Then he sees "Road shapes could not be fetched from the routing engine - export not possible right now. Try again later."
     And no file is downloaded
 
+  # D467 (slice 06b DISTILL): the mark restated in the owner's words (D453, D457), and the Given names the compromise
+  # leg of slice 06b that the mark explains (a trail start 1.2 km from the road), not a scripted "unconfirmed:<reason>"
+  # road. Slice 11's DISTILL binds the Given (pending until then; slice 09's own Given in map_steps.py is unchanged).
   @US-18b @J-04 @FR-5.8 @edge
   Scenario: Unconfirmed legs and retraces are marked in the file
-    Given a plan run of "Alpi Occidentali giugno 2027" has an Unconfirmed leg to "Strada dell'Assietta" and a retrace of "Colle del Sommeiller"
+    Given a plan run of "Alpi Occidentali giugno 2027" reaches "Strada dell'Assietta", whose start is 1.2 km from the nearest road, and has a retrace of "Colle del Sommeiller"
     When Marco exports that run as GPX
-    Then the Unconfirmed leg's name ends with "[UNCONFIRMED - entry is 1.2 km from the nearest road - check on the ground]"
+    Then the name of the road to "Strada dell'Assietta" ends with "[UNCONFIRMED - The trail starts 1.2 km from the nearest road. The last part is a straight line.]"
     And the retrace is written as its own leg whose name is marked UNCONFIRMED
     And the export is not blocked
 
