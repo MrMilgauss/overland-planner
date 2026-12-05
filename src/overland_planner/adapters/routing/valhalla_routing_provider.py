@@ -45,12 +45,14 @@ from overland_planner.application.ports.routing_provider import (
     RoutingProviderError,
 )
 from overland_planner.domain.catalog.coordinate import Coordinate
+from overland_planner.domain.routing.compromise import Access, Snap
 from overland_planner.domain.routing.polyline import decode_polyline6
 from overland_planner.domain.routing.road_leg import OffNetwork, RoadMeasure
 from overland_planner.domain.routing.road_shape import RoadShape
 
 PROFILE = "4x4.v1"
 COSTING = "auto"
+LEGAL: Access = "legal"
 COSTING_OPTIONS: dict[str, dict[str, Any]] = {
     "auto": {
         "use_tracks": 1.0,
@@ -154,8 +156,14 @@ class ValhallaRoutingProvider:
         return ProbeResult(outcome="ok")
 
     def matrix(
-        self, sources: Sequence[Coordinate], targets: Sequence[Coordinate], observer: RoutingObserver | None = None
+        self,
+        sources: Sequence[Coordinate],
+        targets: Sequence[Coordinate],
+        observer: RoutingObserver | None = None,
+        *,
+        access: Access = LEGAL,
     ) -> Sequence[Sequence[RoadCell]]:
+        _legal_only(access)
         step_sources = min(len(sources), self._max_pairs)
         step_targets = self._max_pairs // step_sources
         batches = [
@@ -170,7 +178,8 @@ class ValhallaRoutingProvider:
                     answers[row + offset][column : column + len(answered)] = answered
         return answers
 
-    def route_shape(self, origin: Coordinate, destination: Coordinate) -> RoadShape:
+    def route_shape(self, origin: Coordinate, destination: Coordinate, *, access: Access = LEGAL) -> RoadShape:
+        _legal_only(access)
         if origin == destination:
             return RoadShape.straight_line(origin, destination)
         answer = self._call(
@@ -197,6 +206,12 @@ class ValhallaRoutingProvider:
         if len(points) < _TWO_POINTS:  # an empty or one-point shape is no road to draw
             return RoadShape.straight_line(origin, destination, available=False)
         return RoadShape(points, available=True)
+
+    def locate(
+        self, points: Sequence[Coordinate], access: Access, observer: RoutingObserver | None = None
+    ) -> Sequence[Snap | None]:
+        """The engine's `/locate` arrives with step 18-03 (D455); nothing asks it before then."""
+        raise NotImplementedError("locating points on the routing engine arrives with step 18-03 (D455)")
 
     def _read_identity(self) -> str:
         found, tileset = self._read_status(retry=True)
@@ -415,3 +430,9 @@ def _degraded(reason: str) -> ProbeResult:
 
 def _positive(measure: Any) -> bool:
     return isinstance(measure, int | float) and measure > 0
+
+
+def _legal_only(access: Access) -> None:
+    """Questions with access ignored arrive with step 18-03 (D455); until then the engine is asked legally only."""
+    if access != LEGAL:
+        raise NotImplementedError("questions with access ignored arrive with step 18-03 (D455)")

@@ -615,3 +615,184 @@ def test_arming_faults_counts_from_then_on_and_none_ends_them(tmp_path: Path) ->
 def test_a_malformed_fault_plan_is_an_invalid_road_map(tmp_path: Path, faults: str) -> None:
     with pytest.raises(InvalidRoadMapError, match="faults"):
         read_road_map(_write(tmp_path, "bad.yaml", f"pairs: []\n{faults}\n"))
+
+
+# ------------------------------------------------ how far places lie from the road, roads closed to traffic (06b, D455)
+CONFIRMED_SNAP_M = 250  # the default of the setting, as the Valhalla adapter takes it
+LAGO = Coordinate(45.03, 7.69)  # a synthetic place, scripted off the road below
+COMPROMISE_MAP = f"""pairs:
+  - {{from: [45.0703, 7.6869], to: [45.1383, 7.05], distance_m: 70000, duration_s: 4200, level: closed}}
+  - {{from: [45.1383, 7.05], to: [45.7372, 7.3206], level: none}}
+points:
+  - {{at: [{LAGO.latitude}, {LAGO.longitude}], legal_m: 900, permissive_m: 120}}
+off_network: [[44.6, 6.9]]
+"""
+distance_or_none = st.one_of(st.none(), st.integers(0, 10_000))
+
+
+def _compromise_map(folder: Path, text: str = COMPROMISE_MAP) -> MockRoutingProvider:
+    return MockRoutingProvider(script=read_road_map(_write(folder, "compromise.yaml", text)))
+
+
+def _due_north_m(origin: Coordinate, point: Coordinate) -> tuple[float, float]:
+    """How far north of `origin` the point lies (negative when south) and how far east, both in metres."""
+    north = Coordinate(point.latitude, origin.longitude)
+    return origin.great_circle_distance_m(north), north.great_circle_distance_m(point)
+
+
+@given(place=st.sampled_from([TORINO, SUSA, AOSTA]), legal_m=distance_or_none, permissive_m=distance_or_none)
+def test_a_place_is_located_at_each_access_as_scripted_due_north_by_its_distance_and_an_unlisted_one_on_itself(
+    place: Coordinate, legal_m: int | None, permissive_m: int | None
+) -> None:
+    entry = {"at": [place.latitude, place.longitude], "legal_m": legal_m, "permissive_m": permissive_m}
+    text = yaml.safe_dump({"pairs": [], "points": [entry], "off_network": [[FAR.latitude, FAR.longitude]]})
+    with tempfile.TemporaryDirectory() as folder:
+        provider = _compromise_map(Path(folder), text)
+
+    for access, scripted in (("legal", legal_m), ("permissive", permissive_m)):
+        located, unlisted, off = provider.locate([place, PIAN_DELL_ALPE, FAR], access)
+        assert (unlisted.point, unlisted.distance_m) == (PIAN_DELL_ALPE, 0)
+        assert off is None
+        if scripted is None:
+            assert located is None
+            continue
+        assert located.distance_m == scripted
+        north_m, east_m = _due_north_m(place, located.point)
+        assert abs(north_m - scripted) <= 1 and east_m <= 0.1
+        assert located.point.latitude >= place.latitude
+
+
+def test_a_closed_pair_has_no_road_open_to_traffic_and_its_scripted_road_with_access_ignored(tmp_path: Path) -> None:
+    provider = _compromise_map(tmp_path)
+
+    legal = provider.matrix([TORINO], [SUSA, AOSTA])
+    ignored = provider.matrix([TORINO], [SUSA, AOSTA], access="permissive")
+
+    assert legal == [[None, RoadMeasure(*_default(TORINO, AOSTA))]]
+    assert ignored == [[RoadMeasure(70_000, 4_200), RoadMeasure(*_default(TORINO, AOSTA))]]
+    assert provider.matrix([SUSA], [TORINO], access="permissive") == MockRoutingProvider().matrix([SUSA], [TORINO])
+
+
+def _default(origin: Coordinate, destination: Coordinate) -> tuple[int, int]:
+    ((cell,),) = MockRoutingProvider().matrix([origin], [destination])
+    return cell.distance_m, cell.duration_s
+
+
+@pytest.mark.parametrize(("snap_m", "raw_is_off_network"), [(CONFIRMED_SNAP_M, True), (900, False)])
+def test_a_place_farther_than_the_snap_from_a_legal_road_is_off_the_network_sent_raw_and_on_a_road_at_its_point(
+    tmp_path: Path, snap_m: int, raw_is_off_network: bool
+) -> None:
+    provider = MockRoutingProvider(
+        script=read_road_map(_write(tmp_path, "c.yaml", COMPROMISE_MAP)), confirmed_snap_m=snap_m
+    )
+    (legal_point,) = provider.locate([LAGO], "legal")
+    (permissive_point,) = provider.locate([LAGO], "permissive")
+
+    ((raw,),) = provider.matrix([LAGO], [SUSA])
+    ((at_legal_point,),) = provider.matrix([legal_point.point], [SUSA])
+    ((raw_ignored,),) = provider.matrix([LAGO], [SUSA], access="permissive")
+    ((at_permissive_point,),) = provider.matrix([permissive_point.point], [SUSA], access="permissive")
+
+    assert raw == (OffNetwork(frozenset({LAGO})) if raw_is_off_network else RoadMeasure(*_default(LAGO, SUSA)))
+    assert at_legal_point == RoadMeasure(*_default(legal_point.point, SUSA))
+    assert raw_ignored == RoadMeasure(*_default(LAGO, SUSA))
+    assert at_permissive_point == RoadMeasure(*_default(permissive_point.point, SUSA))
+    assert len({raw_ignored, at_legal_point, at_permissive_point}) == 3  # each question told apart by its point
+
+
+def test_a_none_pair_blocks_every_question_sent_with_the_places_coordinates_and_none_sent_at_a_snapped_point(
+    tmp_path: Path,
+) -> None:  # DISTILL gap (b), ruled in step 18-02
+    susa = f"  - {{at: [{SUSA.latitude}, {SUSA.longitude}], legal_m: 200, permissive_m: 200}}\n"
+    text = COMPROMISE_MAP.replace("off_network:", susa + "off_network:")
+    provider = _compromise_map(tmp_path, text)
+    (snapped,) = provider.locate([SUSA], "legal")
+
+    own = [provider.matrix([SUSA], [AOSTA], access=access)[0][0] for access in ("legal", "permissive")]
+    at_snap = [provider.matrix([snapped.point], [AOSTA], access=access)[0][0] for access in ("legal", "permissive")]
+
+    assert own == [None, None]
+    assert at_snap == [RoadMeasure(*_default(snapped.point, AOSTA))] * 2
+
+
+@given(points=distinct_points, access=st.sampled_from(["legal", "permissive"]))
+def test_every_unscripted_pair_keeps_the_straight_line_x_1_3_at_either_access(
+    points: list[Coordinate], access: str
+) -> None:
+    with tempfile.TemporaryDirectory() as folder:
+        provider = _compromise_map(Path(folder))
+    scripted = {TORINO, SUSA, AOSTA, LAGO, FAR}
+    pairs = [(a, b) for a, b in itertools.permutations(points, 2) if not {a, b} & scripted]
+
+    answers = [provider.matrix([a], [b], access=access)[0][0] for a, b in pairs]
+
+    assert answers == [MockRoutingProvider().matrix([a], [b])[0][0] for a, b in pairs]
+
+
+BAD_COMPROMISE_MAPS = {
+    "points-not-a-list": ("points", "pairs: []\npoints: {at: [45.0, 7.0]}\n"),
+    "point-without-permissive": ("points[0]", "pairs: []\npoints: [{at: [45.0, 7.0], legal_m: 10}]\n"),
+    "point-with-another-key": (
+        "points[0]",
+        "pairs: []\npoints: [{at: [45.0, 7.0], legal_m: 10, permissive_m: 5, level: x}]\n",
+    ),
+    "negative-distance": ("points[0]", "pairs: []\npoints: [{at: [45.0, 7.0], legal_m: -1, permissive_m: 5}]\n"),
+    "fractional-distance": ("points[0]", "pairs: []\npoints: [{at: [45.0, 7.0], legal_m: 1.5, permissive_m: 5}]\n"),
+    "point-out-of-range": ("points[0]", "pairs: []\npoints: [{at: [95.0, 7.0], legal_m: 1, permissive_m: 5}]\n"),
+    "point-listed-twice-differently": (
+        "points[1]",
+        "pairs: []\npoints: [{at: [45.0, 7.0], legal_m: 1, permissive_m: 5}, {at: [45.0, 7.0], legal_m: 2, "
+        "permissive_m: 5}]\n",
+    ),
+    "closed-without-a-road-time": ("pairs[0]", ONE_PAIR.replace(", duration_s: 5100}", ", level: closed}")),
+    "closed-and-open": (
+        "pairs[1]",
+        ONE_PAIR + ONE_PAIR.removeprefix("pairs:\n").replace("5100}", "5100, level: closed}"),
+    ),
+}
+
+
+@pytest.mark.parametrize(("key", "text"), BAD_COMPROMISE_MAPS.values(), ids=BAD_COMPROMISE_MAPS.keys())
+def test_a_malformed_point_or_closed_pair_refuses_the_road_map_naming_the_key(
+    tmp_path: Path, key: str, text: str
+) -> None:
+    path = _write(tmp_path, "bad.yaml", text)
+
+    with pytest.raises(InvalidRoadMapError) as refused:
+        read_road_map(path)
+
+    assert str(path) in str(refused.value) and key in str(refused.value)
+
+
+class _PointsIgnored(MockRoutingProvider):
+    def locate(self, points: Sequence[Coordinate], access: str, observer: RoutingObserver | None = None) -> Any:
+        return MockRoutingProvider().locate(points, access)
+
+
+class _ClosedRoadsOpen(MockRoutingProvider):
+    def matrix(
+        self,
+        sources: Sequence[Coordinate],
+        targets: Sequence[Coordinate],
+        observer: RoutingObserver | None = None,
+        *,
+        access: str = "legal",
+    ) -> Any:
+        return super().matrix(sources, targets, observer, access="permissive")
+
+
+def test_the_probe_of_a_compromise_road_map_passes_and_proves_a_scripted_point_and_a_closed_pair(
+    tmp_path: Path,
+) -> None:
+    script = read_road_map(_write(tmp_path, "compromise.yaml", COMPROMISE_MAP))
+
+    outcomes = [
+        (r.outcome, r.reason)
+        for r in (cls(script=script).probe() for cls in (MockRoutingProvider, _PointsIgnored, _ClosedRoadsOpen))
+    ]
+
+    assert outcomes == [
+        ("ok", None),
+        ("fatal", "routing_scripted_point_wrong"),
+        ("fatal", "routing_closed_pair_wrong"),
+    ]

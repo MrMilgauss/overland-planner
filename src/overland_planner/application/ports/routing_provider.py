@@ -1,10 +1,12 @@
 """RoutingProvider port (brief section 6): the road map that gives the distance and road time of a road leg.
 
 Slice 06a declares `provider_id`, `profile`, `matrix(sources, targets, observer)` and the typed errors; `route_shape`
-(slice 09, D252) answers the shape of the road between two points; `locate` and `route_many` arrive with slices 06b and
-09. Each cell holds the distance in integer metres and the road time in seconds, with the level it was found at (03b); a
-cell is `None` for a pair with no road at any level, and an `OffNetwork` for a pair with an end the road map cannot snap
-to a road open to vehicles (it names that end or ends).
+(slice 09, D252) answers the shape of the road between two points; `locate` (slice 06b, D455) answers each point's
+nearest road at one access; `route_many` arrives with slice 09. `access` is `legal` (roads open to traffic, the default
+of every question) or `permissive` (access, closures and restrictions ignored). Each cell holds the distance in integer
+metres and the road time in seconds, with the level it was found at (03b); a cell is `None` for a pair with no road at
+any level, and an `OffNetwork` for a pair with an end the road map cannot snap to a road open to vehicles (it names that
+end or ends).
 `provider_id` and `profile` name the road map and the way it routes, so legs and plans of different ones are never
 confused. The observer is told of each retry the adapter makes.
 """
@@ -16,6 +18,7 @@ from typing import Protocol
 
 from overland_planner.application.ports.probe import Probeable
 from overland_planner.domain.catalog.coordinate import Coordinate
+from overland_planner.domain.routing.compromise import Access, Snap
 from overland_planner.domain.routing.road_leg import OffNetwork, RoadMeasure
 from overland_planner.domain.routing.road_shape import RoadShape
 
@@ -50,13 +53,25 @@ class RoutingProvider(Probeable, Protocol):
     def profile(self) -> str: ...
 
     def matrix(
-        self, sources: Sequence[Coordinate], targets: Sequence[Coordinate], observer: RoutingObserver | None = None
+        self,
+        sources: Sequence[Coordinate],
+        targets: Sequence[Coordinate],
+        observer: RoutingObserver | None = None,
+        *,
+        access: Access = "legal",
     ) -> Sequence[Sequence[RoadCell]]:
         """One row per source, one cell per target: the road distance in metres and the road time in seconds,
         or None when no road exists at any level."""
         ...
 
-    def route_shape(self, origin: Coordinate, destination: Coordinate) -> RoadShape:
+    def route_shape(self, origin: Coordinate, destination: Coordinate, *, access: Access = "legal") -> RoadShape:
         """The shape of the road from origin to destination; the straight line, marked not available, when the road
         map has no road there; one point for identical points."""
+        ...
+
+    def locate(
+        self, points: Sequence[Coordinate], access: Access, observer: RoutingObserver | None = None
+    ) -> Sequence[Snap | None]:
+        """Per point, in order, its nearest road point at that access and how far it lies, in whole metres; None when
+        no road lies within the search."""
         ...

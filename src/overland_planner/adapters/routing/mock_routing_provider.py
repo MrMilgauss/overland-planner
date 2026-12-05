@@ -28,20 +28,34 @@ call raises the typed error of `kind`; call number k is retried inside the road 
 observer hears one `retried()`. The probe's calls are never failed nor counted; a malformed plan is
 `InvalidRoadMapError`. `arm_faults(None)` ends the faults.
 
+Slice 06b (D455): `locate(points, access)` answers each point's nearest road. The optional `points: [{at: [lat, lon],
+legal_m, permissive_m}]` says how far a place lies from a road open to traffic (`legal`) and from any road, access
+ignored (`permissive`), in whole metres, null when no road lies within the search; its nearest road point lies that
+many metres due north of it. An unlisted place is on the road (0 m) and is its own road point; an `off_network` place
+has no road at either access. A place farther than `confirmed_snap_m` (`CONFIRMED_SNAP_M`, as the Valhalla adapter
+takes it) from a legal road answers `OffNetwork` on a legal question that sends it raw, as the engine's 170 path does;
+a question sent at its road point, other coordinates, finds a road. The pair level `closed` (distance and time) is a
+road closed to traffic: no road on a legal question, its scripted distance and time with access ignored. Every listed
+pair is keyed by the places' own coordinates, so it answers only questions sent with them, at either access: a `none`
+pair blocks those questions and no question sent at a road point (DISTILL gap (b)). Every other pair keeps the default
+at either access. A malformed point or closed pair is `InvalidRoadMapError`, naming the key.
+
 `provider_id` names the road map: `mock:straight_line_x1.3`, plus `:script:<sha256 of the file>` when scripted (faults
 included, as they are part of the file); arming faults later changes nothing of it, so the legs found stay known. Its
 `profile` is `mock.v1`. The start-up probe proves Torino -> Susa (when the script does not list it), identical points,
-that one scripted pair answers as scripted, that one pair of each level the script lists does and that one listed
-off-network point answers so.
+that one scripted pair answers as scripted, that one pair of each level the script lists does, that one listed
+off-network point answers so, that one scripted point is located as scripted at both accesses and that one closed pair
+has no legal road and its scripted road with access ignored.
 """
 
 from __future__ import annotations
 
 import hashlib
+import math
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TypeGuard, cast
 
@@ -55,7 +69,8 @@ from overland_planner.application.ports.routing_provider import (
     RoutingObserver,
     RoutingProviderError,
 )
-from overland_planner.domain.catalog.coordinate import Coordinate, CoordinateOutOfRangeError
+from overland_planner.domain.catalog.coordinate import MEAN_EARTH_RADIUS_M, Coordinate, CoordinateOutOfRangeError
+from overland_planner.domain.routing.compromise import CONFIRMED_SNAP_M, Access, Snap
 from overland_planner.domain.routing.road_leg import NOTHING_TO_DRIVE, OffNetwork, RoadMeasure, RoadPair
 from overland_planner.domain.routing.road_shape import RoadShape
 
@@ -74,7 +89,11 @@ _KNOWN_PAIR_TOLERANCE_S = 1
 _PAIR_KEYS = frozenset({"from", "to", "distance_m", "duration_s", "level"})
 _PAIR_MANDATORY_KEYS = frozenset({"from", "to"})
 _UNCONFIRMED_PREFIX = "unconfirmed:"
-_TOP_LEVEL_KEYS = frozenset({"detour_factor", "pairs", "latency", "off_network", "faults"})
+_TOP_LEVEL_KEYS = frozenset({"detour_factor", "pairs", "latency", "off_network", "faults", "points"})
+_POINT_KEYS = frozenset({"at", "legal_m", "permissive_m"})
+_CLOSED = "closed"
+_LEGAL: Access = "legal"
+_PERMISSIVE: Access = "permissive"
 _FAULT_KEYS = frozenset({"fail_after_pairs", "fail_once_on_call", "kind"})
 _FAILURES: dict[str, type[RoutingProviderError]] = {
     "unreachable": ProviderUnreachable,
@@ -110,9 +129,20 @@ class RoadMapFaults:
 
 
 @dataclass(frozen=True)
+class AwayFromTheRoad:
+    """How far a scripted place lies from a road open to traffic and from any road, in metres; None: no road found."""
+
+    legal_m: int | None
+    permissive_m: int | None
+
+    def at(self, access: Access) -> int | None:
+        return self.legal_m if access == _LEGAL else self.permissive_m
+
+
+@dataclass(frozen=True)
 class RoadMapScript:
-    """A parsed road map: the detour factor of unlisted pairs, the listed pairs, the sha256 of the file, its latency and
-    the places off the network."""
+    """A parsed road map: the detour factor of unlisted pairs, the listed pairs, the sha256 of the file, its latency,
+    the places off the network, the faults, the roads closed to traffic and how far some places lie from the road."""
 
     detour_factor: float
     pairs: Mapping[RoadPair, RoadMeasure | None]
@@ -120,6 +150,8 @@ class RoadMapScript:
     latency: RoadLookUpLatency | None = None
     off_network: frozenset[Coordinate] = frozenset()
     faults: RoadMapFaults | None = None
+    closed: Mapping[RoadPair, RoadMeasure] = field(default_factory=dict)
+    points: Mapping[Coordinate, AwayFromTheRoad] = field(default_factory=dict)
 
 
 def read_road_map(path: Path) -> RoadMapScript:
@@ -129,17 +161,12 @@ def read_road_map(path: Path) -> RoadMapScript:
     except (OSError, UnicodeDecodeError, yaml.YAMLError) as error:
         raise InvalidRoadMapError(path, f"cannot be read ({type(error).__name__}: {error})") from None
     try:
-        detour_factor, pairs, latency, off_network, faults = _parse(document)
+        return _parse(document, hashlib.sha256(content).hexdigest())
     except (ValueError, TypeError) as error:
         raise InvalidRoadMapError(path, str(error)) from None
-    return RoadMapScript(detour_factor, pairs, hashlib.sha256(content).hexdigest(), latency, off_network, faults)
 
 
-def _parse(
-    document: object,
-) -> tuple[
-    float, dict[RoadPair, RoadMeasure | None], RoadLookUpLatency | None, frozenset[Coordinate], RoadMapFaults | None
-]:
+def _parse(document: object, sha256: str) -> RoadMapScript:
     if not isinstance(document, dict) or not set(document) <= _TOP_LEVEL_KEYS or "pairs" not in document:
         raise ValueError("must be a mapping with `pairs` and an optional `detour_factor` and `latency`")
     detour_factor = document.get("detour_factor", DETOUR_FACTOR)
@@ -148,18 +175,38 @@ def _parse(
     listed = document["pairs"]
     if not isinstance(listed, list):
         raise ValueError("pairs must be a list")
-    pairs: dict[RoadPair, RoadMeasure | None] = {}
+    answers: dict[RoadPair, tuple[bool, RoadMeasure | None]] = {}
     for index, entry in enumerate(listed):
-        pair, measure = _pair(index, entry)
-        if pairs.setdefault(pair, measure) != measure:
+        pair, answer = _pair(index, entry)
+        if answers.setdefault(pair, answer) != answer:
             raise ValueError(f"pairs[{index}] lists a pair again with different values or levels")
-    return (
+    return RoadMapScript(
         float(detour_factor),
-        pairs,
+        {pair: measure for pair, (closed, measure) in answers.items() if not closed},
+        sha256,
         _latency(document.get("latency")),
         _off_network(document.get("off_network", [])),
         _faults(document.get("faults")),
+        {pair: measure for pair, (closed, measure) in answers.items() if closed and measure is not None},
+        _points(document.get("points", [])),
     )
+
+
+def _points(listed: object) -> dict[Coordinate, AwayFromTheRoad]:
+    if not isinstance(listed, list):
+        raise ValueError("points must be a list of {at: [lat, lon], legal_m, permissive_m}")
+    points: dict[Coordinate, AwayFromTheRoad] = {}
+    for index, entry in enumerate(listed):
+        where = f"points[{index}]"
+        if not isinstance(entry, dict) or set(entry) != _POINT_KEYS:
+            raise ValueError(f"{where} must have exactly at, legal_m and permissive_m")
+        distances = (entry["legal_m"], entry["permissive_m"])
+        if not all(metres is None or (_is_whole(metres) and metres >= 0) for metres in distances):
+            raise ValueError(f"{where} legal_m and permissive_m must be whole numbers of at least 0, or null")
+        away = AwayFromTheRoad(*distances)
+        if points.setdefault(_point(where, entry["at"]), away) != away:
+            raise ValueError(f"{where} lists a point again with different distances")
+    return points
 
 
 def _faults(value: object) -> RoadMapFaults | None:
@@ -202,13 +249,13 @@ def _latency(value: object) -> RoadLookUpLatency | None:
     return RoadLookUpLatency(pairs, float(seconds))
 
 
-def _pair(index: int, entry: object) -> tuple[RoadPair, RoadMeasure | None]:
+def _pair(index: int, entry: object) -> tuple[RoadPair, tuple[bool, RoadMeasure | None]]:
     if not isinstance(entry, dict) or not _PAIR_MANDATORY_KEYS <= set(entry) <= _PAIR_KEYS:
         raise ValueError(f"pairs[{index}] must have from, to, distance_m, duration_s and an optional level")
     origin, destination = _point(index, entry["from"]), _point(index, entry["to"])
     if origin == destination:
         raise ValueError(f"pairs[{index}] goes from a point to itself, which is always 0 m and 0 s")
-    return (origin, destination), _measure_of(index, entry)
+    return (origin, destination), (entry.get("level") == _CLOSED, _measure_of(index, entry))
 
 
 def _measure_of(index: int, entry: dict[str, object]) -> RoadMeasure | None:
@@ -223,11 +270,11 @@ def _measure_of(index: int, entry: dict[str, object]) -> RoadMeasure | None:
     if not all(_is_whole(v) and v > 0 for v in figures):
         raise ValueError(f"pairs[{index}] distance_m and duration_s must be whole numbers above 0")
     distance_m, duration_s = cast(int, figures[0]), cast(int, figures[1])
-    if level == "confirmed":
+    if level in {"confirmed", _CLOSED}:
         return RoadMeasure(distance_m, duration_s)
     reason = level.removeprefix(_UNCONFIRMED_PREFIX)
     if not level.startswith(_UNCONFIRMED_PREFIX) or not reason.strip():
-        raise ValueError(f"pairs[{index}] level must be confirmed, unconfirmed:<reason> or none")
+        raise ValueError(f"pairs[{index}] level must be confirmed, unconfirmed:<reason>, closed or none")
     return RoadMeasure(distance_m, duration_s, level="unconfirmed", reason=reason)
 
 
@@ -314,7 +361,7 @@ class _FaultCourse(_PairsAnswered):
 
 class MockRoutingProvider:
     """The offline road map; with `script`, the script's detour factor replaces `detour_factor`; `sleep` waits out the
-    script's latency."""
+    script's latency; a place farther than `confirmed_snap_m` from a legal road is off the network sent raw."""
 
     def __init__(
         self,
@@ -323,8 +370,12 @@ class MockRoutingProvider:
         script: RoadMapScript | None = None,
         sleep: Callable[[float], None] = time.sleep,
         served_tileset: str | None = None,
+        confirmed_snap_m: int = CONFIRMED_SNAP_M,
     ) -> None:
         self._served_tileset = served_tileset
+        self._confirmed_snap_m = confirmed_snap_m
+        self._closed: Mapping[RoadPair, RoadMeasure] = {} if script is None else script.closed
+        self._points: Mapping[Coordinate, AwayFromTheRoad] = {} if script is None else script.points
         self._detour_factor = detour_factor if script is None else script.detour_factor
         self._script = script
         self._pairs: Mapping[RoadPair, RoadMeasure | None] = {} if script is None else script.pairs
@@ -351,21 +402,46 @@ class MockRoutingProvider:
         return self._served_tileset
 
     def matrix(
-        self, sources: Sequence[Coordinate], targets: Sequence[Coordinate], observer: RoutingObserver | None = None
+        self,
+        sources: Sequence[Coordinate],
+        targets: Sequence[Coordinate],
+        observer: RoutingObserver | None = None,
+        *,
+        access: Access = _LEGAL,
     ) -> Sequence[Sequence[RoadCell]]:
         faults = self._faults  # the plan of this call, even if it is re-armed while the call waits
         faults.before_answering(observer)
         wait_s = self._pace.wait_s()
         if wait_s is not None:
             self._sleep(wait_s)
-        answer = [[self._measure(source, target) for target in targets] for source in sources]
+        answer = [[self._measure(source, target, access) for target in targets] for source in sources]
         self._pace.answered(len(sources) * len(targets))
         faults.answered(len(sources) * len(targets))
         return answer
 
-    def route_shape(self, origin: Coordinate, destination: Coordinate) -> RoadShape:
-        """The straight line, available; neither the latency nor the fault plan touch it (D252)."""
+    def route_shape(self, origin: Coordinate, destination: Coordinate, *, access: Access = _LEGAL) -> RoadShape:
+        """The straight line, available, at either access; neither the latency nor the fault plan touch it (D252)."""
         return RoadShape.straight_line(origin, destination)
+
+    def locate(
+        self, points: Sequence[Coordinate], access: Access, observer: RoutingObserver | None = None
+    ) -> Sequence[Snap | None]:
+        """Each point's nearest road at that access: the scripted distance, due north; an unlisted point is its own."""
+        return [self._snap(point, access) for point in points]
+
+    def _snap(self, point: Coordinate, access: Access) -> Snap | None:
+        matched = _matched(point)
+        if matched in self._off_network:
+            return None
+        away = self._points.get(matched)
+        if away is None:
+            return Snap(point, 0, access)
+        metres = away.at(access)
+        return None if metres is None else Snap(_due_north(point, metres), metres, access)
+
+    def _far_from_a_legal_road(self, point: Coordinate) -> bool:
+        away = self._points.get(_matched(point))
+        return away is not None and (away.legal_m is None or away.legal_m > self._confirmed_snap_m)
 
     def probe(self) -> ProbeResult:
         """Fatal when it fails: nothing here can recover by itself, so a wrong answer is a defect (brief section 7).
@@ -380,6 +456,8 @@ class MockRoutingProvider:
                     ProbeCheck("routing_scripted_pair_wrong", self._answers_its_script),
                     ProbeCheck("routing_scripted_level_wrong", self._answers_each_level_it_lists),
                     ProbeCheck("routing_off_network_wrong", self._answers_off_network_where_scripted),
+                    ProbeCheck("routing_scripted_point_wrong", self._locates_a_scripted_point),
+                    ProbeCheck("routing_closed_pair_wrong", self._answers_a_closed_pair),
                 ),
                 failing_errors=(),
             )
@@ -387,20 +465,24 @@ class MockRoutingProvider:
             self._pace.probing(False)
             self._faults.probing(False)
 
-    def _measure(self, source: Coordinate, target: Coordinate) -> RoadCell:
+    def _measure(self, source: Coordinate, target: Coordinate, access: Access) -> RoadCell:
         if source == target:
             return NOTHING_TO_DRIVE
         named = frozenset(end for end in (source, target) if _matched(end) in self._off_network)
+        if access == _LEGAL:
+            named |= {end for end in (source, target) if self._far_from_a_legal_road(end)}
         if named:
-            return OffNetwork(named)
+            return OffNetwork(frozenset(named))
         listed = (_matched(source), _matched(target))
         if listed in self._pairs:
             return self._pairs[listed]
+        if listed in self._closed:
+            return None if access == _LEGAL else self._closed[listed]
         distance_m = max(1, round(source.great_circle_distance_m(target) * self._detour_factor))
         return RoadMeasure(distance_m, max(1, round(distance_m / _METRES_PER_SECOND)))
 
     def _knows_the_pair(self) -> bool:
-        if (_TORINO, _SUSA) in self._pairs:
+        if (_TORINO, _SUSA) in self._pairs or (_TORINO, _SUSA) in self._closed:
             return True
         expected_m = _TORINO_SUSA_ROAD_M if self._script is None else _TORINO_SUSA_STRAIGHT_M * self._detour_factor
         ((answered,),) = self.matrix([_TORINO], [_SUSA])
@@ -441,6 +523,36 @@ class MockRoutingProvider:
             if answered != scripted:
                 return False
         return True
+
+    def _locates_a_scripted_point(self) -> bool:
+        """One scripted point is located at both accesses at its scripted distance."""
+        listed = next(iter(self._points.items()), None)
+        if listed is None:
+            return True
+        point, away = listed
+        for access in (_LEGAL, _PERMISSIVE):
+            (snap,) = self.locate([point], access)
+            if (None if snap is None else snap.distance_m) != away.at(access):
+                return False
+        return True
+
+    def _answers_a_closed_pair(self) -> bool:
+        """One closed pair has no legal road (none, or off the network for an end far from a legal road sent raw) and
+        its scripted road with access ignored."""
+        listed = next(iter(self._closed.items()), None)
+        if listed is None:
+            return True
+        (origin, destination), scripted = listed
+        ((legal,),) = self.matrix([origin], [destination])
+        ((ignored,),) = self.matrix([origin], [destination], access=_PERMISSIVE)
+        return not isinstance(legal, RoadMeasure) and ignored == scripted
+
+
+def _due_north(point: Coordinate, metres: int) -> Coordinate:
+    """The point that many metres due north on the sphere, at 6 decimals as the road map matches places."""
+    if metres == 0:
+        return point
+    return _matched(Coordinate(point.latitude + math.degrees(metres / MEAN_EARTH_RADIUS_M), point.longitude))
 
 
 def _level_of(measure: RoadMeasure | None) -> str:

@@ -361,7 +361,9 @@ def _routing_provider_for(settings: Settings, ports: ExternalPorts, road_map: Ro
             snap_m=settings.confirmed_snap_m,
             transport=ports.routing_transport,
         )
-    return MockRoutingProvider(script=road_map, served_tileset=settings.road_map_served_tileset)
+    return MockRoutingProvider(
+        script=road_map, served_tileset=settings.road_map_served_tileset, confirmed_snap_m=settings.confirmed_snap_m
+    )
 
 
 def create_app(
