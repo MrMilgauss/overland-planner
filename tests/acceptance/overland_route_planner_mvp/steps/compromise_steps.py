@@ -218,6 +218,7 @@ def plan_once(world: PlannerWorld) -> None:
     spy_of(world).mark()
     calculate_a_plan(world)
     world.scratch["map_run_id"] = str(the_route(world)["id"])
+    world.scratch["planned_state"] = compromise_state(world)
 
 
 def the_route(world: PlannerWorld) -> dict[str, Any]:
@@ -841,6 +842,7 @@ def then_it_is_drawn_from_to_itself(world: PlannerWorld, origin: str, name: str)
     assert distance_m(first[1], first[0], start.lat, start.lon) <= 1.0, f"the road does not start at {origin!r}"
     assert distance_m(last[1], last[0], end.lat, end.lon) <= 1.0, f"the road does not end at {name!r} itself"
     assert len(coordinates) >= 3, "the road is drawn as one straight line, without its road part (D462)"
+    assert_state_delta(world.scratch["planned_state"], compromise_state(world), COMPROMISE_UNIVERSE, {})  # map: reads
 
 
 @then(parsers.re(rf"the planner looked up nothing about {NAME.format('name')} again"))

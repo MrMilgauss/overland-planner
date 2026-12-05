@@ -281,7 +281,7 @@ class _Wiring:
                 geometry=RunGeometryService(
                     runs,
                     self._file_store,
-                    ShapeStore(provider),
+                    ShapeStore(provider, self._settings.road_limits()),
                     lambda: (provider.provider_id, provider.profile),
                     self._event_log,
                     self._clock,

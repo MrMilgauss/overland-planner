@@ -13,8 +13,13 @@ cannot be read (no file, unreadable or invalid file, no direction version) it is
 marked `unavailable`, as is its retrace. Road shapes come from
 the shape store, at most two at a time, only while the road map's identity (read once) is the run's stored
 `provider_id` and `profile`; otherwise, or from the first typed failure of the road map on, a leg is the straight line
-between its places marked `unavailable` and the answer is still whole. Reading changes no run. Each answer logs one
-`plan.run.geometry_served`.
+between its places marked `unavailable` and the answer is still whole. A compromise road (slice 06b, D462) is drawn
+along the road it was found on: its places are located again (one legal and one permissive batch per opened run, the
+road map being the run's, so the same answers), its road part is asked at its own access (any road for a road closed to
+traffic, else roads open to traffic) between the points the sending rule picks, and a straight part joins each end
+sent more than `CONFIRMED_SNAP_M` from its place; when its places cannot be located or no road part is found, it is
+the straight line marked `unavailable`. A run with no compromise road locates nothing. Reading changes no run. Each
+answer logs one `plan.run.geometry_served`.
 """
 
 from __future__ import annotations
@@ -37,6 +42,7 @@ from overland_planner.application.routing.facade import RoadMapKey, ShapeStore
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.planning.compromise_words import Check, checks_of
 from overland_planner.domain.planning.plan_run import PlanStop
+from overland_planner.domain.routing.compromise import Access, NearestRoad, RoadLimits, Snap
 from overland_planner.domain.routing.road_leg import RoadLevel
 from overland_planner.domain.routing.road_shape import RoadShape
 
@@ -101,6 +107,26 @@ class _Leg:
     title: str | None = None
 
 
+@dataclass(frozen=True)
+class _Route:
+    """What to ask the road map for a leg: its road part's ends and access, and the place joined by a straight part
+    before and after it, if any."""
+
+    origin: Coordinate
+    destination: Coordinate
+    access: Access = "legal"
+    link_from: Coordinate | None = None
+    link_to: Coordinate | None = None
+
+    def drawn(self, shape: RoadShape) -> RoadShape:
+        """The road part with its straight parts; a road part not found stays as it is, not available."""
+        if not shape.available:
+            return shape
+        before = () if self.link_from is None else (self.link_from,)
+        after = () if self.link_to is None else (self.link_to,)
+        return RoadShape((*before, *shape.points, *after), available=True)
+
+
 def thinned(points: Sequence[Coordinate], limit: int = MAX_TRACK_POINTS) -> tuple[Coordinate, ...]:
     """At most `limit` of the points in their order, the first and the last always kept."""
     if len(points) <= limit:
@@ -154,20 +180,47 @@ class RunGeometryService:
         road_map = self._same_road_map(run)
         if road_map is None or not legs:
             return straight
+        routes = self._routes(legs)
         shapes: list[RoadShape] = []
         failed = False
         with ThreadPoolExecutor(max_workers=_FETCHED_AT_ONCE) as pool:
-            futures = [pool.submit(self._shapes.shape, leg.origin, leg.destination, road_map=road_map) for leg in legs]
-            for future, fallback in zip(futures, straight, strict=True):
-                if failed and future.cancel():
+            futures = [
+                None
+                if route is None
+                else pool.submit(
+                    self._shapes.shape, route.origin, route.destination, road_map=road_map, access=route.access
+                )
+                for route in routes
+            ]
+            for future, route, fallback in zip(futures, routes, straight, strict=True):
+                if future is None or route is None or (failed and future.cancel()):
                     shapes.append(fallback)
                     continue
                 try:
-                    shapes.append(future.result())
+                    shape = route.drawn(future.result())
                 except RoutingProviderError:
                     failed = True
-                    shapes.append(fallback)
+                    shape = fallback
+                shapes.append(shape if shape.available else fallback)
         return shapes
+
+    def _routes(self, legs: Sequence[_Leg]) -> list[_Route | None]:
+        """Per leg, what to ask: a Confirmed leg between its places as before; a compromise leg between its road
+        points, its places located once for the run; none when they cannot be located."""
+        compromises = [leg for leg in legs if _is_compromise(leg.into)]
+        if not compromises:
+            return [_Route(leg.origin, leg.destination) for leg in legs]
+        classifier = self._shapes.point_classifier()
+        try:
+            classifier.locate(end for leg in compromises for end in (leg.origin, leg.destination))
+        except RoutingProviderError:
+            return [None if _is_compromise(leg.into) else _Route(leg.origin, leg.destination) for leg in legs]
+        return [
+            _compromise_route(leg, classifier.nearest, classifier.limits)
+            if _is_compromise(leg.into)
+            else _Route(leg.origin, leg.destination)
+            for leg in legs
+        ]
 
     def _same_road_map(self, run: PlanRunDetail) -> RoadMapKey | None:
         """The road map's identity, read once, when it is the one the run was planned on."""
@@ -239,6 +292,32 @@ def _legs_of(stops: Sequence[PlanStop]) -> list[_Leg]:
         if stop.kind != "retrace"
     ]
     return [leg for leg in legs if leg.origin != leg.destination]
+
+
+def _is_compromise(stop: PlanStop) -> bool:
+    """A road found on the ladder (D457): it keeps whether it is closed to traffic or its straight parts."""
+    return any(value is not None for value in (stop.leg_closed_road, stop.leg_link_from_m, stop.leg_link_to_m))
+
+
+def _compromise_route(leg: _Leg, nearest: Callable[[Coordinate], NearestRoad], limits: RoadLimits) -> _Route | None:
+    """The road part between the points the leg was found with (the sending rule, D456): any road for a road closed
+    to traffic, else legal snapped points only; a straight part at each end sent more than `CONFIRMED_SNAP_M` away."""
+    access: Access = "permissive" if leg.into.leg_closed_road else "legal"
+
+    def sent(place: Coordinate) -> Snap | None:
+        road = nearest(place)
+        return road.sent(limits) if access == "permissive" else road.legal_sent(limits)
+
+    origin, destination = sent(leg.origin), sent(leg.destination)
+    if origin is None or destination is None:
+        return None
+
+    def linked(snap: Snap, place: Coordinate) -> Coordinate | None:
+        return place if snap.distance_m > limits.confirmed_snap_m else None
+
+    return _Route(
+        origin.point, destination.point, access, linked(origin, leg.origin), linked(destination, leg.destination)
+    )
 
 
 def _road_line(leg: _Leg, shape: RoadShape) -> LineFeature:

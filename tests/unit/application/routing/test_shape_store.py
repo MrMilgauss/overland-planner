@@ -3,8 +3,9 @@
 Driving port: `ShapeStore` from the routing facade. Driven port: `RoutingProvider`, here the offline road map behind a
 spy that counts the shapes asked. Observable universe: `road_map.shapes_asked`, the pairs asked with their counts, and
 `answers`, the shapes the store handed back.
-Test Budget: 2 behaviors (an available shape is asked of the road map once per road map, profile and pair, whoever
-asks again; a shape that is not available is never kept, so it is asked again) x 2 = 4; 2 used.
+Test Budget: 3 behaviors (an available shape is asked of the road map once per road map, profile and pair, whoever
+asks again; a shape that is not available is never kept, so it is asked again; a shape is kept per access, a compromise
+road's shape asked at its own access, D462) x 2 = 6; 3 used.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from hypothesis import strategies as st
 from overland_planner.adapters.routing.mock_routing_provider import MockRoutingProvider
 from overland_planner.application.routing.facade import RoadMapKey, ShapeStore
 from overland_planner.domain.catalog.coordinate import Coordinate
+from overland_planner.domain.routing.compromise import Access
 from overland_planner.domain.routing.road_shape import RoadShape
 from tests.common.state_delta import assert_state_delta, set_to
 
@@ -34,10 +36,12 @@ class _SpyRoadMap(MockRoutingProvider):
         super().__init__()
         self._available = available
         self.shapes_asked: Counter[tuple[Coordinate, Coordinate]] = Counter()
+        self.asked_at: Counter[tuple[Coordinate, Coordinate, Access]] = Counter()
 
-    def route_shape(self, origin: Coordinate, destination: Coordinate) -> RoadShape:
+    def route_shape(self, origin: Coordinate, destination: Coordinate, *, access: Access = "legal") -> RoadShape:
         self.shapes_asked[origin, destination] += 1
-        shape = super().route_shape(origin, destination)
+        self.asked_at[origin, destination, access] += 1
+        shape = super().route_shape(origin, destination, access=access)
         return shape if self._available else RoadShape(shape.points, available=False)
 
 
@@ -81,3 +85,19 @@ def test_a_shape_that_is_not_available_is_never_kept(wanted: list[tuple[Coordina
 
     assert not any(shape.available for shape in answers)
     assert spy.shapes_asked == Counter({pair: 2 * wanted.count(pair) for pair in set(wanted)})
+
+
+@given(wanted=pairs)
+@settings(max_examples=40, deadline=None)
+def test_a_shape_is_kept_per_access(wanted: list[tuple[Coordinate, Coordinate]]) -> None:
+    spy = _SpyRoadMap(available=True)
+    store = ShapeStore(spy)
+    road_map: RoadMapKey = ("road-map-a", "profile-1")
+    accesses: tuple[Access, ...] = ("legal", "permissive")
+
+    for _ in range(2):
+        for access in accesses:
+            for origin, destination in wanted:
+                store.shape(origin, destination, road_map=road_map, access=access)
+
+    assert spy.asked_at == Counter({(*pair, access): 1 for pair in set(wanted) for access in accesses})

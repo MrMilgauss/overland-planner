@@ -4,9 +4,10 @@ Driving port: `RunGeometryService.geometry` from the planning facade. Driven por
 unit of work), the file store (canonical points by direction version), the road map's shapes (a double of the routing
 port's `route_shape`) and the event log. Observable universe: the answer's lines and markers, the road-map calls made
 and the `plan.run.geometry_served` line.
-Test Budget: 6 behaviors (lines in itinerary order with the direction they are driven; thinning of a long track;
+Test Budget: 10 behaviors (lines in itinerary order with the direction they are driven; thinning of a long track;
 shapes when the road map's identity changed; shapes when the engine fails part-way; markers; refusals and the served
-line) x 2 = 12; 6 used.
+line; a compromise road drawn along the road at its level with its straight links (D462); a compromise road falling
+back to the grey line; an all-Confirmed run locating nothing; one locate per run) x 2 = 20; 10 used.
 """
 
 from __future__ import annotations
@@ -35,11 +36,14 @@ from overland_planner.application.ports.routing_provider import ProviderUnreacha
 from overland_planner.application.routing.facade import RoadMapKey, ShapeStore
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.track import TrackPoint
+from overland_planner.domain.planning.compromise_words import checks_of
 from overland_planner.domain.planning.plan_run import RETRACE_REASON, PlanStop
+from overland_planner.domain.routing.compromise import Access, Snap
 from overland_planner.domain.routing.road_leg import RoadLevel
 from overland_planner.domain.routing.road_shape import RoadShape
 from tests.common.catalog_fakes import InMemoryFileStore, RecordingEventLog
 from tests.common.fakes import FakeClock
+from tests.common.state_delta import assert_state_delta
 from tests.unit.application.planning.planning_doubles import InMemoryPlanning
 
 ROAD_MAP: RoadMapKey = ("engine-2026-11", "4x4.v1")
@@ -61,18 +65,30 @@ class Engine:
     provider_id = ROAD_MAP[0]
     profile = ROAD_MAP[1]
 
-    def __init__(self, *, fail_from: int | None = None, legs: Sequence[tuple[Coordinate, Coordinate]] = ()) -> None:
+    def __init__(
+        self,
+        *,
+        fail_from: int | None = None,
+        legs: Sequence[tuple[Coordinate, Coordinate]] = (),
+        away: dict[Coordinate, tuple[int | None, int | None]] | None = None,
+        locate_fails: bool = False,
+    ) -> None:
         self._fail_from = fail_from
         self._legs = list(legs)
+        self._away = away or {}
+        self._locate_fails = locate_fails
+        self.located: list[tuple[Access, tuple[Coordinate, ...]]] = []
+        self.asked_at: list[tuple[Coordinate, Coordinate, Access]] = []
         self.answered: list[tuple[Coordinate, Coordinate]] = []
         self._lock = threading.Lock()
         self.asked: list[tuple[Coordinate, Coordinate]] = []
         self.most_at_once = 0
         self._in_flight = 0
 
-    def route_shape(self, origin: Coordinate, destination: Coordinate) -> RoadShape:
+    def route_shape(self, origin: Coordinate, destination: Coordinate, *, access: Access = "legal") -> RoadShape:
         with self._lock:
             self.asked.append((origin, destination))
+            self.asked_at.append((origin, destination, access))
             self._in_flight += 1
             self.most_at_once = max(self.most_at_once, self._in_flight)
         try:
@@ -85,6 +101,19 @@ class Engine:
             with self._lock:
                 self._in_flight -= 1
 
+    def locate(self, points: Sequence[Coordinate], access: Access, observer: object = None) -> Sequence[Snap | None]:
+        """Each place's nearest road at that access, `away` (legal m, permissive m) from it; an unlisted place is on
+        the road; None for no road within the search."""
+        with self._lock:
+            self.located.append((access, tuple(points)))
+        if self._locate_fails:
+            raise ProviderUnreachable("the engine is down")
+        snaps: list[Snap | None] = []
+        for point in points:
+            metres = self._away.get(point, (0, 0))[0 if access == "legal" else 1]
+            snaps.append(None if metres is None else Snap(road_point(point, metres, access), metres, access))
+        return snaps
+
     def matrix(self, *_: object, **__: object) -> Sequence[Sequence[None]]:
         raise AssertionError("the map asks for shapes, never for legs")
 
@@ -96,6 +125,15 @@ def bent(origin: Coordinate, destination: Coordinate) -> Coordinate:
     return Coordinate(
         (origin.latitude + destination.latitude) / 2 + 0.0001, (origin.longitude + destination.longitude) / 2
     )
+
+
+def road_point(place: Coordinate, metres: int, access: Access) -> Coordinate:
+    """The scripted nearest road point: north of the place for a road open to traffic, east for any road."""
+    if metres == 0:
+        return place
+    if access == "legal":
+        return Coordinate(place.latitude + metres / 100_000, place.longitude)
+    return Coordinate(place.latitude, place.longitude + metres / 100_000)
 
 
 @dataclass(frozen=True)
@@ -450,3 +488,148 @@ def test_a_failed_run_and_an_unknown_run_have_nothing_to_draw_and_each_answer_is
     (served,) = trip.events.fields_of("plan.run.geometry_served")
     assert (served["plan_run_id"], served["legs"], served["legs_fetched"], served["unavailable"]) == (RUN_ID, 1, 1, 0)
     assert isinstance(served["served_ms"], int)
+
+
+# ---------------------------------------------------------------- compromise roads on the map (slice 06b, D462)
+A, B = at(1), at(2)
+
+
+def compromise_trip(legs: Sequence[tuple[Coordinate, bool, int | None, int | None]]) -> Trip:
+    """A run from A through the places of `legs` (place, closed road, link at the from end, at the to end)."""
+    trip = Trip(False, ())
+    trip.planning.runs.clear()
+    stops = [PlanStop("start", "Start", "poi", None, location=A)]
+    for number, (place, closed, from_m, to_m) in enumerate(legs, start=2):
+        stops.append(
+            PlanStop(
+                f"poi-{number}",
+                f"Place {number}",
+                "poi",
+                1.0,
+                location=place,
+                leg_confidence="unconfirmed",
+                leg_reason="closed_road" if closed else "off_road_link",
+                leg_closed_road=closed,
+                leg_link_from_m=from_m,
+                leg_link_to_m=to_m,
+            )
+        )
+    trip.stops = stops
+    trip._store(ROAD_MAP[0])
+    return trip
+
+
+def stored_stops(trip: Trip) -> dict[str, object]:
+    return {"run.stops": [run.stops for run in trip.planning.runs]}
+
+
+EAST: Access = "permissive"
+NORTH: Access = "legal"
+
+
+@pytest.mark.parametrize(
+    ("closed", "away", "links", "access", "sent", "drawn"),
+    [
+        pytest.param(True, {}, (None, None), "permissive", (A, B), (A, "bent", B), id="closed-road-only"),
+        pytest.param(
+            True,
+            {B: (None, 1200)},
+            (None, 1200),
+            "permissive",
+            (A, road_point(B, 1200, EAST)),
+            (A, "bent", road_point(B, 1200, EAST), B),
+            id="closed-road-and-a-link-at-the-to-end",
+        ),
+        pytest.param(
+            False,
+            {B: (400, 300)},
+            (None, 400),
+            "legal",
+            (A, road_point(B, 400, NORTH)),
+            (A, "bent", road_point(B, 400, NORTH), B),
+            id="legal-road-between-legal-road-points",
+        ),
+        pytest.param(
+            True,
+            {A: (None, 900), B: (700, 700)},
+            (900, 700),
+            "permissive",
+            (road_point(A, 900, EAST), road_point(B, 700, NORTH)),
+            (A, road_point(A, 900, EAST), "bent", road_point(B, 700, NORTH), B),
+            id="links-at-both-ends",
+        ),
+    ],
+)
+def test_a_compromise_road_is_drawn_along_the_road_at_its_level_with_its_straight_links(
+    closed: bool,
+    away: dict[Coordinate, tuple[int | None, int | None]],
+    links: tuple[int | None, int | None],
+    access: Access,
+    sent: tuple[Coordinate, Coordinate],
+    drawn: tuple[Coordinate | str, ...],
+) -> None:
+    trip = compromise_trip([(B, closed, *links)])
+    engine = Engine(away=away)
+    before = stored_stops(trip)
+
+    (road,) = trip.service(engine).geometry(RUN_ID).lines
+
+    expected = tuple(bent(*sent) if point == "bent" else point for point in drawn)
+    assert (road.geometry, road.points, road.level) == ("available", expected, "unconfirmed")
+    check = checks_of(trip.stops)[1]
+    assert check is not None and road.reason == check.sentence
+    assert engine.asked_at == [(*sent, access)]
+    assert engine.located == [("legal", (A, B)), ("permissive", (A, B))]
+    assert_state_delta(before, stored_stops(trip), {"run.stops"}, {})
+
+
+@pytest.mark.parametrize("failing", ["locate", "shape"])
+def test_a_compromise_road_whose_shape_cannot_be_found_is_the_grey_straight_line(failing: str) -> None:
+    trip = compromise_trip([(B, True, None, 1200)])
+    engine = Engine(
+        away={B: (None, 1200)},
+        locate_fails=failing == "locate",
+        fail_from=1 if failing == "shape" else None,
+        legs=[(A, road_point(B, 1200, EAST))],
+    )
+    before = stored_stops(trip)
+
+    (road,) = trip.service(engine).geometry(RUN_ID).lines
+
+    assert (road.geometry, road.points, road.level) == ("unavailable", (A, B), "unconfirmed")
+    assert road.reason is not None and "straight line" in road.reason
+    assert engine.answered == []
+    assert trip.events.fields_of("plan.run.geometry_served")[0]["unavailable"] == 1
+    assert_state_delta(before, stored_stops(trip), {"run.stops"}, {})
+
+
+@given(itinerary=itineraries())
+@settings(max_examples=40, deadline=None)
+def test_a_run_whose_roads_are_all_confirmed_locates_nothing_and_fetches_shapes_as_before(
+    itinerary: tuple[bool, tuple[Row, ...]],
+) -> None:
+    round_trip, middle = itinerary
+    trip = Trip(round_trip, tuple(Row(row.kind, row.points) for row in middle))
+    engine = Engine()
+
+    trip.service(engine).geometry(RUN_ID)
+
+    assert engine.located == []
+    assert sorted(engine.asked_at, key=repr) == sorted(
+        [(origin, destination, "legal") for origin, destination in trip.road_legs()], key=repr
+    )
+
+
+@given(count=st.integers(1, 4))
+@settings(max_examples=10, deadline=None)
+def test_the_places_of_an_opened_run_are_located_once_per_run_not_per_leg(count: int) -> None:
+    places = [at(10 + index) for index in range(count)]
+    legs = [(place, True, None, 1200) for place in places] + [(A, True, 1200, None)]
+    trip = compromise_trip(legs)
+    engine = Engine(away={place: (None, 1200) for place in places})
+
+    roads = trip.service(engine).geometry(RUN_ID).lines
+
+    assert sorted(access for access, _ in engine.located) == ["legal", "permissive"]  # one batch each, for the run
+    assert all(sorted(points, key=repr) == sorted({A, *places}, key=repr) for _, points in engine.located)
+    assert [road.geometry for road in roads] == ["available"] * (count + 1)
