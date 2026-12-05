@@ -4,6 +4,8 @@ An item is reported when it has no arc in, no arc out, no path from the Start or
 the tour model (retrace arcs included: a dead-end track whose entry can be reached has an arc out through its retrace).
 The Start needs an arc out only and the End an arc in only; a round trip names one place at both ends, so only the
 nodes between them are judged. A single missing pair never reports an item while another order connects it (FR-8.2).
+A Start the road map found too far from any road (`start_far`, D464 (4), D473) is the one reported, alone, rather
+than every item after it.
 """
 
 from __future__ import annotations
@@ -13,9 +15,12 @@ from collections.abc import Callable, Iterable
 from overland_planner.domain.planning.solver_model_builder import TourModel
 
 
-def unreachable_item_ids(model: TourModel) -> tuple[str, ...]:
-    """The ids of the items between the Start and the End the model's arcs cut off, in node order."""
+def unreachable_item_ids(model: TourModel, *, start_far: bool = False) -> tuple[str, ...]:
+    """The ids of the items between the Start and the End the model's arcs cut off, in node order; the Start's alone
+    when it is too far from any road and items lie between."""
     arcs = model.arc_m
+    if start_far and model.end_node > model.start_node + 1:
+        return (model.node_item_ids[model.start_node],)
 
     def runs(origin: int, destination: int) -> bool:
         return arcs[origin][destination] is not None

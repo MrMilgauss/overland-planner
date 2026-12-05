@@ -192,6 +192,7 @@ class Trip:
                 leg_confidence=row.level,
                 leg_reason=reason,
             )
+        compromise = number > 1 and row.level == "unconfirmed"  # a place 1.2 km from the nearest road (slice 06b)
         return PlanStop(
             f"poi-{number}",
             f"Place {number}",
@@ -199,7 +200,8 @@ class Trip:
             leg,
             location=self._place(),
             leg_confidence=None if number == 1 else row.level,
-            leg_reason=reason,
+            leg_reason="off_road_link" if compromise else reason,
+            leg_link_to_m=1200 if compromise else None,
         )
 
     def _store(self, provider_id: str) -> None:
@@ -248,13 +250,20 @@ class Trip:
             if kind == "road"
         ]
 
+    @staticmethod
+    def title(stop: PlanStop) -> str | None:
+        """The '!' title of a road line: the stop's sentence (D457), a stored reason as it is on a run before 06b."""
+        if stop.leg_link_to_m:
+            return f"{stop.name} is 1.2 km from the nearest road. The last part is a straight line."
+        return stop.leg_reason
+
     def expected_lines(self) -> list[tuple[str, int, str, str | None, str | None]]:
         """(kind, stop number, item id, level, reason) of each line, in itinerary order: the road leg into a row, then
         the row's own line."""
         lines: list[tuple[str, int, str, str | None, str | None]] = []
         for number, stop in enumerate(self.stops, start=1):
             if stop.kind != "retrace" and number > 1 and self.departure(self.stops[number - 2]) != self.arrival(stop):
-                lines.append(("road", number, stop.item_id, stop.leg_confidence, stop.leg_reason))
+                lines.append(("road", number, stop.item_id, stop.leg_confidence, self.title(stop)))
             if stop.kind == "track":
                 lines.append(("track", number, stop.item_id, None, None))
             if stop.kind == "retrace":

@@ -35,6 +35,7 @@ from overland_planner.application.ports.plan_run_repository import PlanRunDetail
 from overland_planner.application.ports.routing_provider import RoutingProviderError
 from overland_planner.application.routing.facade import RoadMapKey, ShapeStore
 from overland_planner.domain.catalog.coordinate import Coordinate
+from overland_planner.domain.planning.compromise_words import Check, checks_of
 from overland_planner.domain.planning.plan_run import PlanStop
 from overland_planner.domain.routing.road_leg import RoadLevel
 from overland_planner.domain.routing.road_shape import RoadShape
@@ -97,6 +98,7 @@ class _Leg:
     into: PlanStop
     origin: Coordinate
     destination: Coordinate
+    title: str | None = None
 
 
 def thinned(points: Sequence[Coordinate], limit: int = MAX_TRACK_POINTS) -> tuple[Coordinate, ...]:
@@ -230,8 +232,9 @@ def _arrival(stop: PlanStop) -> Coordinate:
 
 def _legs_of(stops: Sequence[PlanStop]) -> list[_Leg]:
     """The road legs: into each stop but the first and a retrace, between places that differ."""
+    titles = checks_of(stops)
     legs = [
-        _Leg(number, stop, _departure(before), _arrival(stop))
+        _Leg(number, stop, _departure(before), _arrival(stop), _sentence(titles[number - 1]))
         for number, (before, stop) in enumerate(pairwise(stops), start=2)
         if stop.kind != "retrace"
     ]
@@ -242,8 +245,13 @@ def _road_line(leg: _Leg, shape: RoadShape) -> LineFeature:
     geometry: Geometry = "available" if shape.available else "unavailable"
     stop = leg.into
     return LineFeature(
-        "road", leg.stop, stop.item_id, stop.name, stop.leg_confidence, stop.leg_reason, geometry, shape.points
+        "road", leg.stop, stop.item_id, stop.name, stop.leg_confidence, leg.title, geometry, shape.points
     )
+
+
+def _sentence(check: Check | None) -> str | None:
+    """The '!' title of a road line: the stop's sentence (D457), none for a road with nothing to check."""
+    return None if check is None else check.sentence
 
 
 def _own_line(kind: LineKind, number: int, stop: PlanStop, trail: _Trail) -> LineFeature:

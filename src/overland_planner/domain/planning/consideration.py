@@ -3,7 +3,9 @@
 One row per project item, in list order. A ready run: an anchor is `included` whatever its stored flag, at its rows (a
 round trip's one place at 1 and the last); an Included item at its 1-based itinerary row (retrace rows count as rows
 and are never a position of their track); any other item `excluded`. A failed run: the unreachable items `failed`
-with reason `unreachable`, the other Included items and the anchors `included` with no positions. `unconfirmed_legs`
+with reason `unreachable` and, when its arrival point lies too far from any road, how far (`off_road_m`, D459; the
+Start too when it is the one too far, D473), the other Included items and the anchors `included` with no positions;
+its report keeps the link limit the run bridged (`bridge_m`). `unconfirmed_legs`
 counts the road legs into a stop that are Unconfirmed; a retrace is not a road leg and is not counted.
 """
 
@@ -29,6 +31,7 @@ class ConsideredItem:
     status: ConsideredStatus
     positions: tuple[int, ...] = ()
     reason: str | None = None
+    off_road_m: int | None = None
 
 
 class Consideration:
@@ -44,9 +47,21 @@ class Consideration:
         unconfirmed = sum(1 for stop in stops if stop.leg_confidence == "unconfirmed")
         return PlanReport(considered=self._rows(positions, frozenset()), unconfirmed_legs=unconfirmed)
 
-    def failed(self, report: PlanReport, unreachable_ids: Collection[str]) -> PlanReport:
-        """`report`, the failed run's words, with what it considered."""
-        return replace(report, considered=self._rows({}, frozenset(unreachable_ids)), unconfirmed_legs=None)
+    def failed(
+        self,
+        report: PlanReport,
+        unreachable_ids: Collection[str],
+        off_road_m: Mapping[str, int] | None = None,
+        bridge_m: int | None = None,
+    ) -> PlanReport:
+        """`report`, the failed run's words, with what it considered: each unreachable item too far from any road with
+        its distance (`off_road_m`, by item id) and the limit the run bridged."""
+        rows = self._rows({}, frozenset(unreachable_ids))
+        far = off_road_m or {}
+        considered = tuple(
+            replace(row, off_road_m=far.get(row.item_id)) if row.status == "failed" else row for row in rows
+        )
+        return replace(report, considered=considered, unconfirmed_legs=None, bridge_m=bridge_m)
 
     def _rows(
         self, positions: Mapping[str, tuple[int, ...]], unreachable: frozenset[str]

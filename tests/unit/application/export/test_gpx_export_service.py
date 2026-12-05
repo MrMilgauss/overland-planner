@@ -234,7 +234,7 @@ def _expected(tracks: tuple[_StoredTrack, ...]) -> tuple[tuple[str, tuple[TrackP
 
 def _expected_with_retraces(tracks: tuple[_StoredTrack, ...]) -> tuple[tuple[str, tuple[TrackPoint, ...]], ...]:
     """Each track once forwards, its retrace right after as its own marked leg of the points reversed."""
-    marked = f"[UNCONFIRMED - {RETRACE_REASON}]"
+    marked = "[UNCONFIRMED - Drives the trail back the way it came. Check it can be driven in reverse.]"  # D457, D472
     return tuple(
         row
         for track in tracks

@@ -6,7 +6,8 @@ is one waypoint named "<name> (S/E)". Tracks, in itinerary order: every stop but
 follows with its own stored points. A retrace row (ADR-017 section 3) builds no road leg into it: it is written right
 after its trail as its own track, kind `retrace`, the trail's stored points reversed (the only track written
 reversed), and the next road leg leaves where the retrace ends. A trail's `number` is its stop and a leg's is the stop
-it leaves. A leg that is Unconfirmed, retrace or road, ends its name with "[UNCONFIRMED - <reason>]" (FR-5.8).
+it leaves. A leg that is Unconfirmed, retrace or road, ends its name with "[UNCONFIRMED - <sentence>]" (FR-5.8):
+the row's sentence from `compromise_words` (D457), a stored text on a run before slice 06b.
 Slice 11 adds the report, the stale label, the stop positions and the provider's road shapes.
 """
 
@@ -18,6 +19,7 @@ from dataclasses import dataclass
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.track import TrackPoint
 from overland_planner.domain.export.gpx_document import GpxDocument, GpxTrack, GpxWaypoint
+from overland_planner.domain.planning.compromise_words import Check, checks_of
 from overland_planner.domain.planning.plan_run import PlanStop
 
 _ROUND_TRIP_SUFFIX = " (S/E)"
@@ -67,38 +69,38 @@ class GpxDocumentBuilder:
     def _tracks(self) -> tuple[GpxTrack, ...]:
         tracks: list[GpxTrack] = []
         legs = 0
-        for number, stop in enumerate(self.stops, start=1):
+        for number, (stop, check) in enumerate(zip(self.stops, checks_of(self.stops), strict=True), start=1):
             if stop.kind == _RETRACE:
-                tracks.append(self._retrace(number, stop))
+                tracks.append(self._retrace(number, stop, check))
                 continue
             if number > 1:
                 legs += 1
-                tracks.append(_road_leg(legs, number - 1, self.stops[number - 2], stop))
+                tracks.append(_road_leg(legs, number - 1, self.stops[number - 2], stop, check))
             if stop.kind == _TRACK:
                 tracks.append(GpxTrack(stop.name, self.trail_points[stop.item_id], number=number, kind=_OFFROAD))
         return tuple(tracks)
 
-    def _retrace(self, number: int, stop: PlanStop) -> GpxTrack:
+    def _retrace(self, number: int, stop: PlanStop, check: Check | None) -> GpxTrack:
         points = tuple(reversed(self.trail_points[stop.item_id]))
-        return GpxTrack(_marked(stop.name, stop.confidence, stop.reason), points, number=number, kind=_RETRACE)
+        return GpxTrack(_marked(stop.name, stop.confidence, check), points, number=number, kind=_RETRACE)
 
 
-def _road_leg(leg: int, number: int, origin: PlanStop, destination: PlanStop) -> GpxTrack:
+def _road_leg(leg: int, number: int, origin: PlanStop, destination: PlanStop, check: Check | None) -> GpxTrack:
     left = origin.location if origin.kind == _POI else origin.exit
     reached = destination.entry if destination.kind == _TRACK else destination.location
     name = f"Leg {leg}: {origin.name} -> {destination.name}"
     return GpxTrack(
-        _marked(name, destination.leg_confidence, destination.leg_reason),
+        _marked(name, destination.leg_confidence, check),
         (TrackPoint(_placed(origin, left)), TrackPoint(_placed(destination, reached))),
         number=number,
         kind=_ROAD,
     )
 
 
-def _marked(name: str, confidence: str | None, reason: str | None) -> str:
+def _marked(name: str, confidence: str | None, check: Check | None) -> str:
     if confidence != _UNCONFIRMED:
         return name
-    return f"{name} [UNCONFIRMED - {reason}]" if reason else f"{name} [UNCONFIRMED]"
+    return f"{name} [UNCONFIRMED - {check.sentence}]" if check else f"{name} [UNCONFIRMED]"
 
 
 def _placed(stop: PlanStop, place: Coordinate | None) -> Coordinate:

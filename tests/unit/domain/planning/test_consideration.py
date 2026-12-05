@@ -1,6 +1,7 @@
 """The consideration report (US-07b, D331, D336): what a plan run did with every item of its project.
 
-Driving port: `Consideration(snapshot).ready(stops)` and `.failed(report, unreachable_ids)`, pure. The stops are built
+Driving port: `Consideration(snapshot).ready(stops)` and `.failed(report, unreachable_ids, off_road_m, bridge_m)`,
+pure. The stops are built
 here row by row (an anchor, each visited item, a retrace row after some tracks, the other anchor), so each expected
 position is the row number the generator put the item at, never recomputed from the stops.
 Test Budget: 3 behaviors (a ready run's report, a failed run's report, the Unconfirmed road legs) x 2 = 6; 3 used.
@@ -87,8 +88,14 @@ def itineraries(draw: st.DrawFn, snapshot: ProjectSnapshot) -> Itinerary:
     return Itinerary(tuple(rows), positions)
 
 
-def _row(item: CatalogItem, status: str, positions: tuple[int, ...] = (), reason: str | None = None) -> ConsideredItem:
-    return ConsideredItem(item.id, item.name, item.type, status, positions, reason)  # type: ignore[arg-type]
+def _row(
+    item: CatalogItem,
+    status: str,
+    positions: tuple[int, ...] = (),
+    reason: str | None = None,
+    off_road_m: int | None = None,
+) -> ConsideredItem:
+    return ConsideredItem(item.id, item.name, item.type, status, positions, reason, off_road_m)  # type: ignore[arg-type]
 
 
 @given(data=st.data())
@@ -120,25 +127,31 @@ def test_a_ready_run_considers_every_item_once_anchors_included_and_each_visited
 def test_a_failed_run_marks_the_unreachable_items_failed_and_keeps_its_words(
     code: str, snapshot: ProjectSnapshot, data: st.DataObject
 ) -> None:
-    """The unreachable items failed with reason `unreachable`; every other included item and the anchors included with
-    no positions; excluded excluded; no Unconfirmed count; the run's reason and names as the assembler words them."""
-    visited = [item.id for item in snapshot.visited_items()]
-    unreachable = (
-        set(data.draw(st.lists(st.sampled_from(visited), unique=True), label="unreachable")) if visited else set()
+    """The unreachable items failed with reason `unreachable` and, when too far from any road, how far (D459; the
+    Start too, when it is the one too far, D473); every other included item and the anchors included with no
+    positions; excluded excluded; no Unconfirmed count; the limit the run bridged; the run's reason and names as the
+    assembler words them."""
+    candidates = [snapshot.start_item_id, *(item.id for item in snapshot.visited_items())]
+    unreachable = set(data.draw(st.lists(st.sampled_from(candidates), unique=True), label="unreachable"))
+    off_road_m = data.draw(
+        st.dictionaries(st.sampled_from(sorted(unreachable)), st.integers(0, 10_000)) if unreachable else st.just({}),
+        label="off_road_m",
     )
+    bridge_m = data.draw(st.none() | st.integers(251, 10_000), label="bridge_m")
     names = tuple(snapshot.item(item_id).name for item_id in sorted(unreachable))
     words = PlanRunAssembler.report(code, names)
     assert words is not None
     anchors = {snapshot.start_item_id, snapshot.end_item_id}
 
-    report = Consideration(snapshot).failed(words, unreachable)
+    report = Consideration(snapshot).failed(words, unreachable, off_road_m, bridge_m)
 
     def row(item: CatalogItem) -> ConsideredItem:
         if item.id in unreachable:
-            return _row(item, "failed", reason="unreachable")
+            return _row(item, "failed", reason="unreachable", off_road_m=off_road_m.get(item.id))
         return _row(item, "included" if item.included or item.id in anchors else "excluded")
 
-    assert report == replace(words, considered=tuple(map(row, snapshot.items)), unconfirmed_legs=None)
+    expected = replace(words, considered=tuple(map(row, snapshot.items)), unconfirmed_legs=None, bridge_m=bridge_m)
+    assert report == expected
     assert report.reason == PRODUCT_WORDS.get(code, "unreachable")
 
 

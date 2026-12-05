@@ -15,6 +15,7 @@ from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.item import CatalogItem, TrackItem
 from overland_planner.domain.catalog.project import DEFAULT_OFFROAD_SPEED, OffroadSpeed
 from overland_planner.domain.planning.run_messages import NotFullyOptimised
+from overland_planner.domain.routing.compromise import Compromise
 from overland_planner.domain.routing.road_leg import RoadLevel
 
 if TYPE_CHECKING:
@@ -120,12 +121,21 @@ class PlanStop:
         offroad_speed: OffroadSpeed = DEFAULT_OFFROAD_SPEED,
         level: tuple[RoadLevel, str | None] | None = None,
         anchor_ids: Collection[str | None] = (),
+        compromise: Compromise | None = None,
     ) -> PlanStop:
         """`of` the item with its road leg (km, s) and its level (confidence, reason) and, for a track, its length and
-        off-road time (FR-4.6), for a POI its visit unless it is one of the `anchor_ids` (D392)."""
+        off-road time (FR-4.6), for a POI its visit unless it is one of the `anchor_ids` (D392); a compromise leg's
+        data (D457), each straight part null when there is none."""
         leg_km, leg_s = (None, None) if leg is None else leg
         leg_confidence, leg_reason = (None, None) if level is None else level
         stop = replace(cls.of(item, leg_km), leg_s=leg_s, leg_confidence=leg_confidence, leg_reason=leg_reason)
+        if compromise is not None:
+            stop = replace(
+                stop,
+                leg_closed_road=compromise.closed_road,
+                leg_link_from_m=compromise.link_from_m or None,
+                leg_link_to_m=compromise.link_to_m or None,
+            )
         if not isinstance(item, TrackItem):
             return replace(stop, visit_s=visit_of(item, anchor_ids))
         track_km, offroad_s = offroad_of(item, offroad_speed)
@@ -206,13 +216,15 @@ class PlanReport:
     """The consideration report (US-07b, D331, D336): why a Failed run has no plan, in product words (`None` for a ready
     run), the names of the items an `unreachable` run is about (a report stored before 07-05 has none), what the run did
     with every project item (`None` for a report stored before slice 04) and the road legs into a stop that are
-    Unconfirmed (`None` for a failed run)."""
+    Unconfirmed (`None` for a failed run); `bridge_m` the link limit an `unreachable` run used (D459; `None` otherwise
+    and for a report stored before slice 06b)."""
 
     reason: str | None = None
     items: tuple[str, ...] = ()
     considered: tuple[ConsideredItem, ...] | None = None
     unconfirmed_legs: int | None = None
     warnings: tuple[RunWarning, ...] | None = None
+    bridge_m: int | None = None
 
 
 def stored_length_km(track: TrackItem) -> float:

@@ -39,7 +39,10 @@ PLAN_DEADLINE_S = 30.0
 ASSIETTA = "Strada dell'Assietta"
 COLUMNS = ("leg_s", "track_km", "offroad_s", "cumulative_km", "cumulative_s")
 LEVEL_KEYS = ("confidence", "reason", "leg_confidence", "leg_reason")  # 07-06
-SHOWN_STOP_KEYS = {"name", "type", "leg_km", "entry", "exit", "visit_s", *COLUMNS, *LEVEL_KEYS}  # visit_s: D392
+SHOWN_STOP_KEYS = {
+    *{"name", "type", "leg_km", "entry", "exit", "visit_s", *COLUMNS, *LEVEL_KEYS},  # visit_s: D392
+    *{"check", "leg_link_from_m", "leg_link_to_m"},  # the words and the straight parts (D457)
+}
 STORED_STOP_KEYS = {
     *LEVEL_KEYS,
     "retrace_sha256",

@@ -330,13 +330,23 @@ class _Request:
 
 
 def _table_of(held: Mapping[RoadPair, StoredAnswer]) -> LegTable:
-    """A pair answered with no road (or far) stays in the table as such, apart from a pair nobody asked."""
+    """A pair answered with no road (or far) stays in the table as such, apart from a pair nobody asked; a far end's
+    distance from the nearest road with it (D459)."""
     legs = (
         RoadLeg(*pair, answer.distance_m, answer.duration_s, answer.level, answer.reason, answer.compromise)
         for pair, answer in held.items()
         if isinstance(answer, RoadMeasure)
     )
-    return LegTable(legs, no_road=[pair for pair, answer in held.items() if not isinstance(answer, RoadMeasure)])
+    far: dict[Coordinate, int] = {}
+    for pair, answer in held.items():
+        if isinstance(answer, FarNoRoad):
+            far.update(
+                (end, metres)
+                for end, metres in zip(pair, (answer.from_off_road_m, answer.to_off_road_m), strict=True)
+                if metres is not None
+            )
+    no_road = [pair for pair, answer in held.items() if not isinstance(answer, RoadMeasure)]
+    return LegTable(legs, no_road=no_road, far=far)
 
 
 def _missing_by_origin(

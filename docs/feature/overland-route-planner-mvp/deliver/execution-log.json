@@ -6385,6 +6385,90 @@
       "s": "EXECUTED",
       "d": "PASS",
       "t": "2026-12-05T19:32:19Z"
+    },
+    {
+      "sid": "18-05",
+      "p": "PREPARE",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-12-05T19:43:51Z"
+    },
+    {
+      "sid": "18-05",
+      "p": "RED_ACCEPTANCE",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-12-05T19:44:37Z"
+    },
+    {
+      "sid": "18-05",
+      "p": "RED_UNIT",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-12-05T19:52:03Z"
+    },
+    {
+      "sid": "18-05",
+      "p": "GREEN",
+      "s": "EXECUTED",
+      "d": "FAIL",
+      "t": "2026-12-05T20:01:48Z"
+    },
+    {
+      "sid": "18-05",
+      "p": "COMMIT",
+      "s": "SKIPPED",
+      "d": "BLOCKED_BY_DEPENDENCY: slice-05 and slice-06a scenarios assert a far place is asked again (D245/D364), which D458/D480 revise; orchestrator ruling needed before commit",
+      "t": "2026-12-05T20:01:48Z"
+    },
+    {
+      "sid": "18-05",
+      "p": "GREEN",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-12-05T20:13:58Z"
+    },
+    {
+      "sid": "18-05",
+      "p": "COMMIT",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-12-05T20:14:02Z"
+    },
+    {
+      "sid": "18-06",
+      "p": "PREPARE",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-12-05T20:23:54Z"
+    },
+    {
+      "sid": "18-06",
+      "p": "RED_ACCEPTANCE",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-12-05T20:28:16Z"
+    },
+    {
+      "sid": "18-06",
+      "p": "RED_UNIT",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-12-05T20:28:16Z"
+    },
+    {
+      "sid": "18-06",
+      "p": "GREEN",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-12-05T20:50:55Z"
+    },
+    {
+      "sid": "18-06",
+      "p": "COMMIT",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-12-05T20:51:13Z"
     }
   ]
 }

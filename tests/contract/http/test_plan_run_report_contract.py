@@ -48,9 +48,33 @@ def test_a_ready_run_answers_its_report_with_no_reason_and_every_item_considered
     assert detail["status"] == "ready"
     assert [stop["name"] for stop in detail["stops"]] == ["Casa", "Rifugio", "Casa"]
     report = detail["report"]
-    assert (report["reason"], report["items"], report["unconfirmed_legs"]) == (None, [], 0)
+    assert (report["reason"], report["items"], report["unconfirmed_legs"], report["bridge_m"]) == (None, [], 0, None)
     assert report["considered"] == [
-        {"item_id": home, "name": "Casa", "type": "poi", "status": "included", "positions": [1, 3], "reason": None},
-        {"item_id": visited, "name": "Rifugio", "type": "poi", "status": "included", "positions": [2], "reason": None},
-        {"item_id": left_out, "name": "Lago", "type": "poi", "status": "excluded", "positions": [], "reason": None},
+        {
+            "item_id": home,
+            "name": "Casa",
+            "type": "poi",
+            "status": "included",
+            "positions": [1, 3],
+            "reason": None,
+            "off_road_m": None,
+        },
+        {
+            "item_id": visited,
+            "name": "Rifugio",
+            "type": "poi",
+            "status": "included",
+            "positions": [2],
+            "reason": None,
+            "off_road_m": None,
+        },
+        {
+            "item_id": left_out,
+            "name": "Lago",
+            "type": "poi",
+            "status": "excluded",
+            "positions": [],
+            "reason": None,
+            "off_road_m": None,
+        },
     ]

@@ -5,8 +5,9 @@ plain matrix of arcs (`arc_m[a][b]` is `None` where no arc runs), as the builder
 Observable universe: `unreachable` (the item ids reported, in node order). The oracle is a brute force on the matrix:
 every simple path from a node is enumerated, so it shares no traversal with the production function. An item is reported
 exactly when it has no arc in, no arc out, no path from the Start or no path to the End. The Start needs an arc out
-only and the End an arc in only; a round trip names one place at both ends.
-Test Budget: 1 behavior (the items reported are exactly those the brute force finds cut off) x 2 = 2; 1 used.
+only and the End an arc in only; a round trip names one place at both ends. A Start the road map found too far from
+any road is the one reported, alone (D464 (4), D473), not every item after it; a near Start keeps today's rule.
+Test Budget: 2 behaviors (the items cut off; a far Start named alone) x 2 = 4; 2 used.
 """
 
 from __future__ import annotations
@@ -81,5 +82,29 @@ def test_the_items_reported_are_exactly_those_with_no_arc_in_no_arc_out_or_no_pa
         {"unreachable": unreachable_item_ids(model)},
         UNIVERSE,
         {"unreachable": set_to(_cut_off_by_brute_force(model))},
+        strict=True,
+    )
+
+
+@given(model=models(), start_far=st.booleans())
+def test_a_start_too_far_from_any_road_is_the_one_reported_and_a_near_start_keeps_naming_the_items_cut_off(
+    model: TourModel, start_far: bool
+) -> None:
+    """Too far, the Start has no arc out and every item after it would be cut off: the Start alone is named. Near,
+    with the same arcs, the items cut off are named as before (an item with no road from the Start included)."""
+    far_start = TourModel(
+        model.node_item_ids,
+        model.start_node,
+        model.end_node,
+        ((None,) * len(model.arc_m), *model.arc_m[1:]) if start_far else model.arc_m,
+    )
+    items_between = model.end_node > model.start_node + 1
+
+    expected = ("start",) if start_far and items_between else _cut_off_by_brute_force(far_start)
+    assert_state_delta(
+        {"unreachable": ()},
+        {"unreachable": unreachable_item_ids(far_start, start_far=start_far)},
+        UNIVERSE,
+        {"unreachable": set_to(expected)},
         strict=True,
     )

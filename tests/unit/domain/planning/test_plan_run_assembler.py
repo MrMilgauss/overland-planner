@@ -5,7 +5,7 @@ Driving ports: `PlanRunAssembler` (`assemble(order)`) and `Totals.of(stops)`, bo
 Observable universe = the stops as the itinerary, the guard and the export read them, the totals and the snapshot read.
 Test Budget: 8 behaviors (stops in order with their details, road leg of each stop, what each stop drives, cumulative
 to the end of each stop, the totals, the report of a run's outcome, the retrace row after a dead-end track, the level
-of each road leg) x 2 = 16; 9 used.
+of each road leg, the compromise of each road leg) x 2 = 18; 10 used.
 Km and seconds are not rounded by the domain; expected values are worked out here from the business rules (km from
 metres, off-road time = length / speed) and compared within float rounding, the last cumulative against the totals
 exactly.
@@ -27,11 +27,12 @@ from overland_planner.domain.catalog.item import CatalogItem, TrackItem
 from overland_planner.domain.planning.invariant_guard import INVARIANT_VIOLATION_REASON
 from overland_planner.domain.planning.plan_run import PlanReport, PlanStop, Totals
 from overland_planner.domain.planning.plan_run_assembler import PlanRunAssembler
-from overland_planner.domain.routing.road_leg import LegTable
+from overland_planner.domain.routing.compromise import Compromise
+from overland_planner.domain.routing.road_leg import LegTable, RoadLeg
 from tests.common.predicates import close_to
 from tests.common.state_delta import assert_state_delta, set_to
 from tests.unit.domain.planning.retrace_trips import RETRACE_REASON, Pair, level_of, levelled_dead_end_trips
-from tests.unit.domain.planning.trips import PRODUCT_WORDS, Trip, left_at, reached_at, trips
+from tests.unit.domain.planning.trips import PRODUCT_WORDS, Trip, left_at, reached_at, road_time_s, trips
 
 
 @st.composite
@@ -317,3 +318,44 @@ def test_a_failed_run_reports_its_reason_in_product_words_and_a_ready_run_has_no
     words = {**PRODUCT_WORDS, unknown: " ".join(unknown.split("_"))}
     reports = {code: None if code is None else PlanReport(reason=words[code]) for code in codes}
     assert_state_delta(before, after, universe, {"plan.reports": set_to(reports)}, strict=True)
+
+
+_compromises = st.none() | st.builds(
+    Compromise, st.booleans(), st.sampled_from([0, 251, 900, 1500]), st.sampled_from([0, 300, 1200])
+).filter(lambda compromise: compromise.closed_road or compromise.links_m > 0)
+
+
+@pytest.mark.heavy_property  # 2.98-3.21 s at profile ci (D221 pattern, 2026-12-05): slow-properties job
+@given(planned=planned_trips(), data=st.data())
+def test_each_road_leg_carries_its_compromise_and_its_km_include_the_straight_parts(
+    planned: tuple[Trip, tuple[CatalogItem, ...]], data: st.DataObject
+) -> None:
+    """D457: a compromise leg's stop keeps whether it uses a road closed to traffic and each straight part in metres
+    (null without one), its code as `leg_reason`, and its km with the straight parts (D456); an open road keeps none."""
+    trip, order = planned
+    compromises = {pair: data.draw(_compromises, label=f"compromise {index}") for index, pair in enumerate(trip.leg_m)}
+    legs = LegTable(
+        RoadLeg(
+            *pair,
+            metres,
+            road_time_s(metres),
+            "confirmed" if compromises[pair] is None else "unconfirmed",
+            None if compromises[pair] is None else compromises[pair].reason_code,  # type: ignore[union-attr]
+            compromises[pair],
+        )
+        for pair, metres in trip.leg_m.items()
+    )
+
+    stops = PlanRunAssembler(trip.snapshot, legs).assemble([item.id for item in order])
+
+    trip_items = (trip.start, *order, trip.end)
+    for previous, item, stop in zip(trip_items[:-1], trip_items[1:], stops[1:], strict=True):
+        pair = left_at(previous), reached_at(item)
+        compromise = compromises.get(pair) if pair[0] != pair[1] else None
+        links = 0 if compromise is None else compromise.links_m
+        seen = (stop.leg_closed_road, stop.leg_link_from_m, stop.leg_link_to_m)
+        if compromise is None:
+            assert seen == (None, None, None)
+        else:
+            assert seen == (compromise.closed_road, compromise.link_from_m or None, compromise.link_to_m or None)
+        assert math.isclose(stop.leg_km or 0.0, (trip.road_m(*pair) + links) / 1000)

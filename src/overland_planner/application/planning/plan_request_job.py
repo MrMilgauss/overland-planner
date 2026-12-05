@@ -30,6 +30,9 @@ Before the memo lookup and the solver slot, the model's arcs are checked (`unrea
 an Included item with no arc in, no arc out, no path from the Start or to the End fails the run as `unreachable`, its
 report naming each such item (`report.items`), and the solver is never asked (07-05, stage `reach_model`). The guard
 re-derives the claim from the leg table first; a claim it does not confirm stores an invariant violation instead.
+Slice 06b: the leg table is read at the trip's own off-road speed (model, assembler and guard alike, D456). A Start the
+ladder found too far from any road is the one named (D464 (4), D473); each item named whose arrival point is too far
+carries that distance (`off_road_m`), and the report the link limit the run used (`bridge_m`, D459).
 
 Each stage notes its whole milliseconds, truncated, by the `Clock` port's monotonic time, as it ends (`stage_ms`,
 ADR-015 DV-2, K5): `snapshot`, `matrix` (the road legs), `reach_model` (the model, its fingerprint and the memo lookup),
@@ -175,6 +178,8 @@ class _Finding:
     not_fully_optimised: NotFullyOptimised | None = None
     report_items: tuple[str, ...] = ()
     unreachable_ids: tuple[str, ...] = ()
+    off_road_m: dict[str, int] = field(default_factory=dict)
+    bridge_m: int | None = None
     plan_run_id: str = field(default_factory=lambda: uuid.uuid4().hex)
 
 
@@ -205,11 +210,13 @@ class PlanRequestJob:
         with stages.timing("matrix"):
             project = replace(project, road_map=self.legs.identity())  # read once: a probe may change it mid-job
             legs, second_pass_pairs, found = self._resolve_legs(project, progress)
+            legs = legs.at_speed(project.snapshot.offroad_speed)  # straight parts at the trip's own speed (D456)
             project = replace(project, legs_found=found)
         with stages.timing("reach_model"):
             model = SolverModelBuilder(project.snapshot, Objective.parse(project.stamp.objective)).build(legs)
             progress.note(items_included=len(set(model.node_item_ids)))
-            cut_off = unreachable_item_ids(model)
+            start_far = legs.off_road_m(left_at(project.snapshot.start())) is not None
+            cut_off = unreachable_item_ids(model, start_far=start_far)
             reused = None
             if not cut_off:
                 project, reused = self._recall(project, model)
@@ -244,9 +251,14 @@ class PlanRequestJob:
             if wrong_claim is not None:
                 stored = self._store_violation(project, wrong_claim, reproducible=True)
             else:
-                stored = self._store(
-                    project, _Finding(failure_reason=UNREACHABLE, report_items=names, unreachable_ids=cut_off)
+                finding = _Finding(
+                    failure_reason=UNREACHABLE,
+                    report_items=names,
+                    unreachable_ids=cut_off,
+                    off_road_m=_off_road_m(project.snapshot, legs, cut_off),
+                    bridge_m=self.legs.classifier().limits.link_max_m,
                 )
+                stored = self._store(project, finding)
         return _ended(progress, stored)
 
     def _finish(
@@ -525,7 +537,20 @@ def _considered(snapshot: ProjectSnapshot, finding: _Finding) -> PlanReport:
     words = PlanRunAssembler.report(finding.failure_reason, finding.report_items)
     if words is None:
         return considering.ready(finding.stops)
-    return considering.failed(words, finding.unreachable_ids)
+    return considering.failed(words, finding.unreachable_ids, finding.off_road_m, finding.bridge_m)
+
+
+def _off_road_m(snapshot: ProjectSnapshot, legs: LegTable, cut_off: Sequence[str]) -> dict[str, int]:
+    """How far from any road the arrival point of each item cut off lies (a place, or a trail's start; the Start where
+    it is left), for those the ladder found too far (D459, D473)."""
+    far: dict[str, int] = {}
+    for item_id in cut_off:
+        item = snapshot.item(item_id)
+        point = left_at(item) if item_id == snapshot.start_item_id else reached_at(item)
+        metres = legs.off_road_m(point)
+        if metres is not None:
+            far[item_id] = metres
+    return far
 
 
 def _ended(progress: PlanJobProgress, stored: StoredRun) -> StoredRun:

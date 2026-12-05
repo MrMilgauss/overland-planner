@@ -14,13 +14,14 @@ road. The table keeps that answer apart from a pair nobody asked: the measure of
 A compromise leg (slice 06b, D456) also carries its `Compromise`: the table answers its km as road km plus its straight
 links and its time as road time plus the links driven at the trip's own off-road speed (FR-4.6, `at_speed`), at least
 1 m and 1 s; computed on reading, never stored, one definition for the model, the assembler and the guard. A leg with
-no compromise reads exactly its stored distance and time at any speed.
+no compromise reads exactly its stored distance and time at any speed. The table also knows how far each point it
+found too far from any road lies from it (`off_road_m`, D459; 0 when no road lies within the search, D480).
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Literal
 
@@ -88,6 +89,7 @@ class LegTable:
         legs: Iterable[RoadLeg],
         no_road: Iterable[RoadPair] = (),
         offroad_speed: OffroadSpeed = DEFAULT_OFFROAD_SPEED,
+        far: Mapping[Coordinate, int] | None = None,
     ) -> None:
         self._measures: dict[RoadPair, RoadMeasure | None] = {
             (leg.origin, leg.destination): RoadMeasure(
@@ -97,6 +99,11 @@ class LegTable:
         }
         self._measures.update(dict.fromkeys(no_road))
         self._offroad_speed = offroad_speed
+        self._far: dict[Coordinate, int] = dict(far or {})
+
+    def off_road_m(self, point: Coordinate) -> int | None:
+        """How far a point found too far from any road lies from it; `None` for any other point."""
+        return self._far.get(point)
 
     def level(self, origin: Coordinate, destination: Coordinate) -> RoadLevel:
         return self._measure(origin, destination).level
@@ -112,6 +119,7 @@ class LegTable:
         """A table that answers what either did; for a pair both answered, the later table's answer."""
         merged = LegTable([], offroad_speed=self._offroad_speed)
         merged._measures = {**self._measures, **later._measures}
+        merged._far = {**self._far, **later._far}
         return merged
 
     def distance_m(self, origin: Coordinate, destination: Coordinate) -> int:

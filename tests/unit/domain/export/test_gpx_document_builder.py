@@ -253,6 +253,7 @@ def test_an_itinerary_too_short_to_return_names_no_anchor_and_no_leg(
 
 
 _RETRACE_REASON = "retraces the trail backwards; check it is drivable in reverse"
+_DRIVEN_BACK = "Drives the trail back the way it came. Check it can be driven in reverse."  # the owner's words, D453
 _reasons = st.none() | st.text(alphabet="abc 12.-,", min_size=1, max_size=12)
 _levels = st.tuples(st.sampled_from(["confirmed", "unconfirmed"]), _reasons)
 _long_points = st.lists(_points, min_size=3, max_size=5).map(tuple).filter(lambda points: points != points[::-1])
@@ -310,7 +311,7 @@ def _file_of(
     legs = 0
     for number, stop in enumerate(stops, start=1):
         if stop.kind == "retrace":
-            name = f"{stop.name}{_suffix(stop.reason)}"
+            name = f"{stop.name}{_suffix(_DRIVEN_BACK)}"  # the sentence, not the stored code (D457, D472)
             rows.append((name, number, "retrace", pool[stop.item_id][::-1]))
             continue
         if number > 1:
@@ -379,3 +380,24 @@ def test_the_trip_is_named_an_estimate_only_for_a_plan_on_the_offline_road_map(n
     name = GpxDocumentBuilder(number, stops, {}, estimate=estimate).build().name
 
     assert name == f"Plan run #{number}" + (" (estimate)" if estimate else "")
+
+
+def test_a_compromise_road_is_named_with_its_sentence_at_each_end() -> None:
+    """D457: "[UNCONFIRMED - <sentence>]" replaces the stored code; the owner's words of the slice 06b scenario."""
+    home = _poi("home", "Casa Marco, Torino", Coordinate(45.07, 7.68))
+    lake = _poi("lake", "Lago Nero", Coordinate(45.10, 7.70))
+    link = {"leg_km": 9.0, "leg_confidence": "unconfirmed", "leg_reason": "off_road_link"}
+    stops = (
+        home,
+        replace(lake, **link, leg_link_to_m=1200),  # type: ignore[arg-type]
+        replace(home, **link, leg_link_from_m=1200),  # type: ignore[arg-type]
+    )
+
+    names = [track.name for track in GpxDocumentBuilder(1, stops, {}).build().tracks]
+
+    assert names == [
+        "Leg 1: Casa Marco, Torino -> Lago Nero [UNCONFIRMED - Lago Nero is 1.2 km from the nearest road. "
+        "The last part is a straight line.]",
+        "Leg 2: Lago Nero -> Casa Marco, Torino [UNCONFIRMED - Lago Nero is 1.2 km from the nearest road. "
+        "The first part is a straight line.]",
+    ]

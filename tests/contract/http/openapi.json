@@ -248,8 +248,27 @@
         "title": "ChangeSummaryBody",
         "type": "object"
       },
+      "CheckResource": {
+        "description": "What a row asks to check on the ground (D453, D457): the short tag and the sentence that explains it.",
+        "properties": {
+          "sentence": {
+            "title": "Sentence",
+            "type": "string"
+          },
+          "tag": {
+            "title": "Tag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "sentence"
+        ],
+        "title": "CheckResource",
+        "type": "object"
+      },
       "ConsideredItemResource": {
-        "description": "What a run did with one project item (D331): `included` at its 1-based itinerary rows (`positions`; a retrace\nrow is never its track's, an Included item of a failed run has none), `excluded`, or `failed` with its `reason`\n(`unreachable`).",
+        "description": "What a run did with one project item (D331): `included` at its 1-based itinerary rows (`positions`; a retrace\nrow is never its track's, an Included item of a failed run has none), `excluded`, or `failed` with its `reason`\n(`unreachable`) and, when it lies too far from any road, `off_road_m` (D459; 0: no road within the search, D480),\nnull otherwise and on a run stored before slice 06b.",
         "properties": {
           "item_id": {
             "title": "Item Id",
@@ -258,6 +277,17 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "off_road_m": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Off Road M"
           },
           "positions": {
             "items": {
@@ -301,7 +331,8 @@
           "type",
           "status",
           "positions",
-          "reason"
+          "reason",
+          "off_road_m"
         ],
         "title": "ConsideredItemResource",
         "type": "object"
@@ -1992,8 +2023,19 @@
         "type": "object"
       },
       "PlanReportResource": {
-        "description": "The consideration report of a run (US-07b, D331, D336). `reason`: why a Failed run has no plan, in product words\n(D206), null for a ready run; the code stays in `failure_reason`. `items` names the items an `unreachable` run is\nabout, empty for any other run and for a report stored before 07-05. `considered`: one row per project item in list\norder, null for a report stored before slice 04. `unconfirmed_legs`: the road legs into a stop that are\nUnconfirmed (retraces are not road legs), null for a failed run and a report stored before slice 04. `warnings`:\nthe unresolved import warnings of the Included items when the run was planned (D394), null for a report stored\nbefore slices 07 and 08.",
+        "description": "The consideration report of a run (US-07b, D331, D336). `reason`: why a Failed run has no plan, in product words\n(D206), null for a ready run; the code stays in `failure_reason`. `items` names the items an `unreachable` run is\nabout, empty for any other run and for a report stored before 07-05. `considered`: one row per project item in list\norder, null for a report stored before slice 04. `unconfirmed_legs`: the road legs into a stop that are\nUnconfirmed (retraces are not road legs), null for a failed run and a report stored before slice 04. `warnings`:\nthe unresolved import warnings of the Included items when the run was planned (D394), null for a report stored\nbefore slices 07 and 08. `bridge_m`: the longest straight part an `unreachable` run could bridge (D459), null\notherwise and on a run stored before slice 06b.",
         "properties": {
+          "bridge_m": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bridge M"
+          },
           "considered": {
             "anyOf": [
               {
@@ -2057,7 +2099,8 @@
           "items",
           "considered",
           "unconfirmed_legs",
-          "warnings"
+          "warnings",
+          "bridge_m"
         ],
         "title": "PlanReportResource",
         "type": "object"
@@ -2276,8 +2319,18 @@
         "type": "object"
       },
       "PlanStopResource": {
-        "description": "One stop of the itinerary (FR-6.1): the first has no road leg; a track shows its entry and exit (HC-1), its\nlength and off-road time, a POI none. Km and seconds are unrounded; a run stored before them shows them null.\nA retrace is its own row, `type` \"retrace\", right after its track, with its own `confidence` and `reason`; a stop\nreached by road shows the `leg_confidence` of that road and, when Unconfirmed, its `leg_reason`. A track's\n`offroad_s` is the owner's own time when set, its retrace's always the time of its length (D392, D401); a place's\n`visit_s` is its visit (0 at the Start and the End, and on a run stored before visits), null on a track or a\nretrace.",
+        "description": "One stop of the itinerary (FR-6.1): the first has no road leg; a track shows its entry and exit (HC-1), its\nlength and off-road time, a POI none. Km and seconds are unrounded; a run stored before them shows them null.\nA retrace is its own row, `type` \"retrace\", right after its track, with its own `confidence` and `reason`; a stop\nreached by road shows the `leg_confidence` of that road and, when Unconfirmed, its `leg_reason`. A track's\n`offroad_s` is the owner's own time when set, its retrace's always the time of its length (D392, D401); a place's\n`visit_s` is its visit (0 at the Start and the End, and on a run stored before visits), null on a track or a\nretrace. `check` is what the row asks to check on the ground, a short `tag` and its `sentence` (D457), null when\nnothing; `leg_link_from_m`/`leg_link_to_m` the straight parts of a compromise road in metres, included in\n`leg_km`/`leg_s`, null without one and on a run stored before slice 06b.",
         "properties": {
+          "check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckResource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "confidence": {
             "anyOf": [
               {
@@ -2360,6 +2413,28 @@
               }
             ],
             "title": "Leg Km"
+          },
+          "leg_link_from_m": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leg Link From M"
+          },
+          "leg_link_to_m": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leg Link To M"
           },
           "leg_reason": {
             "anyOf": [
@@ -2456,7 +2531,10 @@
           "reason",
           "leg_confidence",
           "leg_reason",
-          "visit_s"
+          "visit_s",
+          "check",
+          "leg_link_from_m",
+          "leg_link_to_m"
         ],
         "title": "PlanStopResource",
         "type": "object"

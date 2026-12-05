@@ -32,6 +32,7 @@ from overland_planner.domain.catalog.item import ItemType, TrackItem
 from overland_planner.domain.catalog.poi import AnchorRole
 from overland_planner.domain.catalog.project import Project
 from overland_planner.domain.catalog.track_orientation import TrackOrientation, Turning
+from overland_planner.domain.planning.compromise_words import Check, checks_of
 from overland_planner.domain.planning.consideration import ConsideredItem, ConsideredStatus
 from overland_planner.domain.planning.plan_run import PlanReport, PlanRun, PlanRunStatus, PlanStop, StopKind, Totals
 from overland_planner.domain.planning.run_messages import NotFullyOptimised
@@ -606,6 +607,13 @@ class PlanJobResource(BaseModel):
         return cls.model_validate(job, from_attributes=True)
 
 
+class CheckResource(BaseModel):
+    """What a row asks to check on the ground (D453, D457): the short tag and the sentence that explains it."""
+
+    tag: str
+    sentence: str
+
+
 class PlanStopResource(BaseModel):
     """One stop of the itinerary (FR-6.1): the first has no road leg; a track shows its entry and exit (HC-1), its
     length and off-road time, a POI none. Km and seconds are unrounded; a run stored before them shows them null.
@@ -613,7 +621,9 @@ class PlanStopResource(BaseModel):
     reached by road shows the `leg_confidence` of that road and, when Unconfirmed, its `leg_reason`. A track's
     `offroad_s` is the owner's own time when set, its retrace's always the time of its length (D392, D401); a place's
     `visit_s` is its visit (0 at the Start and the End, and on a run stored before visits), null on a track or a
-    retrace."""
+    retrace. `check` is what the row asks to check on the ground, a short `tag` and its `sentence` (D457), null when
+    nothing; `leg_link_from_m`/`leg_link_to_m` the straight parts of a compromise road in metres, included in
+    `leg_km`/`leg_s`, null without one and on a run stored before slice 06b."""
 
     name: str
     type: StopKind
@@ -630,9 +640,12 @@ class PlanStopResource(BaseModel):
     leg_confidence: RoadLevel | None
     leg_reason: str | None
     visit_s: int | None
+    check: CheckResource | None
+    leg_link_from_m: int | None
+    leg_link_to_m: int | None
 
     @classmethod
-    def of(cls, stop: PlanStop) -> PlanStopResource:
+    def of(cls, stop: PlanStop, check: Check | None = None) -> PlanStopResource:
         entry = None if stop.entry is None else PointResource.of(stop.entry)
         exit_ = None if stop.exit is None else PointResource.of(stop.exit)
         return cls(
@@ -651,6 +664,9 @@ class PlanStopResource(BaseModel):
             leg_confidence=stop.leg_confidence,
             leg_reason=stop.leg_reason,
             visit_s=stop.visit_s,
+            check=None if check is None else CheckResource(tag=check.tag, sentence=check.sentence),
+            leg_link_from_m=stop.leg_link_from_m,
+            leg_link_to_m=stop.leg_link_to_m,
         )
 
 
@@ -674,7 +690,8 @@ class TotalsResource(BaseModel):
 class ConsideredItemResource(BaseModel):
     """What a run did with one project item (D331): `included` at its 1-based itinerary rows (`positions`; a retrace
     row is never its track's, an Included item of a failed run has none), `excluded`, or `failed` with its `reason`
-    (`unreachable`)."""
+    (`unreachable`) and, when it lies too far from any road, `off_road_m` (D459; 0: no road within the search, D480),
+    null otherwise and on a run stored before slice 06b."""
 
     item_id: str
     name: str
@@ -682,6 +699,7 @@ class ConsideredItemResource(BaseModel):
     status: ConsideredStatus
     positions: list[int]
     reason: str | None
+    off_road_m: int | None
 
     @classmethod
     def of(cls, row: ConsideredItem) -> ConsideredItemResource:
@@ -692,6 +710,7 @@ class ConsideredItemResource(BaseModel):
             status=row.status,
             positions=list(row.positions),
             reason=row.reason,
+            off_road_m=row.off_road_m,
         )
 
 
@@ -711,13 +730,15 @@ class PlanReportResource(BaseModel):
     order, null for a report stored before slice 04. `unconfirmed_legs`: the road legs into a stop that are
     Unconfirmed (retraces are not road legs), null for a failed run and a report stored before slice 04. `warnings`:
     the unresolved import warnings of the Included items when the run was planned (D394), null for a report stored
-    before slices 07 and 08."""
+    before slices 07 and 08. `bridge_m`: the longest straight part an `unreachable` run could bridge (D459), null
+    otherwise and on a run stored before slice 06b."""
 
     reason: str | None
     items: list[str]
     considered: list[ConsideredItemResource] | None
     unconfirmed_legs: int | None
     warnings: list[RunWarningResource] | None
+    bridge_m: int | None
 
     @classmethod
     def of(cls, report: PlanReport) -> PlanReportResource:
@@ -732,6 +753,7 @@ class PlanReportResource(BaseModel):
             warnings=None
             if report.warnings is None
             else [RunWarningResource(item_id=w.item_id, name=w.name, text=w.text) for w in report.warnings],
+            bridge_m=report.bridge_m,
         )
 
 
@@ -813,7 +835,9 @@ class PlanRunDetailResource(BaseModel):
             number=run.number,
             status=run.status,
             failure_reason=run.failure_reason,
-            stops=[PlanStopResource.of(stop) for stop in run.stops],
+            stops=[
+                PlanStopResource.of(stop, check) for stop, check in zip(run.stops, checks_of(run.stops), strict=True)
+            ],
             totals=None if run.totals is None else TotalsResource.of(run.totals),
             report=None if run.report is None else PlanReportResource.of(run.report),
             reproducible=run.reproducible,

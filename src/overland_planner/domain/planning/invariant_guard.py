@@ -31,7 +31,7 @@ from overland_planner.domain.planning.plan_run import (
     stored_length_km,
     visit_of,
 )
-from overland_planner.domain.planning.project_snapshot import ProjectSnapshot, road_between
+from overland_planner.domain.planning.project_snapshot import ProjectSnapshot, left_at, road_between
 from overland_planner.domain.planning.retrace_rule import ArcKind, arc_kind, second_pass_pair
 from overland_planner.domain.routing.road_leg import LegTable, RoadLevel, RoadPair
 
@@ -76,8 +76,14 @@ class InvariantGuard:
         return next(self._plan_violations(tuple(stops), files), None)
 
     def check_unreachable(self, claimed: Sequence[str]) -> GuardViolation | None:
-        """A Failed `unreachable` claim: each item it names must have no path from the Start or none to the End."""
-        connected = _Connections(self._snapshot, self._legs).connected_ids()
+        """A Failed `unreachable` claim: each item it names must have no path from the Start or none to the End; the
+        Start, named alone, must be too far from any road with no arc out to any item (D464 (4), D473)."""
+        connections = _Connections(self._snapshot, self._legs)
+        if tuple(claimed) == (self._snapshot.start_item_id,):
+            if connections.start_runs_nowhere():
+                return None
+            return GuardViolation("reachability", f"claimed the Start unreachable, but it has a road out: {claimed}")
+        connected = connections.connected_ids()
         wrong = sorted({item_id for item_id in claimed if item_id in connected or not self._is_visited(item_id)})
         if wrong:
             return GuardViolation("reachability", f"claimed unreachable, but an order connects them: {wrong}")
@@ -269,6 +275,13 @@ class _Connections:
                     backward[destination].add(origin)
         from_start, to_end = _reached(0, onward), _reached(last, backward)
         return {self._nodes[node].id for node in range(1, last) if node in from_start and node in to_end}
+
+    def start_runs_nowhere(self) -> bool:
+        """Items lie between the anchors, the leg table knows the Start too far from any road and no arc leaves it for
+        any of them."""
+        last = len(self._nodes) - 1
+        far = self._legs.off_road_m(left_at(self._nodes[0])) is not None
+        return last > 1 and far and not any(self._runs(0, destination) for destination in range(1, last))
 
     def _runs(self, origin: int, destination: int) -> bool:
         return _arc_of(self._nodes[origin], self._nodes[destination], self._legs) != "forbidden"
