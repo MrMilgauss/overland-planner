@@ -74,9 +74,10 @@ type StintItem = { starts_at: number; name: string | null };
 
 const itinerary = (page: Page): Locator =>
   page.getByRole("list", { name: "Itinerary" });
-/** The step (the stop's card) at `row`, 0-based: the Start and the End are both CASA. */
-const step = (page: Page, row: number): Locator =>
-  itinerary(page).getByRole("listitem").nth(row).getByRole("button");
+/** The steps (the stops' cards), in order; with stints each stint is one item holding its own list (D448). */
+const steps = (page: Page): Locator => itinerary(page).getByRole("button");
+/** The step at `row`, 0-based: the Start and the End are both CASA. */
+const step = (page: Page, row: number): Locator => steps(page).nth(row);
 const figures = (card: Locator): Locator => card.locator(".figures");
 
 /** The trip TRIP planned once on the offline road map, Start and End at CASA; the id of its run. */
@@ -189,7 +190,7 @@ async function openRoute(
   await expect(
     page.getByRole("heading", { name: "Your route", exact: true }),
   ).toBeVisible();
-  await expect(itinerary(page).getByRole("listitem")).toHaveCount(5);
+  await expect(steps(page)).toHaveCount(5);
 }
 
 async function noSidewaysScroll(page: Page): Promise<void> {
@@ -327,7 +328,7 @@ test("A route planned before per-stop times shows what it has", async ({
   // When Marco opens it
   await openRoute(page, trip);
   // Then its itinerary shows its stops with no figures, and no error
-  await expect(itinerary(page).getByRole("listitem")).toHaveCount(5);
+  await expect(steps(page)).toHaveCount(5);
   await expect(itinerary(page).locator(".figures")).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
@@ -631,7 +632,7 @@ test("Marco is told before planning again that his stints will be cleared", asyn
   );
   // And no confirmation is asked when he plans the route again
   await plan.click();
-  await expect(itinerary(page).getByRole("listitem")).toHaveCount(6, {
+  await expect(steps(page)).toHaveCount(6, {
     timeout: 120_000,
   });
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -695,4 +696,51 @@ test("Giulia reads the stints on her phone", async ({ page }, testInfo) => {
     expect(box.x + box.width).toBeLessThanOrEqual(AT_PHONE.width);
   }
   await noSidewaysScroll(page);
+});
+
+// ----------------------------------------------------------------------------------------- D448
+/** The computed background of each stint band inside `list`, in order, with its data-band. */
+async function bandColours(list: Locator): Promise<[string, string][]> {
+  return list
+    .locator("[data-band]")
+    .evaluateAll((bands) =>
+      bands.map((band) => [
+        (band as HTMLElement).dataset.band ?? "",
+        getComputedStyle(band).backgroundColor,
+      ]),
+    );
+}
+
+test("The stints alternate between two backgrounds, in the itinerary and in the dialog", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  // Given the route of TRIP is split into 3 stints
+  const { trip, runId } = await plannedTrip(page, testInfo);
+  await saveStints(page, runId, [
+    { starts_at: 0, name: null },
+    { starts_at: 2, name: null },
+    { starts_at: 4, name: null },
+  ]);
+  // When Marco opens it on a 390 px wide phone (AT_PHONE)
+  await openRoute(page, trip, AT_PHONE);
+  // Then stint 1 and stint 2 sit on different backgrounds and stint 3 on stint 1's, in the itinerary
+  const shown = await bandColours(itinerary(page));
+  expect(shown.map(([band]) => band)).toEqual(["a", "b", "a"]);
+  expect(shown[1][1]).not.toBe(shown[0][1]);
+  expect(shown[2][1]).toBe(shown[0][1]);
+  await noSidewaysScroll(page);
+  // And in "Edit stints" as well, the same two backgrounds
+  const dialog = await openStints(page, "Edit stints");
+  const edited = await bandColours(dialog.getByRole("list", { name: "Stops" }));
+  expect(edited.map(([band]) => band)).toEqual(["a", "b", "a"]);
+  expect(edited.map(([, colour]) => colour)).toEqual(
+    shown.map(([, colour]) => colour),
+  );
+  await noSidewaysScroll(page);
+  // And joining the stints back leaves the whole route unbanded
+  await dialog.getByRole("button", { name: "Join back stint 3" }).click();
+  await dialog.getByRole("button", { name: "Join back stint 2" }).click();
+  await expect(dialog.locator("[data-band]")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
 });

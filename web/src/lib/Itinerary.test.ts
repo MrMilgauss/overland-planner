@@ -253,9 +253,29 @@ describe('Itinerary', () => {
     expect(steps()[3].querySelector('.total')).toHaveTextContent('total 2h02');
   });
 
-  it('shows no stint headings without stints', () => {
+  it('bands the stints alternately, each heading and its stops on one band, as banded rows in a table (D448)', () => {
+    render(Itinerary, {
+      props: {
+        stops: [casa, assietta, briancon, home],
+        stints: [
+          { starts_at: 0, name: 'Alps run' },
+          { starts_at: 1, name: null },
+          { starts_at: 3, name: 'Home' },
+        ],
+      },
+    });
+
+    const bands = [...document.querySelectorAll<HTMLElement>('[data-band]')];
+    expect(bands.map((band) => band.dataset.band)).toEqual(['a', 'b', 'a']);
+    expect(bands.map((band) => within(band).getAllByRole('button').length)).toEqual([1, 2, 1]);
+    expect(within(bands[1]).getByRole('heading')).toHaveTextContent('Stint 2 · 2 stops');
+    expect(within(bands[1]).getByRole('list', { name: 'Stint 2' })).toBeInTheDocument();
+  });
+
+  it('shows no stint headings and no bands without stints', () => {
     render(Itinerary, { props: { stops: [casa, assietta, briancon, home] } });
 
     expect(screen.queryAllByRole('heading')).toEqual([]);
+    expect(document.querySelector('[data-band]')).toBeNull();
   });
 });

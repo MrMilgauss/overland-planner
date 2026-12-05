@@ -4,13 +4,14 @@
   // the map has it (S and E for the Start and the End), the name on one line, the Unconfirmed tag, and each stop but the
   // Start its figures, "total" in bold over "this stop" (D423, D428). The cumulative km and the entry and exit
   // coordinates are in the step's title, and in the GPX. The page holds the selected stop: a press tells it, and a stop
-  // picked on the map scrolls its step into view. With stints, each stint starts with a thin group row, "{name} · N
-  // stops" on the left and "stint total X" on the right. The figures are StintLayout's.
+  // picked on the map scrolls its step into view. With stints, each stint is one item holding a thin group row, "{name} ·
+  // N stops" on the left and "stint total X" on the right, and its stops as a nested list; two or more stints alternate
+  // between two backgrounds, band A and band B, as banded rows in a table (D448). The figures are StintLayout's.
   import type { PlanStop, Point, Stint } from './api';
   import { durationText } from './duration';
   import { legKmText } from './legKm';
   import StopRow, { discText } from './StopRow.svelte';
-  import { StintLayout, headingText, stopsText } from './stintLayout';
+  import { StintLayout, bandOf, headingText, stopsText, type StintGroup } from './stintLayout';
 
   let {
     stops,
@@ -48,6 +49,9 @@
     return parts.join('. ');
   }
 
+  const rowsOf = ({ first, last }: StintGroup): number[] =>
+    Array.from({ length: last - first + 1 }, (_, at) => first + at);
+
   function press(number: number): void {
     pressed = number === selected ? undefined : number; // an unchanged selection runs no effect to reset it
     onselect?.(number);
@@ -61,34 +65,42 @@
   });
 </script>
 
+{#snippet step(position: number)}
+  {@const stop = stops[position]}
+  <button
+    type="button"
+    class="step"
+    aria-current={selected === position + 1 ? 'step' : undefined}
+    title={titleOf(stop) || undefined}
+    bind:this={buttons[position + 1]}
+    onclick={() => press(position + 1)}
+  >
+    <StopRow {stop} disc={discText(position, stops.length)} figures={layout.figures(position)} />
+  </button>
+{/snippet}
+
 <ol aria-label="Itinerary">
-  {#each stops as stop, position (position)}
-    {@const group = stints.length > 0 ? layout.startingAt(position) : undefined}
-    <li>
-      {#if group}
+  {#if stints.length > 0}
+    {#each layout.groups as group, index (index)}
+      <li class="band" data-band={bandOf(index, layout.groups.length)}>
         <h3 class="stint" aria-label={headingText(group)}>
           <span class="stint-name">{group.name} · {stopsText(group.stops)}</span>
           {#if group.total_s !== null}
             <span>stint total {durationText(group.total_s)}</span>
           {/if}
         </h3>
-      {/if}
-      <button
-        type="button"
-        class="step"
-        aria-current={selected === position + 1 ? 'step' : undefined}
-        title={titleOf(stop) || undefined}
-        bind:this={buttons[position + 1]}
-        onclick={() => press(position + 1)}
-      >
-        <StopRow
-          {stop}
-          disc={discText(position, stops.length)}
-          figures={layout.figures(position)}
-        />
-      </button>
-    </li>
-  {/each}
+        <ol aria-label={group.name}>
+          {#each rowsOf(group) as position (position)}
+            <li>{@render step(position)}</li>
+          {/each}
+        </ol>
+      </li>
+    {/each}
+  {:else}
+    {#each [...stops.keys()] as position (position)}
+      <li>{@render step(position)}</li>
+    {/each}
+  {/if}
 </ol>
 
 <style>
@@ -99,6 +111,24 @@
   }
   li {
     min-width: 0;
+  }
+  /* A stint's band (D448): its group row and its stops on one background, A and B alternating. */
+  .band {
+    margin-top: var(--space-2);
+    padding: 0 var(--space-1) var(--space-1);
+    border-radius: var(--radius-md);
+  }
+  .band[data-band='a'] {
+    background: var(--color-band-a);
+  }
+  .band[data-band='b'] {
+    background: var(--color-band-b);
+  }
+  .band .step {
+    border-bottom-color: var(--color-band-divider);
+  }
+  .band li:last-child .step {
+    border-bottom: 0;
   }
   /* A flat row with a divider, as the trip's rows (TripRow); the selected one is tinted, with an accent edge. */
   .step {
@@ -127,7 +157,7 @@
     display: flex;
     justify-content: space-between;
     gap: var(--space-2);
-    margin: var(--space-2) 0 0;
+    margin: 0;
     padding: var(--space-1) var(--space-2);
     border-bottom: 1px solid var(--color-border);
     color: var(--color-text-muted);

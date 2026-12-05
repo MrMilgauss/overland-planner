@@ -17,6 +17,10 @@
   --color-warning-bg: #fef9c3;
   --color-danger-fg: #991b1b;
   --color-danger-bg: #fee2e2;
+  /* Stint bands (D448): stints alternate A and B as banded rows in a table; text and muted text stay >= 4.5:1 on both */
+  --color-band-a: #ffffff;
+  --color-band-b: #e6ebf2;
+  --color-band-divider: #c5ccd6;
 
   --text-sm: 0.875rem;
   --text-base: 1rem;
@@ -58,6 +62,9 @@
     --color-warning-bg: #713f12;
     --color-danger-fg: #fecaca;
     --color-danger-bg: #7f1d1d;
+    --color-band-a: #121417;
+    --color-band-b: #262c35;
+    --color-band-divider: #434b57;
   }
 }
 

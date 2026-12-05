@@ -15,6 +15,12 @@ export function stintsOf(run: PlanRunDetail): RunStints {
   return run.stints ?? { version: 0, items: [] };
 }
 
+/** The background of the stint at `index` (0-based) of `count` (D448): 'a' and 'b' alternating, none for one stint. */
+export function bandOf(index: number, count: number): 'a' | 'b' | undefined {
+  if (count < 2) return undefined;
+  return index % 2 === 0 ? 'a' : 'b';
+}
+
 export interface StintGroup {
   /** 1-based. */
   number: number;

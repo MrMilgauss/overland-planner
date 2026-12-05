@@ -106,6 +106,24 @@ describe('StintsDialog', () => {
     expect(cuts()).toHaveLength(3);
   });
 
+  it('bands the stints alternately once the route is cut, the cut line opening the new band (D448)', async () => {
+    stubPlanner({});
+    show();
+    await open();
+    const bands = (): HTMLElement[] => [...dialog().querySelectorAll<HTMLElement>('[data-band]')];
+    expect(bands(), 'the whole route is not banded').toEqual([]);
+
+    await cutBefore(2);
+    await cutBefore(4);
+
+    expect(bands().map((band) => band.dataset.band)).toEqual(['a', 'b', 'a']);
+    expect(bands().map((band) => band.querySelectorAll('.stop-row').length)).toEqual([2, 2, 1]);
+    expect(within(bands()[1]).getByText(/New stint starts here ·/)).toBeInTheDocument();
+    expect(
+      within(bands()[1]).getByRole('textbox', { name: 'Name of stint 2' }),
+    ).toBeInTheDocument();
+  });
+
   it("draws each stop as the itinerary's flat row: the disc, the name on one line with its title, no detail line", async () => {
     stubPlanner({});
     show();

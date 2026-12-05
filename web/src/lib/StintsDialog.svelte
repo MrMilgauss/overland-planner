@@ -2,7 +2,8 @@
   // "Split into stints" (D428, sketch v5 D423): the button in the route card's row (D441; "Split into stints" with no stints,
   // "Edit stints" with some) opens a modal over the page. The stops are the itinerary's own flat rows (StopRow, D444),
   // read-only, with the figures of the stints being edited (StintLayout); between two rows "+ Start new stint here", none right
-  // after the Start (D427); on a cut "New stint starts here · ✕ join back". Each stint has a name ("Stint n" until typed)
+  // after the Start (D427); on a cut "New stint starts here · ✕ join back", the first line of the new stint's band: two or more stints alternate
+  // between band A and band B (D448), so the colour changes where the new stint starts. Each stint has a name ("Stint n" until typed)
   // and its "stint total", live, in a polite live region. Cancel, Close and Escape call nothing and discard; "Save
   // stints" sends one PUT with the version the dialog opened with. On success the dialog closes and the page takes the
   // answer (`onstints`); a refusal's sentence stays in the dialog. On stints_changed the run is read again: the dialog
@@ -10,7 +11,7 @@
   // (`onnewer`), so Your route is the newest route, and the dialog then shows that route's stints (D438).
   import Modal from './Modal.svelte';
   import StopRow, { discText } from './StopRow.svelte';
-  import { StintLayout, WHOLE_ROUTE, stintsOf } from './stintLayout';
+  import { StintLayout, WHOLE_ROUTE, bandOf, stintsOf, type StintGroup } from './stintLayout';
   import { durationText } from './duration';
   import {
     failureText,
@@ -70,8 +71,8 @@
     open = false;
   }
 
-  /** The stint (0-based) whose first row is `row`; -1 when `row` is inside a stint. */
-  const startingAt = (row: number): number => draft.findIndex((cut) => cut.starts_at === row);
+  const rowsOf = ({ first, last }: StintGroup): number[] =>
+    Array.from({ length: last - first + 1 }, (_, at) => first + at);
 
   function cutAt(row: number): void {
     const at = draft.findIndex((cut) => cut.starts_at > row);
@@ -124,44 +125,50 @@
 {#if open}
   <Modal title="Split into stints" onclose={close}>
     <ol class="rows" aria-label="Stops">
-      {#each stops as stop, row (row)}
-        {@const index = startingAt(row)}
-        {@const group = index === -1 ? undefined : layout.groups[index]}
-        <li>
-          {#if group}
-            {#if index > 0}
-              <p class="cut">
-                New stint starts here ·
-                <button
-                  type="button"
-                  class="join"
-                  aria-label={`Join back stint ${group.number}`}
-                  onclick={() => joinBack(index)}>✕</button
-                > join back
-              </p>
-            {/if}
-            <div class="stint">
-              <input
-                type="text"
-                maxlength="60"
-                aria-label={`Name of stint ${group.number}`}
-                placeholder={`Stint ${group.number}`}
-                bind:value={draft[index].name}
-              />
-              {#if group.total_s !== null}
-                <span class="total" aria-live="polite"
-                  >stint total {durationText(group.total_s)}</span
-                >
-              {/if}
-            </div>
-          {:else if row >= 2}
-            <button type="button" class="add-cut" onclick={() => cutAt(row)}
-              >+ Start new stint here</button
-            >
+      {#each layout.groups as group, index (index)}
+        <li class="band" data-band={bandOf(index, layout.groups.length)}>
+          {#if index > 0}
+            <p class="cut">
+              New stint starts here ·
+              <button
+                type="button"
+                class="join"
+                aria-label={`Join back stint ${group.number}`}
+                onclick={() => joinBack(index)}>✕</button
+              > join back
+            </p>
           {/if}
-          <div class="row">
-            <StopRow {stop} disc={discText(row, stops.length)} figures={layout.figures(row)} />
+          <div class="stint">
+            <input
+              type="text"
+              maxlength="60"
+              aria-label={`Name of stint ${group.number}`}
+              placeholder={`Stint ${group.number}`}
+              bind:value={draft[index].name}
+            />
+            {#if group.total_s !== null}
+              <span class="total" aria-live="polite">stint total {durationText(group.total_s)}</span
+              >
+            {/if}
           </div>
+          <ol aria-label={group.name}>
+            {#each rowsOf(group) as row (row)}
+              <li>
+                {#if row > group.first && row >= 2}
+                  <button type="button" class="add-cut" onclick={() => cutAt(row)}
+                    >+ Start new stint here</button
+                  >
+                {/if}
+                <div class="row">
+                  <StopRow
+                    stop={stops[row]}
+                    disc={discText(row, stops.length)}
+                    figures={layout.figures(row)}
+                  />
+                </div>
+              </li>
+            {/each}
+          </ol>
         </li>
       {/each}
     </ol>
@@ -179,25 +186,42 @@
   .opener {
     justify-self: start;
   }
-  .rows {
+  .rows,
+  .rows ol {
     display: grid;
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+  .rows {
+    gap: var(--space-2);
   }
   li {
     display: grid;
     gap: var(--space-1);
     min-width: 0;
   }
-  /* A flat row with a divider, as the itinerary's and the trip's rows. */
+  /* A stint's band (D448): its cut line, its name and its stops on one background, A and B alternating. */
+  .band {
+    padding: var(--space-1) var(--space-2) var(--space-2);
+    border-radius: var(--radius-md);
+  }
+  .band[data-band='a'] {
+    background: var(--color-band-a);
+  }
+  .band[data-band='b'] {
+    background: var(--color-band-b);
+  }
+  /* A flat row with a subtle divider, as the itinerary's and the trip's rows. */
   .row {
     padding: var(--space-1) var(--space-2);
-    border-bottom: 1px solid var(--color-border);
+    border-bottom: 1px solid var(--color-band-divider);
+  }
+  .band li:last-child .row {
+    border-bottom: 0;
   }
   .stint {
     display: flex;
-    margin-top: var(--space-2);
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
@@ -212,7 +236,6 @@
   }
   .cut {
     display: flex;
-    margin-top: var(--space-2);
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-1);
