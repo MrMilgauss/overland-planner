@@ -4,8 +4,8 @@
 // (reworded to the Check dialog, D467). DISTILL D465-D474; the Gherkin lines are kept in each body as its steps.
 //
 // Runs in CI job 7 on chromium (Desktop Chrome; 1440 x 900 set per test) and webkit-iphone14 (390 px) against the
-// packaged planner on PLANNER_URL, as stints.spec.ts. A test meant for one width skips itself on the other. Every test
-// was `test.fixme` until step 18-08 (web) turned it into `test`; the slice 09 scenario waits for 18-09 (acceptance, CI).
+// packaged planner on PLANNER_URL, as stints.spec.ts. A test meant for one width skips itself on the other. Step 18-08
+// (web) made the slice 06b tests run, step 18-09 (acceptance, CI) the slice 09 scenario.
 //
 // The screens (owner sketch v1 approved as is, D453; DESIGN D457, D459, D460, D462; the step 3 look of D444-D448 kept):
 // - the stop row's amber tag shows `check.tag` ("closed road", "1.2 km off road", "closed road · 0.4 km", "driven
@@ -23,11 +23,10 @@
 //   is the sentence; never grey "route not available" when the shape can be fetched (D462).
 //
 // Seeding: CI job 7 plans on the offline road map the e2e job builds (.github/scripts/build-road-map-fixture.py,
-// ROAD_MAP_FIXTURE_DIR). DELIVER (18-09) either gives that road map the 06b script keys (`points`, `closed`, DESIGN
-// D455) for the synthetic places below, so the real planner makes the compromises, or, where the road map cannot,
-// rewrites the run detail inside Playwright (waiver W4, as stints.spec.ts: the real answer read once with
-// `page.request`, the handler fulfills the copy with `check`, `off_road_m`, `bridge_m`). The map test needs the real
-// planner (its shapes come from the map service). Never the owner's files.
+// ROAD_MAP_FIXTURE_DIR). Its script (MOCK_PLAN, the 06b key `points`, DESIGN D455; step 18-09) puts "Lago Nero" 1.2 km
+// from the nearest road, so the real planner makes that compromise and the map test draws its real shape (the map
+// service). The other states are rewritten inside Playwright (waiver W4, as stints.spec.ts: the real answer read once
+// with `page.request`, the handler fulfills the copy with `check`, `off_road_m`, `bridge_m`). Never the owner's files.
 //
 // Specs that change on purpose with this slice (DESIGN 18-08; DELIVER updates them in the same step, D472):
 // - consideration-list.spec.ts:433-474 "The Check dialog counts the roads not confirmed of the route (D441)": the box
@@ -615,14 +614,14 @@ test('The map draws a compromise road along the road, orange dotted with "!"', a
 });
 
 // ----------------------------------------------------------------------------------------- slice 09 (D378, D467)
-test.fixme("Marco reviews the route with its warnings on the map and exports it", async ({
+test("Marco reviews the route with its warnings on the map and exports it", async ({
   page,
 }, testInfo) => {
   laptopOnly(testInfo);
   // Given Marco's project TRIP is open in his desktop browser
   // And one trail starts 1.2 km from the nearest road (W4 on the run detail: the road to that trail is tagged)
   const { trip, runId } = await plannedTrip(page, testInfo, [
-    "colle-del-sommeiller.gpx",
+    "jafferau-descent.gpx",
   ]);
   const detail = await answerWith(page, runId, (real) => ({
     ...real,

@@ -17,7 +17,7 @@
 # Non-@ui scenarios are checked at the planner (test_slice_06b.py); @ui ones in tests/e2e/compromise-legs.spec.ts.
 # The routing-engine checks of this slice are in tests/contract/routing_port/ (D181, D468).
 
-@slice-06b @pending
+@slice-06b
 Feature: Compromise legs, used only when needed and always explained
   As Marco, I want the planner to reach places and trails that no open road quite reaches, telling me each time
   what the compromise is, so that I know exactly what to check on the ground before I drive.

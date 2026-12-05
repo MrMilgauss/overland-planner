@@ -89,7 +89,7 @@ Feature: The planner and the routing engine understand each other
   # the planner asks 10,000 m (D456), which changes the reach, not the shape of the answer: make contract-live checks
   # the live engine at the gate (18-09). The step definitions are tests/contract/routing_port/compromise_contract_steps.py.
 
-  @pending @slice-06b @US-10b @J-01 @FR-5.8 @D455 @edge
+  @US-10b @J-01 @FR-5.8 @D455 @edge
   Scenario: The engine's look-ups are read as the nearest road point and how far it is, or as no road
     # locate_verbose_near_point_1500.json + locate_permissive_access_restricted_point.json
     # + locate_far_point_empty_edges_cutoff250.json
@@ -100,7 +100,7 @@ Feature: The planner and the routing engine understand each other
     And the third has no road within the search
     And only the second look-up asked the engine to ignore access, closures and restrictions
 
-  @pending @slice-06b @US-10b @J-01 @FR-5.8 @D455 @D456 @error
+  @US-10b @J-01 @FR-5.8 @D455 @D456 @error
   Scenario: A question with access ignored finds Briancon at its road point, not where it was entered
     # route_442_permissive_footway_snap_destination.json (Briancon as entered, 5.9 m from a footpath: no path)
     # + route_U1_permissive_ok_access_restricted_exit.json (Briancon at its road point, 52 m away: a road)
@@ -109,7 +109,7 @@ Feature: The planner and the routing engine understand each other
     Then the road is found, along the recorded shape
     And asked the same way with Briancon where it was entered, the planner reads no road, not a failure of the engine
 
-  @pending @slice-06b @US-10b @J-01 @FR-5.8 @D455 @edge
+  @US-10b @J-01 @FR-5.8 @D455 @edge
   Scenario: A matrix asked with access ignored is read like a legal one
     # matrix_U1_permissive_access_restricted_source.json
     Given the routing engine answers with its recorded matrix with access ignored from a trail exit next to a restricted road

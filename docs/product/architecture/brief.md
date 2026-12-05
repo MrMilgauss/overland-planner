@@ -81,8 +81,8 @@ tests/          # unit, property, integration (mock), gold (probe faults), contr
 |---|---|---|
 | `ProjectService`, `TrackImportService`, `PoiService`, `AnchorService`, `SelectionService`, `ReverseTrackService` | application/catalog | Catalog use cases; each change increments the project revision. Reverse writes version n+1 files, then commits (ADR-018) |
 | `TrackStatsCalculator`, `ImportValidator` | domain/catalog | Length, entry/exit, elevation (n/a when absent), loop (200 m), jump (5 km), single-point and duplicate warnings |
-| `PointSnapper` | application/routing | Locates new points once; classifies them on_network (<= 250 m), near (<= 1,500 m, link) or far (ADR-016) |
-| `LegResolver` (ladder) | application/routing | Missing pairs only: Confirmed -> U1 permissive -> U2 off-network link -> None; caches all outcomes including None; retrace pairs entry(t)->entry(j) on demand (ADR-017) |
+| Point classifier (ADR-016's `PointSnapper`) | application/routing | As built in slice 06b (ADR-016 Amendment 3, D454): lives for one job, never stored; locates only the points of pairs the Confirmed pass left without a road (one legal and one permissive batch) and classifies them on the road (<= 250 m), near (<= 1,500 m, link) or far |
+| `LegResolver` (ladder) | application/routing | Missing pairs only: pass 1 Confirmed (unchanged, raw points); pass 2 only for pairs left without a road: far end -> no road with its distance, else U2 legal between snapped points, else permissive (U1, U2), else None; keeps roads, no-roads and far no-roads with their distance (ADR-016 Amendment 3, D458); retrace pairs entry(t)->entry(j) on demand (ADR-017) |
 | `CountingRoutingProvider` | adapters/routing | Counts distinct pairs per job ("legs requested") and points located; probes bypass it |
 | `PlanJobRegistry` / `PlanRequestJob` | application/planning | Job state machine, limits, Stop, progress, incumbent handling (ADR-015) |
 | `ReachabilityChecker` | domain/planning | FR-8.2: names items that cannot be connected at any level |
@@ -215,8 +215,8 @@ Probe enforcement: two layers, **mypy strict** (every port Protocol extends `Pro
 POST plan-runs -> pre-checks (anchors, active job, engine ready, optimizer ready) else refuse (no job, no run)
  -> job: snapshot (included items, anchors, track versions + sha256, objective, settings, revision) and pin track versions,
     both in one critical section under the write lock (D123); pins released at job end
- -> PointSnapper (new points only; cached)            [state: snapping]
- -> LegResolver ladder for missing pairs (+ retrace pairs); cache all outcomes  [computing_legs]
+ -> LegResolver: Confirmed pass, then the ladder (per-job point classifier) for pairs left without a road
+    (+ retrace pairs); keeps its answers  [computing_legs]   (slice 06b, ADR-016 Amendment 3: no separate snapping stage)
     engine failure / Stop / feasibility limit here -> job ends, no run, legs kept
  -> numbered run created from here on:
     ReachabilityChecker -> unreachable items -> Failed run naming them

@@ -55,6 +55,19 @@ change the order or make the route out of date. A route that becomes out of date
 route" it says "Your N stints will be cleared.": planning again starts with no stints. A past route keeps its stints,
 but they can no longer be changed.
 
+**Roads to check on the ground** (slice 06b). The planner always prefers roads open to traffic. When none reaches a
+place or a trail, it uses a compromise and says so: a road closed to traffic (no access, closed or restricted), or a
+straight part between the place and the nearest road, up to 1.5 km (`OFFNETWORK_LINK_MAX_M`); a trail driven back the
+way it came is one too. Each such stop carries a short tag ("closed road", "1.2 km off road", "closed road · 0.4 km",
+"driven back") whose whole sentence shows when pointed at; **Check before you go** lists them in route order under
+"N roads to check on the ground", the map draws them orange dotted with "!", and the GPX file names each one with its
+sentence. The straight part counts in the km and, at the trip's off-road speed, in the time. A place farther than
+1.5 km from any road fails the plan with how far it is ("Lago Nero is 2.1 km from the nearest road. The planner can
+bridge up to 1.5 km. Move it closer to a road, or exclude it."). Operator note: after changing `CONFIRMED_SNAP_M`,
+press **Forget all** on the Road map screen, as the remembered roads do not notice the change. After the update to this
+slice the planner forgets, once, the pairs where it had found no road open to traffic: the first plan of each trip asks
+those again; every road it found stays remembered.
+
 ## CI
 
 `.github/workflows/ci.yml`: lint, test-python and test-web on every push and pull request; on main pushes the

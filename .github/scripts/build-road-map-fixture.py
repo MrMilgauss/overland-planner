@@ -3,6 +3,9 @@
 
   <dir>/volume/tilesets/20261127/   road-map.json and outlines/*.poly of the eight regions, map date 27 Nov 2026
   <dir>/changes/                    empty, world-writable: the planner (uid 10001) and the specs write notes
+  <dir>/road-map-script.yaml        the offline road map's script (MOCK_PLAN, slice 06b D455): the synthetic "Lago Nero"
+                                    of tests/e2e/compromise-legs.spec.ts lies 1.2 km from the nearest road, so the real
+                                    planner reaches it with a straight part; every other pair is the straight line x 1.3
 
 Mounted by deploy/compose.ci.yaml; the specs read `ROAD_MAP_FIXTURE_DIR/changes`. Run with `uv run python`.
 """
@@ -15,10 +18,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from tests.acceptance.overland_route_planner_mvp.steps.compromise_steps import CompromiseMap
 from tests.acceptance.overland_route_planner_mvp.steps.road_map_fakes import build_volume
 from tests.acceptance.overland_route_planner_mvp.steps.road_map_steps import EIGHT
 
 TILESET = "20261127"
+LAGO_NERO = (44.95, 7.6869)  # compromise-legs.spec.ts and steps/places.py: due south of "Casa Marco, Torino"
+LAGO_NERO_OFF_ROAD_M = 1200
 
 
 def main(target: Path) -> None:
@@ -26,6 +32,10 @@ def main(target: Path) -> None:
     changes = target / "changes"
     changes.mkdir(parents=True, exist_ok=True)
     changes.chmod(0o777)
+    script = CompromiseMap()
+    script.away_from_the_road(LAGO_NERO, LAGO_NERO_OFF_ROAD_M, LAGO_NERO_OFF_ROAD_M)
+    script.write(target / "road-map-script.yaml")
+    (target / "road-map-script.yaml").chmod(0o644)
     for folder in (target / "volume").rglob("*"):
         folder.chmod(0o755 if folder.is_dir() else 0o644)
 

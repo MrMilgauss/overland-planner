@@ -67,7 +67,7 @@ Feature: Direction on the map, and POIs added with the Add dialog
 
   # D467 (slice 06b DISTILL, 2026-12-05): "Warnings" is now "Check before you go" (D441), in the owner's words (D453);
   # a browser scenario, checked by tests/e2e/compromise-legs.spec.ts, no longer bound in pytest.
-  @US-15 @US-14 @US-18b @US-10b @J-02 @ui @driving_adapter @slice-06b @pending
+  @US-15 @US-14 @US-18b @US-10b @J-02 @ui @driving_adapter
   Scenario: Marco reviews the route with its warnings on the map and exports it
     Given Marco's project "Alpi Occidentali giugno 2027" with its 12 items is open in his desktop browser
     And one trail starts 1.2 km from the nearest road

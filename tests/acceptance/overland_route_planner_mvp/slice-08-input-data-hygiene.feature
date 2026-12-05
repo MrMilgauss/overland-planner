@@ -210,7 +210,7 @@ Feature: Backwards and broken trail data is fixed or flagged
 
   # D467 (slice 06b DISTILL, 2026-12-05): reworded to the Check dialog (D441) in the owner's words (D453). The planner
   # gives each row to check its words; the box "N roads to check on the ground" is the browser's (compromise-legs.spec.ts).
-  @US-14 @US-10b @J-02 @FR-5.8 @FR-6.7 @D457 @D460 @edge @slice-06b @pending
+  @US-14 @US-10b @J-02 @FR-5.8 @FR-6.7 @D457 @D460 @edge
   Scenario: Check before you go lists the roads to check on the ground, retraces included
     Given a route of "Alpi Occidentali giugno 2027" drives "Colle del Sommeiller" back the way it came
     And then it reaches "Rifugio Barbara" only by a road closed to traffic
