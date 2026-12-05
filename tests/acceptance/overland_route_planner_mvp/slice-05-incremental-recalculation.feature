@@ -105,12 +105,14 @@ Feature: Planning again reuses the roads the planner already knows
     And the planner counted 0 new roads and 110 already known
 
   @US-09a @J-03 @HC-4 @FR-7.1 @edge @real-io @driving_port
-  Scenario: A place off the road network is asked about again after a restart
+  Scenario: A place far from any road is remembered after a restart
+    # Restated at slice 06b (D458, D480, D481): a place far from any road is kept with how far it is (or as beyond
+    # the search), so after a restart it is not looked up again; a new road map (a rebuild) asks again.
     Given plan run #5 failed because of "Isola del Giglio"
     And the planner was then restarted
     When he presses Recalculate
-    Then "Isola del Giglio" was asked about again
-    And every road looked up has "Isola del Giglio" at one end
+    Then "Isola del Giglio" was not looked up again
+    And no road was looked up
 
   @US-09a @J-03 @A-6 @technical @real-io @driving_port
   Scenario: The same trip planned again after a restart gives the same route

@@ -25,11 +25,14 @@ from overland_planner.application.ports.probe import Probeable
 from overland_planner.domain.routing.leg_key import LegKey, RoadMapKey
 from overland_planner.domain.routing.road_leg import RoadMeasure
 
+BEYOND_THE_SEARCH = 0  # a far end with no road found within NEAREST_ROAD_SEARCH_M: far, with no distance (D480)
+
 
 @dataclass(frozen=True)
 class FarNoRoad:
     """No road at any level because an end lies beyond the link limit: how far each far end is from the nearest road,
-    in metres (`None` for an end that is not far)."""
+    in metres (`None` for an end that is not far; `BEYOND_THE_SEARCH` for a far end with no road found within the
+    search, never an invented number, D480)."""
 
     from_off_road_m: int | None = None
     to_off_road_m: int | None = None
@@ -37,9 +40,13 @@ class FarNoRoad:
     def __post_init__(self) -> None:
         distances = (self.from_off_road_m, self.to_off_road_m)
         if all(distance is None for distance in distances) or any(
-            distance is not None and distance <= 0 for distance in distances
+            distance is not None and distance < BEYOND_THE_SEARCH for distance in distances
         ):
             raise ValueError(f"a far no road names how far at least one end is (got {distances})")
+
+    @property
+    def beyond_the_search(self) -> bool:
+        return BEYOND_THE_SEARCH in (self.from_off_road_m, self.to_off_road_m)
 
     @property
     def farthest_m(self) -> int:
@@ -51,9 +58,9 @@ StoredAnswer = RoadMeasure | FarNoRoad | None
 
 def agrees_with(answer: StoredAnswer, link_max_m: int) -> bool:
     """Whether a stored answer still holds under the link limit `link_max_m` (D458): a road whose links are all within
-    it, a far no road with an end beyond it, or a no road at any level."""
+    it, a far no road with an end beyond it (or beyond the search), or a no road at any level."""
     if isinstance(answer, FarNoRoad):
-        return answer.farthest_m > link_max_m
+        return answer.beyond_the_search or answer.farthest_m > link_max_m
     if answer is None or answer.compromise is None:
         return True
     return max(answer.compromise.link_from_m, answer.compromise.link_to_m) <= link_max_m

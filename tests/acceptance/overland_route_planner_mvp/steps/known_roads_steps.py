@@ -496,10 +496,14 @@ def then_all_roads_of_the_trip_were_looked_up_again(world: PlannerWorld, count: 
     assert_looked_up(world, asked(world), roads, f"the trip's {count}")
 
 
-@then(parsers.re(r'"(?P<name>[^"]+)" was asked about again'))
-def then_the_place_was_asked_about_again(world: PlannerWorld, name: str) -> None:
+@then(parsers.re(r'"(?P<name>[^"]+)" was not looked up again'))
+def then_the_place_was_not_looked_up_again(world: PlannerWorld, name: str) -> None:
+    """D458, D481: a far place is remembered as far; neither its roads nor its nearest road are looked up again."""
     points = points_of(world, name)
-    assert any(set(pair) & points for pair in asked(world)), f"the road map was not asked about {name!r} again"
+    spy = spy_of(world)
+    roads = [pair for pair in asked(world) if set(pair) & points]
+    located = [point for point, _ in spy.located_since_mark() if point in points]
+    assert (roads, located) == ([], []), f"{name!r} was looked up again: roads {roads}, nearest road {located}"
 
 
 @then(

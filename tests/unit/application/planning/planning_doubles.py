@@ -29,6 +29,7 @@ from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.planning.plan_run import PlanRun, PlanRunStatus
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
 from overland_planner.domain.planning.stints import Stints
+from overland_planner.domain.routing.compromise import Snap
 from overland_planner.domain.routing.road_leg import OffNetwork, RoadMeasure
 from overland_planner.domain.routing.road_shape import RoadShape
 from tests.common.fakes import FakeClock
@@ -286,6 +287,8 @@ class RecordingRoadMap:
     The road time of a leg is `leg_s[pair]` when given, else the distance driven at about 60 km/h (at least 1 s).
     A pair in `no_road` has no road at any level: its cell is `None`, as the port says. Call number `fails_on_call[0]`
     raises `fails_on_call[1]` and answers nothing; call number `retries_on_call` tells the observer of one retry.
+    Slice 06b: every place is on the road (`locate`); a question with access ignored answers as a legal one and is
+    counted in `asked_with_access_ignored` only, not in `asked` nor `calls`.
     """
 
     provider_id = "road-map-double"
@@ -309,6 +312,7 @@ class RecordingRoadMap:
         self._no_road = frozenset(no_road)
         self.gate = gate or Gate()
         self.asked: Counter[tuple[Coordinate, Coordinate]] = Counter()
+        self.asked_with_access_ignored: Counter[tuple[Coordinate, Coordinate]] = Counter()
 
     def probe(self) -> ProbeResult:
         return ProbeResult(outcome="ok")
@@ -316,9 +320,21 @@ class RecordingRoadMap:
     def route_shape(self, origin: Coordinate, destination: Coordinate) -> RoadShape:
         return RoadShape.straight_line(origin, destination)
 
+    def locate(self, points: Sequence[Coordinate], access: str, observer: RoutingObserver | None = None) -> list[Snap]:
+        """Slice 06b (D455): every place is on the road, its own road point."""
+        return [Snap(point, 0, "permissive" if access == "permissive" else "legal") for point in points]
+
     def matrix(
-        self, sources: Sequence[Coordinate], targets: Sequence[Coordinate], observer: RoutingObserver | None = None
+        self,
+        sources: Sequence[Coordinate],
+        targets: Sequence[Coordinate],
+        observer: RoutingObserver | None = None,
+        *,
+        access: str = "legal",
     ) -> Sequence[Sequence[RoadMeasure | OffNetwork | None]]:
+        if access != "legal":  # the ladder's question with access ignored: a `no_road` pair has none either
+            self.asked_with_access_ignored.update((source, target) for source in sources for target in targets)
+            return [[self._measure(source, target) for target in targets] for source in sources]
         self.gate.passing()
         self.calls += 1
         if self._fails_on_call is not None and self._fails_on_call[0] == self.calls:

@@ -41,6 +41,7 @@ KEYS = (
     "VALHALLA_CONCURRENCY",
     "CONFIRMED_SNAP_M",
     "NEAREST_ROAD_SEARCH_M",
+    "OFFNETWORK_LINK_MAX_M",
 )
 ENGINE_DEFAULTS = {
     "VALHALLA_URL": "http://valhalla:8002",
@@ -49,7 +50,8 @@ ENGINE_DEFAULTS = {
     "VALHALLA_CONCURRENCY": 2,
     "CONFIRMED_SNAP_M": 250,
     "NEAREST_ROAD_SEARCH_M": 10_000,
-}  # ADR-013 Amendment 4, D247; the nearest road's search, D456
+    "OFFNETWORK_LINK_MAX_M": 1500,
+}  # ADR-013 Amendment 4, D247; the nearest road's search and the straight-link limit, D456
 LIMITS = ("FEASIBILITY_LIMIT_S", "OPTIMISATION_LIMIT_S")
 LIMIT_DEFAULTS = {"FEASIBILITY_LIMIT_S": 600, "OPTIMISATION_LIMIT_S": 1800}  # ADR-014 section 2
 UPLOAD_CAPS = ("MAX_UPLOAD_FILE_MB", "MAX_UPLOAD_REQUEST_MB", "MAX_UPLOAD_FILES")
@@ -79,8 +81,11 @@ VALID: dict[str, st.SearchStrategy[tuple[str, Any]]] = {
     "VALHALLA_EXPECTED_VERSION": _printable.map(lambda raw: (raw, raw)),
     "VALHALLA_MAX_MATRIX_PAIRS": st.integers(min_value=1, max_value=10**6).map(lambda n: (str(n), n)),
     "VALHALLA_CONCURRENCY": st.integers(min_value=1, max_value=8).map(lambda n: (str(n), n)),
-    "CONFIRMED_SNAP_M": st.integers(min_value=1, max_value=10**5).map(lambda n: (str(n), n)),
-    "NEAREST_ROAD_SEARCH_M": st.integers(min_value=1, max_value=10**5).map(lambda n: (str(n), n)),
+    # the three road limits in ranges that hold CONFIRMED_SNAP_M < OFFNETWORK_LINK_MAX_M <= NEAREST_ROAD_SEARCH_M with
+    # any of them left at its default (D456); inconsistent ones have their own test
+    "CONFIRMED_SNAP_M": st.integers(min_value=1, max_value=1499).map(lambda n: (str(n), n)),
+    "OFFNETWORK_LINK_MAX_M": st.integers(min_value=1500, max_value=10_000).map(lambda n: (str(n), n)),
+    "NEAREST_ROAD_SEARCH_M": st.integers(min_value=10_000, max_value=10**5).map(lambda n: (str(n), n)),
 }
 
 INVALID: dict[str, st.SearchStrategy[str]] = {
@@ -102,6 +107,7 @@ INVALID: dict[str, st.SearchStrategy[str]] = {
     | st.from_regex(r"[A-Za-z]{1,8}", fullmatch=True),
     "CONFIRMED_SNAP_M": st.integers(max_value=0).map(str) | st.from_regex(r"[A-Za-z]{1,8}", fullmatch=True),
     "NEAREST_ROAD_SEARCH_M": st.integers(max_value=0).map(str) | st.from_regex(r"[A-Za-z]{1,8}", fullmatch=True),
+    "OFFNETWORK_LINK_MAX_M": st.integers(max_value=0).map(str) | st.from_regex(r"[A-Za-z]{1,8}", fullmatch=True),
 }
 
 # Keys the planner does not read: other variables, and lower-case spellings of its own keys (keys are case-sensitive).
@@ -132,6 +138,7 @@ def observable(settings: Settings) -> dict[str, Any]:
         "VALHALLA_CONCURRENCY": settings.valhalla_concurrency,
         "CONFIRMED_SNAP_M": settings.confirmed_snap_m,
         "NEAREST_ROAD_SEARCH_M": settings.nearest_road_search_m,
+        "OFFNETWORK_LINK_MAX_M": settings.offnetwork_link_max_m,
     }
 
 
@@ -176,6 +183,22 @@ def test_a_value_outside_its_domain_is_refused_naming_its_key(data: st.DataObjec
         Settings.from_environ(environ)
     assert refused.value.setting_names == frozenset({key})
     assert key in str(refused.value)
+
+
+@given(
+    limits=st.tuples(st.integers(1, 20_000), st.integers(1, 20_000), st.integers(1, 20_000)).filter(
+        lambda m: not m[0] < m[1] <= m[2]
+    )
+)
+def test_road_limits_that_do_not_hold_snap_below_link_within_search_are_refused_naming_the_link_limit(
+    limits: tuple[int, int, int],
+) -> None:
+    """D456: the start refuses unless CONFIRMED_SNAP_M < OFFNETWORK_LINK_MAX_M <= NEAREST_ROAD_SEARCH_M."""
+    snap, link, search = map(str, limits)
+    environ = {"CONFIRMED_SNAP_M": snap, "OFFNETWORK_LINK_MAX_M": link, "NEAREST_ROAD_SEARCH_M": search}
+    with pytest.raises(InvalidSettingsError) as refused:
+        Settings.from_environ(environ)
+    assert refused.value.setting_names == {"OFFNETWORK_LINK_MAX_M"}
 
 
 @given(provider=_printable.filter(lambda raw: raw not in {"mock", "valhalla"}))

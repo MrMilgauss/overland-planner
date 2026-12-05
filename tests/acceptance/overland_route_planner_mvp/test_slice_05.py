@@ -81,9 +81,9 @@ def test_known_roads_survive_a_restart() -> None:
 
 
 @pytest.mark.solver_child
-@scenario(FEATURE, "A place off the road network is asked about again after a restart")
-def test_a_place_off_the_road_network_is_asked_about_again_after_a_restart() -> None:
-    """D346 contract, D364 blocker: an off-network answer is never kept."""
+@scenario(FEATURE, "A place far from any road is remembered after a restart")
+def test_a_place_far_from_any_road_is_remembered_after_a_restart() -> None:
+    """D346 contract; D458, D480, D481 (revising D364): a far place is kept as far and served after a restart."""
 
 
 @pytest.mark.solver_child

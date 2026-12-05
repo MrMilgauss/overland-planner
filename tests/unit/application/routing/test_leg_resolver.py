@@ -32,18 +32,25 @@ import pytest
 from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 
-from overland_planner.adapters.routing.mock_routing_provider import MockRoutingProvider, RoadMapScript
+from overland_planner.adapters.routing.mock_routing_provider import (
+    AwayFromTheRoad,
+    MockRoutingProvider,
+    RoadMapScript,
+)
 from overland_planner.application.planning.facade import FingerprintMemo, PlanJobRegistry, PlanRequestJob
+from overland_planner.application.ports.leg_store import BEYOND_THE_SEARCH, FarNoRoad
 from overland_planner.application.ports.routing_provider import RoutingObserver
 from overland_planner.application.routing.facade import LegResolver, LegsFound
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.item import PoiItem, TrackItem
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
 from overland_planner.domain.planning.solver_model_builder import SolverModelBuilder
+from overland_planner.domain.routing.compromise import Compromise, RoadLimits
 from overland_planner.domain.routing.leg_key import LegKey
 from overland_planner.domain.routing.road_leg import LegTable, OffNetwork, RoadMeasure, RoadPair
 from tests.common.catalog_fakes import InMemoryFileStore, RecordingEventLog
 from tests.common.fakes import FakeClock, InMemoryLegStore
+from tests.common.routing_fakes import CountingRoutingProvider
 from tests.common.state_delta import assert_state_delta, set_to
 from tests.unit.application.planning.planning_doubles import InMemoryPlanning, RecordingRoadMap, job_when_ended
 from tests.unit.application.planning.scripted_tour_solver import ScriptedTourSolver
@@ -266,12 +273,21 @@ class _RoadMapOfManyNames(RecordingRoadMap):
         super().__init__(trip.leg_m, leg_s=leg_s, no_road=no_road)
         self.provider_id, self.profile = ROAD_MAPS[0]
         self.events: list[tuple[Any, ...]] = []
+        self.ignored_calls: list[tuple[tuple[Coordinate, ...], tuple[Coordinate, ...]]] = []
 
     def matrix(
-        self, sources: Sequence[Coordinate], targets: Sequence[Coordinate], observer: RoutingObserver | None = None
-    ) -> Sequence[Sequence[RoadMeasure]]:
-        self.events.append(("asked", tuple((source, target) for source in sources for target in targets)))
-        return super().matrix(sources, targets)
+        self,
+        sources: Sequence[Coordinate],
+        targets: Sequence[Coordinate],
+        observer: RoutingObserver | None = None,
+        *,
+        access: str = "legal",
+    ) -> Sequence[Sequence[RoadMeasure | OffNetwork | None]]:
+        if access == "legal":
+            self.events.append(("asked", tuple((source, target) for source in sources for target in targets)))
+        else:
+            self.ignored_calls.append((tuple(sources), tuple(targets)))
+        return super().matrix(sources, targets, access=access)
 
     def reported(self, found: LegsFound) -> None:
         self.events.append(("found", found.new, found.cached, found.total))
@@ -339,117 +355,264 @@ def pair_s(trip: Trip, pair: RoadPair) -> int:
 
 
 # ------------------------------------------------------------------- pairs with no road (07-03, ADR-017 section 2)
-NO_ROAD_UNIVERSE = {"road_map.asked", "plan.connected", "road_map.calls_and_reports"}
+NO_ROAD_UNIVERSE = {"road_map.asked", "road_map.asked_with_access_ignored", "plan.connected", "legs.final"}
 
 
 @given(trip=trips(), sequence=requests, no_road=st.sets(st.sampled_from(POINT_PAIRS)))
-def test_a_pair_with_no_road_is_known_as_such_asked_once_per_road_map_and_counted_like_any_leg(
+def test_a_pair_with_no_road_goes_down_the_ladder_once_is_known_as_such_per_road_map_and_counted_once(
     trip: Trip, sequence: list[tuple[tuple[str, str], list[RoadPair]]], no_road: set[RoadPair]
 ) -> None:
+    """Slice 06b (D454, D458): a pair the Confirmed pass answers with no road is asked once more with access ignored
+    (every place here is on the road), grouped per origin or per destination with the fewer calls and never a pair
+    outside the request; it is then kept as no road at any level and counted found and asked once."""
     road_map = _RoadMapOfManyNames(trip, no_road)
     resolver = LegResolver(road_map)
     held: dict[tuple[str, str], set[RoadPair]] = {key: set() for key in ROAD_MAPS}
     for road_map_key, pairs in sequence:
         road_map.provider_id, road_map.profile = road_map_key
-        road_map.events.clear()
-        before = {"road_map.asked": Counter(road_map.asked), "plan.connected": {}, "road_map.calls_and_reports": []}
+        road_map.ignored_calls.clear()
+        heard: list[LegsFound] = []
+        before = {
+            "road_map.asked": Counter(road_map.asked),
+            "road_map.asked_with_access_ignored": Counter(road_map.asked_with_access_ignored),
+            "plan.connected": {},
+            "legs.final": None,
+        }
 
-        table = resolver.resolve(pairs, road_map.reported)
+        table = resolver.resolve(pairs, heard.append)
 
-        expected_events = _expected_calls_and_reports(pairs, held[road_map_key])
-        newly_asked = [pair for event in expected_events if event[0] == "asked" for pair in event[1]]
-        *_, (_, new, cached, total) = [event for event in road_map.events if event[0] == "found"]
-        roads = {pair for pair in pairs if pair[0] != pair[1]}
-        assert new + cached == total == len(roads), "the legs counters add up at the end, identical points left out"
+        roads = list(dict.fromkeys(pair for pair in pairs if pair[0] != pair[1]))
+        missing = [pair for pair in roads if pair not in held[road_map_key]]
+        down_the_ladder = [pair for pair in missing if pair in no_road]
         assert_state_delta(
             before,
             {
                 "road_map.asked": Counter(road_map.asked),
+                "road_map.asked_with_access_ignored": Counter(road_map.asked_with_access_ignored),
                 "plan.connected": {pair: table.connected(*pair) for pair in pairs},
-                "road_map.calls_and_reports": list(road_map.events),
+                "legs.final": (heard[-1].new, heard[-1].cached, heard[-1].total, heard[-1].asked),
             },
             NO_ROAD_UNIVERSE,
             {
-                "road_map.asked": lambda old, new, asked=Counter(newly_asked): new - old == asked and old <= new,
-                "plan.connected": set_to({pair: pair[0] == pair[1] or pair not in no_road for pair in pairs}),
-                "road_map.calls_and_reports": set_to(expected_events),
-            },
-            strict=True,
-        )
-        held[road_map_key].update(newly_asked)
-
-
-# ------------------------------------------------- places the road map cannot snap (slice 06a, D245, ADR-013 Amend. 4)
-class _FarPlaceRoadMap(RecordingRoadMap):
-    """A road map for which `far` places lie off the network: every pair from or to one answers an `OffNetwork` naming
-    the far end or ends of that pair. `calls` lists each call's origin and targets."""
-
-    profile = "far-places"
-
-    def __init__(self, trip: Trip, far: frozenset[Coordinate]) -> None:
-        super().__init__(trip.leg_m)
-        self._far = far
-        self.calls: list[tuple[Coordinate, tuple[Coordinate, ...]]] = []
-
-    def matrix(
-        self, sources: Sequence[Coordinate], targets: Sequence[Coordinate], observer: RoutingObserver | None = None
-    ) -> Sequence[Sequence[RoadMeasure | OffNetwork]]:
-        self.calls.extend((source, tuple(targets)) for source in sources)
-        return [[self._cell(source, target) for target in targets] for source in sources]
-
-    def _cell(self, source: Coordinate, target: Coordinate) -> RoadMeasure | OffNetwork:
-        named = frozenset({source, target}) & self._far
-        return OffNetwork(named) if named else RoadMeasure(self._leg_m[source, target], 60)
-
-
-@given(
-    trip=trips(),
-    far=st.frozensets(st.sampled_from(POINTS), max_size=3),
-    pairs=st.lists(st.sampled_from(POINT_PAIRS), min_size=1, max_size=40),
-)
-def test_a_place_off_the_network_is_asked_once_per_request_has_no_road_counts_as_found_and_is_never_kept(
-    trip: Trip, far: frozenset[Coordinate], pairs: list[RoadPair]
-) -> None:
-    road_map = _FarPlaceRoadMap(trip, far)
-    resolver = LegResolver(road_map)
-    distinct = set(pairs)
-    far_pairs = {pair for pair in distinct if far & set(pair)}
-    for request in (1, 2):
-        road_map.calls.clear()
-        heard: list[LegsFound] = []
-
-        table = resolver.resolve(pairs, heard.append)
-
-        view = {
-            "plan.connected": {pair: table.connected(*pair) for pair in distinct},
-            "legs.final": (heard[-1].new, heard[-1].cached, heard[-1].total, heard[-1].asked),
-            "road_map.calls_about_a_far_place": {
-                place: sum(place in {origin, *targets} for origin, targets in road_map.calls) for place in far
-            },
-        }
-        assert_state_delta(
-            {"plan.connected": {}, "legs.final": None, "road_map.calls_about_a_far_place": {}},
-            view,
-            {"plan.connected", "legs.final", "road_map.calls_about_a_far_place"},
-            {
-                "plan.connected": set_to({pair: pair not in far_pairs for pair in distinct}),
-                # the first request asks everything; the second finds every answered pair in the cache; `asked`
-                # counts the pairs sent, not those of a far place the request's memory answers (D354)
-                "legs.final": set_to(
-                    (
-                        *(
-                            (len(distinct), 0, len(distinct))
-                            if request == 1
-                            else (len(far_pairs), len(distinct) - len(far_pairs), len(distinct))
-                        ),
-                        sum(len(targets) for _, targets in road_map.calls),
-                    )
+                "road_map.asked": lambda old, new, asked=Counter(missing): new - old == asked and old <= new,
+                "road_map.asked_with_access_ignored": lambda old, new, asked=Counter(down_the_ladder): (
+                    new - old == asked and old <= new
                 ),
-                "road_map.calls_about_a_far_place": lambda _, new: all(count <= 1 for count in new.values()),
+                "plan.connected": set_to({pair: pair[0] == pair[1] or pair not in no_road for pair in pairs}),
+                "legs.final": set_to((len(missing), len(roads) - len(missing), len(roads), len(missing))),
             },
             strict=True,
         )
-        assert bool(far_pairs) == any(view["road_map.calls_about_a_far_place"].values()), "a far place is asked again"
+        origins = {origin for origin, _ in down_the_ladder}
+        destinations = {destination for _, destination in down_the_ladder}
+        assert len(road_map.ignored_calls) == min(len(origins), len(destinations)), "not the fewer calls"
+        assert all(
+            {(source, target) for source in sources for target in targets} <= set(down_the_ladder)
+            for sources, targets in road_map.ignored_calls
+        ), "a pair outside the request was asked"
+        held[road_map_key].update(missing)
+
+
+# ------------------------------------------------- the confidence ladder (slice 06b, D454, D456, D458, ADR-016 s. 2)
+HOME = Coordinate(45.0, 7.0)
+HUT = Coordinate(45.1, 7.1)
+LAKE = Coordinate(45.05, 7.2)
+LADDER_UNIVERSE = {"plan.leg", "store.kept", "road_map.asked_with_access_ignored"}
+
+
+def _offline_road_map(
+    *,
+    points: dict[Coordinate, tuple[int | None, int | None]] | None = None,
+    closed: Collection[RoadPair] = (),
+    none: Collection[RoadPair] = (),
+) -> CountingRoutingProvider:
+    """The offline road map behind the counting spy: places away from the road, roads closed to traffic (10 km), pairs
+    with no road at any level; every other pair a road open to traffic."""
+    script = RoadMapScript(
+        detour_factor=1.3,
+        pairs=dict.fromkeys(none),
+        sha256="ladder",
+        closed={pair: RoadMeasure(10_000, 600) for pair in closed},
+        points={point: AwayFromTheRoad(*metres) for point, metres in (points or {}).items()},
+    )
+    road_map = MockRoutingProvider(script=script)
+    return CountingRoutingProvider(lambda: road_map)
+
+
+def _leg_view(table: LegTable, pair: RoadPair) -> tuple[str, Compromise | None] | None:
+    if not table.connected(*pair):
+        return None
+    return table.level(*pair), table.compromise(*pair)
+
+
+LADDER_ROWS = {
+    # row: (road map, the leg HOME -> place, what the store keeps for it, asked with access ignored)
+    "far, with how far": (
+        {"points": {LAKE: (2100, 2100)}},
+        LAKE,
+        None,
+        FarNoRoad(None, 2100),
+        0,
+    ),
+    "far, beyond the search (D480)": (
+        {"points": {LAKE: (None, None)}},
+        LAKE,
+        None,
+        FarNoRoad(None, BEYOND_THE_SEARCH),
+        0,
+    ),
+    "U2 legal: near a road open to traffic": (
+        {"points": {LAKE: (1200, 1200)}},
+        LAKE,
+        ("unconfirmed", Compromise(False, 0, 1200)),
+        "unconfirmed",
+        0,
+    ),
+    "U1: a road closed to traffic between places on the road": (
+        {"closed": [(HOME, HUT)]},
+        HUT,
+        ("unconfirmed", Compromise(True, 0, 0)),
+        "unconfirmed",
+        1,
+    ),
+    "U2 permissive: near a road closed to traffic only": (
+        {"points": {LAKE: (None, 400)}, "closed": [(HOME, LAKE)]},
+        LAKE,
+        ("unconfirmed", Compromise(True, 0, 400)),
+        "unconfirmed",
+        1,
+    ),
+    "no road at any level": (
+        {"none": [(HOME, HUT)]},
+        HUT,
+        None,
+        None,
+        1,
+    ),
+}
+
+
+@pytest.mark.parametrize(("script", "place", "leg", "kept", "ignored"), LADDER_ROWS.values(), ids=list(LADDER_ROWS))
+def test_each_row_of_the_ladder_answers_the_leg_and_keeps_its_answer(
+    script: dict[str, Any], place: Coordinate, leg: Any, kept: Any, ignored: int
+) -> None:
+    road_map = _offline_road_map(**script)
+    store = InMemoryLegStore()
+    resolver = LegResolver(road_map, store)
+    pair = (HOME, place)
+
+    table = resolver.resolve([pair])
+
+    (stored,) = [answer for batch in store.keeps for answer in batch.values()]
+    kept_view = stored.level if isinstance(stored, RoadMeasure) else stored
+    assert_state_delta(
+        {"plan.leg": None, "store.kept": None, "road_map.asked_with_access_ignored": 0},
+        {
+            "plan.leg": _leg_view(table, pair),
+            "store.kept": kept_view,
+            "road_map.asked_with_access_ignored": len(road_map.asked_with_access_ignored_since_mark()),
+        },
+        LADDER_UNIVERSE,
+        {
+            "plan.leg": set_to(leg),
+            "store.kept": set_to(kept),
+            "road_map.asked_with_access_ignored": set_to(ignored),
+        },
+    )
+    raw = {end for asked in road_map.asked_with_access_ignored_since_mark() for end in asked}
+    assert place not in raw or place == HUT, "a question with access ignored sent a place away from the road raw"
+
+
+@settings(max_examples=25, deadline=None)
+@given(trip=trips(), near=st.frozensets(st.sampled_from(POINTS), max_size=2))
+def test_a_road_open_to_traffic_is_never_replaced_and_an_all_open_trip_asks_nothing_more(
+    trip: Trip, near: frozenset[Coordinate]
+) -> None:
+    """D454, D461: pass 1 is today's, cell for cell; only pairs to or from a place away from the road go down the
+    ladder, so a trip whose roads are all open locates nothing and asks nothing with access ignored."""
+    road_map = _offline_road_map(points=dict.fromkeys(near, (1200, 1200)))
+    reference = MockRoutingProvider()
+    pairs = SolverModelBuilder(trip.snapshot).required_pairs()
+    roads = {pair for pair in pairs if pair[0] != pair[1]}
+    open_roads = {pair for pair in roads if not near & set(pair)}
+
+    table = LegResolver(road_map).resolve(pairs)
+
+    asked = Counter(road_map.asked_since_mark())
+    assert all(asked[pair] == 1 for pair in open_roads), "an open road was asked more than once"
+    assert not open_roads & set(road_map.asked_with_access_ignored_since_mark()), "an open road asked access ignored"
+    for pair in open_roads:
+        ((cell,),) = reference.matrix([pair[0]], [pair[1]])
+        assert (table.level(*pair), table.km_and_s(*pair)) == ("confirmed", (cell.distance_m / 1000, cell.duration_s))
+    assert all(table.level(*pair) == "unconfirmed" for pair in roads - open_roads)
+    if not near & {end for pair in roads for end in pair}:
+        assert (road_map.located_since_mark(), road_map.asked_with_access_ignored_since_mark()) == ([], [])
+
+
+def test_a_far_place_is_located_once_per_job_kept_with_its_distance_and_served_at_the_next_plan() -> None:
+    """D454, D458: the job's two passes share one classifier; the next job's store serves the far no road; a road
+    map with new data (another provider_id) asks about the place again."""
+    store = InMemoryLegStore()
+    road_map = _offline_road_map(points={LAKE: (2100, 2100)})
+    resolver = LegResolver(road_map, store)
+    classifier = resolver.classifier()
+
+    resolver.resolve([(HOME, LAKE), (HUT, HOME)], classifier=classifier)
+    resolver.resolve([(LAKE, HUT), (LAKE, HOME)], classifier=classifier, alongside=[(HOME, LAKE)])
+
+    located = Counter(road_map.located_since_mark())
+    assert (located[LAKE, "legal"], located[LAKE, "permissive"], classifier.located) == (1, 1, 3)
+    assert not [pair for pair in road_map.asked_since_mark() if pair[1] == LAKE or pair[0] == LAKE][1:], (
+        "a far place was asked about after the job first heard it lies off the road"
+    )
+    road_map.mark()
+    heard: list[LegsFound] = []
+    table = LegResolver(road_map, store).resolve([(HOME, LAKE), (LAKE, HUT)], heard.append)
+    assert (road_map.asked_since_mark(), road_map.located_since_mark()) == ([], [])
+    assert (heard[-1], table.connected(HOME, LAKE)) == (LegsFound(0, 2, 2, 0), False)
+    rebuilt = RoadMapScript(1.3, {}, "ladder-rebuilt", points={LAKE: AwayFromTheRoad(2100, 2100)})
+    road_map.rebuild(MockRoutingProvider(script=rebuilt))  # new map data, new provider_id (D458)
+    road_map.mark()
+    LegResolver(road_map, store).resolve([(HOME, LAKE)])
+    assert (road_map.asked_since_mark(), Counter(road_map.located_since_mark())[LAKE, "legal"]) == ([(HOME, LAKE)], 1)
+
+
+def test_a_stored_straight_link_above_a_lowered_limit_is_asked_again() -> None:
+    """D458: a road kept with a 1,200 m link is not served under a 1,000 m limit; the place is now far."""
+    rows: dict[LegKey, Any] = {}
+    road_map = _offline_road_map(points={LAKE: (1200, 1200)})
+    LegResolver(road_map, InMemoryLegStore(rows=rows)).resolve([(HOME, LAKE)])
+    road_map.mark()
+    lowered = InMemoryLegStore(rows=rows, link_max_m=1000)
+
+    table = LegResolver(road_map, lowered, RoadLimits(250, 1000, 10_000)).resolve([(HOME, LAKE)])
+
+    assert road_map.asked_since_mark() == [(HOME, LAKE)], "the stored road was served above the lowered limit"
+    identity = (road_map.provider_id, road_map.profile)
+    assert table.connected(HOME, LAKE) is False
+    assert lowered.keeps[-1] == {LegKey.of(identity, (HOME, LAKE)): FarNoRoad(None, 1200)}
+
+
+def test_a_job_logs_the_points_its_ladder_located() -> None:
+    """The job's log line carries `points_located` (D454): the trip's three places, located once for both passes."""
+    places = {"home": HOME, "lake": LAKE, "hut": HUT}
+    items = tuple(
+        PoiItem(id=name, project_id=PROJECT, name=name, location=where, included=True) for name, where in places.items()
+    )
+    snapshot = ProjectSnapshot("home", "home", items)
+    planning = InMemoryPlanning()
+    planning.add_project(PROJECT, snapshot)
+    clock, log, files = FakeClock(), RecordingEventLog(), InMemoryFileStore()
+    road_map = _offline_road_map(points={LAKE: (1200, 1200)})
+    job = PlanRequestJob(planning.unit_of_work, LegResolver(road_map), ScriptedTourSolver(), BUDGET, clock, log, files)
+    registry = PlanJobRegistry(clock, job, log)
+
+    job_id = registry.start(PROJECT)
+    assert job_id is not None
+    job_when_ended(registry, job_id)
+
+    (fields,) = log.fields_of("plan.job.finished")
+    assert fields["points_located"] == 3
 
 
 # ------------------------------------------------------------------- one identity per job (review M1)
@@ -533,6 +696,37 @@ def test_a_new_resolver_on_a_warm_store_answers_the_same_table_and_asks_the_road
     )
 
 
+class _FarPlaceRoadMap(RecordingRoadMap):
+    """A road map for which `far` places lie off the network: a legal pair from or to one answers an `OffNetwork`
+    naming the far end or ends, and no road lies within the search of a far place (slice 06b, D480)."""
+
+    profile = "far-places"
+
+    def __init__(self, trip: Trip, far: frozenset[Coordinate]) -> None:
+        super().__init__(trip.leg_m)
+        self._far = far
+
+    def locate(self, points: Sequence[Coordinate], access: str, observer: RoutingObserver | None = None) -> list[Any]:
+        return [
+            None if point in self._far else snap
+            for point, snap in zip(points, super().locate(points, access), strict=True)
+        ]
+
+    def matrix(
+        self,
+        sources: Sequence[Coordinate],
+        targets: Sequence[Coordinate],
+        observer: RoutingObserver | None = None,
+        *,
+        access: str = "legal",
+    ) -> Sequence[Sequence[RoadMeasure | OffNetwork | None]]:
+        return [[self._cell(source, target) for target in targets] for source in sources]
+
+    def _cell(self, source: Coordinate, target: Coordinate) -> RoadMeasure | OffNetwork:
+        named = frozenset({source, target}) & self._far
+        return OffNetwork(named) if named else RoadMeasure(self._leg_m[source, target], 60)
+
+
 @given(
     trip=trips(),
     far=st.frozensets(st.sampled_from(POINTS), max_size=2),
@@ -549,7 +743,7 @@ def test_a_trip_resolve_hands_the_store_the_trip_usage_of_every_road_it_served_o
 
     resolver.resolve(pairs, project_id=PROJECT)
 
-    stored = {pair for pair in pairs if pair[0] != pair[1] and not far & set(pair)}
+    stored = {pair for pair in pairs if pair[0] != pair[1]}  # a far no road is kept and used too (D458)
     assert store.usage == {(PROJECT, identity, LegKey.of(identity, pair)) for pair in stored}
 
 

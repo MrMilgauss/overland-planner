@@ -3,10 +3,12 @@ the raw pairs, even when the points of a trip lie within one rounding step of ea
 
 Driving port: `LegResolver.resolve` over an empty `InMemoryLegStore`, twice as a job does (the first pass, then the
 second pass's new pairs alongside the first's). Driven port: `RoutingProvider`, a double that answers each raw pair
-on its own (to the millimetre, so two points a step apart get different answers), some places off the network and
-some pairs with no road. The reference is the raw-key answer: each distinct pair's own answer, identical points 0 m.
+on its own (to the millimetre, so two points a step apart get different answers), some places off the network (far,
+no road within the search: scripted points, D480) and some pairs with no road. The reference is the raw-key answer:
+each distinct pair's own answer, identical points 0 m.
 Observable universe: `plan.legs` (each pair's distance and time, or no road), `road_map.sent` (the pairs sent, with
-their counts), `legs.found` (each pass's last report) and `store.identical_keys` (stored keys of a point to itself).
+their counts), `road_map.sent_with_access_ignored` (the ladder's questions, slice 06b), `legs.found` (each pass's
+last report) and `store.identical_keys` (stored keys of a point to itself).
 Test Budget: 1 behavior (empty store = raw-key reference; identical points 0 m, never sent, stored or counted) x 2 = 2;
 1 used.
 """
@@ -24,33 +26,46 @@ from overland_planner.application.ports.probe import ProbeResult
 from overland_planner.application.ports.routing_provider import RoutingObserver
 from overland_planner.application.routing.facade import LegResolver, LegsFound
 from overland_planner.domain.catalog.coordinate import Coordinate
+from overland_planner.domain.routing.compromise import Access, Snap
 from overland_planner.domain.routing.leg_key import LegKey
 from overland_planner.domain.routing.road_leg import LegTable, NoRoadError, OffNetwork, RoadMeasure, RoadPair
 from tests.common.fakes import InMemoryLegStore
 from tests.common.state_delta import assert_state_delta, set_to
 
-UNIVERSE = {"plan.legs", "road_map.sent", "legs.found", "store.identical_keys"}
+UNIVERSE = {"plan.legs", "road_map.sent", "road_map.sent_with_access_ignored", "legs.found", "store.identical_keys"}
 STEP = 0.00001
 ROAD_MAP = ("valhalla-3.9.1", "auto")
 
 
 class _RawRoadMap:
     """Answers each raw pair on its own: a far place `OffNetwork`, a `no_road` pair `None`, else a measure to the
-    millimetre of the raw coordinates. `sent` counts every pair asked."""
+    millimetre of the raw coordinates. `sent` counts every pair asked legally, `sent_with_access_ignored` the others.
+    Slice 06b, scripted points: a far place has no road within the search at either access (D480), every other place
+    is on the road, its own road point, so the ladder asks a `no_road` pair once more with access ignored."""
 
     provider_id, profile = ROAD_MAP
 
     def __init__(self, far: frozenset[Coordinate], no_road: frozenset[RoadPair]) -> None:
         self.far, self.no_road = far, no_road
         self.sent: Counter[RoadPair] = Counter()
+        self.sent_with_access_ignored: Counter[RoadPair] = Counter()
 
     def probe(self) -> ProbeResult:
         return ProbeResult(outcome="ok")
 
+    def locate(self, points: Sequence[Coordinate], access: Access, observer: RoutingObserver | None = None) -> list:
+        return [None if point in self.far else Snap(point, 0, access) for point in points]
+
     def matrix(
-        self, sources: Sequence[Coordinate], targets: Sequence[Coordinate], observer: RoutingObserver | None = None
+        self,
+        sources: Sequence[Coordinate],
+        targets: Sequence[Coordinate],
+        observer: RoutingObserver | None = None,
+        *,
+        access: Access = "legal",
     ) -> Sequence[Sequence[RoadMeasure | OffNetwork | None]]:
-        self.sent.update((source, target) for source in sources for target in targets)
+        sent = self.sent if access == "legal" else self.sent_with_access_ignored
+        sent.update((source, target) for source in sources for target in targets)
         return [[self.answer((source, target)) for target in targets] for source in sources]
 
     def answer(self, pair: RoadPair) -> RoadMeasure | OffNetwork | None:
@@ -123,7 +138,13 @@ def test_a_resolver_on_an_empty_store_answers_the_raw_pairs_as_a_raw_key_referen
     store = InMemoryLegStore()
     resolver = LegResolver(road_map, store)
     heard: dict[str, list[LegsFound]] = {"first": [], "second": []}
-    before: dict[str, Any] = {"plan.legs": {}, "road_map.sent": Counter(), "legs.found": {}, "store.identical_keys": []}
+    before: dict[str, Any] = {
+        "plan.legs": {},
+        "road_map.sent": Counter(),
+        "road_map.sent_with_access_ignored": Counter(),
+        "legs.found": {},
+        "store.identical_keys": [],
+    }
 
     table = resolver.resolve(first, heard["first"].append)
     if second:
@@ -134,6 +155,7 @@ def test_a_resolver_on_an_empty_store_answers_the_raw_pairs_as_a_raw_key_referen
     after = {
         "plan.legs": _legs(table, [*first, *second]),
         "road_map.sent": Counter(road_map.sent),
+        "road_map.sent_with_access_ignored": Counter(road_map.sent_with_access_ignored),
         "legs.found": {name: _counts(reports[-1]) for name, reports in heard.items() if reports},
         "store.identical_keys": sorted(str(key) for kept in store.keeps for key in kept if key in identical_keys),
     }
@@ -148,6 +170,10 @@ def test_a_resolver_on_an_empty_store_answers_the_raw_pairs_as_a_raw_key_referen
         {
             "plan.legs": set_to(_reference(road_map, [*first, *second])),
             "road_map.sent": lambda _, new: new <= roads and all(count == 1 for count in new.values()),
+            # the ladder asks a pair with no legal road once more, access ignored, unless an end is far (D454)
+            "road_map.sent_with_access_ignored": set_to(
+                Counter(pair for pair in roads if pair in road_map.no_road and not road_map.far & set(pair))
+            ),
             "legs.found": set_to({name: (new, 0, total) for name, (new, total) in expected_found.items()}),
             "store.identical_keys": set_to([]),
         },

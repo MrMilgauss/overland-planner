@@ -39,7 +39,8 @@ and `guard_persist` (guard, assemble, store). Truncating keeps their sum within 
 The road legs come from the leg resolver, which keeps those found in its leg store (06-09, D346): the job notes
 `legs_cached` and `legs_new` as they arrive, and `legs_total` with them from the first progress of the look-up (the
 first pass's pairs, then at the second pass's first progress the two passes' together, D353), pairs of identical points
-left out (D369); once the look-up is done it notes `legs_asked`, the pairs actually sent to the road map (D354), and the
+left out (D369); once the look-up is done it notes `legs_asked`, the pairs actually sent to the road map (D354),
+`points_located`, the places its ladder located (one classifier for both passes, D454), and the
 road map's `provider_id` and `profile`. The stored run's `plan.run.completed` line carries the last `legs_new` and
 `legs_cached`. Once the snapshot is read the job notes `trip_items_sha256` (D354, D364): the sha256 of the snapshot's
 items sorted by id, each id with the points it is reached and left at rounded to e5 as the leg key is (D347), and of
@@ -342,6 +343,7 @@ class PlanRequestJob:
 
         retries = _Retries(progress)
         known = set(pairs)
+        classifier = self.legs.classifier()  # this job's places located once, for both passes (D454)
         legs = self.legs.resolve(
             pairs,
             first_pass_heard,
@@ -349,6 +351,7 @@ class PlanRequestJob:
             road_map=project.road_map,
             project_id=project.id,
             alongside=builder.retrace_candidates(),  # the one-metre rule both ways (D347, D364)
+            classifier=classifier,
         )
         second = tuple(pair for pair in builder.retrace_pairs(legs) if pair not in known)
         if second:
@@ -360,12 +363,14 @@ class PlanRequestJob:
                     road_map=project.road_map,
                     project_id=project.id,
                     alongside=known,
+                    classifier=classifier,
                 )
             )
         found = _added(first_found, second_found)
         progress.note(
             legs_total=found.total,
             legs_asked=found.asked,
+            points_located=classifier.located,
             provider_id=project.provider_id,
             profile=project.profile,
             retried=retries.heard,

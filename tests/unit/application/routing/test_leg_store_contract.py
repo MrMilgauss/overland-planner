@@ -22,7 +22,7 @@ from overland_planner.application.ports.probe import ProbeResult
 from overland_planner.application.ports.routing_provider import RoutingObserver
 from overland_planner.application.routing.facade import LegResolver, ProcessLegStore
 from overland_planner.domain.catalog.coordinate import Coordinate
-from overland_planner.domain.routing.compromise import Compromise
+from overland_planner.domain.routing.compromise import Access, Compromise, Snap
 from overland_planner.domain.routing.leg_key import LegKey
 from overland_planner.domain.routing.road_leg import OffNetwork, RoadMeasure
 from tests.common.fakes import InMemoryLegStore
@@ -74,8 +74,9 @@ def test_the_roads_of_one_road_map_are_never_known_to_another(new_store: Callabl
 
 
 class _FarLakeRoadMap:
-    """A road map that cannot snap FAR_LAKE: each pair from or to it answers `OffNetwork` naming it; `asked` lists
-    every pair asked."""
+    """A road map that cannot snap FAR_LAKE: each pair from or to it answers `OffNetwork` naming it, at either access,
+    though its look-up finds it on the road (slice 06b: the ladder's last answer is then no road for this request,
+    never kept, D458); `asked` lists every pair asked legally."""
 
     provider_id, profile = ROAD_MAP
 
@@ -85,10 +86,21 @@ class _FarLakeRoadMap:
     def probe(self) -> ProbeResult:
         return ProbeResult(outcome="ok")
 
+    def locate(
+        self, points: Sequence[Coordinate], access: Access, observer: RoutingObserver | None = None
+    ) -> list[Snap]:
+        return [Snap(point, 0, access) for point in points]
+
     def matrix(
-        self, sources: Sequence[Coordinate], targets: Sequence[Coordinate], observer: RoutingObserver | None = None
+        self,
+        sources: Sequence[Coordinate],
+        targets: Sequence[Coordinate],
+        observer: RoutingObserver | None = None,
+        *,
+        access: Access = "legal",
     ) -> Sequence[Sequence[RoadMeasure | OffNetwork | None]]:
-        self.asked += [(source, target) for source in sources for target in targets]
+        if access == "legal":
+            self.asked += [(source, target) for source in sources for target in targets]
         return [[self._cell(source, target) for target in targets] for source in sources]
 
     @staticmethod

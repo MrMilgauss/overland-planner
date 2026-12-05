@@ -300,8 +300,9 @@ def then_run_4_and_the_items_are_unchanged(world: PlannerWorld) -> None:
     assert sorted(runs_by_number(world)) == list(range(1, RUNS_BEFORE + 2)), "plan runs are not #1 to #5"
 
 
-@then(parsers.re(r'the next Recalculate asks the routing engine about "(?P<poi>[^"]+)" again'))
-def then_the_next_recalculate_asks_again(world: PlannerWorld, poi: str) -> None:
+@then(parsers.re(r'the next Recalculate asks the routing engine nothing more about "(?P<poi>[^"]+)"'))
+def then_the_next_recalculate_asks_nothing_more(world: PlannerWorld, poi: str) -> None:
+    """D458, D481 (revising D245): the far place is remembered, so the next Recalculate serves every leg."""
     first = world.scratch["first_recalculation"]
     press_calculate(world)
     wait_for_plan(world)
@@ -310,8 +311,8 @@ def then_the_next_recalculate_asks_again(world: PlannerWorld, poi: str) -> None:
     assert first["legs_cached"] > 0, f"the first Recalculate kept no road leg from plan run #4: {first}"
     for job in (first, second):
         assert job["legs_new"] + job["legs_cached"] == job["legs_total"], f"legs do not add up: {job}"
-    assert (second["legs_new"], second["legs_cached"]) == (first["legs_new"], first["legs_cached"]), (
-        f"{poi!r} was not asked again, the other legs cached: first {first}, second {second}"
+    assert (second["legs_new"], second["legs_cached"]) == (0, first["legs_total"]), (
+        f"{poi!r} was asked about again instead of being remembered: first {first}, second {second}"
     )
 
 

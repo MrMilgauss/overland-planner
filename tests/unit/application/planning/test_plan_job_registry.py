@@ -156,6 +156,7 @@ FIELDS_OF_LATER_SLICES = KPI_FIELDS - {
     "profile",  # 15-04 fills these three (D354): the road map's profile, the items hash, the pairs sent
     "trip_items_sha256",
     "legs_asked",
+    "points_located",  # 18-05 fills it (D454): the places the ladder located, 0 when it located none
 }
 RUN_FIELDS = {
     "plan_run_id",
