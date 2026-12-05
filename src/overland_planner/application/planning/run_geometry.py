@@ -207,17 +207,17 @@ class RunGeometryService:
     def _routes(self, legs: Sequence[_Leg]) -> list[_Route | None]:
         """Per leg, what to ask: a Confirmed leg between its places as before; a compromise leg between its road
         points, its places located once for the run; none when they cannot be located."""
-        compromises = [leg for leg in legs if _is_compromise(leg.into)]
+        compromises = [leg for leg in legs if leg.into.has_compromise]
         if not compromises:
             return [_Route(leg.origin, leg.destination) for leg in legs]
         classifier = self._shapes.point_classifier()
         try:
             classifier.locate(end for leg in compromises for end in (leg.origin, leg.destination))
         except RoutingProviderError:
-            return [None if _is_compromise(leg.into) else _Route(leg.origin, leg.destination) for leg in legs]
+            return [None if leg.into.has_compromise else _Route(leg.origin, leg.destination) for leg in legs]
         return [
             _compromise_route(leg, classifier.nearest, classifier.limits)
-            if _is_compromise(leg.into)
+            if leg.into.has_compromise
             else _Route(leg.origin, leg.destination)
             for leg in legs
         ]
@@ -294,26 +294,16 @@ def _legs_of(stops: Sequence[PlanStop]) -> list[_Leg]:
     return [leg for leg in legs if leg.origin != leg.destination]
 
 
-def _is_compromise(stop: PlanStop) -> bool:
-    """A road found on the ladder (D457): it keeps whether it is closed to traffic or its straight parts."""
-    return any(value is not None for value in (stop.leg_closed_road, stop.leg_link_from_m, stop.leg_link_to_m))
-
-
 def _compromise_route(leg: _Leg, nearest: Callable[[Coordinate], NearestRoad], limits: RoadLimits) -> _Route | None:
     """The road part between the points the leg was found with (the sending rule, D456): any road for a road closed
     to traffic, else legal snapped points only; a straight part at each end sent more than `CONFIRMED_SNAP_M` away."""
     access: Access = "permissive" if leg.into.leg_closed_road else "legal"
-
-    def sent(place: Coordinate) -> Snap | None:
-        road = nearest(place)
-        return road.sent(limits) if access == "permissive" else road.legal_sent(limits)
-
-    origin, destination = sent(leg.origin), sent(leg.destination)
+    origin, destination = (nearest(place).sent_at(access, limits) for place in (leg.origin, leg.destination))
     if origin is None or destination is None:
         return None
 
     def linked(snap: Snap, place: Coordinate) -> Coordinate | None:
-        return place if snap.distance_m > limits.confirmed_snap_m else None
+        return place if limits.link_m(snap) else None
 
     return _Route(
         origin.point, destination.point, access, linked(origin, leg.origin), linked(destination, leg.destination)

@@ -60,6 +60,11 @@ class RoadLimits:
         """How far a road point may lie from a place of that class and still be sent for it; none for a far place."""
         return {"on_road": self.confirmed_snap_m, "near": self.link_max_m, "far": None}[place_class]
 
+    def link_m(self, sent: Snap) -> int:
+        """The straight link from a place to the road point sent for it: its distance when more than
+        `confirmed_snap_m`, else 0 (the point is on the road)."""
+        return sent.distance_m if sent.distance_m > self.confirmed_snap_m else 0
+
 
 @dataclass(frozen=True)
 class Snap:
@@ -98,12 +103,15 @@ class NearestRoad:
             return None
         return self.legal_sent(limits) or self.permissive
 
+    def sent_at(self, access: Access, limits: RoadLimits) -> Snap | None:
+        """The point a question at that access sends: legal snapped points only for a legal one (`legal_sent`), the
+        sending rule for one with access ignored (`sent`)."""
+        return self.legal_sent(limits) if access == "legal" else self.sent(limits)
+
     def link_m(self, limits: RoadLimits) -> int:
         """The straight link from the place to the point sent; 0 when that point is on the road."""
         sent = self.sent(limits)
-        if sent is None or sent.distance_m <= limits.confirmed_snap_m:
-            return 0
-        return sent.distance_m
+        return 0 if sent is None else limits.link_m(sent)
 
 
 @dataclass(frozen=True)
@@ -113,6 +121,13 @@ class Compromise:
     closed_road: bool = False
     link_from_m: int = 0
     link_to_m: int = 0
+
+    @classmethod
+    def between(cls, closed_road: bool, sent: tuple[Snap, Snap], limits: RoadLimits) -> Compromise:
+        """A road found between the points `sent` for its from and to places: a straight link at each end sent more
+        than `confirmed_snap_m` from its place (D456)."""
+        origin, destination = sent
+        return cls(closed_road, limits.link_m(origin), limits.link_m(destination))
 
     @property
     def links_m(self) -> int:

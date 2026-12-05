@@ -96,6 +96,11 @@ class PlanStop:
     leg_link_from_m: int | None = None
     leg_link_to_m: int | None = None
 
+    @property
+    def has_compromise(self) -> bool:
+        """A road found on the ladder (D457): it keeps whether it is closed to traffic or its straight links."""
+        return any(value is not None for value in (self.leg_closed_road, self.leg_link_from_m, self.leg_link_to_m))
+
     @classmethod
     def of(cls, item: CatalogItem, leg_km: float | None) -> PlanStop:
         """Where and how the item is reached, without what is driven."""

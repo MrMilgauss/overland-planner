@@ -40,15 +40,11 @@ def checks_of(stops: Sequence[PlanStop]) -> tuple[Check | None, ...]:
 def _check_of(stop: PlanStop, previous: PlanStop | None) -> Check | None:
     if stop.kind == "retrace":
         return Check(DRIVEN_BACK_TAG, DRIVEN_BACK_SENTENCE)
-    if _has_compromise(stop):
+    if stop.has_compromise:
         return _compromise_check(stop, previous)
     if stop.leg_confidence == "unconfirmed" and stop.leg_reason:
         return Check(UNCONFIRMED_TAG, stop.leg_reason)
     return None
-
-
-def _has_compromise(stop: PlanStop) -> bool:
-    return any(value is not None for value in (stop.leg_closed_road, stop.leg_link_from_m, stop.leg_link_to_m))
 
 
 def _compromise_check(stop: PlanStop, previous: PlanStop | None) -> Check:
