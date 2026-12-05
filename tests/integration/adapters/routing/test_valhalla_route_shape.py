@@ -151,3 +151,15 @@ def test_shapes_asked_at_the_same_time_share_the_two_calls_of_the_road_map() -> 
         asker.join()
 
     assert 1 <= most[0] <= 2
+
+
+def test_a_road_asked_with_access_ignored_is_the_recorded_question_and_its_shape() -> None:
+    recorded = recording("route_U1_permissive_ok_access_restricted_exit")
+    origin, destination = _located(recorded["request"])
+    engine = ScriptedEngine(route=[httpx.Response(recorded["status"], json=recorded["response"])])
+
+    shape = provider(httpx.MockTransport(engine)).route_shape(origin, destination, access="permissive")
+
+    (asked,) = engine.asked("route")
+    assert {key: asked.get(key) for key in recorded["request"]} == recorded["request"]
+    assert shape.available and len(shape.points) > 2

@@ -70,7 +70,7 @@ def _asked(router: respx.MockRouter, path: str) -> list[dict[str, Any]]:
 def _needs(provider: Any, call: Callable[[], Any], what: str) -> Any:
     try:
         return call()
-    except (AttributeError, TypeError) as missing:
+    except (AttributeError, TypeError, NotImplementedError) as missing:
         raise AssertionError(f"the routing adapter cannot {what} yet (DESIGN D455, step 18-03): {missing}") from None
 
 

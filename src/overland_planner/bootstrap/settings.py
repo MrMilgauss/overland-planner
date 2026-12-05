@@ -13,7 +13,8 @@ the feasibility limit may not exceed the optimisation limit (D116), else the sta
 FEASIBILITY_LIMIT_S.
 ROUTING_PROVIDER is `mock` (default) or `valhalla`; the engine's keys (ADR-013 Amendment 4, D247) are VALHALLA_URL (http
 or https with a host), VALHALLA_EXPECTED_VERSION, VALHALLA_MAX_MATRIX_PAIRS (1 or more), VALHALLA_CONCURRENCY (1 to 8)
-and CONFIRMED_SNAP_M (above 0); an empty value is the default. MOCK_PLAN with `valhalla` refuses the start.
+CONFIRMED_SNAP_M (above 0) and NEAREST_ROAD_SEARCH_M (above 0, metres; how far the engine looks for a place's nearest
+road, D456); an empty value is the default. MOCK_PLAN with `valhalla` refuses the start.
 The map's tiles (ADR-004, ADR-003 Amendment 2) are MAP_TILE_URL (http or https with a host and the placeholders {z},
 {x} and {y}; userinfo, a fragment, or a query parameter whose name contains key, token, secret, sig, auth, apikey,
 api_key, appid, app_id, password, pwd, access or client_id refuses the start, naming the part and never its value,
@@ -44,6 +45,7 @@ from pydantic import Field, SecretStr, ValidationError, ValidationInfo, field_va
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
 from overland_planner.application.ports.tour_solver import DEFAULT_FEASIBILITY_LIMIT_S, DEFAULT_OPTIMISATION_LIMIT_S
+from overland_planner.domain.routing.compromise import NEAREST_ROAD_SEARCH_M
 
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
 RoutingProvider = Literal["mock", "valhalla"]
@@ -97,6 +99,7 @@ class Settings(BaseSettings):
     valhalla_max_matrix_pairs: Annotated[int, Field(validation_alias="VALHALLA_MAX_MATRIX_PAIRS", ge=1)] = 2500
     valhalla_concurrency: Annotated[int, Field(validation_alias="VALHALLA_CONCURRENCY", ge=1, le=8)] = 2
     confirmed_snap_m: Annotated[int, Field(validation_alias="CONFIRMED_SNAP_M", gt=0)] = 250
+    nearest_road_search_m: Annotated[int, Field(validation_alias="NEAREST_ROAD_SEARCH_M", gt=0)] = NEAREST_ROAD_SEARCH_M
 
     map_tile_url: Annotated[str, Field(validation_alias="MAP_TILE_URL")] = (
         "https://tile.opentopomap.org/{z}/{x}/{y}.png"
@@ -200,6 +203,7 @@ class Settings(BaseSettings):
         "valhalla_max_matrix_pairs",
         "valhalla_concurrency",
         "confirmed_snap_m",
+        "nearest_road_search_m",
         "map_tile_url",
         "map_tile_attribution",
         "map_tile_max_zoom",

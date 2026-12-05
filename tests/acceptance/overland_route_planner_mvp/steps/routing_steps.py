@@ -75,8 +75,9 @@ OBJECTIVES = {"minimise road distance": "distance", "minimise road time": "time"
 class SyntheticValhalla:
     """The routing engine's HTTP answers behind the planner's transport seam (synthetic: not recorded from a real
     engine). `/status` is the recorded 3.9.1 status; every matrix cell is the straight line x 1.3 at 50 km/h, from the
-    places the question carries. `mode` is what the scenario does to the engine: healthy, down (connections are
-    refused), newer (reports another version) or loading (answers /status, and 503 on the matrix: no map data yet)."""
+    places the question carries, and every place lies on a road where it is. `mode` is what the scenario does to the
+    engine: healthy, down (connections are refused), newer (reports another version) or loading (answers /status, and
+    503 on the matrix: no map data yet)."""
 
     def __init__(self) -> None:
         self.mode = "healthy"
@@ -92,7 +93,14 @@ class SyntheticValhalla:
         if self.mode == "loading":
             return httpx.Response(503, json={"error": "tiles are still loading"})
         body = json.loads(request.content)
+        if request.url.path == "/locate":  # every place lies on a road where it is (the probe's look-up, D455)
+            return httpx.Response(200, json=[self._on_the_road(place) for place in body["locations"]])
         return httpx.Response(200, json={"sources_to_targets": self._rows(body["sources"], body["targets"])})
+
+    @staticmethod
+    def _on_the_road(place: dict[str, float]) -> dict[str, Any]:
+        edge = {"correlated_lat": place["lat"], "correlated_lon": place["lon"], "distance": 0.0}
+        return {"input_lat": place["lat"], "input_lon": place["lon"], "edges": [edge]}
 
     @staticmethod
     def _rows(sources: list[dict[str, float]], targets: list[dict[str, float]]) -> list[list[dict[str, Any]]]:

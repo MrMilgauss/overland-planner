@@ -20,7 +20,14 @@ Road shape (D252): `route_shape` posts `/route` (two places with the same cutoff
 directions) through the same limit, retries and typed errors, and decodes the leg's polyline6; error 442 or 171 answers
 the straight line marked not available, and identical points answer one point without asking.
 `served_epoch()` reads `/status` afresh for the served map's date (D301).
-The probe reads `/status` and the 2x2 matrix of Torino and Susa once each and is never fatal.
+Nearest road (D455): `locate` posts `/locate` verbosely, each place carrying `search_cutoff = search_m`
+(NEAREST_ROAD_SEARCH_M); per place the edge with the smallest `distance` gives the road point (`correlated_lat/lon`)
+and the distance in whole metres; no edge is None. An answer without a distance or of another shape is a
+`ProviderRejected`, never a guess. Access ignored (`access="permissive"`) adds `ignore_access`, `ignore_closures`,
+`ignore_restrictions` and `ignore_non_vehicular_restrictions` to the costing of `locate`, `matrix` and `route_shape`;
+a legal question is asked exactly as before. Every call shares the semaphore, the retries and the typed errors.
+The probe reads `/status`, the 2x2 matrix of Torino and Susa and a legal look-up of Torino once each and is never
+fatal; a look-up that finds no road there is not ready.
 `transport` is the httpx transport seam of the tests and of the composition root.
 """
 
@@ -45,7 +52,7 @@ from overland_planner.application.ports.routing_provider import (
     RoutingProviderError,
 )
 from overland_planner.domain.catalog.coordinate import Coordinate
-from overland_planner.domain.routing.compromise import Access, Snap
+from overland_planner.domain.routing.compromise import NEAREST_ROAD_SEARCH_M, Access, Snap
 from overland_planner.domain.routing.polyline import decode_polyline6
 from overland_planner.domain.routing.road_leg import OffNetwork, RoadMeasure
 from overland_planner.domain.routing.road_shape import RoadShape
@@ -64,6 +71,12 @@ COSTING_OPTIONS: dict[str, dict[str, Any]] = {
         "country_crossing_penalty": 0,
         "ignore_oneways": False,
     }
+}
+_ACCESS_IGNORED = {
+    "ignore_access": True,
+    "ignore_closures": True,
+    "ignore_restrictions": True,
+    "ignore_non_vehicular_restrictions": True,
 }
 _METRES_PER_KM = 1000
 _TWO_POINTS = 2
@@ -88,6 +101,7 @@ class ValhallaRoutingProvider:
         max_matrix_pairs: int,
         concurrency: int,
         snap_m: int,
+        search_m: int = NEAREST_ROAD_SEARCH_M,
         probe_slot_wait_s: float = PROBE_SLOT_WAIT_S,
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
@@ -96,6 +110,7 @@ class ValhallaRoutingProvider:
         self._expected_version = expected_version
         self._max_pairs = max_matrix_pairs
         self._snap_m = snap_m
+        self._search_m = search_m
         self._probe_slot_wait_s = probe_slot_wait_s
         self._sleep = sleep
         self._jitter = jitter
@@ -138,7 +153,8 @@ class ValhallaRoutingProvider:
         return self.served_epoch()
 
     def probe(self) -> ProbeResult:
-        """`/status`, then the 2x2 matrix of Torino and Susa: one attempt each, never fatal, never tells an observer."""
+        """`/status`, the 2x2 matrix of Torino and Susa, then a legal look-up of Torino: one attempt each, never fatal,
+        never tells an observer."""
         try:
             found, tileset = self._read_status(retry=False, probing=True)
             with self._identity_lock:
@@ -146,14 +162,15 @@ class ValhallaRoutingProvider:
             if found != self._expected_version:
                 return _degraded(f"routing_engine_version_mismatch: found {found}, expected {self._expected_version}")
             grid = self._post_matrix(_PROBE_PLACES, _PROBE_PLACES, None, retry=False, probing=True)
+            off_diagonal = (grid[0][1], grid[1][0])
+            if any(not _positive(cell["distance"]) or not _positive(cell["time"]) for cell in off_diagonal):
+                return _degraded("routing_engine_not_ready")
+            (torino,) = self._post_locate(_PROBE_PLACES[:1], LEGAL, None, retry=False, probing=True)
         except ProviderUnreachable:
             return _degraded("routing_engine_unreachable")
         except RoutingProviderError:
             return _degraded("routing_engine_not_ready")
-        off_diagonal = (grid[0][1], grid[1][0])
-        if any(not _positive(cell["distance"]) or not _positive(cell["time"]) for cell in off_diagonal):
-            return _degraded("routing_engine_not_ready")
-        return ProbeResult(outcome="ok")
+        return ProbeResult(outcome="ok") if torino is not None else _degraded("routing_engine_not_ready")
 
     def matrix(
         self,
@@ -163,7 +180,6 @@ class ValhallaRoutingProvider:
         *,
         access: Access = LEGAL,
     ) -> Sequence[Sequence[RoadCell]]:
-        _legal_only(access)
         step_sources = min(len(sources), self._max_pairs)
         step_targets = self._max_pairs // step_sources
         batches = [
@@ -173,13 +189,12 @@ class ValhallaRoutingProvider:
         ]
         answers: _Cells = [[None] * len(targets) for _ in sources]
         with ThreadPoolExecutor(max_workers=self._concurrency) as pool:
-            for row, column, cells in pool.map(lambda batch: self._ask(batch, observer), batches):
+            for row, column, cells in pool.map(lambda batch: self._ask(batch, access, observer), batches):
                 for offset, answered in enumerate(cells):
                     answers[row + offset][column : column + len(answered)] = answered
         return answers
 
     def route_shape(self, origin: Coordinate, destination: Coordinate, *, access: Access = LEGAL) -> RoadShape:
-        _legal_only(access)
         if origin == destination:
             return RoadShape.straight_line(origin, destination)
         answer = self._call(
@@ -189,7 +204,7 @@ class ValhallaRoutingProvider:
             json={
                 "locations": [self._place(origin), self._place(destination)],
                 "costing": COSTING,
-                "costing_options": COSTING_OPTIONS,
+                "costing_options": _costing_options(access),
                 "units": "kilometers",
                 "directions_type": "none",
             },
@@ -210,8 +225,34 @@ class ValhallaRoutingProvider:
     def locate(
         self, points: Sequence[Coordinate], access: Access, observer: RoutingObserver | None = None
     ) -> Sequence[Snap | None]:
-        """The engine's `/locate` arrives with step 18-03 (D455); nothing asks it before then."""
-        raise NotImplementedError("locating points on the routing engine arrives with step 18-03 (D455)")
+        return self._post_locate(points, access, observer)
+
+    def _post_locate(
+        self,
+        points: Sequence[Coordinate],
+        access: Access,
+        observer: RoutingObserver | None,
+        *,
+        retry: bool = True,
+        probing: bool = False,
+    ) -> list[Snap | None]:
+        timeout = _probe_timeout() if probing else httpx.Timeout(_OTHER_READ_TIMEOUT_S, connect=_CONNECT_TIMEOUT_S)
+        question = {
+            "locations": [self._place(point, self._search_m) for point in points],
+            "costing": COSTING,
+            "costing_options": _costing_options(access),
+            "verbose": True,
+        }
+        answer = self._call("POST", "/locate", observer, retry=retry, probing=probing, json=question, timeout=timeout)
+        if answer.status_code != httpx.codes.OK:
+            raise _refusal(answer)
+        try:
+            located = answer.json()
+            if not isinstance(located, list) or len(located) != len(points):
+                raise ValueError("one answer per place")
+            return [_nearest(found["edges"], access) for found in located]
+        except (ValueError, KeyError, TypeError) as unreadable:
+            raise ProviderRejected("the routing engine's locate answer cannot be read") from unreadable
 
     def _read_identity(self) -> str:
         found, tileset = self._read_status(retry=True)
@@ -275,12 +316,12 @@ class ValhallaRoutingProvider:
             return ProviderUnavailable(f"the routing engine failed: HTTP {answer.status_code}")
         return answer
 
-    def _question(self, sources: Sequence[Coordinate], targets: Sequence[Coordinate]) -> dict[str, Any]:
+    def _question(self, sources: Sequence[Coordinate], targets: Sequence[Coordinate], access: Access) -> dict[str, Any]:
         return {
             "sources": [self._place(place) for place in sources],
             "targets": [self._place(place) for place in targets],
             "costing": COSTING,
-            "costing_options": COSTING_OPTIONS,
+            "costing_options": _costing_options(access),
         }
 
     def _post_matrix(
@@ -289,6 +330,7 @@ class ValhallaRoutingProvider:
         targets: Sequence[Coordinate],
         observer: RoutingObserver | None,
         *,
+        access: Access = LEGAL,
         retry: bool = True,
         probing: bool = False,
     ) -> list[list[dict[str, Any]]]:
@@ -299,7 +341,7 @@ class ValhallaRoutingProvider:
             observer,
             retry=retry,
             probing=probing,
-            json=self._question(sources, targets),
+            json=self._question(sources, targets, access),
             timeout=timeout,
         )
         if answer.status_code != httpx.codes.OK:
@@ -315,31 +357,36 @@ class ValhallaRoutingProvider:
         return grid
 
     def _ask(
-        self, batch: tuple[int, int, Sequence[Coordinate], Sequence[Coordinate]], observer: RoutingObserver | None
+        self,
+        batch: tuple[int, int, Sequence[Coordinate], Sequence[Coordinate]],
+        access: Access,
+        observer: RoutingObserver | None,
     ) -> tuple[int, int, _Cells]:
         row, column, sources, targets = batch
         try:
-            grid = self._post_matrix(sources, targets, observer)
+            grid = self._post_matrix(sources, targets, observer, access=access)
         except _Unsnappable as unconnected:
-            return row, column, self._without_unsnappable(sources, targets, observer, unconnected)
+            return row, column, self._without_unsnappable(sources, targets, access, observer, unconnected)
         return row, column, _read_grid(grid, sources, targets)
 
     def _without_unsnappable(
         self,
         sources: Sequence[Coordinate],
         targets: Sequence[Coordinate],
+        access: Access,
         observer: RoutingObserver | None,
         unconnected: _Unsnappable,
     ) -> _Cells:
         """Error 170 failed the whole call: locate its places, ask again without those with no edge and answer their
         cells `OffNetwork`. Nothing is remembered beyond this call."""
-        off = self._locate_without_edges(list(dict.fromkeys([*sources, *targets])), observer)
+        off = self._locate_without_edges(list(dict.fromkeys([*sources, *targets])), access, observer)
         if not off:
             raise unconnected
         kept_sources, kept_targets = [p for p in sources if p not in off], [p for p in targets if p not in off]
         measured: _Cells = []
         if kept_sources and kept_targets:
-            measured = _read_grid(self._post_matrix(kept_sources, kept_targets, observer), kept_sources, kept_targets)
+            asked = self._post_matrix(kept_sources, kept_targets, observer, access=access)
+            measured = _read_grid(asked, kept_sources, kept_targets)
         return [
             [
                 OffNetwork(frozenset(end for end in (source, target) if end in off))
@@ -350,11 +397,13 @@ class ValhallaRoutingProvider:
             for source in sources
         ]
 
-    def _locate_without_edges(self, places: list[Coordinate], observer: RoutingObserver | None) -> set[Coordinate]:
+    def _locate_without_edges(
+        self, places: list[Coordinate], access: Access, observer: RoutingObserver | None
+    ) -> set[Coordinate]:
         question = {
             "locations": [self._place(place) for place in places],
             "costing": COSTING,
-            "costing_options": COSTING_OPTIONS,
+            "costing_options": _costing_options(access),
             "verbose": True,
         }
         answer = self._call(
@@ -374,8 +423,9 @@ class ValhallaRoutingProvider:
         except (ValueError, KeyError, TypeError) as unreadable:
             raise ProviderRejected("the routing engine's locate answer cannot be read") from unreadable
 
-    def _place(self, place: Coordinate) -> dict[str, float | int]:
-        return {"lat": place.latitude, "lon": place.longitude, "search_cutoff": self._snap_m}
+    def _place(self, place: Coordinate, search_cutoff: int | None = None) -> dict[str, float | int]:
+        cutoff = self._snap_m if search_cutoff is None else search_cutoff
+        return {"lat": place.latitude, "lon": place.longitude, "search_cutoff": cutoff}
 
 
 def _read_grid(
@@ -432,7 +482,25 @@ def _positive(measure: Any) -> bool:
     return isinstance(measure, int | float) and measure > 0
 
 
-def _legal_only(access: Access) -> None:
-    """Questions with access ignored arrive with step 18-03 (D455); until then the engine is asked legally only."""
-    if access != LEGAL:
-        raise NotImplementedError("questions with access ignored arrive with step 18-03 (D455)")
+def _costing_options(access: Access) -> dict[str, dict[str, Any]]:
+    """The 4x4 costing; access ignored adds the four `ignore_*` options of the recordings (D455)."""
+    if access == LEGAL:
+        return COSTING_OPTIONS
+    return {COSTING: {**COSTING_OPTIONS[COSTING], **_ACCESS_IGNORED}}
+
+
+def _nearest(edges: list[dict[str, Any]], access: Access) -> Snap | None:
+    """The edge with the smallest distance: its road point and the distance in whole metres; no edge is None."""
+    if not isinstance(edges, list):
+        raise TypeError("the edges are not a list")
+    if not edges:
+        return None
+    nearest = min(edges, key=lambda edge: _metres(edge["distance"]))
+    point = Coordinate(float(nearest["correlated_lat"]), float(nearest["correlated_lon"]))
+    return Snap(point=point, distance_m=round(_metres(nearest["distance"])), access=access)
+
+
+def _metres(distance: object) -> float:
+    if isinstance(distance, bool) or not isinstance(distance, int | float):
+        raise TypeError("an edge has no distance")
+    return float(distance)

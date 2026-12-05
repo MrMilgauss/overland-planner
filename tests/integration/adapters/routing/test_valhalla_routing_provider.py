@@ -18,7 +18,7 @@ import respx
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from overland_planner.adapters.routing.valhalla_routing_provider import ValhallaRoutingProvider
+from overland_planner.adapters.routing.valhalla_routing_provider import PROBE_SLOT_WAIT_S, ValhallaRoutingProvider
 from overland_planner.application.ports.probe import ProbeResult
 from overland_planner.application.ports.routing_provider import (
     ProviderRejected,
@@ -26,6 +26,7 @@ from overland_planner.application.ports.routing_provider import (
     ProviderUnreachable,
 )
 from overland_planner.domain.catalog.coordinate import Coordinate
+from overland_planner.domain.routing.compromise import Access, Snap
 from overland_planner.domain.routing.road_leg import OffNetwork, RoadMeasure
 from tests.common.state_delta import assert_state_delta, set_to
 from tests.contract.routing_port.recordings import REPLAY_URL, BatchLimitedEngine, ScriptedEngine, recording
@@ -44,7 +45,6 @@ def provider(
     waits: list[float] | None = None,
     probe_slot_wait_s: float | None = None,
 ) -> ValhallaRoutingProvider:
-    extra = {} if probe_slot_wait_s is None else {"probe_slot_wait_s": probe_slot_wait_s}
     return ValhallaRoutingProvider(
         REPLAY_URL,
         sleep=waits.append if waits is not None else (lambda seconds: None),
@@ -54,7 +54,7 @@ def provider(
         concurrency=concurrency,
         snap_m=SNAP_M,
         transport=transport,
-        **extra,
+        probe_slot_wait_s=PROBE_SLOT_WAIT_S if probe_slot_wait_s is None else probe_slot_wait_s,
     )
 
 
@@ -104,6 +104,8 @@ def test_identity_is_read_again_after_every_probe() -> None:
     def engine(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/sources_to_targets":
             return httpx.Response(200, json=GOOD_GRID)
+        if request.url.path == "/locate":
+            return httpx.Response(200, json=ROAD_FOUND)
         return httpx.Response(200, json={"version": "3.9.1", **served})
 
     adapter = provider(httpx.MockTransport(engine))
@@ -303,6 +305,7 @@ def _torino_susa_grid(cells: list[tuple[float | None, int | None]]) -> dict[str,
 GOOD_GRID = _torino_susa_grid([(0.0, 0), (80.1, 4200), (80.2, 4300), (0.0, 0)])
 NULL_CELL = _torino_susa_grid([(0.0, 0), (None, None), (80.2, 4300), (0.0, 0)])
 ZERO_CELL = _torino_susa_grid([(0.0, 0), (80.1, 4200), (0.0, 0), (0.0, 0)])
+ROAD_FOUND = recording("locate_verbose_near_point_1500")["response"]  # a recorded look-up that finds a road (D455)
 
 
 @pytest.mark.parametrize(
@@ -364,6 +367,7 @@ def test_a_probe_reads_status_then_the_torino_susa_matrix_and_is_never_fatal(
     scripts: dict[str, list[httpx.Response | Exception]] = {"status": [status]}
     if matrix is not None:
         scripts["sources_to_targets"] = [matrix]
+        scripts["locate"] = [httpx.Response(200, json=ROAD_FOUND)]
     engine = ScriptedEngine(**scripts)
 
     result = provider(httpx.MockTransport(engine)).probe()
@@ -416,6 +420,8 @@ def _read_timeouts(engine_calls: list[tuple[str, float]]) -> Any:
         engine_calls.append((request.url.path, request.extensions["timeout"]["read"]))
         if request.url.path == "/status":
             return httpx.Response(200, json=recording("status")["response"])
+        if request.url.path == "/locate":
+            return httpx.Response(200, json=ROAD_FOUND)
         return httpx.Response(200, json=GOOD_GRID)
 
     return httpx.MockTransport(handler)
@@ -429,7 +435,7 @@ def test_a_probe_reads_with_a_short_timeout_and_a_job_call_keeps_its_own() -> No
     provider(_read_timeouts(job_calls)).matrix([TORINO, SUSA], [TORINO, SUSA])
 
     assert (probe_calls, job_calls) == (
-        [("/status", 10), ("/sources_to_targets", 10)],
+        [("/status", 10), ("/sources_to_targets", 10), ("/locate", 10)],
         [("/sources_to_targets", 120)],
     )
 
@@ -455,6 +461,8 @@ def test_reading_the_identity_does_not_hold_the_lock_a_probe_needs() -> None:
             release.wait(10)
         if request.url.path == "/status":
             return httpx.Response(200, json=recording("status")["response"])
+        if request.url.path == "/locate":
+            return httpx.Response(200, json=ROAD_FOUND)
         return httpx.Response(200, json=GOOD_GRID)
 
     adapter = provider(httpx.MockTransport(handler))
@@ -595,3 +603,115 @@ def test_a_170_that_comes_back_after_the_unsnappable_places_are_dropped_is_a_rej
 
     with pytest.raises(ProviderRejected, match="170"):
         provider(httpx.MockTransport(engine)).matrix([TORINO], [FAR, NEAR_A])
+
+
+# step 18-03: the nearest road (locate) and questions with access ignored (D455) ---------------------------------
+# Test Budget: 4 behaviors (a look-up asks verbosely at the search reach with the access's costing; the nearest edge
+# is read as the road point and whole metres, no edge as none; a matrix and a road with access ignored carry the four
+# ignore options and the places they were given; the probe makes one legal look-up of Torino) x 2 = 8; 5 used here,
+# 3 in the fault catalogue and the road-shape file.
+
+SEARCH_M = 10_000  # NEAREST_ROAD_SEARCH_M, D456
+IGNORED = {
+    "ignore_access": True,
+    "ignore_closures": True,
+    "ignore_restrictions": True,
+    "ignore_non_vehicular_restrictions": True,
+}
+
+
+def _costing_options(access: str) -> dict[str, Any]:
+    """The options a recording was asked with, legal or with access ignored (the recordings are the source)."""
+    name = "locate_permissive_access_restricted_point" if access == "permissive" else "locate_verbose_near_point_1500"
+    options: dict[str, Any] = recording(name)["request"]["costing_options"]
+    return options
+
+
+@pytest.mark.parametrize(
+    ("access", "recorded"),
+    [("legal", "locate_verbose_near_point_1500"), ("permissive", "locate_permissive_access_restricted_point")],
+)
+def test_a_look_up_asks_verbosely_at_the_search_reach_and_reads_the_recorded_nearest_road(
+    access: Access, recorded: str
+) -> None:
+    answer = recording(recorded)
+    engine = ScriptedEngine(locate=[httpx.Response(200, json=answer["response"])])
+    place = places(answer["request"]["locations"])[0]
+
+    (found,) = provider(httpx.MockTransport(engine)).locate([place], access)
+
+    edge = answer["response"][0]["edges"][0]
+    assert found == Snap(Coordinate(edge["correlated_lat"], edge["correlated_lon"]), round(edge["distance"]), access)
+    assert engine.asked("locate") == [
+        {
+            "locations": [{"lat": place.latitude, "lon": place.longitude, "search_cutoff": SEARCH_M}],
+            "costing": "auto",
+            "costing_options": answer["request"]["costing_options"],
+            "verbose": True,
+        }
+    ]
+
+
+_edge = st.fixed_dictionaries(
+    {
+        "correlated_lat": st.floats(min_value=-80, max_value=80),
+        "correlated_lon": st.floats(min_value=-179, max_value=179),
+        "distance": st.floats(min_value=0, max_value=SEARCH_M),
+    }
+)
+
+
+@given(edges_per_place=st.lists(st.lists(_edge, max_size=4), min_size=1, max_size=4))
+@settings(max_examples=60, deadline=None)
+def test_each_place_reads_its_nearest_edge_in_whole_metres_or_none_without_an_edge(
+    edges_per_place: list[list[dict[str, float]]],
+) -> None:
+    asked = [Coordinate(44.0 + i / 10, 7.0) for i in range(len(edges_per_place))]
+    answer = [
+        {"input_lat": p.latitude, "input_lon": p.longitude, "edges": e}
+        for p, e in zip(asked, edges_per_place, strict=True)
+    ]
+    engine = ScriptedEngine(locate=[httpx.Response(200, json=answer)])
+
+    found = provider(httpx.MockTransport(engine)).locate(asked, "legal")
+
+    nearest = [min(edges, key=lambda e: e["distance"]) if edges else None for edges in edges_per_place]
+    assert list(found) == [
+        None
+        if edge is None
+        else Snap(Coordinate(edge["correlated_lat"], edge["correlated_lon"]), round(edge["distance"]), "legal")
+        for edge in nearest
+    ]
+
+
+def test_a_matrix_with_access_ignored_carries_the_four_options_and_the_places_it_was_given() -> None:
+    recorded = recording("matrix_U1_permissive_access_restricted_source")
+    request = recorded["request"]
+    engine = ScriptedEngine(sources_to_targets=[httpx.Response(200, json=recorded["response"])])
+
+    provider(httpx.MockTransport(engine)).matrix(
+        places(request["sources"]), places(request["targets"]), access="permissive"
+    )
+
+    assert engine.asked("sources_to_targets") == [request]
+    assert {k: v for k, v in request["costing_options"]["auto"].items() if k.startswith("ignore_") and v} == IGNORED
+
+
+def test_a_probe_makes_one_legal_look_up_of_torino_and_is_not_ready_when_it_finds_no_road() -> None:
+    near = recording("locate_verbose_near_point_1500")["response"]
+    no_edge = recording("locate_far_point_empty_edges_cutoff250")["response"][:1]
+    outcomes = []
+    for located_answer in (near, no_edge):
+        engine = ScriptedEngine(
+            sources_to_targets=[httpx.Response(200, json=GOOD_GRID)],
+            locate=[httpx.Response(200, json=located_answer)],
+        )
+        outcomes.append(provider(httpx.MockTransport(engine)).probe())
+        (asked,) = engine.asked("locate")
+        assert (asked["locations"], asked["costing_options"], asked["verbose"]) == (
+            [{"lat": 45.0703, "lon": 7.6869, "search_cutoff": SEARCH_M}],
+            _costing_options("legal"),
+            True,
+        )
+
+    assert outcomes == [ProbeResult("ok"), ProbeResult("degraded-healthy", "routing_engine_not_ready")]

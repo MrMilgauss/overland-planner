@@ -359,6 +359,7 @@ def _routing_provider_for(settings: Settings, ports: ExternalPorts, road_map: Ro
             max_matrix_pairs=settings.valhalla_max_matrix_pairs,
             concurrency=settings.valhalla_concurrency,
             snap_m=settings.confirmed_snap_m,
+            search_m=settings.nearest_road_search_m,
             transport=ports.routing_transport,
         )
     return MockRoutingProvider(

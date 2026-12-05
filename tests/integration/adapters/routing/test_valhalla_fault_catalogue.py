@@ -16,7 +16,7 @@ from overland_planner.application.ports.routing_provider import (
 )
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.routing.road_leg import RoadMeasure
-from tests.contract.routing_port.recordings import REPLAY_URL, ScriptedEngine
+from tests.contract.routing_port.recordings import REPLAY_URL, ScriptedEngine, recording
 
 TORINO = Coordinate(45.0703, 7.6869)
 SUSA = Coordinate(45.1370, 7.0500)
@@ -127,3 +127,65 @@ def test_a_version_mismatch_is_unavailable_and_asks_no_question() -> None:
     with pytest.raises(ProviderUnavailable, match=r"3\.10\.0"):
         _ = adapter.provider_id
     assert engine.asked("sources_to_targets") == []
+
+
+# the nearest road (locate, D455): the same typed errors and retries as every call
+
+FAR_EDGELESS = recording("locate_far_point_empty_edges_cutoff250")["response"][
+    1
+]  # edges without a distance (not verbose)
+NEAR_ANSWER = recording("locate_verbose_near_point_1500")["response"]
+
+
+def look_up(*steps: httpx.Response | Exception, observer: Any = None) -> tuple[ScriptedEngine, list[Any]]:
+    engine = ScriptedEngine(locate=list(steps))
+    answer = ValhallaRoutingProvider(
+        REPLAY_URL,
+        expected_version="3.9.1",
+        max_matrix_pairs=2500,
+        concurrency=2,
+        snap_m=250,
+        transport=httpx.MockTransport(engine),
+        sleep=lambda seconds: None,
+        jitter=lambda: 0.0,
+    ).locate([TORINO], "legal", observer)
+    return engine, list(answer)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [[FAR_EDGELESS], [{"edges": [{"distance": 3.0}]}], [], [{}], {"edges": []}, [{"edges": "x"}], [None]],
+    ids=["no-distance", "no-road-point", "no-answer", "no-edges", "not-a-list", "edges-not-a-list", "null"],
+)
+def test_a_look_up_answer_without_a_distance_or_of_another_shape_is_a_rejection_never_a_guess(body: Any) -> None:
+    with pytest.raises(ProviderRejected, match="locate"):
+        look_up(httpx.Response(200, json=body))
+
+
+class _Hearing:
+    retries = 0
+
+    def retried(self) -> None:
+        self.retries += 1
+
+
+@pytest.mark.parametrize(
+    ("steps", "outcome"),
+    [
+        ((httpx.Response(503, text="busy"), httpx.Response(200, json=NEAR_ANSWER)), "answered after one retry"),
+        ((httpx.ReadTimeout("slow"),), ProviderUnreachable),
+        ((httpx.Response(500, text="broken"),), ProviderUnavailable),
+        ((httpx.Response(400, json={"error_code": 171, "error": "x"}),), ProviderRejected),
+    ],
+    ids=["5xx-then-answer", "timeout", "persistent-5xx", "4xx"],
+)
+def test_a_look_up_follows_the_retries_and_typed_errors_of_every_call(
+    steps: tuple[httpx.Response | Exception, ...], outcome: Any
+) -> None:
+    hearing = _Hearing()
+    if isinstance(outcome, str):
+        engine, answer = look_up(*steps, observer=hearing)
+        assert (len(engine.asked("locate")), hearing.retries, [snap.distance_m for snap in answer]) == (2, 1, [1221])
+        return
+    with pytest.raises(outcome):
+        look_up(*steps, observer=hearing)

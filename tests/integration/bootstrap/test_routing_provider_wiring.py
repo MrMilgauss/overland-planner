@@ -59,11 +59,15 @@ def _event(lines: list[dict[str, Any]], name: str) -> list[dict[str, Any]]:
 def test_an_engine_that_answers_is_an_ok_component_and_its_id_is_logged_at_start(
     data_dir: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    engine = ScriptedEngine(sources_to_targets=[httpx.Response(200, json=TORINO_SUSA)])
+    engine = ScriptedEngine(
+        sources_to_targets=[httpx.Response(200, json=TORINO_SUSA)],
+        locate=[httpx.Response(200, json=recording("locate_verbose_near_point_1500")["response"])],
+    )
 
-    client, lines = _start(data_dir, engine, capsys)
+    client, lines = _start(data_dir, engine, capsys, NEAREST_ROAD_SEARCH_M="5000")
 
     assert client.get("/api/health").json()["components"]["routing_provider"] == {"outcome": "ok", "reason": None}
+    assert [place["search_cutoff"] for place in engine.asked("locate")[0]["locations"]] == [5000]  # D456
     assert _event(lines, "health.startup.degraded") == []
     (started,) = _event(lines, "app.started")
     assert (started["routing_provider"], started["routing_provider_id"]) == ("valhalla", PROVIDER_ID)
