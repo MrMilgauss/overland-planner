@@ -10,19 +10,28 @@ cannot snap to a road is answered `OffNetwork`, which names that end or those en
 road. The table keeps that answer apart from a pair nobody asked: the measure of a pair with no road raises
 `NoRoadError`, a pair nobody asked `KeyError`; `connected` says whether any road joins a pair (identical points do:
 0 m, nothing to drive).
+
+A compromise leg (slice 06b, D456) also carries its `Compromise`: the table answers its km as road km plus its straight
+links and its time as road time plus the links driven at the trip's own off-road speed (FR-4.6, `at_speed`), at least
+1 m and 1 s; computed on reading, never stored, one definition for the model, the assembler and the guard. A leg with
+no compromise reads exactly its stored distance and time at any speed.
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Literal
 
 from overland_planner.domain.catalog.coordinate import Coordinate
+from overland_planner.domain.catalog.project import DEFAULT_OFFROAD_SPEED, OffroadSpeed
+from overland_planner.domain.routing.compromise import Compromise
 
 RoadPair = tuple[Coordinate, Coordinate]
 RoadLevel = Literal["confirmed", "unconfirmed"]
 _METRES_PER_KM = 1000
+_SECONDS_PER_HOUR = 3600
 
 
 @dataclass(frozen=True)
@@ -33,6 +42,7 @@ class RoadMeasure:
     duration_s: int
     level: RoadLevel = "confirmed"
     reason: str | None = None
+    compromise: Compromise | None = None
 
     def __post_init__(self) -> None:
         if self.level == "confirmed" and self.reason is None:
@@ -69,15 +79,24 @@ class RoadLeg:
     duration_s: int
     level: RoadLevel = "confirmed"
     reason: str | None = None
+    compromise: Compromise | None = None
 
 
 class LegTable:
-    def __init__(self, legs: Iterable[RoadLeg], no_road: Iterable[RoadPair] = ()) -> None:
+    def __init__(
+        self,
+        legs: Iterable[RoadLeg],
+        no_road: Iterable[RoadPair] = (),
+        offroad_speed: OffroadSpeed = DEFAULT_OFFROAD_SPEED,
+    ) -> None:
         self._measures: dict[RoadPair, RoadMeasure | None] = {
-            (leg.origin, leg.destination): RoadMeasure(leg.distance_m, leg.duration_s, leg.level, leg.reason)
+            (leg.origin, leg.destination): RoadMeasure(
+                leg.distance_m, leg.duration_s, leg.level, leg.reason, leg.compromise
+            )
             for leg in legs
         }
         self._measures.update(dict.fromkeys(no_road))
+        self._offroad_speed = offroad_speed
 
     def level(self, origin: Coordinate, destination: Coordinate) -> RoadLevel:
         return self._measure(origin, destination).level
@@ -91,22 +110,38 @@ class LegTable:
 
     def merged_with(self, later: LegTable) -> LegTable:
         """A table that answers what either did; for a pair both answered, the later table's answer."""
-        merged = LegTable([])
+        merged = LegTable([], offroad_speed=self._offroad_speed)
         merged._measures = {**self._measures, **later._measures}
         return merged
 
     def distance_m(self, origin: Coordinate, destination: Coordinate) -> int:
-        return self._measure(origin, destination).distance_m
+        measure = self._measure(origin, destination)
+        if measure.compromise is None:
+            return measure.distance_m
+        return max(1, measure.distance_m + measure.compromise.links_m)
 
     def duration_s(self, origin: Coordinate, destination: Coordinate) -> int:
-        return self._measure(origin, destination).duration_s
+        measure = self._measure(origin, destination)
+        if measure.compromise is None:
+            return measure.duration_s
+        link_s = measure.compromise.links_m / _METRES_PER_KM / self._offroad_speed.kmh * _SECONDS_PER_HOUR
+        return max(1, measure.duration_s + math.floor(link_s + 0.5))
 
     def distance_km(self, origin: Coordinate, destination: Coordinate) -> float:
         return self.distance_m(origin, destination) / _METRES_PER_KM
 
     def km_and_s(self, origin: Coordinate, destination: Coordinate) -> tuple[float, int]:
-        """The leg as a plan stop carries it: road distance in km and road time in seconds."""
+        """The leg as a plan stop carries it, in km and seconds, its straight links included."""
         return self.distance_km(origin, destination), self.duration_s(origin, destination)
+
+    def at_speed(self, offroad_speed: OffroadSpeed) -> LegTable:
+        """This table with its straight links driven at the trip's own off-road speed (FR-4.6)."""
+        driven = self.merged_with(LegTable([]))
+        driven._offroad_speed = offroad_speed
+        return driven
+
+    def compromise(self, origin: Coordinate, destination: Coordinate) -> Compromise | None:
+        return self._measure(origin, destination).compromise
 
     def _measure(self, origin: Coordinate, destination: Coordinate) -> RoadMeasure:
         if origin == destination:

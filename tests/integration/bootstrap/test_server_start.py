@@ -54,6 +54,9 @@ STORED_STOP_KEYS = {
     "point_count",
     "canonical_sha256",
     "visit_s",  # a place's visit (D392)
+    "leg_closed_road",  # a compromise leg's data, null on a Confirmed leg (D457)
+    "leg_link_from_m",
+    "leg_link_to_m",
     *COLUMNS,
 }
 

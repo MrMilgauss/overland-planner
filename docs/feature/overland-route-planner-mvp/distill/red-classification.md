@@ -548,3 +548,25 @@ Every Given that plans passes first: the owner's order (Casa Marco, Torino, Bria
 | S-19a..d | A split the dialog cannot make is refused (4) | MISSING_FUNCTIONALITY | told "Not found", not the rule's sentence |
 
 No case is `IMPORT_ERROR`, `FIXTURE_BROKEN`, `SETUP_FAILURE`, `WRONG_ASSERTION` or `OBSERVABLE_NOT_AT_PORT`; none is ALREADY_GREEN. The 15 `@ui` scenarios are `test.fixme` in `tests/e2e/stints.spec.ts`; prettier clean; not run here (Playwright is left to CI job 7: the Mac's disk is too small). Markers: `solver_child` on all 23 (each plans). Lint: `ruff check`, `ruff format --check` clean on every Python file added or edited.
+
+## Slice 06b (`slice-06b-compromise-legs.feature`), DISTILL D465-D475, RED run at DELIVER 18-01, 2026-12-05
+
+Host: dev-mac (macOS arm64, Python 3.12.13), pytest only, no browser; the run is light (about 15 s) and was made here at the orchestrator's instruction before any 06b code (D474 left it to DELIVER). Tree at `749675a`, nothing under `src/` changed.
+
+```
+uv run pytest tests/acceptance/overland_route_planner_mvp/test_slice_06b.py tests/acceptance/overland_route_planner_mvp/test_slice_08.py \
+  --run-pending=slice-06b --run-pending=slice-08 -q -p no:cacheprovider -k "06b or roads_to_check"
+  -> 22 failed, 1 passed, 1 skipped (@requires_external), 0 errors, about 13 s; exception class of every failure: AssertionError (22)
+uv run pytest tests/contract/routing_port --run-pending=slice-06b -q -p no:cacheprovider
+  -> 3 failed (the two 06b contract scenarios, 3 cases), 54 passed, 10 skipped, 0 errors; every failure AssertionError
+```
+
+| # | Scenario | Class | Where it fails and why |
+|---|---|---|---|
+| 06b-1..21 | Every bound slice 06b scenario that scripts a compromise (closed road, straight parts at one or both ends, the trail driven back, open road never replaced, longer open route chosen, the 1.5 km limit outline (4), too far: one, several, the Start, check words in route order, GPX names, map sentence, far place remembered, forgotten once after the update) | MISSING_FUNCTIONALITY | Given (the scripted road map): `compromise_steps.py:168` "the planner refused the scripted road map ... the offline road map does not read `points` nor `closed` yet (DESIGN D455, step 18-02)"; the Mock's script refuses `pairs[n] level` `closed` at start-up |
+| 08-S7 | Check before you go lists the roads to check on the ground, retraces included | MISSING_FUNCTIONALITY | Same Given, same cause |
+| 06b-guard | A trip whose roads are all open asks nothing more than before | ALREADY_GREEN by design (D461, D470) | passes: no locate, no question with access ignored; the guard of every phase 18 step |
+| C-1 | The engine's look-ups are read as the nearest road point and how far it is, or as no road | MISSING_FUNCTIONALITY | `compromise_contract_steps.py:74`: the Valhalla adapter has no `locate` (step 18-03) |
+| C-2a, 2b | Access ignored finds Briancon at its road point; a permissive matrix is read like a legal one | MISSING_FUNCTIONALITY | same line: `route_shape()` / `matrix()` take no `access` keyword (step 18-03) |
+
+No case is `IMPORT_ERROR`, `FIXTURE_BROKEN`, `SETUP_FAILURE`, `WRONG_ASSERTION` or `OBSERVABLE_NOT_AT_PORT`. The 22 acceptance failures share one Given on purpose (the offline road map is the slice's first missing piece, 18-02); each then fails on its own Then as the later steps land. The `@ui` scenarios stay `test.fixme` in `tests/e2e/compromise-legs.spec.ts` (not run here).

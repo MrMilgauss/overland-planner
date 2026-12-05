@@ -4,6 +4,9 @@ Driving port: `LegTable` (`distance_m`, `distance_km`, `duration_s`). Observable
 the pairs it was given (`legs.distance_m`, `legs.duration_s`) and for a point and itself (`legs.identical_points`).
 Test Budget: 2 behaviors (a leg answers its own distance and road time, identical points 0 m and 0 s; metres read as
 kilometres; a road measure carries a level and the reason of an unconfirmed one) x 2 = 6; 3 used.
+Slice 06b (D456, D461): a compromise leg reads its road plus its straight links, the links' time at the trip's own
+off-road speed, at least 1 m and 1 s; a leg with no compromise reads its stored distance and time at any speed (the
+golden guard). Budget: 3 more behaviors (links in km and time; the floor; no compromise unchanged) x 2 = 6; 4 used.
 """
 
 from __future__ import annotations
@@ -16,6 +19,8 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from overland_planner.domain.catalog.coordinate import Coordinate
+from overland_planner.domain.catalog.project import OffroadSpeed
+from overland_planner.domain.routing.compromise import Compromise
 from overland_planner.domain.routing.road_leg import LegTable, NoRoadError, OffNetwork, RoadLeg, RoadMeasure, RoadPair
 from tests.common.state_delta import assert_state_delta, set_to
 
@@ -227,3 +232,68 @@ def test_an_off_network_answer_names_its_places_and_cannot_name_none(
     assert OffNetwork(places).places == places
     with pytest.raises(ValueError):
         OffNetwork(frozenset())
+
+
+speeds = st.floats(1.0, 80.0, allow_nan=False).map(OffroadSpeed)
+link_metres = st.integers(0, 1500)
+
+
+@st.composite
+def compromise_legs(draw: st.DrawFn) -> RoadLeg:
+    origin, destination = draw(st.lists(alpine_points, min_size=2, max_size=2, unique=True))
+    closed_road = draw(st.booleans())
+    link_from_m, link_to_m = draw(link_metres), draw(link_metres)
+    if not closed_road and link_from_m + link_to_m == 0:
+        link_to_m = 251
+    compromise = Compromise(closed_road=closed_road, link_from_m=link_from_m, link_to_m=link_to_m)
+    distance_m, duration_s = draw(st.integers(1, 900_000)), draw(st.integers(1, 60_000))
+    return RoadLeg(origin, destination, distance_m, duration_s, "unconfirmed", compromise.reason_code, compromise)
+
+
+@given(leg=compromise_legs(), slower=speeds, faster=speeds)
+def test_a_compromise_leg_reads_its_road_plus_its_links_and_its_time_never_grows_with_a_faster_speed(
+    leg: RoadLeg, slower: OffroadSpeed, faster: OffroadSpeed
+) -> None:
+    slower, faster = sorted((slower, faster), key=lambda speed: speed.kmh)
+    table = LegTable([leg])
+    compromise = leg.compromise
+    assert compromise is not None
+    pair = (leg.origin, leg.destination)
+
+    assert table.distance_m(*pair) == leg.distance_m + compromise.link_from_m + compromise.link_to_m
+    assert table.compromise(*pair) == compromise
+    assert table.at_speed(faster).duration_s(*pair) <= table.at_speed(slower).duration_s(*pair)
+    assert table.at_speed(slower).duration_s(*pair) >= leg.duration_s
+
+
+@given(case=legs_between(), speed=speeds)
+def test_a_leg_with_no_compromise_reads_its_stored_distance_and_time_at_any_speed(
+    case: tuple[list[Coordinate], dict[RoadPair, tuple[int, int]]], speed: OffroadSpeed
+) -> None:
+    _, measures = case
+    table = LegTable(RoadLeg(origin, destination, m, s) for (origin, destination), (m, s) in measures.items())
+
+    driven = table.at_speed(speed)
+
+    assert {pair: driven.km_and_s(*pair) for pair in measures} == {
+        pair: (m / 1000, s) for pair, (m, s) in measures.items()
+    }
+    assert all(driven.compromise(*pair) is None for pair in measures)
+
+
+@pytest.mark.parametrize(("kmh", "link_s"), [(10, 432), (15, 288), (30, 144)])
+def test_a_link_is_driven_at_the_trips_own_off_road_speed(kmh: float, link_s: int) -> None:
+    """1.2 km at 10, 15 and 30 km/h is 0.12, 0.08 and 0.04 h: 432, 288 and 144 s on top of the road's 600 s."""
+    leg = RoadLeg(TORINO, BRIANCON, 10_000, 600, "unconfirmed", "off_road_link", Compromise(link_to_m=1200))
+
+    table = LegTable([leg]).at_speed(OffroadSpeed(kmh))
+
+    assert table.km_and_s(TORINO, BRIANCON) == (11.2, 600 + link_s)
+
+
+def test_a_composed_leg_between_different_places_is_at_least_1_m_and_1_s() -> None:
+    leg = RoadLeg(TORINO, BRIANCON, 0, 0, "unconfirmed", "closed_road", Compromise(closed_road=True))
+
+    table = LegTable([leg])
+
+    assert (table.distance_m(TORINO, BRIANCON), table.duration_s(TORINO, BRIANCON)) == (1, 1)

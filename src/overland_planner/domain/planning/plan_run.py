@@ -65,7 +65,9 @@ class PlanStop:
     `item_id`: it leaves the track's exit and ends at its entry, is not a road leg, and carries its own `confidence`
     (always Unconfirmed) and `reason`; its km are the track's, its time the length at the speed, never the override
     (D401). `retrace_sha256` is the hash of the track's points it retraces: reversed and serialised as the canonical
-    file is (ADR-009 Amendment 2).
+    file is (ADR-009 Amendment 2). A compromise road leg (slice 06b, D457) stores its data, not words:
+    `leg_closed_road` and its straight links `leg_link_from_m`/`leg_link_to_m` in metres, null on Confirmed legs and
+    on runs stored before, with `leg_reason` its short code; `compromise_words.checks_of` forms the words.
     """
 
     item_id: str
@@ -89,6 +91,9 @@ class PlanStop:
     leg_reason: str | None = None
     retrace_sha256: str | None = None
     visit_s: int | None = None
+    leg_closed_road: bool | None = None
+    leg_link_from_m: int | None = None
+    leg_link_to_m: int | None = None
 
     @classmethod
     def of(cls, item: CatalogItem, leg_km: float | None) -> PlanStop:

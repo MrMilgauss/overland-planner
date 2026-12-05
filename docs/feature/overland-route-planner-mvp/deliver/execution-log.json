@@ -6217,6 +6217,69 @@
       "s": "EXECUTED",
       "d": "PASS",
       "t": "2026-12-02T23:08:24Z"
+    },
+    {
+      "sid": "18-01",
+      "p": "PREPARE",
+      "s": "EXECUTED",
+      "d": "PASS: RED run --run-pending=slice-06b/slice-08: 22 failed AssertionError (scripted road map refused, 18-02), all-open guard green, contract 3 failed AssertionError (no locate/access, 18-03); recorded in red-classification.md",
+      "t": "2026-12-05T14:57:45Z"
+    },
+    {
+      "sid": "18-01",
+      "p": "RED_ACCEPTANCE",
+      "s": "SKIPPED",
+      "d": "NOT_APPLICABLE: 18-01 owns no scenario (D474); RED run recorded",
+      "t": "2026-12-05T14:57:45Z"
+    },
+    {
+      "sid": "18-01",
+      "p": "RED_UNIT",
+      "s": "EXECUTED",
+      "d": "PASS: 46 new cases fail on AssertionError/DID NOT RAISE against signature stubs (classes, sending rule, limits order, reason code, link km+time at 10/15/30, 1 m/1 s floor, words); green by design: no-compromise golden property, Confirmed row has no words",
+      "t": "2026-12-05T14:59:42Z"
+    },
+    {
+      "sid": "18-01",
+      "p": "PREPARE",
+      "s": "EXECUTED",
+      "d": "PASS: RED run with run-pending slice-06b and slice-08 gave 22 failed AssertionError (scripted road map refused, 18-02), all-open guard green, contract 3 failed AssertionError (no locate or access, 18-03), recorded in red-classification.md",
+      "t": "2026-12-05T15:15:35Z"
+    },
+    {
+      "sid": "18-01",
+      "p": "RED_UNIT",
+      "s": "EXECUTED",
+      "d": "PASS: 46 new cases fail on AssertionError or DID NOT RAISE against signature stubs; the no-compromise golden property and the Confirmed row are green by design",
+      "t": "2026-12-05T15:15:35Z"
+    },
+    {
+      "sid": "18-01",
+      "p": "PREPARE",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-12-05T15:17:21Z"
+    },
+    {
+      "sid": "18-01",
+      "p": "RED_UNIT",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-12-05T15:17:21Z"
+    },
+    {
+      "sid": "18-01",
+      "p": "GREEN",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-12-05T15:21:27Z"
+    },
+    {
+      "sid": "18-01",
+      "p": "COMMIT",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-12-05T15:21:37Z"
     }
   ]
 }

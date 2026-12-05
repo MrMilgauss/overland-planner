@@ -54,6 +54,9 @@ _DRIVING_FIELDS = frozenset(
         "leg_reason",
         "retrace_sha256",
         "visit_s",
+        "leg_closed_road",
+        "leg_link_from_m",
+        "leg_link_to_m",
     }
 )
 
