@@ -5,7 +5,8 @@ round trip's one place at 1 and the last); an Included item at its 1-based itine
 and are never a position of their track); any other item `excluded`. A failed run: the unreachable items `failed`
 with reason `unreachable` and, when its arrival point lies too far from any road, how far (`off_road_m`, D459; the
 Start too when it is the one too far, D473), the other Included items and the anchors `included` with no positions;
-its report keeps the link limit the run bridged (`bridge_m`). `unconfirmed_legs`
+its report keeps the link limit the run bridged (`bridge_m`) and how far it looked for a road (`search_m`; an
+`off_road_m` of 0 means no road within it, D480, D482). `unconfirmed_legs`
 counts the road legs into a stop that are Unconfirmed; a retrace is not a road leg and is not counted.
 """
 
@@ -53,6 +54,7 @@ class Consideration:
         unreachable_ids: Collection[str],
         off_road_m: Mapping[str, int] | None = None,
         bridge_m: int | None = None,
+        search_m: int | None = None,
     ) -> PlanReport:
         """`report`, the failed run's words, with what it considered: each unreachable item too far from any road with
         its distance (`off_road_m`, by item id) and the limit the run bridged."""
@@ -61,7 +63,7 @@ class Consideration:
         considered = tuple(
             replace(row, off_road_m=far.get(row.item_id)) if row.status == "failed" else row for row in rows
         )
-        return replace(report, considered=considered, unconfirmed_legs=None, bridge_m=bridge_m)
+        return replace(report, considered=considered, unconfirmed_legs=None, bridge_m=bridge_m, search_m=search_m)
 
     def _rows(
         self, positions: Mapping[str, tuple[int, ...]], unreachable: frozenset[str]

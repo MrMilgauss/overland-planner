@@ -1,7 +1,7 @@
 """The consideration report (US-07b, D331, D336): what a plan run did with every item of its project.
 
-Driving port: `Consideration(snapshot).ready(stops)` and `.failed(report, unreachable_ids, off_road_m, bridge_m)`,
-pure. The stops are built
+Driving port: `Consideration(snapshot).ready(stops)` and `.failed(report, unreachable_ids, off_road_m, bridge_m,
+search_m)`, pure. The stops are built
 here row by row (an anchor, each visited item, a retrace row after some tracks, the other anchor), so each expected
 position is the row number the generator put the item at, never recomputed from the stops.
 Test Budget: 3 behaviors (a ready run's report, a failed run's report, the Unconfirmed road legs) x 2 = 6; 3 used.
@@ -138,19 +138,22 @@ def test_a_failed_run_marks_the_unreachable_items_failed_and_keeps_its_words(
         label="off_road_m",
     )
     bridge_m = data.draw(st.none() | st.integers(251, 10_000), label="bridge_m")
+    search_m = data.draw(st.none() | st.integers(1_500, 50_000), label="search_m")
     names = tuple(snapshot.item(item_id).name for item_id in sorted(unreachable))
     words = PlanRunAssembler.report(code, names)
     assert words is not None
     anchors = {snapshot.start_item_id, snapshot.end_item_id}
 
-    report = Consideration(snapshot).failed(words, unreachable, off_road_m, bridge_m)
+    report = Consideration(snapshot).failed(words, unreachable, off_road_m, bridge_m, search_m)
 
     def row(item: CatalogItem) -> ConsideredItem:
         if item.id in unreachable:
             return _row(item, "failed", reason="unreachable", off_road_m=off_road_m.get(item.id))
         return _row(item, "included" if item.included or item.id in anchors else "excluded")
 
-    expected = replace(words, considered=tuple(map(row, snapshot.items)), unconfirmed_legs=None, bridge_m=bridge_m)
+    expected = replace(
+        words, considered=tuple(map(row, snapshot.items)), unconfirmed_legs=None, bridge_m=bridge_m, search_m=search_m
+    )
     assert report == expected
     assert report.reason == PRODUCT_WORDS.get(code, "unreachable")
 

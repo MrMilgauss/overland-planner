@@ -205,7 +205,8 @@ def _stints(stored: list[dict[str, Any]], stop_count: int) -> Stints:
 
 def _report(stored: dict[str, Any]) -> PlanReport:
     """A report stored before 07-05 has no items; one stored before slice 04 nothing considered and no road count; one
-    stored before 16-05 no warnings; one stored before slice 06b no link limit and no distances from the road."""
+    stored before 16-05 no warnings; one stored before slice 06b no link limit, no search and no distances from the
+    road."""
     considered, warnings = stored.get("considered"), stored.get("warnings")
     return PlanReport(
         reason=stored["reason"],
@@ -214,6 +215,7 @@ def _report(stored: dict[str, Any]) -> PlanReport:
         unconfirmed_legs=stored.get("unconfirmed_legs"),
         warnings=None if warnings is None else tuple(RunWarning(**row) for row in warnings),
         bridge_m=stored.get("bridge_m"),
+        search_m=stored.get("search_m"),
     )
 
 

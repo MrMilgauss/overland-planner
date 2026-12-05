@@ -5,7 +5,7 @@ the tour model (retrace arcs included: a dead-end track whose entry can be reach
 The Start needs an arc out only and the End an arc in only; a round trip names one place at both ends, so only the
 nodes between them are judged. A single missing pair never reports an item while another order connects it (FR-8.2).
 A Start the road map found too far from any road (`start_far`, D464 (4), D473) is the one reported, alone, rather
-than every item after it.
+than every item after it; so is a far End of a one-way trip (`end_far`, D482), rather than every item before it.
 """
 
 from __future__ import annotations
@@ -15,12 +15,16 @@ from collections.abc import Callable, Iterable
 from overland_planner.domain.planning.solver_model_builder import TourModel
 
 
-def unreachable_item_ids(model: TourModel, *, start_far: bool = False) -> tuple[str, ...]:
+def unreachable_item_ids(model: TourModel, *, start_far: bool = False, end_far: bool = False) -> tuple[str, ...]:
     """The ids of the items between the Start and the End the model's arcs cut off, in node order; the Start's alone
-    when it is too far from any road and items lie between."""
+    when it is too far from any road and items lie between, else a one-way trip's End's alone when it is."""
     arcs = model.arc_m
-    if start_far and model.end_node > model.start_node + 1:
-        return (model.node_item_ids[model.start_node],)
+    ids = model.node_item_ids
+    if model.end_node > model.start_node + 1:
+        if start_far:
+            return (ids[model.start_node],)
+        if end_far and ids[model.end_node] != ids[model.start_node]:
+            return (ids[model.end_node],)
 
     def runs(origin: int, destination: int) -> bool:
         return arcs[origin][destination] is not None

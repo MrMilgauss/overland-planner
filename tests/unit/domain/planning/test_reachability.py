@@ -6,8 +6,9 @@ Observable universe: `unreachable` (the item ids reported, in node order). The o
 every simple path from a node is enumerated, so it shares no traversal with the production function. An item is reported
 exactly when it has no arc in, no arc out, no path from the Start or no path to the End. The Start needs an arc out
 only and the End an arc in only; a round trip names one place at both ends. A Start the road map found too far from
-any road is the one reported, alone (D464 (4), D473), not every item after it; a near Start keeps today's rule.
-Test Budget: 2 behaviors (the items cut off; a far Start named alone) x 2 = 4; 2 used.
+any road is the one reported, alone (D464 (4), D473), not every item after it; a near Start keeps today's rule. So
+is a far End of a one-way trip (D482); a round trip's one place at both ends is the Start's rule.
+Test Budget: 3 behaviors (the items cut off; a far Start named alone; a far End named alone) x 2 = 6; 3 used.
 """
 
 from __future__ import annotations
@@ -104,6 +105,27 @@ def test_a_start_too_far_from_any_road_is_the_one_reported_and_a_near_start_keep
     assert_state_delta(
         {"unreachable": ()},
         {"unreachable": unreachable_item_ids(far_start, start_far=start_far)},
+        UNIVERSE,
+        {"unreachable": set_to(expected)},
+        strict=True,
+    )
+
+
+@given(model=models(), end_far=st.booleans())
+def test_a_far_end_of_a_one_way_trip_is_the_one_reported_and_a_near_end_keeps_naming_the_items_cut_off(
+    model: TourModel, end_far: bool
+) -> None:
+    """D482: too far, the End has no arc in and every item before it would be cut off: the End alone is named (a
+    round trip's shared place is judged by the Start's rule, so only a one-way End). Near, the items as before."""
+    last = model.end_node
+    arcs = tuple((*row[:last], None, *row[last + 1 :]) for row in model.arc_m) if end_far else model.arc_m
+    far_end = TourModel(model.node_item_ids, model.start_node, last, arcs)
+    one_way = model.node_item_ids[last] != model.node_item_ids[model.start_node]
+
+    expected = ("end",) if end_far and one_way and last > 1 else _cut_off_by_brute_force(far_end)
+    assert_state_delta(
+        {"unreachable": ()},
+        {"unreachable": unreachable_item_ids(far_end, end_far=end_far)},
         UNIVERSE,
         {"unreachable": set_to(expected)},
         strict=True,

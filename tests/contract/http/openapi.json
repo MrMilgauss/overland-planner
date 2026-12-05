@@ -268,7 +268,7 @@
         "type": "object"
       },
       "ConsideredItemResource": {
-        "description": "What a run did with one project item (D331): `included` at its 1-based itinerary rows (`positions`; a retrace\nrow is never its track's, an Included item of a failed run has none), `excluded`, or `failed` with its `reason`\n(`unreachable`) and, when it lies too far from any road, `off_road_m` (D459; 0: no road within the search, D480),\nnull otherwise and on a run stored before slice 06b.",
+        "description": "What a run did with one project item (D331): `included` at its 1-based itinerary rows (`positions`; a retrace\nrow is never its track's, an Included item of a failed run has none), `excluded`, or `failed` with its `reason`\n(`unreachable`) and, when it lies too far from any road, `off_road_m` (D459; 0: no road within the report's\n`search_m`, D480, D482), null otherwise and on a run stored before slice 06b.",
         "properties": {
           "item_id": {
             "title": "Item Id",
@@ -2023,7 +2023,7 @@
         "type": "object"
       },
       "PlanReportResource": {
-        "description": "The consideration report of a run (US-07b, D331, D336). `reason`: why a Failed run has no plan, in product words\n(D206), null for a ready run; the code stays in `failure_reason`. `items` names the items an `unreachable` run is\nabout, empty for any other run and for a report stored before 07-05. `considered`: one row per project item in list\norder, null for a report stored before slice 04. `unconfirmed_legs`: the road legs into a stop that are\nUnconfirmed (retraces are not road legs), null for a failed run and a report stored before slice 04. `warnings`:\nthe unresolved import warnings of the Included items when the run was planned (D394), null for a report stored\nbefore slices 07 and 08. `bridge_m`: the longest straight part an `unreachable` run could bridge (D459), null\notherwise and on a run stored before slice 06b.",
+        "description": "The consideration report of a run (US-07b, D331, D336). `reason`: why a Failed run has no plan, in product words\n(D206), null for a ready run; the code stays in `failure_reason`. `items` names the items an `unreachable` run is\nabout, empty for any other run and for a report stored before 07-05. `considered`: one row per project item in list\norder, null for a report stored before slice 04. `unconfirmed_legs`: the road legs into a stop that are\nUnconfirmed (retraces are not road legs), null for a failed run and a report stored before slice 04. `warnings`:\nthe unresolved import warnings of the Included items when the run was planned (D394), null for a report stored\nbefore slices 07 and 08. `bridge_m`: the longest straight part an `unreachable` run could bridge (D459), null\notherwise and on a run stored before slice 06b. `search_m`: how far that run looked for the nearest road (D482);\na failed row's `off_road_m` of 0 means no road within it; null alike.",
         "properties": {
           "bridge_m": {
             "anyOf": [
@@ -2068,6 +2068,17 @@
             ],
             "title": "Reason"
           },
+          "search_m": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search M"
+          },
           "unconfirmed_legs": {
             "anyOf": [
               {
@@ -2100,7 +2111,8 @@
           "considered",
           "unconfirmed_legs",
           "warnings",
-          "bridge_m"
+          "bridge_m",
+          "search_m"
         ],
         "title": "PlanReportResource",
         "type": "object"

@@ -217,7 +217,8 @@ class PlanReport:
     run), the names of the items an `unreachable` run is about (a report stored before 07-05 has none), what the run did
     with every project item (`None` for a report stored before slice 04) and the road legs into a stop that are
     Unconfirmed (`None` for a failed run); `bridge_m` the link limit an `unreachable` run used (D459; `None` otherwise
-    and for a report stored before slice 06b)."""
+    and for a report stored before slice 06b); `search_m` how far it looked for the nearest road (D482: an `off_road_m`
+    of 0 means none within it), alike."""
 
     reason: str | None = None
     items: tuple[str, ...] = ()
@@ -225,6 +226,7 @@ class PlanReport:
     unconfirmed_legs: int | None = None
     warnings: tuple[RunWarning, ...] | None = None
     bridge_m: int | None = None
+    search_m: int | None = None
 
 
 def stored_length_km(track: TrackItem) -> float:

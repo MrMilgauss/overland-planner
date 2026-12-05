@@ -325,7 +325,6 @@ _compromises = st.none() | st.builds(
 ).filter(lambda compromise: compromise.closed_road or compromise.links_m > 0)
 
 
-@pytest.mark.heavy_property  # 2.98-3.21 s at profile ci (D221 pattern, 2026-12-05): slow-properties job
 @given(planned=planned_trips(), data=st.data())
 def test_each_road_leg_carries_its_compromise_and_its_km_include_the_straight_parts(
     planned: tuple[Trip, tuple[CatalogItem, ...]], data: st.DataObject

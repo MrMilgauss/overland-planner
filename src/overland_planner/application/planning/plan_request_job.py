@@ -31,8 +31,9 @@ an Included item with no arc in, no arc out, no path from the Start or to the En
 report naming each such item (`report.items`), and the solver is never asked (07-05, stage `reach_model`). The guard
 re-derives the claim from the leg table first; a claim it does not confirm stores an invariant violation instead.
 Slice 06b: the leg table is read at the trip's own off-road speed (model, assembler and guard alike, D456). A Start the
-ladder found too far from any road is the one named (D464 (4), D473); each item named whose arrival point is too far
-carries that distance (`off_road_m`), and the report the link limit the run used (`bridge_m`, D459).
+ladder found too far from any road is the one named (D464 (4), D473), and so is a one-way trip's End (D482); each item
+named whose arrival point is too far carries that distance (`off_road_m`), and the report the link limit the run used
+(`bridge_m`, D459) and how far it looked for a road (`search_m`, D482).
 
 Each stage notes its whole milliseconds, truncated, by the `Clock` port's monotonic time, as it ends (`stage_ms`,
 ADR-015 DV-2, K5): `snapshot`, `matrix` (the road legs), `reach_model` (the model, its fingerprint and the memo lookup),
@@ -180,6 +181,7 @@ class _Finding:
     unreachable_ids: tuple[str, ...] = ()
     off_road_m: dict[str, int] = field(default_factory=dict)
     bridge_m: int | None = None
+    search_m: int | None = None
     plan_run_id: str = field(default_factory=lambda: uuid.uuid4().hex)
 
 
@@ -215,8 +217,10 @@ class PlanRequestJob:
         with stages.timing("reach_model"):
             model = SolverModelBuilder(project.snapshot, Objective.parse(project.stamp.objective)).build(legs)
             progress.note(items_included=len(set(model.node_item_ids)))
-            start_far = legs.off_road_m(left_at(project.snapshot.start())) is not None
-            cut_off = unreachable_item_ids(model, start_far=start_far)
+            snapshot = project.snapshot
+            start_far = legs.off_road_m(left_at(snapshot.start())) is not None
+            end_far = legs.off_road_m(reached_at(snapshot.end())) is not None
+            cut_off = unreachable_item_ids(model, start_far=start_far, end_far=end_far)
             reused = None
             if not cut_off:
                 project, reused = self._recall(project, model)
@@ -246,6 +250,7 @@ class PlanRequestJob:
         guard has re-derived the claim from the leg table (ADR-009 Amendment 1)."""
         progress.enter("finalising")
         names = tuple(project.snapshot.item(item_id).name for item_id in cut_off)
+        limits = self.legs.classifier().limits
         with stages.timing("guard_persist"):
             wrong_claim = InvariantGuard(project.snapshot, legs).check_unreachable(cut_off)
             if wrong_claim is not None:
@@ -256,7 +261,8 @@ class PlanRequestJob:
                     report_items=names,
                     unreachable_ids=cut_off,
                     off_road_m=_off_road_m(project.snapshot, legs, cut_off),
-                    bridge_m=self.legs.classifier().limits.link_max_m,
+                    bridge_m=limits.link_max_m,
+                    search_m=limits.search_m,
                 )
                 stored = self._store(project, finding)
         return _ended(progress, stored)
@@ -537,7 +543,7 @@ def _considered(snapshot: ProjectSnapshot, finding: _Finding) -> PlanReport:
     words = PlanRunAssembler.report(finding.failure_reason, finding.report_items)
     if words is None:
         return considering.ready(finding.stops)
-    return considering.failed(words, finding.unreachable_ids, finding.off_road_m, finding.bridge_m)
+    return considering.failed(words, finding.unreachable_ids, finding.off_road_m, finding.bridge_m, finding.search_m)
 
 
 def _off_road_m(snapshot: ProjectSnapshot, legs: LegTable, cut_off: Sequence[str]) -> dict[str, int]:

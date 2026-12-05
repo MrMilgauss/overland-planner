@@ -690,8 +690,8 @@ class TotalsResource(BaseModel):
 class ConsideredItemResource(BaseModel):
     """What a run did with one project item (D331): `included` at its 1-based itinerary rows (`positions`; a retrace
     row is never its track's, an Included item of a failed run has none), `excluded`, or `failed` with its `reason`
-    (`unreachable`) and, when it lies too far from any road, `off_road_m` (D459; 0: no road within the search, D480),
-    null otherwise and on a run stored before slice 06b."""
+    (`unreachable`) and, when it lies too far from any road, `off_road_m` (D459; 0: no road within the report's
+    `search_m`, D480, D482), null otherwise and on a run stored before slice 06b."""
 
     item_id: str
     name: str
@@ -731,7 +731,8 @@ class PlanReportResource(BaseModel):
     Unconfirmed (retraces are not road legs), null for a failed run and a report stored before slice 04. `warnings`:
     the unresolved import warnings of the Included items when the run was planned (D394), null for a report stored
     before slices 07 and 08. `bridge_m`: the longest straight part an `unreachable` run could bridge (D459), null
-    otherwise and on a run stored before slice 06b."""
+    otherwise and on a run stored before slice 06b. `search_m`: how far that run looked for the nearest road (D482);
+    a failed row's `off_road_m` of 0 means no road within it; null alike."""
 
     reason: str | None
     items: list[str]
@@ -739,6 +740,7 @@ class PlanReportResource(BaseModel):
     unconfirmed_legs: int | None
     warnings: list[RunWarningResource] | None
     bridge_m: int | None
+    search_m: int | None
 
     @classmethod
     def of(cls, report: PlanReport) -> PlanReportResource:
@@ -754,6 +756,7 @@ class PlanReportResource(BaseModel):
             if report.warnings is None
             else [RunWarningResource(item_id=w.item_id, name=w.name, text=w.text) for w in report.warnings],
             bridge_m=report.bridge_m,
+            search_m=report.search_m,
         )
 
 
