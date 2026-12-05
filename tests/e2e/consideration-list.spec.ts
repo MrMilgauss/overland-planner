@@ -10,8 +10,8 @@
 // Words are the owner's (D329), drawn as the slice 05 grid (D357, D358): the in/out circle "In plan: <name>"
 // (aria-pressed), the anchor's lock with the anchor line as its tooltip, "Select", "Exclude", "Include", "Done", the bulk
 // bar's "N excluded" / "N included", the filter "All N" / "Trails N" / "Places N", "N of M in plan", "What plan #N
-// considered" and "Find an item" of a failed plan (a ready plan shows no report since D442, its roads not confirmed
-// are a box of the Check dialog, D441), the status icon "Not reached" (the
+// considered" and "Find an item" of a failed plan (a ready plan shows no report since D442, its roads to check on the
+// ground are a box of the Check dialog, D441, D460), the status icon "Not reached" (the
 // circle excludes it), "Stop <n>" as the map's discs (D332).
 //
 // Seeding: each test makes its own project through the page and `page.request` to the planner's own API (the 12-item
@@ -22,7 +22,7 @@
 // States the packaged planner cannot reach on its own are set by rewriting its answer in this browser (policy waiver
 // W4, the rule learned in slice 12, D278): the real answer is read ONCE with `page.request` at setup and the route
 // handler only fulfills the rewritten copy (`answerWith`); a handler never calls `route.fetch`. Used for: a failed run
-// naming "Isola del Giglio" (CI has no island off the offline road map), a run with 2 Unconfirmed roads, a run stored
+// naming "Isola del Giglio" (CI has no island off the offline road map), a run with 2 roads to check on the ground, a run stored
 // before slice 04 (`report.considered` null), and a plan still being made.
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -430,47 +430,52 @@ async function planWithTwoExcluded(
   return { trip, run };
 }
 
-test("The Check dialog counts the roads not confirmed of the route (D441)", async ({
+test("The Check dialog lists the roads to check on the ground of the route (D441, D460)", async ({
   page,
 }, testInfo) => {
   test.setTimeout(300_000);
   await serveTheBaseMap(page, testInfo);
   const { trip, run } = await planWithTwoExcluded(page, testInfo);
 
-  // W4: the run detail answers `report.unconfirmed_legs` 2 and two stops with `leg_confidence` "unconfirmed"
+  // W4: the run detail answers two stops with a `check` (the planner's words, D453), the others none
+  const SENTENCE =
+    "Uses a road closed to traffic (no access, closed or restricted).";
   await answerWith<RunDetail>(
     page,
     new RegExp(`/api/plan-runs/${run.id}$`),
     `/api/plan-runs/${run.id}`,
     (real) => ({
       ...real,
-      stops: real.stops.map((stop, index) =>
-        index === 1 || index === 2
-          ? { ...stop, leg_confidence: "unconfirmed" }
-          : stop,
-      ),
+      stops: real.stops.map((stop, index) => ({
+        ...stop,
+        check:
+          index === 1 || index === 2
+            ? { tag: "closed road", sentence: SENTENCE }
+            : null,
+      })),
       report: { ...real.report, unconfirmed_legs: 2 },
     }),
   );
-  // Given a plan run of "Alpi Occidentali giugno 2027" uses 2 Unconfirmed roads
+  // Given a plan run of "Alpi Occidentali giugno 2027" uses 2 roads closed to traffic
   // When Marco opens "Your route"
-  // Then "Check before you go" has the box "2 roads not confirmed", and the itinerary marks the two stops "Unconfirmed"
+  // Then "Check before you go" has the box "2 roads to check on the ground" listing both, and the itinerary tags the
+  //   two stops "closed road", never "Unconfirmed"
   await openTrip(page, testInfo, trip, false);
   await page
     .getByRole("button", { name: /^Check before you go, \d+$/ })
     .click();
-  await expect(
-    page
-      .getByRole("dialog", { name: "Check before you go" })
-      .getByRole("group", { name: "2 roads not confirmed" }),
-  ).toContainText('Shown as "Unconfirmed" on their stops in the itinerary.');
-  await page.getByRole("button", { name: "Close" }).click();
-  await expect(
-    page
-      .getByRole("list", { name: "Itinerary" })
-      .getByRole("listitem")
-      .filter({ hasText: "Unconfirmed" }),
-  ).toHaveCount(2);
+  const box = page
+    .getByRole("dialog", { name: "Check before you go" })
+    .getByRole("group", { name: "2 roads to check on the ground" });
+  await expect(box.getByRole("listitem")).toHaveCount(2);
+  await expect(box.getByRole("listitem").first()).toContainText(SENTENCE);
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  const itinerary = page.getByRole("list", { name: "Itinerary" });
+  await expect(itinerary.locator(".tag")).toHaveText([
+    "closed road",
+    "closed road",
+  ]);
+  await expect(itinerary.getByText("Unconfirmed")).toHaveCount(0);
   await expect(page.getByText("Unconfirmed roads: 2")).toHaveCount(0);
 });
 

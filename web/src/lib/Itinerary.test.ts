@@ -1,6 +1,6 @@
 // The stops of a plan run as flat rows (FR-6.1, D286, D444): the stop's number as the map has it (S and E for the Start
 // and the End) on a disc coloured as the trip's type tile, the name on one line (the full name in its title), an amber
-// "Unconfirmed" tag on a stop with an unconfirmed road, and the figures; no detail line. Each step is a button that tells
+// tag on a stop the planner asks to check (its `check`: the short tag, the whole sentence in its title, D460), and the figures; no detail line. Each step is a button that tells
 // the page which stop is selected. The cumulative km and the entry and exit coordinates are in the step's title, not
 // in view (D202 kept for the GPX); the totals are the route card's.
 // bypass: no Hypothesis in the web stack (EXEMPT FROM PARADIGM, steps 04-10 and 05-11); the itinerary and totals are
@@ -67,13 +67,27 @@ const retrace: PlanStop = {
   exit: { lat: 45.056, lon: 7.041 },
   confidence: 'unconfirmed',
   reason: 'retraces the trail backwards; check it is drivable in reverse',
+  check: {
+    tag: 'driven back',
+    sentence: 'Drives the trail back the way it came. Check it can be driven in reverse.',
+  },
 };
 const unconfirmedLeg: PlanStop = {
   ...briancon,
   leg_confidence: 'unconfirmed',
   leg_reason: 'entry is 1.2 km from the nearest road - check on the ground',
+  check: {
+    tag: 'closed road · 1.5 km',
+    sentence:
+      'Uses a road closed to traffic (no access, closed or restricted). Briancon is 1.5 km from the nearest road. The last part is a straight line.',
+  },
 };
-const confirmedLeg: PlanStop = { ...briancon, leg_confidence: 'confirmed', leg_reason: null };
+const confirmedLeg: PlanStop = {
+  ...briancon,
+  leg_confidence: 'confirmed',
+  leg_reason: null,
+  check: null,
+};
 
 function steps(): HTMLElement[] {
   return within(screen.getByRole('list', { name: 'Itinerary' })).getAllByRole('button');
@@ -148,26 +162,24 @@ describe('Itinerary', () => {
     expect(steps()[1].getAttribute('title') ?? '').not.toContain('Cumulative');
   });
 
-  // bypass: no Hypothesis in the web stack; one case per row type and leg confidence (slice 03b, step 07-09).
-  it("tags a retrace and a stop reached by an Unconfirmed road 'Unconfirmed', the planner's reason in the tag's title; not a Confirmed or an old one", () => {
+  // bypass: no Hypothesis in the web stack; one case per kind of check (slice 06b, step 18-08).
+  it("tags a stop with the planner's short reason, the whole sentence in its title, never 'Unconfirmed'; none without a check", () => {
     render(Itinerary, {
       props: { stops: [casa, retrace, unconfirmedLeg, confirmedLeg, briancon] },
     });
 
-    const tags = steps().map((step) => step.querySelector('.unconfirmed'));
+    const tags = steps().map((step) => step.querySelector('.tag'));
     expect(tags[0]).toBeNull();
-    expect(tags[1]).toHaveTextContent(/^Unconfirmed$/);
+    expect(tags[1]).toHaveTextContent(/^driven back$/);
     expect(tags[1]).toHaveAttribute(
       'title',
-      'retraces the trail backwards; check it is drivable in reverse',
+      'Drives the trail back the way it came. Check it can be driven in reverse.',
     );
-    expect(tags[2]).toHaveTextContent(/^Unconfirmed$/);
-    expect(tags[2]).toHaveAttribute(
-      'title',
-      'entry is 1.2 km from the nearest road - check on the ground',
-    );
+    expect(tags[2]).toHaveTextContent(/^closed road · 1\.5 km$/);
+    expect(tags[2]).toHaveAttribute('title', unconfirmedLeg.check?.sentence);
     expect(tags[3]).toBeNull();
     expect(tags[4]).toBeNull();
+    expect(screen.queryByText('Unconfirmed')).toBeNull();
   });
 
   it('tells the page the stop number of the step pressed, and highlights the selected step only', async () => {

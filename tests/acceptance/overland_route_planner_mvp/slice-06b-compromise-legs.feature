@@ -140,7 +140,6 @@ Feature: Compromise legs, used only when needed and always explained
     Then the plan fails naming "Lago Nero" 2100 m from the nearest road, beyond the 1500 m the planner can bridge
     And no other place is named
 
-  # Provisional wording, D464 default (orchestrator; no owner question now).
   @US-10b @J-01 @FR-8.2 @D459 @D464 @error
   Scenario: Several places too far are each named with how far they are
     Given the trip "Alpi Occidentali giugno 2027" goes from "Casa Marco, Torino" to "Rifugio Barbara" and "Lago Nero" and back
@@ -265,7 +264,6 @@ Feature: Compromise legs, used only when needed and always explained
     When Marco opens Your route
     Then he reads "Lago Nero is 1.6 km from the nearest road. The planner can bridge up to 1.5 km. Move it closer to a road, or exclude it."
 
-  # Provisional wording, D464 default (orchestrator; no owner question now).
   @US-10b @J-01 @FR-8.2 @D464 @error @ui
   Scenario: Several places too far get one line each and the limit once
     Given a plan of "Alpi Occidentali giugno 2027" failed because "Rifugio Barbara" is 1800 m and "Lago Nero" 2100 m from the nearest road

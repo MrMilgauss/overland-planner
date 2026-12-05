@@ -233,7 +233,9 @@ test("Your route lists its warnings in the Check dialog, and a clean plan has no
   );
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(page.getByText("Warnings", { exact: true })).toHaveCount(0);
-  // And a clean route of a trip without warnings (on real roads, W4: its detail read once and rewritten) has no Check
+  // (a retrace on the route adds the box "1 road to check on the ground", counted too: slice 06b, D460)
+  // And a clean route of a trip without warnings (on real roads, W4: its detail read once and rewritten, nothing to
+  //   check on the ground on any stop) has no Check
   const clean = await seedTrip(page, testInfo, ["assietta.gpx"], home);
   await anchorAt(page, clean, "Casa Marco, Torino");
   await planOnce(page, clean);
@@ -242,9 +244,10 @@ test("Your route lists its warnings in the Check dialog, and a clean plan has no
   ).json()) as { id: string }[];
   const real = (await (
     await page.request.get(`/api/plan-runs/${run.id}`)
-  ).json()) as Record<string, unknown>;
+  ).json()) as Record<string, unknown> & { stops: object[] };
+  const stops = real.stops.map((stop) => ({ ...stop, check: null }));
   await page.route(new RegExp(`/api/plan-runs/${run.id}$`), (route) =>
-    route.fulfill({ json: { ...real, estimate: false } }),
+    route.fulfill({ json: { ...real, stops, estimate: false } }),
   );
   await openRoute(page, clean);
   await expect(page.getByLabel("Totals")).toBeVisible();

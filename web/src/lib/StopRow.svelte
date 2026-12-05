@@ -10,7 +10,8 @@
   // One stop as a flat row (D444, sketch Your route v7), shared by the Itinerary (inside its step button) and the stints
   // dialog (read-only), so a stop looks the same everywhere: the disc (S, the number, E) coloured as the trip's type tile
   // (a trail or a retrace green, a place blue), the name on one line cut with "…" (the full name in its title), a small
-  // amber "Unconfirmed" tag when the stop's road is unconfirmed (the planner's reason in its title), and on the right
+  // amber tag when the planner asks to check the road on the ground (its short `check.tag`, never wrapped, the whole
+  // sentence in its title; D460), and on the right
   // the figures, "total" in bold over "this stop", on every width (the name never wraps, so nothing has to). No detail
   // line under the name: the road, trail and visit figures are in the route's totals and the GPX.
   import type { PlanStop } from './api';
@@ -29,23 +30,14 @@
   } = $props();
 
   const kind = $derived(stop.type === 'poi' ? 'place' : 'trail');
-  /** A retrace is always unconfirmed (driven backwards); a road leg when the planner says so. */
-  const reasons = $derived(
-    [
-      stop.type === 'retrace' ? (stop.reason ?? '') : undefined,
-      stop.leg_confidence === 'unconfirmed' ? (stop.leg_reason ?? '') : undefined,
-    ].filter((reason): reason is string => reason !== undefined),
-  );
 </script>
 
 <span class="stop-row">
   <span class="disc" data-kind={kind}>{disc}</span>
   <span class="main">
     <span class="name" title={stop.name}>{stop.name}</span>
-    {#if reasons.length > 0}
-      <span class="unconfirmed" title={reasons.filter(Boolean).join('; ') || undefined}
-        >Unconfirmed</span
-      >
+    {#if stop.check}
+      <span class="tag" title={stop.check.sentence}>{stop.check.tag}</span>
     {/if}
   </span>
   {#if figures}
@@ -96,8 +88,9 @@
     text-overflow: ellipsis;
     font-weight: 600;
   }
-  .unconfirmed {
+  .tag {
     flex: none;
+    white-space: nowrap;
     padding: 0 var(--space-1);
     border: 1px solid var(--color-warning-fg);
     border-radius: var(--radius-sm);

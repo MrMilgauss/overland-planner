@@ -636,6 +636,9 @@ type RunDetail = {
 
 const RETRACE_REASON =
   "retraces the trail backwards; check it is drivable in reverse";
+// The planner's words for a retrace (D453, D457): the tag and the sentence of its `check`.
+const DRIVEN_BACK =
+  "Drives the trail back the way it came. Check it can be driven in reverse.";
 const SOMMEILLER = "Colle del Sommeiller";
 
 // The packaged planner's one-trail run on real roads (W4: detail rewritten with onRealRoads, fulfill only), its page
@@ -686,6 +689,7 @@ async function openARealRoadRun(
       exit: null,
       confidence: "unconfirmed",
       reason: RETRACE_REASON,
+      check: { tag: "driven back", sentence: DRIVEN_BACK },
     });
   }
   await answerWith<Record<string, unknown>>(
@@ -990,15 +994,16 @@ test("A retrace is its own step, linked to its own line", async ({
   const view = await mapView(page);
   expect(view.centre[0]).toBeCloseTo(lon, 2);
   expect(view.centre[1]).toBeCloseTo(lat, 2);
-  // D444: one line per stop, no detail line; the retrace is tagged "Unconfirmed", the planner's reason in its title
-  const tag = step.locator(".unconfirmed");
-  await expect(tag).toHaveText("Unconfirmed");
-  await expect(tag).toHaveAttribute("title", RETRACE_REASON);
+  // D444: one line per stop, no detail line; the retrace is tagged "driven back", the planner's sentence in its title
+  //   (D460)
+  const tag = step.locator(".tag");
+  await expect(tag).toHaveText("driven back");
+  await expect(tag).toHaveAttribute("title", DRIVEN_BACK);
   await expect(step).not.toContainText(`${RETRACE_KM} km`);
   const named = steps(page).filter({ hasText: SOMMEILLER });
   await expect(named).toHaveCount(2);
   await expect(named.locator('.disc[data-kind="trail"]')).toHaveCount(2);
-  await expect(named.locator(".unconfirmed")).toHaveCount(1);
+  await expect(named.locator(".tag")).toHaveCount(1);
 });
 
 test("On a phone the map follows the selected step", async ({
@@ -1438,6 +1443,7 @@ test("Planning an unchanged trip with a retrace reuses the route and keeps each 
           type: "retrace",
           reason: "the trail is a dead end",
           confidence: "unconfirmed",
+          check: { tag: "driven back", sentence: DRIVEN_BACK },
           leg_km: null,
           leg_s: null,
         },
@@ -1482,9 +1488,9 @@ test("Planning an unchanged trip with a retrace reuses the route and keeps each 
   await expect(
     itinerary.getByRole("listitem").filter({ hasText: COLLE }),
   ).toHaveCount(2);
-  // D444: the retrace is tagged "Unconfirmed"; both rows have a trail's disc
+  // D444: the retrace is tagged "driven back" (D460); both rows have a trail's disc
   const colle = itinerary.getByRole("listitem").filter({ hasText: COLLE });
-  await expect(colle.locator(".unconfirmed")).toHaveCount(1);
+  await expect(colle.locator(".tag")).toHaveText(["driven back"]);
   await expect(colle.locator('.disc[data-kind="trail"]')).toHaveCount(2);
   await expectNoDetails(page);
   await expect(page.getByText(reuse, { exact: true })).toHaveCount(0);

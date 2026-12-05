@@ -21,7 +21,7 @@
   import RouteCard from './RouteCard.svelte';
   import StatusBadge from './StatusBadge.svelte';
   import StintsDialog from './StintsDialog.svelte';
-  import { lookingUpLine, planState, unreachableLine, type LookUpCounts } from './planState';
+  import { failureLines, lookingUpLine, planState, type LookUpCounts } from './planState';
   import { tripPhase, type TripPhase } from './tripPhase';
   import { durationText } from './duration';
   import { legKmText } from './legKm';
@@ -143,7 +143,7 @@
   const unreachedNames = $derived(
     (failedRun?.report?.considered ?? [])
       .filter((item) => item.status === 'failed')
-      .map((item) => ({ id: item.item_id, name: item.name })),
+      .map((item) => ({ id: item.item_id, name: item.name, off_road_m: item.off_road_m })),
   );
   const unreached = $derived(unreachedNames.map((item) => item.id));
   const phase = $derived(
@@ -375,7 +375,9 @@
 
 {#snippet outsideTheRoadMap(run: PlanRunDetail)}
   {#if run.failure_reason === UNREACHABLE}
-    <p>{unreachableLine(unreachedNames, outsideIds, coverageKnown, roadMapRegions)}</p>
+    {#each failureLines(unreachedNames, { outsideIds, known: coverageKnown, regions: roadMapRegions }, run.report ?? {}) as line, index (index)}
+      <p>{line}</p>
+    {/each}
   {/if}
 {/snippet}
 

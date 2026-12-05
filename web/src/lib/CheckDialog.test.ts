@@ -1,6 +1,7 @@
 // "⚠ N" (accessible name "Check before you go, N", D444) on Your route's title row and its dialog "Check before you go" (D441, sketch Your route v6 rev 2): one box per
-// thing to check before driving, each only when it applies, in the order Not fully optimised, roads not confirmed,
-// Import warnings, Straight-line estimate; N counts the boxes and the button is absent at 0. "Search again" in Not
+// thing to check before driving, each only when it applies, in the order Not fully optimised, roads to check on the
+// ground (each stop with a `check`, retraces included, in route order: disc, name, sentence; D460), Import warnings,
+// Straight-line estimate; N counts the boxes and the button is absent at 0. "Search again" in Not
 // fully optimised plans again ignoring the earlier answer (what Re-optimise did), says the stints will be cleared, and
 // closes the dialog.
 // bypass: no Hypothesis in the web stack (EXEMPT FROM PARADIGM); one example per box rule.
@@ -48,12 +49,29 @@ const boxes = (dialog: HTMLElement): string[] =>
     );
 
 const ESTIMATE = 'Road legs are straight-line guesses, not real roads.';
+const MAYBE = 'The planner found no open road for these. They may be fine, or not drivable at all.';
+const CLOSED = 'Uses a road closed to traffic (no access, closed or restricted).';
+const BACK = 'Drives the trail back the way it came. Check it can be driven in reverse.';
+const FAR = 'Lago Nero is 1.2 km from the nearest road. The last part is a straight line.';
+
+/** The route's stops by name and type, each with its `check` (none when absent). */
+function route(...rows: [string, string, [string, string]?][]) {
+  return rows.map(([name, type, check]) => ({
+    name,
+    type,
+    check: check ? { tag: check[0], sentence: check[1] } : null,
+  }));
+}
 
 describe('CheckDialog', () => {
   it.each([
     ['a clean run', run()],
     ['a run stored before its report', run({ report: null })],
     ['a run stored before warnings', run({}, { warnings: null, unconfirmed_legs: null })],
+    [
+      'a route whose stops have nothing to check',
+      run({ stops: route(['Casa', 'poi'], ['Casa', 'poi']) }, { unconfirmed_legs: 1 }),
+    ],
   ])('offers no Check button on %s', (_, clean) => {
     render(CheckDialog, { props: { run: clean, stints: 0, onsearchagain: vi.fn() } });
 
@@ -77,14 +95,27 @@ describe('CheckDialog', () => {
       'Not fully optimised | The planning was stopped early. A better order may exist.',
     ],
     [
-      'one road not confirmed',
-      run({}, { unconfirmed_legs: 1 }),
-      '1 road not confirmed | Shown as "Unconfirmed" on their stops in the itinerary.',
+      'one road to check on the ground',
+      run({
+        stops: route(
+          ['Casa', 'poi'],
+          ['Rifugio Barbara', 'poi', ['closed road', CLOSED]],
+          ['Casa', 'poi'],
+        ),
+      }),
+      `1 road to check on the ground | 2 Rifugio Barbara ${CLOSED} | ${MAYBE}`,
     ],
     [
-      'three roads not confirmed',
-      run({}, { unconfirmed_legs: 3 }),
-      '3 roads not confirmed | Shown as "Unconfirmed" on their stops in the itinerary.',
+      'a route whose only compromise is a trail driven back',
+      run({
+        stops: route(
+          ['Casa', 'poi'],
+          ['Colle del Sommeiller', 'track'],
+          ['Colle del Sommeiller', 'retrace', ['driven back', BACK]],
+          ['Casa', 'poi'],
+        ),
+      }),
+      `1 road to check on the ground | 3 Colle del Sommeiller ${BACK} | ${MAYBE}`,
     ],
     [
       'two import warnings',
@@ -109,7 +140,17 @@ describe('CheckDialog', () => {
 
   it('shows every box that applies, in order, counted on the button, with Close first in focus', async () => {
     const all = run(
-      { not_fully_optimised: 'time_limit', estimate: true },
+      {
+        not_fully_optimised: 'time_limit',
+        estimate: true,
+        stops: route(
+          ['Casa', 'poi'],
+          ['Colle del Sommeiller', 'track'],
+          ['Colle del Sommeiller', 'retrace', ['driven back', BACK]],
+          ['Lago Nero', 'poi', ['1.2 km off road', FAR]],
+          ['Casa', 'poi'],
+        ),
+      },
       {
         unconfirmed_legs: 2,
         warnings: [{ item_id: 'a', name: 'Assietta', text: 'No timestamps' }],
@@ -122,9 +163,21 @@ describe('CheckDialog', () => {
     const dialog = await openDialog();
     expect(boxes(dialog).map((box) => box.split(' | ')[0])).toEqual([
       'Not fully optimised',
-      '2 roads not confirmed',
+      '2 roads to check on the ground',
       'Import warnings',
       'Straight-line estimate',
+    ]);
+    const listed = within(
+      within(dialog).getByRole('group', { name: '2 roads to check on the ground' }),
+    )
+      .getAllByRole('listitem')
+      .map((row) => [
+        row.querySelector('.disc')?.textContent,
+        row.textContent?.replace(/\s+/g, ' ').trim(),
+      ]);
+    expect(listed).toEqual([
+      ['3', `3 Colle del Sommeiller ${BACK}`],
+      ['4', `4 Lago Nero ${FAR}`],
     ]);
     expect(within(dialog).getByRole('button', { name: 'Close' })).toHaveFocus();
   });

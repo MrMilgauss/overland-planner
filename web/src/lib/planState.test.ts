@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   estimateMarker,
+  failureLines,
   lookingUpLine,
   planState,
   unreachableLine,
@@ -182,5 +183,67 @@ describe('estimateMarker', () => {
     });
     expect(estimateMarker(false)).toBeUndefined();
     expect(estimateMarker(undefined)).toBeUndefined();
+  });
+});
+
+describe('failureLines (D459, D464, D483)', () => {
+  const LAGO = { id: 'i1', name: 'Lago Nero' };
+  const BARBARA = { id: 'i2', name: 'Rifugio Barbara' };
+  const GIGLIO = { id: 'i3', name: 'Isola del Giglio' };
+  const COVERAGE = { outsideIds: ['i3'], known: true, regions: ['Piemonte'] };
+  const LIMITS = { bridge_m: 1500, search_m: 10_000 };
+  const ONE_LIMIT = 'The planner can bridge up to 1.5 km. Move it closer to a road, or exclude it.';
+  const INSIDE =
+    'No road reaches these from your other stops, though they are inside the road map. Exclude them, or check where they start and end.';
+
+  // The distance is rounded up to the next 100 m, so a place just beyond the limit never reads as the limit.
+  it.each([
+    [2100, '2.1'],
+    [1501, '1.6'],
+    [1500, '1.5'],
+    [1401, '1.5'],
+    [2000, '2.0'],
+  ])('reads one place %i m from the nearest road as %s km, with the limit', (metres, km) => {
+    expect(failureLines([{ ...LAGO, off_road_m: metres }], COVERAGE, LIMITS)).toEqual([
+      `Lago Nero is ${km} km from the nearest road. ${ONE_LIMIT}`,
+    ]);
+  });
+
+  it('gives several places too far one line each, then the limit once', () => {
+    const failed = [
+      { ...BARBARA, off_road_m: 1800 },
+      { ...LAGO, off_road_m: 2100 },
+    ];
+    expect(failureLines(failed, COVERAGE, LIMITS)).toEqual([
+      'Rifugio Barbara is 1.8 km from the nearest road.',
+      'Lago Nero is 2.1 km from the nearest road.',
+      'The planner can bridge up to 1.5 km. Move them closer to a road, or exclude them.',
+    ]);
+  });
+
+  it('tells a place beyond the search (0 m) as more than the search bound', () => {
+    expect(failureLines([{ ...LAGO, off_road_m: 0 }], COVERAGE, LIMITS)).toEqual([
+      `Lago Nero is more than 10 km from the nearest road. ${ONE_LIMIT}`,
+    ]);
+  });
+
+  it('keeps the outside-the-road-map line before any distance, and the inside line for a place with none', () => {
+    const failed = [
+      { ...GIGLIO, off_road_m: 3000 },
+      { ...LAGO, off_road_m: 2100 },
+    ];
+    expect(failureLines(failed, COVERAGE, LIMITS)).toEqual([
+      'No road reaches these from your other stops. Isola del Giglio is outside the road map (Piemonte): add its region on the Road map screen, or exclude it.',
+      `Lago Nero is 2.1 km from the nearest road. ${ONE_LIMIT}`,
+    ]);
+    expect(failureLines([{ ...BARBARA, off_road_m: null }], COVERAGE, LIMITS)).toEqual([INSIDE]);
+  });
+
+  it.each([
+    ['no distance and no limit', [{ ...LAGO }], {}],
+    ['a distance but no limit', [{ ...LAGO, off_road_m: 2100 }], { bridge_m: null }],
+    ['beyond the search with no bound', [{ ...LAGO, off_road_m: 0 }], { bridge_m: 1500 }],
+  ])('reads a run stored before (%s) as before', (_case, failed, limits) => {
+    expect(failureLines(failed, COVERAGE, limits)).toEqual([INSIDE]);
   });
 });

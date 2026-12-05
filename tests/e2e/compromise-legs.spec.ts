@@ -5,7 +5,7 @@
 //
 // Runs in CI job 7 on chromium (Desktop Chrome; 1440 x 900 set per test) and webkit-iphone14 (390 px) against the
 // packaged planner on PLANNER_URL, as stints.spec.ts. A test meant for one width skips itself on the other. Every test
-// is `test.fixme` until step 18-08 (web) and 18-09 (acceptance, CI) turn it into `test`.
+// was `test.fixme` until step 18-08 (web) turned it into `test`; the slice 09 scenario waits for 18-09 (acceptance, CI).
 //
 // The screens (owner sketch v1 approved as is, D453; DESIGN D457, D459, D460, D462; the step 3 look of D444-D448 kept):
 // - the stop row's amber tag shows `check.tag` ("closed road", "1.2 km off road", "closed road · 0.4 km", "driven
@@ -243,6 +243,11 @@ async function openCheck(page: Page): Promise<Locator> {
   return checkDialog(page);
 }
 
+/** The height of a one-line stop: the Start's step, which has no tag (ROW_HEIGHT_PX is the trip list's row). */
+async function oneLine(page: Page): Promise<number> {
+  return Math.round((await stepOf(page, CASA).boundingBox())!.height);
+}
+
 async function noSidewaysScroll(page: Page): Promise<void> {
   expect(
     await page.evaluate(
@@ -262,7 +267,7 @@ function phoneOnly(testInfo: TestInfo): void {
 }
 
 // ----------------------------------------------------------------------------------------- the stop row (D460)
-test.fixme("The stop shows the short reason and the whole sentence when pointed at", async ({
+test("The stop shows the short reason and the whole sentence when pointed at", async ({
   page,
 }, testInfo) => {
   laptopOnly(testInfo);
@@ -289,12 +294,12 @@ test.fixme("The stop shows the short reason and the whole sentence when pointed 
   await expect(tagOf(step)).toHaveAttribute("title", CLOSED_ROAD);
   // And the row stays one line
   expect(Math.round((await step.boundingBox())!.height)).toBeLessThanOrEqual(
-    ROW_HEIGHT_PX,
+    Math.max(ROW_HEIGHT_PX, await oneLine(page)),
   );
   await expect(stepOf(page, CASA).locator(".tag")).toHaveCount(0);
 });
 
-test.fixme("On a phone the longest tag keeps the stop on one line", async ({
+test("On a phone the longest tag keeps the stop on one line", async ({
   page,
 }, testInfo) => {
   phoneOnly(testInfo);
@@ -323,13 +328,13 @@ test.fixme("On a phone the longest tag keeps the stop on one line", async ({
   );
   // And the row stays one line, without sideways scrolling
   expect(Math.round((await step.boundingBox())!.height)).toBeLessThanOrEqual(
-    ROW_HEIGHT_PX,
+    Math.max(ROW_HEIGHT_PX, await oneLine(page)),
   );
   await noSidewaysScroll(page);
 });
 
 // ----------------------------------------------------------------------------------------- Check before you go (D460)
-test.fixme("Check before you go lists each road to check on the ground in route order", async ({
+test("Check before you go lists each road to check on the ground in route order", async ({
   page,
 }, testInfo) => {
   laptopOnly(testInfo);
@@ -376,7 +381,7 @@ test.fixme("Check before you go lists each road to check on the ground in route 
   ).toHaveCount(0);
 });
 
-test.fixme("One road to check is told as one", async ({ page }, testInfo) => {
+test("One road to check is told as one", async ({ page }, testInfo) => {
   laptopOnly(testInfo);
   const { trip, runId } = await plannedTrip(page, testInfo);
   // Given the route of TRIP reaches "Lago Nero" 1.2 km from the nearest road and has no other compromise (W4)
@@ -404,7 +409,7 @@ test.fixme("One road to check is told as one", async ({ page }, testInfo) => {
   ).toHaveCount(0);
 });
 
-test.fixme("A route whose only compromise is a trail driven back still asks to check it", async ({
+test("A route whose only compromise is a trail driven back still asks to check it", async ({
   page,
 }, testInfo) => {
   laptopOnly(testInfo);
@@ -439,7 +444,7 @@ test.fixme("A route whose only compromise is a trail driven back still asks to c
 });
 
 // ----------------------------------------------------------------------------------------- too far (D459, D464)
-test.fixme("A place too far from any road is told how far it is and what the planner can bridge", async ({
+test("A place too far from any road is told how far it is and what the planner can bridge", async ({
   page,
 }, testInfo) => {
   laptopOnly(testInfo);
@@ -457,7 +462,7 @@ test.fixme("A place too far from any road is told how far it is and what the pla
   ).toBeVisible();
 });
 
-test.fixme("1,501 m reads 1.6 km, never 1.5 km", async ({ page }, testInfo) => {
+test("1,501 m reads 1.6 km, never 1.5 km", async ({ page }, testInfo) => {
   laptopOnly(testInfo);
   const { trip } = await plannedTrip(page, testInfo);
   // Given a plan of TRIP failed because "Lago Nero" is 1501 m from the nearest road (W4)
@@ -476,8 +481,7 @@ test.fixme("1,501 m reads 1.6 km, never 1.5 km", async ({ page }, testInfo) => {
   ).toHaveCount(0);
 });
 
-// Provisional wording, D464 default (no owner question now): the lines of several places too far.
-test.fixme("Several places too far get one line each and the limit once", async ({
+test("Several places too far get one line each and the limit once", async ({
   page,
 }, testInfo) => {
   laptopOnly(testInfo);
@@ -505,7 +509,7 @@ test.fixme("Several places too far get one line each and the limit once", async 
   ).toHaveCount(1);
 });
 
-test.fixme("A Start too far from any road is named in the failure", async ({
+test("A Start too far from any road is named in the failure", async ({
   page,
 }, testInfo) => {
   laptopOnly(testInfo);
@@ -529,7 +533,7 @@ test.fixme("A Start too far from any road is named in the failure", async ({
   }
 });
 
-test.fixme("A place outside the road map keeps its own line", async ({
+test("A place outside the road map keeps its own line", async ({
   page,
 }, testInfo) => {
   laptopOnly(testInfo);
@@ -540,8 +544,24 @@ test.fixme("A place outside the road map keeps its own line", async ({
     })
   ).json()) as { id: string };
   trip.ids[ISLAND] = island.id;
-  // Given a plan of TRIP failed because "Isola del Giglio" is outside the road map (W4: no distance, D360)
+  // Given a plan of TRIP failed because "Isola del Giglio" is outside the road map (W4: no distance, D360; the
+  //   coverage read once and rewritten, as the CI road map's outlines hold the island)
   await failedRun(page, trip, { [ISLAND]: null });
+  const coverage = `/api/projects/${trip.id}/coverage`;
+  const real = (await (await page.request.get(coverage)).json()) as Record<
+    string,
+    unknown
+  >;
+  await page.route(new RegExp(`${coverage}$`), (route) =>
+    route.fulfill({
+      json: {
+        ...real,
+        known: true,
+        outside_item_ids: [island.id],
+        groups: [{ regions: [], item_ids: [island.id] }],
+      },
+    }),
+  );
   // When Marco opens Your route
   await openFailedRoute(page, trip);
   // Then he reads the line that "Isola del Giglio" is outside the road map, not a distance from the nearest road
@@ -553,7 +573,7 @@ test.fixme("A place outside the road map keeps its own line", async ({
   ).toHaveCount(0);
 });
 
-test.fixme("A failed plan stored before this update shows the lines it showed before", async ({
+test("A failed plan stored before this update shows the lines it showed before", async ({
   page,
 }, testInfo) => {
   laptopOnly(testInfo);
@@ -573,7 +593,7 @@ test.fixme("A failed plan stored before this update shows the lines it showed be
 });
 
 // ----------------------------------------------------------------------------------------- the map (D462)
-test.fixme('The map draws a compromise road along the road, orange dotted with "!"', async ({
+test('The map draws a compromise road along the road, orange dotted with "!"', async ({
   page,
 }, testInfo) => {
   laptopOnly(testInfo);

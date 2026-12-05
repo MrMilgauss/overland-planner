@@ -2,10 +2,11 @@
   // "⚠ N" on Your route's title row (D441, D444: sketch v7; read "Check before you go, N"): amber, absent when there is
   // nothing to check; it opens "Check before you go", one box per thing that applies, in this order: Not fully
   // optimised (why, from the run's own reason, with "Search again", which plans again ignoring the earlier answer and
-  // says the stints will be cleared), the roads not confirmed (the run's count, the itinerary marks them
-  // "Unconfirmed"), the import warnings of the items in the plan ("{name}: {text}", D394), and the straight-line
+  // says the stints will be cleared), the roads to check on the ground (every stop with a `check`, retraces included,
+  // in route order: its disc, name and the planner's sentence; D460), the import warnings of the items in the plan ("{name}: {text}", D394), and the straight-line
   // estimate of a run on the offline road map (D267). N is the number of boxes.
   import Modal from './Modal.svelte';
+  import { discText } from './StopRow.svelte';
   import { clearedLine } from './stintLayout';
   import type { NotFullyOptimised, PlanRunDetail } from './api';
 
@@ -28,17 +29,33 @@
     stopped: `The planning was stopped early. ${BETTER}`,
   };
   const ESTIMATE = 'Road legs are straight-line guesses, not real roads.';
-  const UNCONFIRMED = 'Shown as "Unconfirmed" on their stops in the itinerary.';
+  const MAYBE =
+    'The planner found no open road for these. They may be fine, or not drivable at all.';
 
   const uid = $props.id();
   let open = $state(false);
 
   const why = $derived(run.not_fully_optimised ? WHY[run.not_fully_optimised] : undefined);
-  const unconfirmed = $derived(run.report?.unconfirmed_legs ?? 0);
+  /** The stops to check, in route order, each with its disc as the map has it. */
+  const toCheck = $derived(
+    run.stops.flatMap((stop, row) =>
+      stop.check
+        ? [
+            {
+              disc: discText(row, run.stops.length),
+              kind: stop.type === 'poi' ? 'place' : 'trail',
+              name: stop.name,
+              sentence: stop.check.sentence,
+            },
+          ]
+        : [],
+    ),
+  );
   const warnings = $derived(run.report?.warnings ?? []);
   const count = $derived(
-    [why !== undefined, unconfirmed > 0, warnings.length > 0, run.estimate === true].filter(Boolean)
-      .length,
+    [why !== undefined, toCheck.length > 0, warnings.length > 0, run.estimate === true].filter(
+      Boolean,
+    ).length,
   );
   const cleared = $derived(clearedLine(stints));
 
@@ -72,13 +89,21 @@
         </div>
       </section>
     {/if}
-    {#if unconfirmed > 0}
-      <section class="box" role="group" aria-labelledby={`${uid}-unconfirmed`}>
-        <h3 id={`${uid}-unconfirmed`}>
-          {unconfirmed}
-          {unconfirmed === 1 ? 'road' : 'roads'} not confirmed
+    {#if toCheck.length > 0}
+      <section class="box" role="group" aria-labelledby={`${uid}-check`}>
+        <h3 id={`${uid}-check`}>
+          {toCheck.length}
+          {toCheck.length === 1 ? 'road' : 'roads'} to check on the ground
         </h3>
-        <p>{UNCONFIRMED}</p>
+        <ul>
+          {#each toCheck as road, at (at)}
+            <li class="road">
+              <span class="disc" data-kind={road.kind}>{road.disc}</span>
+              <span><strong>{road.name}</strong> {road.sentence}</span>
+            </li>
+          {/each}
+        </ul>
+        <p class="muted">{MAYBE}</p>
       </section>
     {/if}
     {#if warnings.length > 0}
@@ -129,6 +154,33 @@
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+  .road {
+    display: grid;
+    grid-template-columns: 1.5rem minmax(0, 1fr);
+    gap: var(--space-2);
+    align-items: start;
+  }
+  /* The stop row's disc (StopRow): a trail green, a place blue. */
+  .disc {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: var(--radius-pill);
+    background: var(--color-info-bg);
+    color: var(--color-info-fg);
+    font-size: var(--text-sm);
+    font-weight: 700;
+  }
+  .disc[data-kind='trail'] {
+    background: var(--color-success-bg);
+    color: var(--color-success-fg);
+  }
+  .muted {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
   }
   .again {
     display: flex;

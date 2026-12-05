@@ -152,6 +152,17 @@ export interface PlanStop {
   leg_reason?: string | null;
   /** A place's visit (0 at the Start and the End), null on a trail or a retrace; absent before visits (D392). */
   visit_s?: number | null;
+  /** What to check on the ground about the road into this stop, retraces included, in the planner's words (D457,
+   * D460): the short `tag` and the whole `sentence`; null when there is nothing to check. */
+  check?: StopCheck | null;
+  /** The straight parts of a compromise road into this stop, in metres (slice 06b); null or absent when none. */
+  leg_link_from_m?: number | null;
+  leg_link_to_m?: number | null;
+}
+
+export interface StopCheck {
+  tag: string;
+  sentence: string;
 }
 
 /** The plan's road, off-road and total driving (FR-6.2), unrounded: rounding is the web's. */
@@ -174,6 +185,8 @@ export interface ConsideredItem {
   status: 'included' | 'excluded' | 'failed';
   positions: number[];
   reason: string | null;
+  /** A failed item's distance from the nearest road in metres, 0 beyond the search (D459, D482); absent before 06b. */
+  off_road_m?: number | null;
 }
 
 /** What a run considered (D331, D336): `reason` is why a Failed run has no plan, in product words (D206), null on a
@@ -186,6 +199,9 @@ export interface PlanReport {
   unconfirmed_legs?: number | null;
   /** The open import warnings of the items in the plan (D394); null on a report stored before slices 07 and 08. */
   warnings?: RunWarning[] | null;
+  /** How far the planner can bridge to a road and how far it looked for one, in metres (D459, D482); null before. */
+  bridge_m?: number | null;
+  search_m?: number | null;
 }
 
 export interface RunWarning {
