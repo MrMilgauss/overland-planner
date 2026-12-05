@@ -46,7 +46,7 @@ from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
-from overland_planner.application.ports.leg_store import BEYOND_THE_SEARCH, FarNoRoad, LegStore, StoredAnswer
+from overland_planner.application.ports.leg_store import FarNoRoad, LegStore, StoredAnswer
 from overland_planner.application.ports.routing_provider import RoadCell, RoutingObserver, RoutingProvider
 from overland_planner.application.routing.point_classifier import PointClassifier
 from overland_planner.application.routing.process_leg_store import ProcessLegStore
@@ -205,44 +205,17 @@ class _LookUp:
         if not self._unanswered:
             return
         self._classifier.locate((end for pair in self._unanswered for end in pair), self._observer)
-        far = {pair: self._far_no_road(pair) for pair in self._unanswered if self._has_far_end(pair)}
+        points = self._classifier
+        far = {pair: points.far_no_road(pair) for pair in self._unanswered if points.has_far_end(pair)}
         self._found(far)
         rest = [pair for pair in self._unanswered if pair not in far]
-        legal = {pair: sent for pair in rest if (sent := self._legal_points(pair)) is not None}
+        legal = {pair: sent for pair in rest if (sent := points.legal_points(pair)) is not None}
         found = self._ask(legal, "legal", closed_road=False)
-        permissive = {pair: self._permissive_points(pair) for pair in rest if pair not in found}
+        permissive = {pair: points.permissive_points(pair) for pair in rest if pair not in found}
         self._ask(permissive, "permissive", closed_road=True, last=True)
 
     def _known_off_the_road(self, point: Coordinate, off_network: set[Coordinate]) -> bool:
         return point in off_network or self._classifier.is_far(point)
-
-    def _has_far_end(self, pair: RoadPair) -> bool:
-        return any(self._classifier.is_far(end) for end in pair)
-
-    def _far_no_road(self, pair: RoadPair) -> FarNoRoad:
-        def off_road_m(end: Coordinate) -> int | None:
-            if not self._classifier.is_far(end):
-                return None
-            distance = self._classifier.nearest(end).distance_m
-            return BEYOND_THE_SEARCH if distance is None else distance
-
-        return FarNoRoad(off_road_m(pair[0]), off_road_m(pair[1]))
-
-    def _legal_points(self, pair: RoadPair) -> tuple[Snap, Snap] | None:
-        """U2 legal: both ends with a legal road point within their class distance, one more than 250 m away."""
-        snaps = [self._classifier.nearest(end).legal_sent(self._limits) for end in pair]
-        if snaps[0] is None or snaps[1] is None:
-            return None
-        if max(snap.distance_m for snap in snaps if snap is not None) <= self._limits.confirmed_snap_m:
-            return None
-        return snaps[0], snaps[1]
-
-    def _permissive_points(self, pair: RoadPair) -> tuple[Snap, Snap]:
-        """The sending rule (D456): each end's legal road point within its class distance, else its permissive one."""
-        origin, destination = (self._classifier.nearest(end).sent(self._limits) for end in pair)
-        if origin is None or destination is None:
-            raise ValueError(f"a place that is not far has a road point to send: {pair}")
-        return origin, destination
 
     def _ask(
         self, sent: Mapping[RoadPair, tuple[Snap, Snap]], access: Access, *, closed_road: bool, last: bool = False
@@ -289,8 +262,7 @@ _NOT_KEPT = _NotKept()
 def _compromise_leg(cell: RoadMeasure, closed_road: bool, sent: tuple[Snap, Snap], limits: RoadLimits) -> RoadMeasure:
     """A road found on the ladder: Unconfirmed, with the road closed to traffic when asked with access ignored, and a
     straight link at each end sent more than `CONFIRMED_SNAP_M` from its place (D456)."""
-    links = [snap.distance_m if snap.distance_m > limits.confirmed_snap_m else 0 for snap in sent]
-    compromise = Compromise(closed_road, links[0], links[1])
+    compromise = Compromise.between(closed_road, sent, limits)
     return RoadMeasure(cell.distance_m, cell.duration_s, "unconfirmed", compromise.reason_code, compromise)
 
 

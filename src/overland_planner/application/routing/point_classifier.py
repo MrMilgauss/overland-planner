@@ -4,15 +4,21 @@ A job's leg resolver hands it the points of the pairs its Confirmed pass left wi
 it has not located yet in one legal and one permissive batch, and remembers the answers for the rest of the job, so a
 place is located once per job however many pairs or passes name it. It is never shared between jobs and never stored
 (point classes are not kept, D454, D458). `located` is how many points it located, for the job's log line.
+
+Once a pair's ends are located it also says what the ladder sends for that pair (ADR-016 section 2): a far end's no
+road (`far_no_road`), the legal road points of a pair with an end near rather than on the road (`legal_points`), and
+the points of the question with access ignored by the sending rule (`permissive_points`, D456).
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable
 
+from overland_planner.application.ports.leg_store import BEYOND_THE_SEARCH, FarNoRoad
 from overland_planner.application.ports.routing_provider import RoutingObserver, RoutingProvider
 from overland_planner.domain.catalog.coordinate import Coordinate
-from overland_planner.domain.routing.compromise import NearestRoad, PlaceClass, RoadLimits
+from overland_planner.domain.routing.compromise import NearestRoad, PlaceClass, RoadLimits, Snap
+from overland_planner.domain.routing.road_leg import RoadPair
 
 
 class PointClassifier:
@@ -45,3 +51,35 @@ class PointClassifier:
 
     def is_far(self, point: Coordinate) -> bool:
         return self.class_of(point) == "far"
+
+    def has_far_end(self, pair: RoadPair) -> bool:
+        return any(self.is_far(end) for end in pair)
+
+    def far_no_road(self, pair: RoadPair) -> FarNoRoad:
+        """A pair with a far end: no road, with each far end's distance from the nearest road (D459; beyond the
+        search, D480)."""
+
+        def off_road_m(end: Coordinate) -> int | None:
+            if not self.is_far(end):
+                return None
+            distance = self.nearest(end).distance_m
+            return BEYOND_THE_SEARCH if distance is None else distance
+
+        return FarNoRoad(off_road_m(pair[0]), off_road_m(pair[1]))
+
+    def legal_points(self, pair: RoadPair) -> tuple[Snap, Snap] | None:
+        """U2 legal: both ends with a legal road point within their class distance, one more than `confirmed_snap_m`
+        away; none otherwise."""
+        origin, destination = (self.nearest(end).legal_sent(self.limits) for end in pair)
+        if origin is None or destination is None:
+            return None
+        if max(origin.distance_m, destination.distance_m) <= self.limits.confirmed_snap_m:
+            return None
+        return origin, destination
+
+    def permissive_points(self, pair: RoadPair) -> tuple[Snap, Snap]:
+        """The sending rule (D456): each end's legal road point within its class distance, else its permissive one."""
+        origin, destination = (self.nearest(end).sent(self.limits) for end in pair)
+        if origin is None or destination is None:
+            raise ValueError(f"a place that is not far has a road point to send: {pair}")
+        return origin, destination
