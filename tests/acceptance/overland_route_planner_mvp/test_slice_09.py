@@ -4,7 +4,8 @@ DISTILL, D378) runs since step 16-09 enabled slice 08; "Marco reviews the route 
 
 The 11-stop reference run and the Unconfirmed-leg run solve in the solver child, so they are `solver_child` and pre-push
 leaves them to CI job 2, as for slices 03b and 06a. The unavailable-shapes scenario plans on the real Valhalla adapter
-against the synthetic engine (the one slice 06a uses), which then goes down.
+against the synthetic engine (the one slice 06a uses), which then goes down; at about 8 s at profile ci it is
+`heavy_property` and runs in job 10 (D484).
 """
 
 import pytest
@@ -35,6 +36,7 @@ def the_planner_routes_on_a_synthetic_valhalla(world: PlannerWorld) -> None:
 
 
 @pytest.mark.solver_child
+@pytest.mark.heavy_property  # about 8.1 s at profile ci on the Mac (D484): job 10
 @scenario(FEATURE, "The map still shows the plan when road shapes are unavailable")
 def test_the_map_still_shows_the_plan_when_road_shapes_are_unavailable(
     the_planner_routes_on_a_synthetic_valhalla: None,

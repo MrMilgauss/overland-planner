@@ -1173,6 +1173,8 @@ HEAVY_JOB_2 = (  # >= 3 s each at profile ci on the Mac when job 2 hit its 25-mi
     "test_an_arc_is_a_road_when_one_leaves_the_exit_a_retrace_only_for_a_track_with_a_road_from_its_entry_else_forbidden",
     "tests/acceptance/overland_route_planner_mvp/test_slice_12c.py::"
     "test_a_request_is_taken_at_its_time_and_the_rebuild_runs_on_the_regions_it_names",
+    "tests/acceptance/overland_route_planner_mvp/test_slice_09.py::"
+    "test_the_map_still_shows_the_plan_when_road_shapes_are_unavailable",  # 8.1 s, job 2 near its limit (D484)
 )
 HEAVY_SLICE_03 = tuple(node_id.split("::", 1)[1] for node_id in HEAVY_JOB_2 if node_id.startswith(f"{MODULE_03}::"))
 

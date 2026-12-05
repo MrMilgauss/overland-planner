@@ -291,6 +291,7 @@ jobs:
           # Tier B plan-iteration state machine (D114, about 12 s at profile ci). D340: slice 04's A-3 property (about
           # 6 s) and its feasibility-limit failure report (about 3.4 s) too.
           # D370: every other job-2 test of 3 s or more at profile ci but the browser scenarios (21 tests, 134 s on the Mac).
+          # D484: slice 09's unavailable-shapes scenario (about 8 s), job 2 being near its limit again.
           # shellcheck disable=SC2086 # PENDING_FLAGS is a list of flags
           uv run pytest -q $PENDING_FLAGS -m "(slow or heavy_property) and not A_6"
 
