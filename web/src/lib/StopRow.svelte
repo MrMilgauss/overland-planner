@@ -1,8 +1,15 @@
 <script module lang="ts">
+  import type { PlanStop } from './api';
+
   /** The stop's number as the map has it: S for the Start, E for the End, else the position + 1. */
   export function discText(row: number, count: number): string {
     if (row === 0) return 'S';
     return row === count - 1 ? 'E' : String(row + 1);
+  }
+
+  /** The disc's colour as the trip's type tile: a trail or a retrace green, a place blue. */
+  export function discKind(stop: Pick<PlanStop, 'type'>): 'place' | 'trail' {
+    return stop.type === 'poi' ? 'place' : 'trail';
   }
 </script>
 
@@ -11,10 +18,9 @@
   // dialog (read-only), so a stop looks the same everywhere: the disc (S, the number, E) coloured as the trip's type tile
   // (a trail or a retrace green, a place blue), the name on one line cut with "…" (the full name in its title), a small
   // amber tag when the planner asks to check the road on the ground (its short `check.tag`, never wrapped, the whole
-  // sentence in its title; D460), and on the right
-  // the figures, "total" in bold over "this stop", on every width (the name never wraps, so nothing has to). No detail
-  // line under the name: the road, trail and visit figures are in the route's totals and the GPX.
-  import type { PlanStop } from './api';
+  // sentence in its title; D460), and on the right the figures, "total" in bold over "this stop", on every width (the
+  // name never wraps, so nothing has to). No detail line under the name: the road, trail and visit figures are in the
+  // route's totals and the GPX.
   import { durationText } from './duration';
   import type { StopFigures } from './stintLayout';
 
@@ -29,7 +35,7 @@
     figures?: StopFigures | undefined;
   } = $props();
 
-  const kind = $derived(stop.type === 'poi' ? 'place' : 'trail');
+  const kind = $derived(discKind(stop));
 </script>
 
 <span class="stop-row">

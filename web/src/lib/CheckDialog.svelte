@@ -3,10 +3,11 @@
   // nothing to check; it opens "Check before you go", one box per thing that applies, in this order: Not fully
   // optimised (why, from the run's own reason, with "Search again", which plans again ignoring the earlier answer and
   // says the stints will be cleared), the roads to check on the ground (every stop with a `check`, retraces included,
-  // in route order: its disc, name and the planner's sentence; D460), the import warnings of the items in the plan ("{name}: {text}", D394), and the straight-line
-  // estimate of a run on the offline road map (D267). N is the number of boxes.
+  // in route order: its disc, name and the planner's sentence; D460), the import warnings of the items in the plan
+  // ("{name}: {text}", D394), and the straight-line estimate of a run on the offline road map (D267). N is the number
+  // of boxes.
   import Modal from './Modal.svelte';
-  import { discText } from './StopRow.svelte';
+  import { discKind, discText } from './StopRow.svelte';
   import { clearedLine } from './stintLayout';
   import type { NotFullyOptimised, PlanRunDetail } from './api';
 
@@ -43,7 +44,7 @@
         ? [
             {
               disc: discText(row, run.stops.length),
-              kind: stop.type === 'poi' ? 'place' : 'trail',
+              kind: discKind(stop),
               name: stop.name,
               sentence: stop.check.sentence,
             },
