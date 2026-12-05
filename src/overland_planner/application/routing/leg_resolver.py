@@ -13,31 +13,32 @@ are each asked, and a stored answer is served to a pair only when no other raw p
 first resolve names every pair its second may ask, and its second the first's pairs (`alongside`), so that an answer
 for one point never stands for another point of the same job.
 
-A pair the road map answers with no road at any level is kept as such: it is never asked again, and counts as found
-like any other leg. A raw `OffNetwork` cell is never handed to the store: it sends the pair down the ladder (below).
-Within one request the Confirmed pass remembers the places named off the network, and the job's classifier the far
-ones, and leaves the later pairs from or to them to the ladder without asking, so a far place costs one question, not
-one per origin. A request reports the legs it
-already holds before it asks anything (`cached`), the legs found after every road-map call (`new`), and the pairs it
-actually sent to the road map at any level (`asked`, D354; not those of a far place it answers itself); at the end
-`new + cached = total`, its distinct pairs of different points. A leg answered is kept even when the progress that
-hears of it ends the request, and when the road map fails on a later call (D248): the failure propagates, and the
-legs answered before it are served from the store next time. A request of a trip (`project_id`) tells the store which
-roads the trip used (D351). The `observer` is handed to every road-map call, to hear its retries.
+A pair the road map answers with no road at any level is kept as such: it is never asked again, and counts as found like
+any other leg. A raw `OffNetwork` cell is never handed to the store: it sends the pair down the ladder (below). Within
+one request the Confirmed pass remembers the places named off the network, and the job's classifier the far ones, and
+leaves the later pairs from or to them to the ladder without asking, so a far place costs one question, not one per
+origin. A request reports the legs it already holds before it asks anything (`cached`), the legs found after every
+road-map call (`new`), and the pairs it actually sent to the road map at any level (`asked`, D354; not those of a far
+place it answers itself); at the end `new + cached = total`, its distinct pairs of different points. A leg answered is
+kept even when the progress that hears of it ends the request, and when the road map fails on a later call (D248): the
+failure propagates, and the legs answered before it are served from the store next time. A request of a trip
+(`project_id`) tells the store which roads the trip used (D351). The `observer` is handed to every road-map call, to
+hear its retries.
 
 Slice 06b, the confidence ladder (D454, D456, D458, ADR-016 section 2). The Confirmed pass above is unchanged, cell for
-cell: raw coordinates, legal costing, one origin per call. A measure is final; a `None` or `OffNetwork` cell is not:
-the pair goes on to the ladder, inside the same `resolve`, so a job's second pass (ADR-017) sees the whole ladder's
-answer and a retrace is proposed only when no road exists at any level (HC-1). The ladder locates the points of those
-pairs through the job's `PointClassifier` (one legal and one permissive batch, each point once per job). A pair with a
-far end is answered no road at once, kept with that end's distance (`FarNoRoad`; beyond the search, D480), and served
-from the store next plan. A pair whose two ends have a legal road point within their class distance, one of them more
-than `CONFIRMED_SNAP_M` away, is asked legally between those points; a road found is Unconfirmed with its straight
-links. Otherwise, or when that finds none, it is asked with access ignored at the points the sending rule picks; a
-road found is Unconfirmed, closed road, with any links; else it has no road at any level. Each of these questions is
-grouped one call per origin or one per destination, whichever needs fewer calls, so no pair outside the request is
-asked. A pair counts as found once its final answer is known, and as asked once however many levels it was sent at.
-An all-Confirmed trip asks nothing more than before: no look-up and no question with access ignored (D461).
+cell: raw coordinates, legal costing, one origin per call. A measure is final; a `None` or `OffNetwork` cell is not: the
+pair goes on to the ladder, inside the same `resolve`, so a job's second pass (ADR-017) sees the whole ladder's answer
+and a retrace is proposed only when no road exists at any level (HC-1). The ladder locates the points of those pairs
+through the job's `PointClassifier` (one legal and one permissive batch, each point once per job), which also says what
+each pair sends at each level. A pair with a far end is answered no road at once, kept with that end's distance
+(`FarNoRoad`; beyond the search, D480), and served from the store next plan. A pair whose two ends have a legal road
+point within their class distance, one of them more than `CONFIRMED_SNAP_M` away, is asked legally between those points;
+a road found is Unconfirmed with its straight links. Otherwise, or when that finds none, it is asked with access ignored
+at the points the sending rule picks; a road found is Unconfirmed, closed road, with any links; else it has no road at
+any level. Each of these questions is grouped one call per origin or one per destination, whichever needs fewer calls,
+so no pair outside the request is asked. A pair counts as found once its final answer is known, and as asked once
+however many levels it was sent at. An all-Confirmed trip asks nothing more than before: no look-up and no question with
+access ignored (D461).
 """
 
 from __future__ import annotations
