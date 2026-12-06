@@ -91,17 +91,17 @@ def test_the_items_reported_are_exactly_those_with_no_arc_in_no_arc_out_or_no_pa
 def test_a_start_too_far_from_any_road_is_the_one_reported_and_a_near_start_keeps_naming_the_items_cut_off(
     model: TourModel, start_far: bool
 ) -> None:
-    """Too far, the Start has no arc out and every item after it would be cut off: the Start alone is named. Near,
-    with the same arcs, the items cut off are named as before (an item with no road from the Start included)."""
+    """Too far, the Start has no arc out and every item after it would be cut off: the Start alone is named, with no
+    item between as well (a trip straight to its End). Near, with the same arcs, the items cut off are named as before
+    (an item with no road from the Start included)."""
     far_start = TourModel(
         model.node_item_ids,
         model.start_node,
         model.end_node,
         ((None,) * len(model.arc_m), *model.arc_m[1:]) if start_far else model.arc_m,
     )
-    items_between = model.end_node > model.start_node + 1
 
-    expected = ("start",) if start_far and items_between else _cut_off_by_brute_force(far_start)
+    expected = ("start",) if start_far else _cut_off_by_brute_force(far_start)
     assert_state_delta(
         {"unreachable": ()},
         {"unreachable": unreachable_item_ids(far_start, start_far=start_far)},
@@ -116,13 +116,14 @@ def test_a_far_end_of_a_one_way_trip_is_the_one_reported_and_a_near_end_keeps_na
     model: TourModel, end_far: bool
 ) -> None:
     """D482: too far, the End has no arc in and every item before it would be cut off: the End alone is named (a
-    round trip's shared place is judged by the Start's rule, so only a one-way End). Near, the items as before."""
+    round trip's shared place is judged by the Start's rule, so only a one-way End), with no item between as well.
+    Near, the items as before."""
     last = model.end_node
     arcs = tuple((*row[:last], None, *row[last + 1 :]) for row in model.arc_m) if end_far else model.arc_m
     far_end = TourModel(model.node_item_ids, model.start_node, last, arcs)
     one_way = model.node_item_ids[last] != model.node_item_ids[model.start_node]
 
-    expected = ("end",) if end_far and one_way and last > 1 else _cut_off_by_brute_force(far_end)
+    expected = ("end",) if end_far and one_way else _cut_off_by_brute_force(far_end)
     assert_state_delta(
         {"unreachable": ()},
         {"unreachable": unreachable_item_ids(far_end, end_far=end_far)},

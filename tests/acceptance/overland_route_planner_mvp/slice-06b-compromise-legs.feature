@@ -156,6 +156,19 @@ Feature: Compromise legs, used only when needed and always explained
     Then the plan fails naming "Rifugio Gardetta" 2400 m from the nearest road, beyond the 1500 m the planner can bridge
     And no other place is named
 
+  @US-10b @J-01 @FR-8.2 @D464 @D482 @error @edge
+  Scenario Outline: A trip straight between its Start and End names the one too far from any road
+    Given the trip "Alpi Occidentali giugno 2027" goes from <start> straight to <end>
+    And "Rifugio Gardetta" is 2400 m from the nearest road
+    When Marco plans the route
+    Then the plan fails naming "Rifugio Gardetta" 2400 m from the nearest road, beyond the 1500 m the planner can bridge
+    And no other place is named
+
+    Examples:
+      | start                | end                  |
+      | "Rifugio Gardetta"   | "Casa Marco, Torino" |
+      | "Casa Marco, Torino" | "Rifugio Gardetta"   |
+
   # ===================== what to check on the ground (D457, D460) =====================
 
   @US-10b @J-01 @FR-5.8 @D457 @D460

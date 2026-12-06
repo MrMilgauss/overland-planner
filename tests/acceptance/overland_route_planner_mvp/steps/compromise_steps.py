@@ -384,6 +384,12 @@ def given_the_trip_goes_to_two_places_and_back(
     open_the_trip(world, trip, start, [first, second], start)
 
 
+@given(parsers.re(rf"the trip {NAME.format('trip')} goes from {NAME.format('start')} straight to {NAME.format('end')}"))
+def given_the_trip_goes_straight_to_its_end(world: PlannerWorld, trip: str, start: str, end: str) -> None:
+    """A one-way trip with no stop between its Start and its End."""
+    open_the_trip(world, trip, start, [], end)
+
+
 @given(
     parsers.re(
         rf"the trip {NAME.format('trip')} goes from {NAME.format('start')} over the trail {NAME.format('trail')} "

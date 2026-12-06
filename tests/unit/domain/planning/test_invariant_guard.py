@@ -780,6 +780,37 @@ def test_an_item_whose_only_way_on_leads_back_to_the_start_is_not_connected() ->
     assert joined is not None and joined.check == "reachability"
 
 
+@pytest.mark.parametrize(
+    ("end", "far", "claimed", "rule"),
+    [
+        ("end", "start", "start", None),  # a one-way trip straight from a far Start (D464 (4), D473)
+        ("end", "end", "end", None),  # straight to a far End (D482)
+        ("start", "start", "start", None),  # a round trip's one far place: the Start's rule
+        ("end", None, "start", "reachability"),  # nothing too far: the claim is wrong
+        ("end", None, "end", "reachability"),
+        ("end", "end", "start", "reachability"),  # the far place is the End, not the Start
+    ],
+)
+def test_a_far_anchor_is_the_one_unreachable_claim_that_holds_with_no_stop_between(
+    end: str, far: str | None, claimed: str, rule: str | None
+) -> None:
+    # bypass: a trip of the anchors alone, which the generated trips never are; no road joins them at any level.
+    s, e = POINTS[0], POINTS[-1]
+    anchors = {"start": PoiItem(id="start", project_id=PROJECT, name="Start", location=s)}
+    if end == "end":
+        anchors["end"] = PoiItem(id="end", project_id=PROJECT, name="End", location=e)
+    snapshot = ProjectSnapshot("start", end, tuple(anchors.values()))
+    points = {item.location for item in anchors.values()}
+    far_m = {} if far is None else {anchors[far].location: 2400}
+    legs = LegTable([], [pair for pair in permutations(points, 2)], far=far_m)
+    before = {"guard.check": None, "snapshot.read": snapshot}
+
+    violation = InvariantGuard(snapshot, legs).check_unreachable((claimed,))
+
+    after = {"guard.check": None if violation is None else violation.check, "snapshot.read": snapshot}
+    assert_state_delta(before, after, CLAIM_UNIVERSE, {"guard.check": set_to(rule)} if rule else {}, strict=True)
+
+
 # --------------------------------------------------- slices 07 and 08: the owner's durations and visits (D392, D401)
 @st.composite
 def detailed_plans(draw: st.DrawFn) -> Plan:

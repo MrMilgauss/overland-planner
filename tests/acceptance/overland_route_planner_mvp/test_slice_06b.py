@@ -106,6 +106,12 @@ def test_a_start_too_far_from_any_road_is_the_one_named() -> None:
 
 
 @solver_child
+@scenario(FEATURE, "A trip straight between its Start and End names the one too far from any road")
+def test_a_trip_straight_between_its_start_and_end_names_the_one_too_far_from_any_road() -> None:
+    """D464 (4), D482 with no stop between: the far Start, or a one-way trip's far End, is named, not the solver's."""
+
+
+@solver_child
 @scenario(FEATURE, "Every road to check on the ground carries its words, in route order, retraces included")
 def test_every_road_to_check_on_the_ground_carries_its_words_in_route_order() -> None:
     """D457, D460: the rows the Check dialog lists are the rows with a `check`."""

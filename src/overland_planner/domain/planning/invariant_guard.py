@@ -285,18 +285,18 @@ class _Connections:
         return {self._nodes[node].id for node in range(1, last) if node in from_start and node in to_end}
 
     def start_runs_nowhere(self) -> bool:
-        """Items lie between the anchors, the leg table knows the Start too far from any road and no arc leaves it for
-        any of them."""
+        """The leg table knows the Start too far from any road and no arc leaves it for any item between the anchors
+        (with none between, the far Start alone)."""
         last = len(self._nodes) - 1
         far = self._legs.off_road_m(left_at(self._nodes[0])) is not None
-        return last > 1 and far and not any(self._runs(0, destination) for destination in range(1, last))
+        return far and not any(self._runs(0, destination) for destination in range(1, last))
 
     def end_reached_from_nowhere(self) -> bool:
-        """Items lie between the anchors, the leg table knows the End too far from any road and no arc reaches it
-        from any of them."""
+        """The leg table knows the End too far from any road and no arc reaches it from any item between the anchors
+        (with none between, the far End alone)."""
         last = len(self._nodes) - 1
         far = self._legs.off_road_m(reached_at(self._nodes[last])) is not None
-        return last > 1 and far and not any(self._runs(origin, last) for origin in range(1, last))
+        return far and not any(self._runs(origin, last) for origin in range(1, last))
 
     def _runs(self, origin: int, destination: int) -> bool:
         return _arc_of(self._nodes[origin], self._nodes[destination], self._legs) != "forbidden"
