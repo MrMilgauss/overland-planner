@@ -33,7 +33,9 @@ re-derives the claim from the leg table first; a claim it does not confirm store
 Slice 06b: the leg table is read at the trip's own off-road speed (model, assembler and guard alike, D456). A Start the
 ladder found too far from any road is the one named (D464 (4), D473), and so is a one-way trip's End (D482); each item
 named whose arrival point is too far carries that distance (`off_road_m`), and the report the link limit the run used
-(`bridge_m`, D459) and how far it looked for a road (`search_m`, D482).
+(`bridge_m`, D459) and how far it looked for a road (`search_m`, D482). An item named whose nearest legal road lies
+beyond the link limit carries that legal distance even when a road with access ignored was nearer and the ladder still
+found no road (0 with no legal road within the search; D487, from the job's places already located, nothing asked).
 
 Each stage notes its whole milliseconds, truncated, by the `Clock` port's monotonic time, as it ends (`stage_ms`,
 ADR-015 DV-2, K5): `snapshot`, `matrix` (the road legs), `reach_model` (the model, its fingerprint and the memo lookup),
@@ -105,7 +107,7 @@ from overland_planner.application.ports.tour_solver import (
     TourOutcome,
     TourSolver,
 )
-from overland_planner.application.routing.facade import LegResolver, LegsFound, RoadMapKey
+from overland_planner.application.routing.facade import LegResolver, LegsFound, PointClassifier, RoadMapKey
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.item import TrackItem
 from overland_planner.domain.catalog.project import Objective
@@ -211,7 +213,7 @@ class PlanRequestJob:
         progress.enter("computing_legs")
         with stages.timing("matrix"):
             project = replace(project, road_map=self.legs.identity())  # read once: a probe may change it mid-job
-            legs, second_pass_pairs, found = self._resolve_legs(project, progress)
+            legs, second_pass_pairs, found, located = self._resolve_legs(project, progress)
             legs = legs.at_speed(project.snapshot.offroad_speed)  # straight parts at the trip's own speed (D456)
             project = replace(project, legs_found=found)
         with stages.timing("reach_model"):
@@ -226,7 +228,7 @@ class PlanRequestJob:
                 project, reused = self._recall(project, model)
         progress.note(second_pass_pairs=second_pass_pairs if second_pass_pairs or not cut_off else None)
         if cut_off:
-            return self._end_unreachable(project, legs, cut_off, progress, stages)
+            return self._end_unreachable(project, legs, cut_off, progress, stages, located)
         if reused is not None:
             progress.note(memo_hit=True)
             outcome: TourOutcome = reused
@@ -245,9 +247,11 @@ class PlanRequestJob:
         cut_off: tuple[str, ...],
         progress: PlanJobProgress,
         stages: _Stages,
+        located: PointClassifier,
     ) -> StoredRun:
         """The run fails before the memo and the solver slot, naming each item the arcs cut off in words, once the
-        guard has re-derived the claim from the leg table (ADR-009 Amendment 1)."""
+        guard has re-derived the claim from the leg table (ADR-009 Amendment 1); `located`, the job's places located,
+        names how far an item's legal road lies when the ladder found none (D487)."""
         progress.enter("finalising")
         names = tuple(project.snapshot.item(item_id).name for item_id in cut_off)
         limits = self.legs.classifier().limits
@@ -260,7 +264,7 @@ class PlanRequestJob:
                     failure_reason=UNREACHABLE,
                     report_items=names,
                     unreachable_ids=cut_off,
-                    off_road_m=_off_road_m(project.snapshot, legs, cut_off),
+                    off_road_m=_off_road_m(project.snapshot, legs, cut_off, located),
                     bridge_m=limits.link_max_m,
                     search_m=limits.search_m,
                 )
@@ -337,12 +341,15 @@ class PlanRequestJob:
             stamp = uow.project_snapshots.stamp(project_id)
             return _PlannedProject(project_id, snapshot, stamp, ignore_memo, work_started_s)
 
-    def _resolve_legs(self, project: _PlannedProject, progress: PlanJobProgress) -> tuple[LegTable, int, LegsFound]:
+    def _resolve_legs(
+        self, project: _PlannedProject, progress: PlanJobProgress
+    ) -> tuple[LegTable, int, LegsFound, PointClassifier]:
         """The legs found so far are noted as they arrive, the cached ones before any road-map call (06-09). The second
         pass asks the retrace pairs once the first has come back (ADR-017 section 2); its pairs join the job's total
         and its counts the first pass's, so that `new + cached = total` at the end. Each pass names the other's pairs
         (`alongside`; for the first, every pair a second pass may ask), so that no stored answer of one raw point is
-        served to another point of the job. Answers the legs, the second pass's pairs and both passes' counts."""
+        served to another point of the job. Answers the legs, the second pass's pairs, both passes' counts and the job's
+        places located."""
         builder = SolverModelBuilder(project.snapshot)
         pairs = builder.required_pairs()
         first_found = LegsFound(0, 0, 0)
@@ -393,7 +400,7 @@ class PlanRequestJob:
             profile=project.profile,
             retried=retries.heard,
         )
-        return legs, len(second), found
+        return legs, len(second), found, classifier
 
     def _recall(self, project: _PlannedProject, model: TourModel) -> tuple[_PlannedProject, TourFound | None]:
         """The project with its fingerprint and memo source, and the reused tour, `None` when the solver is asked. The
@@ -546,14 +553,19 @@ def _considered(snapshot: ProjectSnapshot, finding: _Finding) -> PlanReport:
     return considering.failed(words, finding.unreachable_ids, finding.off_road_m, finding.bridge_m, finding.search_m)
 
 
-def _off_road_m(snapshot: ProjectSnapshot, legs: LegTable, cut_off: Sequence[str]) -> dict[str, int]:
+def _off_road_m(
+    snapshot: ProjectSnapshot, legs: LegTable, cut_off: Sequence[str], located: PointClassifier
+) -> dict[str, int]:
     """How far from any road the arrival point of each item cut off lies (a place, or a trail's start; the Start where
-    it is left), for those the ladder found too far (D459, D473)."""
+    it is left), for those the ladder found too far (D459, D473), else for those whose nearest legal road lies beyond
+    the link limit though a road with access ignored was nearer (D487)."""
     far: dict[str, int] = {}
     for item_id in cut_off:
         item = snapshot.item(item_id)
         point = left_at(item) if item_id == snapshot.start_item_id else reached_at(item)
         metres = legs.off_road_m(point)
+        if metres is None:
+            metres = located.legal_off_road_m(point)
         if metres is not None:
             far[item_id] = metres
     return far

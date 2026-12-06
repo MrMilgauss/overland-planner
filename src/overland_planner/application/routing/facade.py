@@ -7,6 +7,7 @@ from overland_planner.application.routing.known_roads_service import (
     TripRoads,
 )
 from overland_planner.application.routing.leg_resolver import LegResolver, LegsFound
+from overland_planner.application.routing.point_classifier import PointClassifier
 from overland_planner.application.routing.process_leg_store import ProcessLegStore
 from overland_planner.application.routing.shape_store import ShapeStore
 from overland_planner.domain.routing.leg_key import RoadMapKey
@@ -17,6 +18,7 @@ __all__ = [
     "LegResolver",
     "LegsFound",
     "PlanJobActiveError",
+    "PointClassifier",
     "ProcessLegStore",
     "RoadMapKey",
     "ShapeStore",

@@ -7,7 +7,10 @@ place is located once per job however many pairs or passes name it. It is never 
 
 Once a pair's ends are located it also says what the ladder sends for that pair (ADR-016 section 2): a far end's no
 road (`far_no_road`), the legal road points of a pair with an end near rather than on the road (`legal_points`), and
-the points of the question with access ignored by the sending rule (`permissive_points`, D456).
+the points of the question with access ignored by the sending rule (`permissive_points`, D456). Once a job's run
+fails unreachable, it says how far an item's nearest legal road lies when beyond the link limit (`legal_off_road_m`,
+D487), from the snaps it already located: a place on a footpath far from any road open to traffic is named with that
+distance, though the ladder sent it on the footpath.
 """
 
 from __future__ import annotations
@@ -68,6 +71,17 @@ class PointClassifier:
 
         far = FarNoRoad(off_road_m(pair[0]), off_road_m(pair[1]))
         return replace(far, search_m=self.limits.search_m) if far.beyond_the_search else far
+
+    def legal_off_road_m(self, point: Coordinate) -> int | None:
+        """How far the place's nearest legal road lies when beyond the link limit, whatever its permissive snap (D487;
+        `BEYOND_THE_SEARCH` with no legal road within the search); none within the limit or when not located."""
+        nearest = self._nearest.get(point)
+        if nearest is None:
+            return None
+        if nearest.legal is None:
+            return BEYOND_THE_SEARCH
+        distance = nearest.legal.distance_m
+        return distance if self.limits.class_of(distance) == "far" else None
 
     def legal_points(self, pair: RoadPair) -> tuple[Snap, Snap] | None:
         """U2 legal: both ends with a legal road point within their class distance, one more than `confirmed_snap_m`
