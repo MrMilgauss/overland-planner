@@ -10,7 +10,8 @@ road (`far_no_road`), the legal road points of a pair with an end near rather th
 the points of the question with access ignored by the sending rule (`permissive_points`, D456). Once a job's run
 fails unreachable, it says how far an item's nearest legal road lies when beyond the link limit (`legal_off_road_m`,
 D487), from the snaps it already located: a place on a footpath far from any road open to traffic is named with that
-distance, though the ladder sent it on the footpath.
+distance, though the ladder sent it on the footpath. A failed run whose pairs were all remembered located nothing, so
+the job locates the items still without a distance once, legally, in one batch (`locate_legal`, D488).
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ class PointClassifier:
         self._provider = provider
         self.limits = limits
         self._nearest: dict[Coordinate, NearestRoad] = {}
+        self._legal_only: dict[Coordinate, Snap | None] = {}
 
     @property
     def located(self) -> int:
@@ -44,6 +46,15 @@ class PointClassifier:
         permissive = self._provider.locate(unknown, "permissive", observer)
         for point, legal_snap, permissive_snap in zip(unknown, legal, permissive, strict=True):
             self._nearest[point] = NearestRoad(legal_snap, permissive_snap)
+
+    def locate_legal(self, points: Iterable[Coordinate], observer: RoutingObserver | None = None) -> None:
+        """Locates legally, in one batch, the points not located yet in this job, for `legal_off_road_m` only (D488):
+        the ladder's classes are not told, as no permissive road was asked."""
+        unknown = [p for p in dict.fromkeys(points) if p not in self._nearest and p not in self._legal_only]
+        if not unknown:
+            return
+        legal = self._provider.locate(unknown, "legal", observer)
+        self._legal_only.update(zip(unknown, legal, strict=True))
 
     def nearest(self, point: Coordinate) -> NearestRoad:
         return self._nearest[point]
@@ -76,11 +87,15 @@ class PointClassifier:
         """How far the place's nearest legal road lies when beyond the link limit, whatever its permissive snap (D487;
         `BEYOND_THE_SEARCH` with no legal road within the search); none within the limit or when not located."""
         nearest = self._nearest.get(point)
-        if nearest is None:
+        if nearest is not None:
+            legal = nearest.legal
+        elif point in self._legal_only:
+            legal = self._legal_only[point]
+        else:
             return None
-        if nearest.legal is None:
+        if legal is None:
             return BEYOND_THE_SEARCH
-        distance = nearest.legal.distance_m
+        distance = legal.distance_m
         return distance if self.limits.class_of(distance) == "far" else None
 
     def legal_points(self, pair: RoadPair) -> tuple[Snap, Snap] | None:

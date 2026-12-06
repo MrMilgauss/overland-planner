@@ -35,7 +35,10 @@ ladder found too far from any road is the one named (D464 (4), D473), and so is 
 named whose arrival point is too far carries that distance (`off_road_m`), and the report the link limit the run used
 (`bridge_m`, D459) and how far it looked for a road (`search_m`, D482). An item named whose nearest legal road lies
 beyond the link limit carries that legal distance even when a road with access ignored was nearer and the ladder still
-found no road (0 with no legal road within the search; D487, from the job's places already located, nothing asked).
+found no road (0 with no legal road within the search; D487, from the job's places already located). A run served
+from remembered pairs located nothing: the items still without a distance are located once, legally, in one batch
+(D488); a road-map error there is logged (`plan.unreachable.locate_failed`) and leaves them without a distance, the
+failure as it was. Only an unreachable failure may ask this: a plan that succeeds locates nothing more.
 
 Each stage notes its whole milliseconds, truncated, by the `Clock` port's monotonic time, as it ends (`stage_ms`,
 ADR-015 DV-2, K5): `snapshot`, `matrix` (the road legs), `reach_model` (the model, its fingerprint and the memo lookup),
@@ -97,6 +100,7 @@ from overland_planner.application.ports.event_log import EventLog
 from overland_planner.application.ports.file_store import CanonicalPointsMissing, FileStore
 from overland_planner.application.ports.plan_run_repository import NewPlanRun, PlanningUnitOfWork
 from overland_planner.application.ports.project_snapshot_reader import ProjectStamp
+from overland_planner.application.ports.routing_provider import RoutingProviderError
 from overland_planner.application.ports.tour_solver import (
     NEVER_STOPPED,
     Incumbent,
@@ -264,12 +268,36 @@ class PlanRequestJob:
                     failure_reason=UNREACHABLE,
                     report_items=names,
                     unreachable_ids=cut_off,
-                    off_road_m=_off_road_m(project.snapshot, legs, cut_off, located),
+                    off_road_m=self._off_road_m(project, legs, cut_off, located),
                     bridge_m=limits.link_max_m,
                     search_m=limits.search_m,
                 )
                 stored = self._store(project, finding)
         return _ended(progress, stored)
+
+    def _off_road_m(
+        self, project: _PlannedProject, legs: LegTable, cut_off: Sequence[str], located: PointClassifier
+    ) -> dict[str, int]:
+        """How far from any road the arrival point of each item cut off lies, for those the ladder found too far (D459,
+        D473), else for those whose nearest legal road lies beyond the link limit though a road with access ignored was
+        nearer (D487); the points neither names are located legally once, in one batch (D488)."""
+        points = _arrival_points(project.snapshot, cut_off)
+        unnamed = [point for point in points.values() if legs.off_road_m(point) is None]
+        if unnamed:
+            try:
+                located.locate_legal(unnamed)
+            except RoutingProviderError as error:
+                self.event_log.warning(
+                    "plan.unreachable.locate_failed", project_id=project.id, points=len(unnamed), error=str(error)
+                )
+        far: dict[str, int] = {}
+        for item_id, point in points.items():
+            metres = legs.off_road_m(point)
+            if metres is None:
+                metres = located.legal_off_road_m(point)
+            if metres is not None:
+                far[item_id] = metres
+        return far
 
     def _finish(
         self,
@@ -553,22 +581,14 @@ def _considered(snapshot: ProjectSnapshot, finding: _Finding) -> PlanReport:
     return considering.failed(words, finding.unreachable_ids, finding.off_road_m, finding.bridge_m, finding.search_m)
 
 
-def _off_road_m(
-    snapshot: ProjectSnapshot, legs: LegTable, cut_off: Sequence[str], located: PointClassifier
-) -> dict[str, int]:
-    """How far from any road the arrival point of each item cut off lies (a place, or a trail's start; the Start where
-    it is left), for those the ladder found too far (D459, D473), else for those whose nearest legal road lies beyond
-    the link limit though a road with access ignored was nearer (D487)."""
-    far: dict[str, int] = {}
-    for item_id in cut_off:
-        item = snapshot.item(item_id)
-        point = left_at(item) if item_id == snapshot.start_item_id else reached_at(item)
-        metres = legs.off_road_m(point)
-        if metres is None:
-            metres = located.legal_off_road_m(point)
-        if metres is not None:
-            far[item_id] = metres
-    return far
+def _arrival_points(snapshot: ProjectSnapshot, cut_off: Sequence[str]) -> dict[str, Coordinate]:
+    """The arrival point of each item cut off: a place, or a trail's start; the Start where it is left."""
+    return {
+        item_id: left_at(snapshot.item(item_id))
+        if item_id == snapshot.start_item_id
+        else reached_at(snapshot.item(item_id))
+        for item_id in cut_off
+    }
 
 
 def _ended(progress: PlanJobProgress, stored: StoredRun) -> StoredRun:
