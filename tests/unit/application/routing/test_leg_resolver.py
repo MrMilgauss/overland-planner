@@ -45,7 +45,7 @@ from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.item import PoiItem, TrackItem
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
 from overland_planner.domain.planning.solver_model_builder import SolverModelBuilder
-from overland_planner.domain.routing.compromise import Compromise, RoadLimits
+from overland_planner.domain.routing.compromise import NEAREST_ROAD_SEARCH_M, Compromise, RoadLimits
 from overland_planner.domain.routing.leg_key import LegKey
 from overland_planner.domain.routing.road_leg import LegTable, OffNetwork, RoadMeasure, RoadPair
 from tests.common.catalog_fakes import InMemoryFileStore, RecordingEventLog
@@ -458,7 +458,7 @@ LADDER_ROWS = {
         {"points": {LAKE: (None, None)}},
         LAKE,
         None,
-        FarNoRoad(None, BEYOND_THE_SEARCH),
+        FarNoRoad(None, BEYOND_THE_SEARCH, search_m=NEAREST_ROAD_SEARCH_M),  # the search it was found with
         0,
     ),
     "U2 legal: near a road open to traffic": (

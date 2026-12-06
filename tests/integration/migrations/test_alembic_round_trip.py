@@ -801,8 +801,8 @@ _LEG_COLUMNS_OF_0013 = (
 )
 _INSERT_LEG_0013 = f"INSERT INTO leg_cache ({_LEG_COLUMNS_OF_0013}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"  # noqa: S608
 _INSERT_LEG_0014 = (
-    f"INSERT INTO leg_cache ({_LEG_COLUMNS_OF_0013}, from_off_road_m, to_off_road_m) "  # noqa: S608 - fixed names
-    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    f"INSERT INTO leg_cache ({_LEG_COLUMNS_OF_0013}, from_off_road_m, to_off_road_m, search_m) "  # noqa: S608
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
 )
 _ROAD_MAP_KEY = ("valhalla-3.9.1", "4x4.v1")
 _CONFIRMED_ROAD = (*_ROAD_MAP_KEY, 4507020, 768690, 4489915, 664328, 0, 98000, 5400, "confirmed", None, "2026-11-29")
@@ -813,10 +813,13 @@ _LEGAL_ONLY_NO_ROADS = [
     (*_ROAD_MAP_KEY, 4550000, 600000, 4507020, 768690, 1, None, None, None, None, "2026-11-29"),
 ]
 _COMPROMISE_ROAD = (*_ROAD_MAP_KEY, 4507020, 768690, 4510000, 770000, 0, 41000, 3100, "unconfirmed",
-                    "closed_road+off_road_link", "2026-12-05", None, 640)  # fmt: skip
-_FAR_NO_ROAD = (*_ROAD_MAP_KEY, 4510000, 770000, 4550000, 600000, 1, None, None, None, None, "2026-12-05", 2400, None)
+                    "closed_road+off_road_link", "2026-12-05", None, 640, None)  # fmt: skip
+_FAR_NO_ROAD = (*_ROAD_MAP_KEY, 4510000, 770000, 4550000, 600000, 1, None, None, None, None, "2026-12-05", 2400, None,
+                None)  # fmt: skip
+_BEYOND_THE_SEARCH_NO_ROAD = (*_ROAD_MAP_KEY, 4510000, 770000, 4560000, 610000, 1, None, None, None, None,
+                              "2026-12-05", None, 0, 10000)  # fmt: skip
 _NO_ROAD_AT_ANY_LEVEL = (*_ROAD_MAP_KEY, 4550000, 600000, 4510000, 770000, 1, None, None, None, None, "2026-12-05",
-                         None, None)  # fmt: skip
+                         None, None, None)  # fmt: skip
 
 
 def _legs(file: Path) -> list[tuple[Any, ...]]:
@@ -850,7 +853,7 @@ def test_0014_forgets_every_legal_only_no_road_keeps_every_road_and_its_downgrad
 
     command.upgrade(config, "0014")
     assert (_schema(file), _revision(file)) == (
-        {**schema_of_0013, "leg_cache": schema_of_0013["leg_cache"] | {"from_off_road_m", "to_off_road_m"}},
+        {**schema_of_0013, "leg_cache": schema_of_0013["leg_cache"] | {"from_off_road_m", "to_off_road_m", "search_m"}},
         ["0014"],
     )
     assert _legs(file) == sorted([_CONFIRMED_ROAD, _SCRIPTED_UNCONFIRMED_ROAD], key=lambda row: row[2:6]), (
@@ -858,15 +861,17 @@ def test_0014_forgets_every_legal_only_no_road_keeps_every_road_and_its_downgrad
     )
     assert (_usage(file), (_trip(file), _plan_runs(file))) == (usage, trip), "usage rows, trips and runs stay"
     with sqlite3.connect(file) as connection:
-        off_road = connection.execute("SELECT from_off_road_m, to_off_road_m FROM leg_cache").fetchall()
-        assert off_road == [(None, None)] * 2, "a road stored before 0014 has no link"
-        connection.executemany(_INSERT_LEG_0014, [_COMPROMISE_ROAD, _FAR_NO_ROAD, _NO_ROAD_AT_ANY_LEVEL])
+        off_road = connection.execute("SELECT from_off_road_m, to_off_road_m, search_m FROM leg_cache").fetchall()
+        assert off_road == [(None, None, None)] * 2, "a road stored before 0014 has no link and no search"
+        connection.executemany(
+            _INSERT_LEG_0014, [_COMPROMISE_ROAD, _FAR_NO_ROAD, _BEYOND_THE_SEARCH_NO_ROAD, _NO_ROAD_AT_ANY_LEVEL]
+        )
     connection.close()
 
     downgrade(config, data_dir, monkeypatch, "0013")
     assert (_schema(file), _revision(file)) == (schema_of_0013, ["0013"])
-    assert _legs(file) == sorted([_CONFIRMED_ROAD, _NO_ROAD_AT_ANY_LEVEL[:-2]], key=lambda row: row[2:6]), (
-        "the unconfirmed roads and the far no road are deleted, nothing else"
+    assert _legs(file) == sorted([_CONFIRMED_ROAD, _NO_ROAD_AT_ANY_LEVEL[:-3]], key=lambda row: row[2:6]), (
+        "the unconfirmed roads and the far no roads are deleted, nothing else"
     )
     assert (_usage(file), (_trip(file), _plan_runs(file))) == (usage, trip)
 

@@ -63,8 +63,11 @@ way it came is one too. Each such stop carries a short tag ("closed road", "1.2 
 "N roads to check on the ground", the map draws them orange dotted with "!", and the GPX file names each one with its
 sentence. The straight part counts in the km and, at the trip's off-road speed, in the time. A place farther than
 1.5 km from any road fails the plan with how far it is ("Lago Nero is 2.1 km from the nearest road. The planner can
-bridge up to 1.5 km. Move it closer to a road, or exclude it."). Operator note: after changing `CONFIRMED_SNAP_M`,
-press **Forget all** on the Road map screen, as the remembered roads do not notice the change. After the update to this
+bridge up to 1.5 km. Move it closer to a road, or exclude it."). Operator note: the remembered roads follow two limits
+on their own: after changing `OFFNETWORK_LINK_MAX_M` (the longest straight part) a road or a far place that no longer
+fits it is looked at again, and after raising `NEAREST_ROAD_SEARCH_M` (how far the planner looks for a place's nearest
+road) a place found with no road within the old search is looked at again. After changing `CONFIRMED_SNAP_M`, press
+**Forget all** on the Road map screen, as the remembered roads do not notice that change. After the update to this
 slice the planner forgets, once, the pairs where it had found no road open to traffic: the first plan of each trip asks
 those again; every road it found stays remembered.
 

@@ -13,7 +13,7 @@ from pathlib import Path
 from overland_planner.application.ports.host import MountTableUnreadableError
 from overland_planner.application.ports.leg_store import RoadsRemembered, StoredAnswer, agrees_with
 from overland_planner.application.ports.probe import ProbeResult
-from overland_planner.domain.routing.compromise import OFFNETWORK_LINK_MAX_M
+from overland_planner.domain.routing.compromise import NEAREST_ROAD_SEARCH_M, OFFNETWORK_LINK_MAX_M
 from overland_planner.domain.routing.leg_key import LegKey, RoadMapKey
 
 
@@ -80,14 +80,20 @@ class InMemoryLegStore:
     store's life. A key absent from `known` is unknown, a key present with `None` is a road the map said does not exist.
     `keeps` lists every batch handed to `keep`, `usage` every (project_id, road_map, key) handed to `used`, `clears`
     every forget done (project_id or None, roads forgotten). `forget` asks `refuse` under the store's lock, as the SQL
-    store asks it under the writer lock. `known` serves a row only while it agrees with `link_max_m` (D458); two fakes
-    handed the same `rows` share them, as two planners share one database. Safe across the jobs' threads."""
+    store asks it under the writer lock. `known` serves a row only while it agrees with `link_max_m` and `search_m`
+    (D458, D480); two fakes handed the same `rows` share them, as two planners share one database. Safe across the
+    jobs' threads."""
 
     def __init__(
-        self, *, link_max_m: int = OFFNETWORK_LINK_MAX_M, rows: dict[LegKey, StoredAnswer] | None = None
+        self,
+        *,
+        link_max_m: int = OFFNETWORK_LINK_MAX_M,
+        search_m: int = NEAREST_ROAD_SEARCH_M,
+        rows: dict[LegKey, StoredAnswer] | None = None,
     ) -> None:
         self._rows: dict[LegKey, StoredAnswer] = {} if rows is None else rows
         self._link_max_m = link_max_m
+        self._search_m = search_m
         self._lock = threading.Lock()
         self.keeps: list[dict[LegKey, StoredAnswer]] = []
         self.usage: set[tuple[str, RoadMapKey, LegKey]] = set()
@@ -96,7 +102,7 @@ class InMemoryLegStore:
     def known(self, road_map: RoadMapKey, keys: Collection[LegKey]) -> Mapping[LegKey, StoredAnswer]:
         with self._lock:
             stored = {key: self._rows[key] for key in keys if key in self._rows and key.road_map == road_map}
-        return {key: answer for key, answer in stored.items() if agrees_with(answer, self._link_max_m)}
+        return {key: answer for key, answer in stored.items() if agrees_with(answer, self._link_max_m, self._search_m)}
 
     def keep(self, road_map: RoadMapKey, kept: Mapping[LegKey, StoredAnswer]) -> None:
         with self._lock:

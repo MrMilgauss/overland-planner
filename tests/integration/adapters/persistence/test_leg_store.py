@@ -63,6 +63,9 @@ test_a_compromise_road_and_a_far_no_road_with_its_distances_are_kept_and_read_ba
 test_a_stored_answer_is_served_only_while_it_agrees_with_the_link_limit = (
     contract.test_a_stored_answer_is_served_only_while_it_agrees_with_the_link_limit
 )
+test_a_place_beyond_the_search_is_looked_at_again_once_the_search_is_raised = (
+    contract.test_a_place_beyond_the_search_is_looked_at_again_once_the_search_is_raised
+)
 
 
 @pytest.fixture
@@ -98,10 +101,11 @@ def new_store(database: SqliteDatabase) -> Callable[[], LegStore]:
 
 
 @pytest.fixture
-def store_at_a_limit(database: SqliteDatabase) -> Callable[[int], LegStore]:
-    """SQL stores at the link limit given, on one database, as a planner restarted with another limit."""
-    return lambda link_max_m: SqlAlchemyLegStore(
-        database, event_log=RecordingEventLog(), clock=FakeClock(), link_max_m=link_max_m
+def store_at_a_limit(database: SqliteDatabase) -> contract.StoreAtLimits:
+    """SQL stores at the link limit and nearest-road search given, on one database, as a planner restarted with
+    other limits."""
+    return lambda link_max_m, search_m: SqlAlchemyLegStore(
+        database, event_log=RecordingEventLog(), clock=FakeClock(), link_max_m=link_max_m, search_m=search_m
     )
 
 

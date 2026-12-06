@@ -13,6 +13,7 @@ the points of the question with access ignored by the sending rule (`permissive_
 from __future__ import annotations
 
 from collections.abc import Iterable
+from dataclasses import replace
 
 from overland_planner.application.ports.leg_store import BEYOND_THE_SEARCH, FarNoRoad
 from overland_planner.application.ports.routing_provider import RoutingObserver, RoutingProvider
@@ -57,7 +58,7 @@ class PointClassifier:
 
     def far_no_road(self, pair: RoadPair) -> FarNoRoad:
         """A pair with a far end: no road, with each far end's distance from the nearest road (D459; beyond the
-        search, D480)."""
+        search, D480, with the search it was found with)."""
 
         def off_road_m(end: Coordinate) -> int | None:
             if not self.is_far(end):
@@ -65,7 +66,8 @@ class PointClassifier:
             distance = self.nearest(end).distance_m
             return BEYOND_THE_SEARCH if distance is None else distance
 
-        return FarNoRoad(off_road_m(pair[0]), off_road_m(pair[1]))
+        far = FarNoRoad(off_road_m(pair[0]), off_road_m(pair[1]))
+        return replace(far, search_m=self.limits.search_m) if far.beyond_the_search else far
 
     def legal_points(self, pair: RoadPair) -> tuple[Snap, Snap] | None:
         """U2 legal: both ends with a legal road point within their class distance, one more than `confirmed_snap_m`

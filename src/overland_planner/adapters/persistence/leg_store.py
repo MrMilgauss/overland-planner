@@ -6,8 +6,10 @@ UPDATE`) under the database's single writer lock, so two jobs keeping one key ne
 IGNORE`. The resolver calls `keep` after the road map answered, so the lock is never held while it is asked.
 
 Slice 06b (D458): a compromise road keeps its code in `reason` and its links in `from_off_road_m`/`to_off_road_m`; a
-far no road keeps the far ends' distances in the same columns. `known` serves a row only while it agrees with the
-store's link limit (`link_max_m`, the setting `OFFNETWORK_LINK_MAX_M`): any other row reads unknown and is asked again.
+far no road keeps the far ends' distances in the same columns, and with an end beyond the search the search it was found
+with in `search_m` (D480). `known` serves a row only while it agrees with the store's link limit (`link_max_m`, the
+setting `OFFNETWORK_LINK_MAX_M`) and search (`search_m`, `NEAREST_ROAD_SEARCH_M`): any other row reads unknown and is
+asked again.
 
 A failing database never ends a job: a failed read logs `leg_cache.read_failed` and answers every key unknown (the
 road map is asked: slower, never wrong); a failed write logs `leg_cache.write_failed` and the job goes on with the
@@ -44,13 +46,28 @@ from overland_planner.application.ports.clock import Clock
 from overland_planner.application.ports.event_log import EventLog
 from overland_planner.application.ports.leg_store import FarNoRoad, RoadsRemembered, StoredAnswer, agrees_with
 from overland_planner.application.ports.probe import ProbeCheck, ProbeResult, first_failure
-from overland_planner.domain.routing.compromise import CLOSED_ROAD, OFF_ROAD_LINK, OFFNETWORK_LINK_MAX_M, Compromise
+from overland_planner.domain.routing.compromise import (
+    CLOSED_ROAD,
+    NEAREST_ROAD_SEARCH_M,
+    OFF_ROAD_LINK,
+    OFFNETWORK_LINK_MAX_M,
+    Compromise,
+)
 from overland_planner.domain.routing.leg_key import LegKey, RoadMapKey
 from overland_planner.domain.routing.road_leg import RoadMeasure
 
 READ_CHUNK = 500  # keys per SELECT: six variables each, well under SQLite's limit
 _KEY_COLUMNS = ("provider_id", "profile", *LEG_KEY_E5_COLUMNS)
-_MEASURE_COLUMNS = ("no_road", "distance_m", "duration_s", "level", "reason", "from_off_road_m", "to_off_road_m")
+_MEASURE_COLUMNS = (
+    "no_road",
+    "distance_m",
+    "duration_s",
+    "level",
+    "reason",
+    "from_off_road_m",
+    "to_off_road_m",
+    "search_m",
+)
 _COMPROMISE_CODES = frozenset({CLOSED_ROAD, OFF_ROAD_LINK})
 _PROBE_KEY = LegKey("__probe__", "__probe__", 0, 0, 0, 0)
 _PROBE_COMPROMISE = Compromise(closed_road=True, link_from_m=301, link_to_m=402)
@@ -78,9 +95,13 @@ def _measure_columns(answer: StoredAnswer) -> dict[str, object]:
         "reason": None,
     }
     if answer is None:
-        return no_road | {"from_off_road_m": None, "to_off_road_m": None}
+        return no_road | {"from_off_road_m": None, "to_off_road_m": None, "search_m": None}
     if isinstance(answer, FarNoRoad):
-        return no_road | {"from_off_road_m": answer.from_off_road_m, "to_off_road_m": answer.to_off_road_m}
+        return no_road | {
+            "from_off_road_m": answer.from_off_road_m,
+            "to_off_road_m": answer.to_off_road_m,
+            "search_m": answer.search_m,
+        }
     links = (0, 0) if answer.compromise is None else (answer.compromise.link_from_m, answer.compromise.link_to_m)
     return {
         "no_road": False,
@@ -90,13 +111,14 @@ def _measure_columns(answer: StoredAnswer) -> dict[str, object]:
         "reason": answer.reason,
         "from_off_road_m": links[0] or None,
         "to_off_road_m": links[1] or None,
+        "search_m": None,
     }
 
 
 def _answer_of(row: Row[Any]) -> StoredAnswer:
     if row.no_road:
         far = row.from_off_road_m is not None or row.to_off_road_m is not None
-        return FarNoRoad(row.from_off_road_m, row.to_off_road_m) if far else None
+        return FarNoRoad(row.from_off_road_m, row.to_off_road_m, row.search_m) if far else None
     return RoadMeasure(row.distance_m, row.duration_s, row.level, row.reason, _compromise_of(row))
 
 
@@ -116,16 +138,19 @@ class SqlAlchemyLegStore:
         event_log: EventLog,
         clock: Clock,
         link_max_m: int = OFFNETWORK_LINK_MAX_M,
+        search_m: int = NEAREST_ROAD_SEARCH_M,
     ) -> None:
         self._database = database
         self._link_max_m = link_max_m
+        self._search_m = search_m
         self._event_log = event_log
         self._clock = clock
 
     def known(self, road_map: RoadMapKey, keys: Collection[LegKey]) -> Mapping[LegKey, StoredAnswer]:
         wanted = [key for key in keys if key.road_map == road_map]
         try:
-            return {key: answer for key, answer in self._read(wanted) if agrees_with(answer, self._link_max_m)}
+            read = self._read(wanted)
+            return {key: answer for key, answer in read if agrees_with(answer, self._link_max_m, self._search_m)}
         except SQLAlchemyError as error:
             self._event_log.warning("leg_cache.read_failed", keys=len(wanted), error_class=type(error).__name__)
             return {}

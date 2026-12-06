@@ -4,8 +4,9 @@
 at any level, a `FarNoRoad` one with no road because an end lies too far from any road (with how far). `keep` is one
 batch write of the answers, a measure (with its compromise, slice 06b), no road or far no road; a raw `OffNetwork`
 cell is never handed to it, it only sends the pair down the ladder (D245, D458). A stored answer is served only while
-it agrees with the store's link limit (`OFFNETWORK_LINK_MAX_M`): a road with a link above it, or a far no road whose
-far ends all lie within it, is answered unknown, so it is asked again (D458). `used` records that a trip used those
+it agrees with the store's link limit (`OFFNETWORK_LINK_MAX_M`) and nearest-road search (`NEAREST_ROAD_SEARCH_M`): a
+road with a link above the limit, a far no road whose far ends all lie within it, or one with an end beyond a search
+smaller than today's, is answered unknown, so it is asked again (D458, D480). `used` records that a trip used those
 roads, for the counts and the forgetting (D351).
 
 `KnownRoadsLedger` is the store's other face, for Marco (D351, D352, D369): `remembered` counts every stored road of
@@ -32,10 +33,12 @@ BEYOND_THE_SEARCH = 0  # a far end with no road found within NEAREST_ROAD_SEARCH
 class FarNoRoad:
     """No road at any level because an end lies beyond the link limit: how far each far end is from the nearest road,
     in metres (`None` for an end that is not far; `BEYOND_THE_SEARCH` for a far end with no road found within the
-    search, never an invented number, D480)."""
+    search, never an invented number, D480), and for such an end the nearest-road search it was found with
+    (`search_m`)."""
 
     from_off_road_m: int | None = None
     to_off_road_m: int | None = None
+    search_m: int | None = None
 
     def __post_init__(self) -> None:
         distances = (self.from_off_road_m, self.to_off_road_m)
@@ -56,11 +59,14 @@ class FarNoRoad:
 StoredAnswer = RoadMeasure | FarNoRoad | None
 
 
-def agrees_with(answer: StoredAnswer, link_max_m: int) -> bool:
-    """Whether a stored answer still holds under the link limit `link_max_m` (D458): a road whose links are all within
-    it, a far no road with an end beyond it (or beyond the search), or a no road at any level."""
+def agrees_with(answer: StoredAnswer, link_max_m: int, search_m: int) -> bool:
+    """Whether a stored answer still holds under the link limit `link_max_m` and the nearest-road search `search_m`
+    (D458, D480): a road whose links are all within the limit, a far no road with an end beyond the limit, or beyond a
+    search at least as large as `search_m` (a larger search may find a road), or a no road at any level."""
     if isinstance(answer, FarNoRoad):
-        return answer.beyond_the_search or answer.farthest_m > link_max_m
+        if answer.beyond_the_search:
+            return answer.search_m is not None and search_m <= answer.search_m
+        return answer.farthest_m > link_max_m
     if answer is None or answer.compromise is None:
         return True
     return max(answer.compromise.link_from_m, answer.compromise.link_to_m) <= link_max_m

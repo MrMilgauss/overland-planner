@@ -206,6 +206,9 @@ leg_cache = Table(
     # is on a far no-road row; NULL otherwise.
     Column("from_off_road_m", Integer, nullable=True),
     Column("to_off_road_m", Integer, nullable=True),
+    # On a far no-road row with an end beyond the search, the nearest-road search it was found with (D480; 0014):
+    # served only while the search is no larger. NULL otherwise.
+    Column("search_m", Integer, nullable=True),
 )
 
 # The trips that used a road (D351; 0011), cascade on trip delete; no foreign key to `leg_cache` (a usage row may

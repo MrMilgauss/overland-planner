@@ -1,7 +1,9 @@
 """leg cache compromise
 
 Slice 06b (D458): `leg_cache` gains `from_off_road_m` and `to_off_road_m` (integer, nullable): an end's distance to the
-nearest road when above 250 m; on a road row the straight link at that end, on a no-road row how far that end is.
+nearest road when above 250 m; on a road row the straight link at that end, on a no-road row how far that end is. It
+also gains `search_m` (integer, nullable): on a no-road row with an end beyond the nearest-road search, the search it
+was found with (D480), so a larger search looks again.
 `reason` holds the compromise code. Every stored no-road row was found with legal costing only, an unfinished answer
 under 06b's ladder, so the upgrade deletes them all: each such pair is asked once more at the next plan of a trip that
 needs it. Every road row stays as stored, cell for cell; the trips' usage rows stay (no foreign key).
@@ -23,11 +25,11 @@ down_revision: str | None = "0013"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-_COLUMNS = ("from_off_road_m", "to_off_road_m")
+_COLUMNS = ("from_off_road_m", "to_off_road_m", "search_m")
 
 
 def upgrade() -> None:
-    """The two columns added in place (batch mode's `ADD COLUMN` on SQLite, no rebuild), then every no-road row
+    """The three columns added in place (batch mode's `ADD COLUMN` on SQLite, no rebuild), then every no-road row
     deleted; every road row stays."""
     with op.batch_alter_table("leg_cache") as batch:
         for name in _COLUMNS:
@@ -37,7 +39,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """CI-tested downgrade (DV-5): deletes every Unconfirmed road and every far no-road row (one with an off-road
-    distance), which the 0013 planner would misread, then drops the two columns (batch mode); every Confirmed road,
+    distance), which the 0013 planner would misread, then drops the three columns (batch mode); every Confirmed road,
     every no-road at any level, every usage row, trip and run stays.
 
     It loses those answers: they are asked again by the road map when needed. A rollback that must keep them restores

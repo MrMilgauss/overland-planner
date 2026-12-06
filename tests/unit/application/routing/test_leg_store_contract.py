@@ -17,12 +17,12 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from overland_planner.application.ports.leg_store import FarNoRoad, LegStore, StoredAnswer
+from overland_planner.application.ports.leg_store import BEYOND_THE_SEARCH, FarNoRoad, LegStore, StoredAnswer
 from overland_planner.application.ports.probe import ProbeResult
 from overland_planner.application.ports.routing_provider import RoutingObserver
 from overland_planner.application.routing.facade import LegResolver, ProcessLegStore
 from overland_planner.domain.catalog.coordinate import Coordinate
-from overland_planner.domain.routing.compromise import Access, Compromise, Snap
+from overland_planner.domain.routing.compromise import NEAREST_ROAD_SEARCH_M, Access, Compromise, Snap
 from overland_planner.domain.routing.leg_key import LegKey
 from overland_planner.domain.routing.road_leg import OffNetwork, RoadMeasure
 from tests.common.fakes import InMemoryLegStore
@@ -137,23 +137,29 @@ compromise_roads = st.builds(
 )
 far_distances = st.integers(1501, 10_000)
 far_no_roads = st.one_of(
-    st.builds(FarNoRoad, far_distances, st.none() | far_distances), st.builds(FarNoRoad, st.none(), far_distances)
+    st.builds(FarNoRoad, far_distances, st.none() | far_distances),
+    st.builds(FarNoRoad, st.none(), far_distances),
+    st.builds(FarNoRoad, st.just(BEYOND_THE_SEARCH), st.none(), st.just(NEAREST_ROAD_SEARCH_M)),
 )
 answers_of_06b = st.one_of(answers, compromise_roads, far_no_roads)
 
 
-def _in_memory_at_a_limit() -> Callable[[int], LegStore]:
+StoreAtLimits = Callable[[int, int], LegStore]  # (link limit, nearest-road search) -> a store
+
+
+def _in_memory_at_a_limit() -> StoreAtLimits:
     rows: dict[LegKey, StoredAnswer] = {}
-    return lambda link_max_m: InMemoryLegStore(link_max_m=link_max_m, rows=rows)
+    return lambda link_max_m, search_m: InMemoryLegStore(link_max_m=link_max_m, search_m=search_m, rows=rows)
 
 
-STORES_AT_A_LIMIT: list[Callable[[], Callable[[int], LegStore]]] = [_in_memory_at_a_limit]
+STORES_AT_A_LIMIT: list[Callable[[], StoreAtLimits]] = [_in_memory_at_a_limit]
 
 
 @pytest.fixture(params=STORES_AT_A_LIMIT, ids=lambda factory: factory.__name__)
-def store_at_a_limit(request: pytest.FixtureRequest) -> Callable[[int], LegStore]:
-    """A store at the link limit given; every store it hands shares one set of rows, as planners share a database."""
-    factory: Callable[[], Callable[[int], LegStore]] = request.param
+def store_at_a_limit(request: pytest.FixtureRequest) -> StoreAtLimits:
+    """A store at the link limit and nearest-road search given; every store it hands shares one set of rows, as
+    planners share a database."""
+    factory: Callable[[], StoreAtLimits] = request.param
     return factory()
 
 
@@ -170,6 +176,7 @@ def test_a_compromise_road_and_a_far_no_road_with_its_distances_are_kept_and_rea
 
 
 LIMIT = 1500
+SEARCH = NEAREST_ROAD_SEARCH_M
 CONFIRMED_ROAD = RoadMeasure(98_000, 5_400)
 
 
@@ -201,11 +208,43 @@ CONFIRMED_ROAD = RoadMeasure(98_000, 5_400)
     ],
 )
 def test_a_stored_answer_is_served_only_while_it_agrees_with_the_link_limit(
-    store_at_a_limit: Callable[[int], LegStore], answer: StoredAnswer, link_max_m: int, served: bool
+    store_at_a_limit: StoreAtLimits, answer: StoredAnswer, link_max_m: int, served: bool
 ) -> None:
     key, beside = LegKey.of(ROAD_MAP, (CASA_MARCO, FAR_LAKE)), LegKey.of(ROAD_MAP, (CASA_MARCO, BRIANCON))
-    store_at_a_limit(LIMIT).keep(ROAD_MAP, {key: answer, beside: CONFIRMED_ROAD})
+    store_at_a_limit(LIMIT, SEARCH).keep(ROAD_MAP, {key: answer, beside: CONFIRMED_ROAD})
 
-    known = store_at_a_limit(link_max_m).known(ROAD_MAP, [key, beside])
+    known = store_at_a_limit(link_max_m, SEARCH).known(ROAD_MAP, [key, beside])
+
+    assert dict(known) == ({key: answer} if served else {}) | {beside: CONFIRMED_ROAD}, "unknown: asked again"
+
+
+@pytest.mark.parametrize(
+    ("answer", "search_m", "served"),
+    [
+        (FarNoRoad(to_off_road_m=BEYOND_THE_SEARCH, search_m=SEARCH), SEARCH, True),
+        (FarNoRoad(to_off_road_m=BEYOND_THE_SEARCH, search_m=SEARCH), SEARCH - 2000, True),
+        (FarNoRoad(to_off_road_m=BEYOND_THE_SEARCH, search_m=SEARCH), SEARCH + 1, False),
+        (FarNoRoad(from_off_road_m=2400, to_off_road_m=BEYOND_THE_SEARCH, search_m=SEARCH), SEARCH * 2, False),
+        (FarNoRoad(to_off_road_m=BEYOND_THE_SEARCH), SEARCH, False),
+        (FarNoRoad(to_off_road_m=2400), SEARCH * 2, True),
+    ],
+    ids=[
+        "beyond-the-same-search",
+        "beyond-a-search-since-lowered",
+        "beyond-a-search-since-raised",
+        "one-end-beyond-a-search-since-raised",
+        "beyond-a-search-not-recorded",
+        "far-with-its-distance-at-any-search",
+    ],
+)
+def test_a_place_beyond_the_search_is_looked_at_again_once_the_search_is_raised(
+    store_at_a_limit: StoreAtLimits, answer: StoredAnswer, search_m: int, served: bool
+) -> None:
+    """D480: a far end with no road found within the search is looked at again once the search is raised, since a
+    road may lie within the larger one; a far end with its distance keeps it whatever the search."""
+    key, beside = LegKey.of(ROAD_MAP, (CASA_MARCO, FAR_LAKE)), LegKey.of(ROAD_MAP, (CASA_MARCO, BRIANCON))
+    store_at_a_limit(LIMIT, SEARCH).keep(ROAD_MAP, {key: answer, beside: CONFIRMED_ROAD})
+
+    known = store_at_a_limit(LIMIT, search_m).known(ROAD_MAP, [key, beside])
 
     assert dict(known) == ({key: answer} if served else {}) | {beside: CONFIRMED_ROAD}, "unknown: asked again"

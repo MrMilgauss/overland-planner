@@ -147,8 +147,12 @@ class _Wiring:
         self._plan_job_log = SqlAlchemyPlanJobLog(self._database, app_version=settings.planner_git_sha)
         self._plan_refusal_log = SqlAlchemyPlanRefusalLog(self._database, clock)
         self._diagnostics_reader = SqlAlchemyDiagnosticsReader(self._database)  # read-only, never the writer lock
-        self._leg_store = SqlAlchemyLegStore(  # the known roads, served while they agree with the link limit (D458)
-            self._database, event_log=event_log, clock=clock, link_max_m=settings.offnetwork_link_max_m
+        self._leg_store = SqlAlchemyLegStore(  # the known roads, served while they agree with the limits (D458, D480)
+            self._database,
+            event_log=event_log,
+            clock=clock,
+            link_max_m=settings.offnetwork_link_max_m,
+            search_m=settings.nearest_road_search_m,
         )
         self._jobs: PlanJobRegistry | None = None
         self._started_at = clock.now()
