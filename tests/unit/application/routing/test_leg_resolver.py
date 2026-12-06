@@ -446,13 +446,15 @@ def _leg_view(table: LegTable, pair: RoadPair) -> tuple[str, Compromise | None] 
 
 
 LADDER_ROWS = {
-    # row: (road map, the leg HOME -> place, what the store keeps for it, asked with access ignored)
+    # row: (road map, the leg HOME -> place, what the store keeps for it, asked with access ignored, the place itself
+    # sent with access ignored: only a place on the road; one away from it sends its road point, D456)
     "far, with how far": (
         {"points": {LAKE: (2100, 2100)}},
         LAKE,
         None,
         FarNoRoad(None, 2100),
         0,
+        False,
     ),
     "far, beyond the search (D480)": (
         {"points": {LAKE: (None, None)}},
@@ -460,6 +462,7 @@ LADDER_ROWS = {
         None,
         FarNoRoad(None, BEYOND_THE_SEARCH, search_m=NEAREST_ROAD_SEARCH_M),  # the search it was found with
         0,
+        False,
     ),
     "U2 legal: near a road open to traffic": (
         {"points": {LAKE: (1200, 1200)}},
@@ -467,6 +470,7 @@ LADDER_ROWS = {
         ("unconfirmed", Compromise(False, 0, 1200)),
         "unconfirmed",
         0,
+        False,
     ),
     "U1: a road closed to traffic between places on the road": (
         {"closed": [(HOME, HUT)]},
@@ -474,6 +478,7 @@ LADDER_ROWS = {
         ("unconfirmed", Compromise(True, 0, 0)),
         "unconfirmed",
         1,
+        True,
     ),
     "U2 permissive: near a road closed to traffic only": (
         {"points": {LAKE: (None, 400)}, "closed": [(HOME, LAKE)]},
@@ -481,6 +486,7 @@ LADDER_ROWS = {
         ("unconfirmed", Compromise(True, 0, 400)),
         "unconfirmed",
         1,
+        False,
     ),
     "no road at any level": (
         {"none": [(HOME, HUT)]},
@@ -488,13 +494,16 @@ LADDER_ROWS = {
         None,
         None,
         1,
+        True,
     ),
 }
 
 
-@pytest.mark.parametrize(("script", "place", "leg", "kept", "ignored"), LADDER_ROWS.values(), ids=list(LADDER_ROWS))
+@pytest.mark.parametrize(
+    ("script", "place", "leg", "kept", "ignored", "sent_raw"), LADDER_ROWS.values(), ids=list(LADDER_ROWS)
+)
 def test_each_row_of_the_ladder_answers_the_leg_and_keeps_its_answer(
-    script: dict[str, Any], place: Coordinate, leg: Any, kept: Any, ignored: int
+    script: dict[str, Any], place: Coordinate, leg: Any, kept: Any, ignored: int, sent_raw: bool
 ) -> None:
     road_map = _offline_road_map(**script)
     store = InMemoryLegStore()
@@ -520,7 +529,7 @@ def test_each_row_of_the_ladder_answers_the_leg_and_keeps_its_answer(
         },
     )
     raw = {end for asked in road_map.asked_with_access_ignored_since_mark() for end in asked}
-    assert place not in raw or place == HUT, "a question with access ignored sent a place away from the road raw"
+    assert (place in raw) == sent_raw, "only a place on the road is sent raw with access ignored"
 
 
 @settings(max_examples=25, deadline=None)
@@ -562,7 +571,7 @@ def test_a_far_place_is_located_once_per_job_kept_with_its_distance_and_served_a
 
     located = Counter(road_map.located_since_mark())
     assert (located[LAKE, "legal"], located[LAKE, "permissive"], classifier.located) == (1, 1, 3)
-    assert not [pair for pair in road_map.asked_since_mark() if pair[1] == LAKE or pair[0] == LAKE][1:], (
+    assert [pair for pair in road_map.asked_since_mark() if LAKE in pair] == [(HOME, LAKE)], (
         "a far place was asked about after the job first heard it lies off the road"
     )
     road_map.mark()
