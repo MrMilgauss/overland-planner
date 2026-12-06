@@ -184,20 +184,39 @@ const kmLimit = (metres: number): string => String(Math.round(metres / 100) / 10
 /** The failure lines of a plan no road reaches, per failed item in this order (D459): outside the road map (D360),
  * else too far from any road ("<name> is X km from the nearest road.", the limit once after them; D464, D483), else
  * the D360 inside-the-map line. A run stored before reads no distance and shows the D360 lines. */
+/** How far a place no road reaches is from the nearest road, in product words; none when the run's report cannot
+ * tell (stored before 06b, no distance, or the place is outside the served road map). */
+function offRoadDistance(
+  item: FailedItem,
+  coverage: Coverage,
+  limits: BridgeLimits,
+): string | undefined {
+  const { bridge_m: bridge, search_m: search } = limits;
+  const metres = item.off_road_m;
+  const outside = coverage.known && coverage.outsideIds.includes(item.id);
+  if (bridge == null || metres == null || outside) return undefined;
+  if (metres > 0) return `${kmUp(metres)} km`;
+  return search == null ? undefined : `more than ${kmLimit(search)} km`;
+}
+
+/** Whether the failure lines name at least one place too far from a road: those lines replace the failure sentence
+ * under Couldn't plan (D489). */
+export function namesTooFar(
+  failed: FailedItem[],
+  coverage: Coverage,
+  limits: BridgeLimits,
+): boolean {
+  return failed.some((item) => offRoadDistance(item, coverage, limits) !== undefined);
+}
+
 export function failureLines(
   failed: FailedItem[],
   coverage: Coverage,
   limits: BridgeLimits,
 ): string[] {
-  const { bridge_m: bridge, search_m: search } = limits;
-  const outside = (item: FailedItem): boolean =>
-    coverage.known && coverage.outsideIds.includes(item.id);
-  const distance = (item: FailedItem): string | undefined => {
-    const metres = item.off_road_m;
-    if (bridge == null || metres == null || outside(item)) return undefined;
-    if (metres > 0) return `${kmUp(metres)} km`;
-    return search == null ? undefined : `more than ${kmLimit(search)} km`;
-  };
+  const { bridge_m: bridge } = limits;
+  const distance = (item: FailedItem): string | undefined =>
+    offRoadDistance(item, coverage, limits);
   const far = failed.flatMap((item) => {
     const away = distance(item);
     return away === undefined ? [] : [`${item.name} is ${away} from the nearest road.`];

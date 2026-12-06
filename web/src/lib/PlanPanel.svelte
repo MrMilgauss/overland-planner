@@ -21,7 +21,13 @@
   import RouteCard from './RouteCard.svelte';
   import StatusBadge from './StatusBadge.svelte';
   import StintsDialog from './StintsDialog.svelte';
-  import { failureLines, lookingUpLine, planState, type LookUpCounts } from './planState';
+  import {
+    failureLines,
+    lookingUpLine,
+    namesTooFar,
+    planState,
+    type LookUpCounts,
+  } from './planState';
   import { tripPhase, type TripPhase } from './tripPhase';
   import { durationText } from './duration';
   import { legKmText } from './legKm';
@@ -146,6 +152,12 @@
       .map((item) => ({ id: item.item_id, name: item.name, off_road_m: item.off_road_m })),
   );
   const unreached = $derived(unreachedNames.map((item) => item.id));
+  const coverage = $derived({ outsideIds, known: coverageKnown, regions: roadMapRegions });
+  // A run no road reaches whose report names a place too far from a road: those lines stand in for the failure (D489).
+  const tooFar = $derived(
+    failedRun?.failure_reason === UNREACHABLE &&
+      namesTooFar(unreachedNames, coverage, failedRun.report ?? {}),
+  );
   const phase = $derived(
     tripPhase({
       loading: firstRead,
@@ -375,7 +387,7 @@
 
 {#snippet outsideTheRoadMap(run: PlanRunDetail)}
   {#if run.failure_reason === UNREACHABLE}
-    {#each failureLines(unreachedNames, { outsideIds, known: coverageKnown, regions: roadMapRegions }, run.report ?? {}) as line, index (index)}
+    {#each failureLines(unreachedNames, coverage, run.report ?? {}) as line, index (index)}
       <p>{line}</p>
     {/each}
   {/if}
@@ -428,6 +440,10 @@
     {/if}
     {#if failedRun && failedRunStale}
       <p>The trip changed since plan #{failedRun.number} failed. Plan the route again.</p>
+    {:else if failedRun && tooFar}
+      <div role="alert">
+        {@render outsideTheRoadMap(failedRun)}
+      </div>
     {:else if failedRun?.messages?.length}
       <div role="alert">
         {#each failedRun.messages as message, index (index)}

@@ -1227,43 +1227,53 @@ describe('Plan panel: one plan state at a time', () => {
       },
     );
 
-    it('names each place too far with its distance, then the limit once, from the run report (D459, D483)', async () => {
-      const line = "Plan run #2 failed: 'Lago Nero' cannot be connected to any other stop";
-      const run = failedRun('r2', 2, 'unreachable', null, [line]) as {
-        status: number;
-        body: Record<string, unknown>;
-      };
-      const far: Record<string, number> = { 'Lago Nero': 1501, 'Rifugio Barbara': 0 };
-      run.body.report = {
-        reason: 'unreachable',
-        bridge_m: 1500,
-        search_m: 10_000,
-        considered: considered(Object.keys(far)).map((row) => ({
-          ...row,
-          off_road_m: far[row.name] ?? null,
-        })),
-      };
-      stubPlanner({
-        [`GET ${RUNS}`]: listed(['r2', 2, 'failed']),
-        'GET /api/plan-runs/r2': run,
-        'GET /api/road-map': served(['Italy']),
-      });
-      render(PlanPanel, { props: { projectId: 'p1', outsideIds: [], coverageKnown: true } });
-      await settled();
+    it.each<[string, string[] | undefined]>([
+      [
+        'with the planner lines',
+        [
+          "Plan run #2 failed: 'Lago Nero' cannot be connected to any other stop at any confidence level",
+        ],
+      ],
+      ['without them', undefined],
+    ])(
+      'names each place too far with its distance, then the limit once, in place of the failure sentence (D459, D483, D489): %s',
+      async (_case, messages) => {
+        const run = failedRun('r2', 2, 'unreachable', null, messages) as {
+          status: number;
+          body: Record<string, unknown>;
+        };
+        const far: Record<string, number> = { 'Lago Nero': 1501, 'Rifugio Barbara': 0 };
+        run.body.report = {
+          reason: 'unreachable',
+          bridge_m: 1500,
+          search_m: 10_000,
+          considered: considered(Object.keys(far)).map((row) => ({
+            ...row,
+            off_road_m: far[row.name] ?? null,
+          })),
+        };
+        stubPlanner({
+          [`GET ${RUNS}`]: listed(['r2', 2, 'failed']),
+          'GET /api/plan-runs/r2': run,
+          'GET /api/road-map': served(['Italy']),
+        });
+        render(PlanPanel, { props: { projectId: 'p1', outsideIds: [], coverageKnown: true } });
+        await settled();
 
-      const alert = screen.getByRole('alert');
-      expect(alert).toHaveTextContent(line);
-      expect(within(alert).getByText('Lago Nero is 1.6 km from the nearest road.')).toBeVisible();
-      expect(
-        within(alert).getByText('Rifugio Barbara is more than 10 km from the nearest road.'),
-      ).toBeVisible();
-      expect(
-        within(alert).getAllByText(
-          'The planner can bridge up to 1.5 km. Move them closer to a road, or exclude them.',
-        ),
-      ).toHaveLength(1);
-      expect(alert).not.toHaveTextContent('inside the road map');
-    });
+        const alert = screen.getByRole('alert');
+        expect(alert).not.toHaveTextContent(/plan run|#2|confidence level|unreachable/i);
+        expect(within(alert).getByText('Lago Nero is 1.6 km from the nearest road.')).toBeVisible();
+        expect(
+          within(alert).getByText('Rifugio Barbara is more than 10 km from the nearest road.'),
+        ).toBeVisible();
+        expect(
+          within(alert).getAllByText(
+            'The planner can bridge up to 1.5 km. Move them closer to a road, or exclude them.',
+          ),
+        ).toHaveLength(1);
+        expect(alert).not.toHaveTextContent('inside the road map');
+      },
+    );
 
     it('says nothing of the road map when the run failed for another reason', async () => {
       stubPlanner({
