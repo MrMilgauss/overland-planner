@@ -33,6 +33,7 @@ from overland_planner.domain.planning.plan_run import (
 )
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot, left_at, reached_at, road_between
 from overland_planner.domain.planning.retrace_rule import ArcKind, arc_kind, second_pass_pair
+from overland_planner.domain.routing.compromise import Compromise
 from overland_planner.domain.routing.road_leg import LegTable, RoadLevel, RoadPair
 
 INVARIANT_VIOLATION_REASON = "internal_invariant_violation"  # the reason code of ADR-015
@@ -174,7 +175,7 @@ class InvariantGuard:
 
     def _leg_violations(self, stops: tuple[PlanStop, ...]) -> Iterator[GuardViolation]:
         # A consistency check between the stops and this job's leg table; it does not prove the table right.
-        if _leg_of(stops[0]) != (None,) * 4:
+        if _leg_of(stops[0]) != _NO_LEG:
             yield GuardViolation("leg_consistency", f"the first stop {stops[0].item_id} has a road leg")
         for previous, stop in pairwise(stops):
             if stop.kind == "retrace":  # not a road leg: check 6 judged it
@@ -183,13 +184,14 @@ class InvariantGuard:
                 yield GuardViolation("leg_consistency", f"the leg into {stop.item_id} is not the road map's")
 
     def _road(self, previous: PlanStop, stop: PlanStop) -> _Leg | None:
-        """The leg's km, seconds, level and reason in this job's table, or None for a pair nobody measured or with no
-        road."""
+        """The leg's km, seconds, level, reason and compromise in this job's table, or None for a pair nobody measured
+        or with no road."""
         pair = self._reference_pair(previous, stop)
         if pair is None:
             return None
         try:
-            return *self._legs.km_and_s(*pair), self._legs.level(*pair), self._legs.reason(*pair)
+            measured = *self._legs.km_and_s(*pair), self._legs.level(*pair), self._legs.reason(*pair)
+            return *measured, *_compromise_shown(self._legs.compromise(*pair))
         except LookupError:  # a pair nobody measured (KeyError) or with no road at any level (NoRoadError)
             return None
 
@@ -204,12 +206,22 @@ class InvariantGuard:
             return None
 
 
-_Leg = tuple[float | None, int | None, RoadLevel | None, str | None]
+_Leg = tuple[float | None, int | None, RoadLevel | None, str | None, bool | None, int | None, int | None]
+_NO_LEG: _Leg = (None,) * 7
 
 
 def _leg_of(stop: PlanStop) -> _Leg:
-    """The road leg a stop shows: km, seconds, level and the reason it is Unconfirmed; none at all on the first stop."""
-    return stop.leg_km, stop.leg_s, stop.leg_confidence, stop.leg_reason
+    """The road leg a stop shows: km, seconds, level, the reason it is Unconfirmed and its compromise (closed to
+    traffic, the straight part at each end, D457); none at all on the first stop."""
+    road = stop.leg_km, stop.leg_s, stop.leg_confidence, stop.leg_reason
+    return *road, stop.leg_closed_road, stop.leg_link_from_m, stop.leg_link_to_m
+
+
+def _compromise_shown(compromise: Compromise | None) -> tuple[bool | None, int | None, int | None]:
+    """A compromise as a stop keeps it (`PlanStop.driving`): nothing without one, each straight part null when none."""
+    if compromise is None:
+        return None, None, None
+    return compromise.closed_road, compromise.link_from_m or None, compromise.link_to_m or None
 
 
 def _arc_of(previous: CatalogItem, successor: CatalogItem, legs: LegTable) -> ArcKind:

@@ -280,6 +280,29 @@ def _first_stop_has_a_leg_time(plan: Plan, _: st.DrawFn) -> Broken:
     return Broken(plan.with_stop(0, leg_s=0), plan.files, "leg_consistency", plan.stops[0].item_id)
 
 
+def _compromise_differs(plan: Plan, draw: st.DrawFn) -> Broken:
+    """Slice 06b (D457): the road is the table's in km, time and level, but not in whether it is closed to traffic or
+    in a straight part at either end."""
+    at = draw(st.integers(1, len(plan.stops) - 1))
+    stop = plan.stops[at]
+    changed = draw(
+        st.sampled_from(
+            (
+                {"leg_closed_road": not stop.leg_closed_road},
+                {"leg_link_from_m": (stop.leg_link_from_m or 0) + 1},
+                {"leg_link_to_m": (stop.leg_link_to_m or 0) + 1},
+            )
+        )
+    )
+    return Broken(plan.with_stop(at, **changed), plan.files, "leg_consistency", stop.item_id)
+
+
+def _first_stop_has_a_compromise(plan: Plan, draw: st.DrawFn) -> Broken:
+    field = draw(st.sampled_from(("leg_closed_road", "leg_link_from_m", "leg_link_to_m")))
+    value = True if field == "leg_closed_road" else 300
+    return Broken(plan.with_stop(0, **{field: value}), plan.files, "leg_consistency", plan.stops[0].item_id)
+
+
 def _road_leg_nobody_measured(plan: Plan, _: st.DrawFn) -> Broken:
     """A snapshot whose leg table lacks the pair: the guard reports it, it does not crash."""
     return Broken(plan.stops, plan.files, "leg_consistency", legs=LegTable(()))
@@ -298,6 +321,8 @@ def _breakings(plan: Plan) -> list[Breaking]:
         _first_stop_has_a_road_leg,
         _leg_time_differs,
         _first_stop_has_a_leg_time,
+        _compromise_differs,
+        _first_stop_has_a_compromise,
     ]
     with_items: list[Breaking] = [_item_dropped, _item_repeated] if plan.later_positions else []
     tracks: list[Breaking] = (
