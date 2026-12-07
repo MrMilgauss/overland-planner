@@ -570,3 +570,56 @@ uv run pytest tests/contract/routing_port --run-pending=slice-06b -q -p no:cache
 | C-2a, 2b | Access ignored finds Briancon at its road point; a permissive matrix is read like a legal one | MISSING_FUNCTIONALITY | same line: `route_shape()` / `matrix()` take no `access` keyword (step 18-03) |
 
 No case is `IMPORT_ERROR`, `FIXTURE_BROKEN`, `SETUP_FAILURE`, `WRONG_ASSERTION` or `OBSERVABLE_NOT_AT_PORT`. The 22 acceptance failures share one Given on purpose (the offline road map is the slice's first missing piece, 18-02); each then fails on its own Then as the later steps land. The `@ui` scenarios stay `test.fixme` in `tests/e2e/compromise-legs.spec.ts` (not run here).
+
+## Slice 10 (`slice-10-run-diff-history.feature`), DISTILL D505-D512, 2026-12-07
+
+One run on the Mac (owner's disk rule: one pytest run, no browser), stopped at the first failure:
+
+```
+uv run python -m pytest tests/acceptance/overland_route_planner_mvp/test_slice_10.py --run-pending=slice-10 -x -q
+  -> 16 collected, 0 errors; 1 failed (AssertionError), stopped by -x; about 15 s
+```
+
+| # | Scenario | Class | Where it fails and why |
+|---|---|---|---|
+| 10-1 | Marco sees what changed after excluding a trail | MISSING_FUNCTIONALITY (observed) | Givens and When passed (the route with the trail, then without it, as scripted; "Via del Sale" 19,848.7 m); Then `plan_history_steps.py:changes_shown` "plan #2 does not say what changed: its detail has no `changes` (DESIGN D498)" |
+| 10-2..8, 10-13 | added, renumbered not moved, deleted, no changes, first route, failed plan skipped, failed plan, stored before totals | MISSING_FUNCTIONALITY (expected, not run) | the same `changes_shown` assertion (the key `changes` is absent today, null or not after 19-03) |
+| 10-9 | A failed plan is told without a plan number | MISSING_FUNCTIONALITY (expected, not run) | `then_the_plan_fails_with`: today's line is "Plan run #3 failed: '...' cannot be connected to any other stop at any confidence level" (19-04, D500, D504) |
+| 10-10, 10-14 | plan history; the plan list's keys | MISSING_FUNCTIONALITY (expected, not run) | `time_made`: the run list has no `created_at` (19-02/19-03, D499) |
+| 10-11, 10-12 | an earlier plan after a delete; an earlier failed plan | MISSING_FUNCTIONALITY (expected, not run) | `time_made`: the run detail has no `created_at` (D498) |
+| 10-P1, 10-P2 | the two `@property` scenarios (layer 1-2) | MISSING_FUNCTIONALITY (expected, not run) | `changes_in_memory`: `PlanRunQueries.get` returns no `changes` (19-02) |
+
+The other 15 were not run here (`-x`, and the owner's one-run rule): DELIVER makes the full RED run first (19-01, on CI or the Pi) and replaces the "expected" rows with what it saw. The `@ui` scenarios stay `test.fixme` in `tests/e2e/plan-history.spec.ts` (not run here).
+
+### Slice 10 revision for DESIGN Revision 1 (D515, D516), 2026-12-07
+
+```
+uv run python -m pytest tests/acceptance/overland_route_planner_mvp/test_slice_10.py --run-pending=slice-10 -q -k "gpx_file or before_06b"
+  -> 2 failed (AssertionError), 16 deselected, 0 errors; about 4 s
+```
+
+| # | Scenario | Class | Where it fails and why |
+|---|---|---|---|
+| 10-GPX | The GPX file and the trip inside it are named by the plan's date and time | MISSING_FUNCTIONALITY (observed) | Givens and the export passed; `then_the_file_is_named`: "the file is called 'alpi-occidentali-giugno-2027-run1-estimate.gpx'" (D514, 19-04) |
+| 10-06b | The roads to check are left out of the comparison with a route stored before compromise roads | MISSING_FUNCTIONALITY (observed) | the W10 Given passed (06b keys gone from route 1); `changes_shown`: the route has no `changes` (D498) |
+
+Bound scenarios are now 18; the earlier rows above stand. No case is `IMPORT_ERROR`, `FIXTURE_BROKEN` or `SETUP_FAILURE`.
+
+### Slice 10 review revision (D517, D518)
+
+```
+uv run python -m pytest tests/acceptance/overland_route_planner_mvp/test_slice_10.py --run-pending=slice-10 -q \
+  -k "excluding_a_trail or first_route or no_longer_exists or never_planned or gpx_file or nothing_changed_shows"
+  -> 5 failed (AssertionError), 3 passed, 13 deselected, 0 errors; about 9 s
+```
+
+| # | Scenario | Class | Where it fails and why |
+|---|---|---|---|
+| 10-01 | Marco sees what changed after excluding a trail | MISSING_FUNCTIONALITY (observed) | the When now plans through `plan_again`; plan #2 has no `changes` (D498) |
+| 10-05 | Planning again with nothing changed shows no changes | MISSING_FUNCTIONALITY (observed) | plan #3 has no `changes` |
+| 10-06 | The first route of a trip has nothing to compare with | MISSING_FUNCTIONALITY (observed) | plan #1 has no `changes` key (null expected) |
+| 10-GPX | The GPX file and the trip inside it are named by the plan's date and time | MISSING_FUNCTIONALITY (observed) | now fails in the Given: plan #1 does not say when it was made (`created_at`, D498); the exact file name is checked after |
+| 10-P1 | Planning any trip again with nothing changed shows no changes | MISSING_FUNCTIONALITY (observed) | `PlanRunQueries.get` has no `changes`; message carries the Hypothesis seed |
+| 10-G1..3 | unknown trip history, unknown plan, never-planned trip | GUARD (green today, on purpose) | 404 `not_found` envelope; empty list |
+
+Bound scenarios are now 21. No case is `IMPORT_ERROR`, `FIXTURE_BROKEN` or `SETUP_FAILURE`.

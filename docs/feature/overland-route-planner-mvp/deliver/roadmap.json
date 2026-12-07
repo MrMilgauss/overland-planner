@@ -2,7 +2,7 @@
   "roadmap": {
     "project_id": "overland-route-planner-mvp",
     "created_at": "2026-11-02T19:53:04Z",
-    "total_steps": 181
+    "total_steps": 188
   },
   "phases": [
     {
@@ -6247,6 +6247,222 @@
           "agent": "nw-software-crafter"
         }
       ]
+    },
+    {
+      "id": "19",
+      "name": "Slice 10: see what changed since the last route, and browse past plans",
+      "status": "DRAFT 2026-12-07 (roadmap author; orchestrator approval pending)",
+      "description": "US-17 (J-03), FR-6.4, FR-6.6 (view only), FR-8.2, HC-3; DISCUSS D491-D495 (D494 and D495 the owner's approved sketch bind), DESIGN D496-D503 with Revision 1 (D504, D513, D514; step plan 19-01 to 19-07 kept one to one), DISTILL D505-D512, D515, D516 (PINs in 'Wave: DISTILL / [REF] Slice 10 scenarios (2026-12-07)'). No migration, no new port, no new endpoint, no new table; the planning port gains `ready_before` and `history`; the run detail gains `created_at` and `changes`, the run list gains `created_at`, `total_km`, `total_s`, `to_check`, `failure`; no run number on any screen nor in the GPX (D491, D500, D504, D514). Checks: pytest-bdd test_slice_10.py (18 scenarios bound at the planner: 16 through the HTTP API, 2 @property through `PlanIteration`; a W9 row stored before 0006 and a W10 route stored before 06b); Playwright tests/e2e/plan-history.spec.ts (19 @ui) on chromium and webkit-iphone14 in CI; the plan-name outline as Vitest examples of web/src/lib/planWhen.test.ts (19-04); below acceptance level (D511): the swap and tie rules, round-trip anchors, retrace rows, the display-resolution edges of `unchanged` and `checks_of` counting a retrace in 19-01. OUT: restoring an old selection (FR-6.6 second half, Phase 2), comparing runs that are not consecutive ready runs, comparing stints, objective or visit times (D494), deleting runs. Guard at every step: tests/golden and tests/perf/test_golden_model_pin.py green and untouched; stored runs never written (slice 10 only reads plan_runs); any golden change STOPS the step (never blessed). First DELIVER action: the RED run of `--run-pending=slice-10` on CI or the Pi, never the Mac (about 0.6 GB free), recorded in distill/red-classification.md (19-01). ESTIMATE: 23.5 h over 7 steps against DESIGN's about 2.4 days (19 h). Risks: webkit-iphone14 (390 px) seen only in CI (change-box rows and history rows never wrap); the D509 list of older tests and specs reading run numbers or 'at any confidence level' changes in 19-04 and must stay green in the same commit; CI job 2 (40 min, D340, D374) gains 18 tests (the 2 properties `heavy_property`). Scenario coverage: 2 in 19-02, 13 in 19-03, 5 in 19-04 (3 bound, 1 @ui, the outline in Vitest), 8 @ui in 19-05, 10 @ui in 19-06; 38 of 38 scenarios mapped, none orphaned; 19-01 and 19-07 own no scenario of their own.",
+      "steps": [
+        {
+          "id": "19-01",
+          "name": "Domain comparison of two stored routes and the roads-to-check count",
+          "deps": [
+            "18-09"
+          ],
+          "estimated_hours": 3,
+          "description": "Pure domain only (D496, D497, D513 3 and 10). domain/planning/run_comparison.py: `RunComparison` over two stored ready itineraries and their totals. Entries one per item id at its first non-retrace row (a Start that is also the End compares as one stop at row 0; retrace rows ignored for matching but counted in rows); added, removed (excluded or deleted alike), moved = shared items outside a longest common subsequence of their order, ties keeping the item first in the new route (a swap A,B to B,A marks A moved); each changed stop with item id, name, kind, `row`, `was_row`; both row counts; signed unrounded deltas of total, road and off-road km and s; roads to check before and after = rows with a `check` (`checks_of`, retraces included), both null when either run was stored before slice 06b (a flag the caller passes; 19-02 reads it); `unchanged` when no stop changed, the counts are equal or both null, and every delta is below display resolution (< 0.05 km, < 30 s). No I/O, no clock, no words.",
+          "criteria": [
+            "First action of the phase, before any code: the full RED run of `--run-pending=slice-10` made on CI or the Pi, not on this Mac, and its classification recorded in distill/red-classification.md under 'Slice 10' (every bound scenario failing with an AssertionError on a missing key as DISTILL states, D512; MISSING_FUNCTIONALITY, no error at collection).",
+            "DISTILL made three targeted RED runs on the Mac, the one-run exception recorded in D512 (D512: -x, 1 failed; D515/D516: -k 'gpx_file or before_06b', 2 failed; D518: -k on 8 scenarios, 5 failed and 3 guards passed). 19-01 makes the full RED run first, on CI or the Pi, and replaces the expected rows in distill/red-classification.md with what it observes.",
+            "Domain unit tests: added; removed; moved on a swap (the tie rule) and one stop moved across many; a stop renumbered only because another came or left is not moved; a Start that is also the End is one stop; a trail driven back keeps one entry and its retrace row still counts in rows; deltas signed current minus previous; `unchanged` at 0.049 / 0.05 km and 29 / 30 s; roads-to-check counts a retrace row (D497) and is null when either run predates 06b.",
+            "Hypothesis properties: comparing a run with itself is unchanged; added, removed and moved are disjoint; the moved set is minimal (shared count minus LCS length).",
+            "domain stays pure (import-linter contracts in pyproject.toml): run_comparison.py imports only domain/planning; nothing outside src/overland_planner/domain changes in this step (plus the red-classification record).",
+            "Unit tests before production code: each rule of this step has its pytest or Hypothesis case written and seen RED first (RED evidence in the commit body).",
+            "Guard: `uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass and nothing under tests/golden nor the pin file is in the diff; if any fails or a golden changes, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10; D221) and listed in HEAVY_JOB_2 when it sits in job 2's modules, with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/unit/domain/planning/test_run_comparison.py",
+          "scenario_name": "NOT_APPLICABLE: domain unit and property tests (D511); owns no acceptance scenario",
+          "files_to_modify": [
+            "src/overland_planner/domain/planning/run_comparison.py",
+            "tests/unit/domain/planning/test_run_comparison.py",
+            "docs/feature/overland-route-planner-mvp/distill/red-classification.md"
+          ],
+          "implementation_notes": "Slice 10; D494, D496, D497, D511, D513. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slice 10 what changed and plan history (2026-12-07)' with its Revision 1 (its step plan 19-01 to 19-07 is this phase) and 'Wave: DISTILL / [REF] Slice 10 scenarios (2026-12-07)' (its PINs hold; DELIVER may change one with its code in the same commit and says so), decisions D491-D514; tests/acceptance/overland_route_planner_mvp/slice-10-run-diff-history.feature, test_slice_10.py, steps/plan_history_steps.py, tests/e2e/plan-history.spec.ts; distill/red-classification.md. The RED run is this step's first action and the phase's first DELIVER action: on CI (a branch push) or on the Pi, never on this Mac (about 0.6 GB free, owner rule); later steps check it is recorded before they start. Activate the scenarios without the pending flag only at 19-07; until then run with `--run-pending=slice-10`. `checks_of` (domain/planning/compromise_words.py) stays the single definition of a road to check; `report.unconfirmed_legs` is not it (D497). Km and seconds stay unrounded (plan_run.py: rounding is the web's). Synthetic fixtures only (D380). File paths of tests are suggestions.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "19-02",
+          "name": "Port, persistence and queries: created_at, ready_before, history, changes on the run detail",
+          "deps": [
+            "19-01"
+          ],
+          "estimated_hours": 3,
+          "description": "D498, D499, D508, D513 3, 5 and 8. Port `PlanRunRepository` (application/ports/plan_run_repository.py) gains `ready_before(project_id, number)` (the ready run of the highest number below, no stints, no job-log join) and `history(project_id)` (every run, number order, one query, no stints, no job log, each with its revision so stale is answered as `list` does). `PlanRunDetail` gains `created_at` and the before-06b mark (stops stored without the compromise keys, told from the stored JSON). SQLite adapter: one UTC read helper for `created_at` (naive values read as UTC, as diagnostics_reader._utc). `PlanRunQueries.get` reads `ready_before` only for a ready run and fills `changes` with `RunComparison` (null for a failed run, the first ready run, or null totals on either side); `PlanRunQueries.history` adds stale, `checks_of` counts and the run's messages, and skips the memo-source lookup. The in-memory fakes and test doubles of the port (`InMemoryPlanning` in steps/in_memory_planning.py and the unit-test fakes) gain both methods in the same commit. The old `list` stays.",
+          "criteria": [
+            "Turns green with `--run-pending=slice-10`: 'Planning any trip again with nothing changed shows no changes' and 'Every stop of either route is added, removed, moved or kept in its order' (@property, through `PlanIteration` and `PlanRunQueries.get(id).changes`, D508).",
+            "Integration tests on the real SQLite: `ready_before` skips failed runs and other trips; `history` reads every run with `created_at` as an aware UTC instant and the right stale flag; rows shaped as stored before 0006 (null totals: no changes), before slice 04 (null report) and before 06b (roads to check null).",
+            "Unit tests of the queries: changes null for the first ready run, for a failed run, after a failed run in between (compared with the ready run before it); `history` makes no memo-source read.",
+            "Unit tests before production code: each rule of this step has its pytest case written and seen RED first (RED evidence in the commit body).",
+            "Guard: `uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass and nothing under tests/golden nor the pin file is in the diff; no write to plan_runs is added; if any fails or a golden changes, STOP and report: no bless.",
+            "The two @property scenarios are `heavy_property` if they take 3 s or more at profile ci, listed in HEAVY_JOB_2, measured seconds in the commit body."
+          ],
+          "test_file": "tests/integration/adapters/persistence/test_plan_run_repository.py",
+          "scenario_name": "Planning any trip again with nothing changed shows no changes; Every stop of either route is added, removed, moved or kept in its order",
+          "files_to_modify": [
+            "src/overland_planner/application/ports/plan_run_repository.py",
+            "src/overland_planner/adapters/persistence/plan_run_repository.py",
+            "src/overland_planner/application/planning/plan_run_queries.py",
+            "tests/acceptance/overland_route_planner_mvp/steps/in_memory_planning.py",
+            "tests/integration/adapters/persistence/test_plan_run_repository.py",
+            "tests/unit/application/planning/test_plan_run_queries.py"
+          ],
+          "implementation_notes": "Slice 10; D496-D499, D508, D513. Read first: the DESIGN section sections 1, 3, 4 and Revision 1, the DISTILL PINs. Check the RED run of 19-01 is recorded before starting. No migration: created_at exists on every run since 0005. Stored runs stay immutable: this step only reads. Fakes and doubles change with the port in the same commit (D513 8), so no test double lags the Protocol. Disk on the Mac is tight: targeted runs only.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "19-03",
+          "name": "HTTP: run detail created_at and changes, run list keys and failure, OpenAPI",
+          "deps": [
+            "19-02"
+          ],
+          "estimated_hours": 2.5,
+          "description": "D498, D499, D508, D513 5 and 9. adapters/http/schemas.py: `PlanRunDetailResource` gains `created_at` (ISO 8601 with '+00:00') and `changes` (null, or `since`, `previous_run_id`, `unchanged`, `stops` [`item_id`, `name`, `type`, `change`, `row`, `was_row`], `stop_count`, `previous_stop_count`, signed `total_km`, `total_s`, `road_km`, `road_s`, `offroad_km`, `offroad_s`, `to_check_before`, `to_check_after`, the last two nullable); `PlanRunResource` keeps its six keys and gains `created_at`, `total_km`, `total_s`, `to_check`, `failure` {`reason`, `messages`, `report_reason`, `failed` [`item_id`, `name`, `off_road_m`], `bridge_m`, `search_m`}; the list route serves `PlanRunQueries.history`. tests/contract/http/openapi.json regenerated. web/src/lib/api.ts types gain the keys, all optional (readers ignore new keys).",
+          "criteria": [
+            "Turns green with `--run-pending=slice-10`: 'Marco sees what changed after excluding a trail', 'A place added shows as added, and the stop after it is not moved', 'A stop renumbered only because another left is not moved', 'A stop deleted from the trip reads as removed', 'Planning again with nothing changed shows no changes', 'The first route of a trip has nothing to compare with', 'A failed plan between two routes is skipped', 'A failed plan has nothing to compare with', 'Marco sees every plan of the trip in his plan history', 'An earlier plan keeps its own route after a stop is deleted from the trip', 'A route stored before the planner kept totals has nothing to compare with' (W9, real SQLite), 'The roads to check are left out of the comparison with a route stored before compromise roads' (W10, real SQLite; the null counts come from 19-01 and 19-02, served here), 'The plan list still answers everything it answered before'.",
+            "tests/contract/http/openapi.json regenerated and its contract test green; `created_at` ends '+00:00'.",
+            "Unit tests before production code: each rule of this step has its pytest or vitest case written and seen RED first (RED evidence in the commit body).",
+            "Guard: `uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass and nothing under tests/golden nor the pin file is in the diff; if any fails or a golden changes, STOP and report: no bless.",
+            "Also keeps green the three D518 guards that pass before this step and must still pass after it: 'The plan history of a trip that no longer exists is refused'; 'A plan that no longer exists is refused'; 'A trip never planned has an empty plan history'."
+          ],
+          "test_file": "tests/acceptance/overland_route_planner_mvp/test_slice_10.py",
+          "scenario_name": "Marco sees what changed after excluding a trail (and the 12 other bound HTTP scenarios listed in criteria) (+3 D518 guards: The plan history of a trip that no longer exists is refused; A plan that no longer exists is refused; A trip never planned has an empty plan history)",
+          "files_to_modify": [
+            "src/overland_planner/adapters/http/schemas.py",
+            "src/overland_planner/adapters/http/planning_routes.py",
+            "tests/contract/http/openapi.json",
+            "web/src/lib/api.ts"
+          ],
+          "implementation_notes": "Slice 10; D498, D499, D505-D510, D513. Read first: DESIGN sections 3 and 4 with Revision 1; DISTILL PINs (key spelling as pinned; a rename goes with its code in the same commit and is said). The history row of 'A failed plan is told without a plan number' reads `failure.messages`; its wording changes in 19-04. Old runs read null figures; the list keeps its order by number. Disk on the Mac is tight: targeted runs only.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "19-04",
+          "name": "Run numbers off the screen and off the GPX; plan names",
+          "deps": [
+            "19-03"
+          ],
+          "estimated_hours": 4,
+          "description": "D491, D500, D501, D504, D509, D514. domain/planning/run_messages.py: the failure lines drop the number: 'No valid route found within the time limit.' and \"'<name>' cannot be connected to any other stop.\" (D504 1) in the run's `messages`, the job's ending `message` and `failure.messages`; 'Reused ... run #N' stays API-only. Web: web/src/lib/planWhen.ts `planWhen(iso, now)` in the browser's zone, fixed English names, 24-hour ('Today, 14:32', 'Yesterday, 18:10', 'Thu 3 Dec, 09:15', '12 Nov 2025, 09:15'); ConsideredList heading 'What this plan considered'; the stale line 'The trip changed since the plan of {when} failed. Plan the route again.'. GPX (D514): file '<trip> 2026-12-07 1432.gpx' and track name '<trip>, plan of 7 Dec 2026 14:32' (' (estimate)' where it is today), trip name current; domain/export/run_file_name.py and domain/export/gpx_document_builder.py take the trip name and the plan's local date-time (pure; the trip part keeps today's folding to [a-z0-9-] and its 200-character cut); application/export/gpx_export_service.py converts the run's `created_at` with `created_at.astimezone()`, the planner process's local zone (the source of the road map screen's '(Pi time)' offset, application/roadmap/service.py `utc_offset_minutes`), right across a DST change. The D509 list of older tests and specs is restated in the same commit.",
+          "criteria": [
+            "Turns green with `--run-pending=slice-10`: 'A failed plan is told without a plan number', 'The GPX file and the trip inside it are named by the plan's date and time' (D514, D515) and 'An earlier failed plan keeps what it considered'; Vitest: the outline 'A plan is named by the day and time it was made' (4 examples, now = Monday 7 Dec 2026, D507) in web/src/lib/planWhen.test.ts plus a DST-change day under a fixed TZ; Playwright (test.fixme removed): 'The headings of a failed plan name no plan number'.",
+            "GPX unit tests: file and track names at a fixed instant in two zones and across a DST change; the estimate marker; the trip part's folding and cut unchanged; no 'Plan run #' nor '-runN' left in any exported name.",
+            "Every item of the D509 list restated with this code and green; kept on purpose as D509 says (fixture names 'plan run #N', Givens about the road map, checks that the number is absent).",
+            "Unit tests before production code: each rule of this step has its pytest or vitest case written and seen RED first (RED evidence in the commit body).",
+            "Guard: `uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass and nothing under tests/golden nor the pin file is in the diff; if any fails or a golden changes, STOP and report: no bless."
+          ],
+          "test_file": "tests/unit/domain/planning/test_run_messages.py",
+          "scenario_name": "A failed plan is told without a plan number; The GPX file and the trip inside it are named by the plan's date and time; An earlier failed plan keeps what it considered; A plan is named by the day and time it was made; The headings of a failed plan name no plan number",
+          "files_to_modify": [
+            "src/overland_planner/domain/planning/run_messages.py",
+            "src/overland_planner/domain/export/run_file_name.py",
+            "src/overland_planner/domain/export/gpx_document_builder.py",
+            "src/overland_planner/application/export/gpx_export_service.py",
+            "web/src/lib/planWhen.ts",
+            "web/src/lib/planWhen.test.ts",
+            "web/src/lib/ConsideredList.svelte",
+            "web/src/lib/PlanPanel.svelte",
+            "tests/unit/domain/planning/test_run_messages.py",
+            "tests/unit/domain/export/test_run_file_name.py",
+            "tests/unit/domain/export/test_gpx_document_builder.py",
+            "tests/unit/application/export/test_gpx_export_service.py",
+            "tests/e2e/plan-history.spec.ts"
+          ],
+          "implementation_notes": "Slice 10; D491, D500, D501, D504, D507, D509, D514. Read first: DESIGN sections 5, 6 and 9 with Revision 1; D509's file:line list in the DISTILL section. The GPX domain stays pure: no clock and no zone lookup in domain/export; the service converts. A container without its zone names files in UTC, the same limit the road map screen has (Earned Trust note in DESIGN). Grep tests/ and web/src for 'Plan run #' and '-run' in GPX names: those in exported files change here (D509 covers screens only). Disk on the Mac is tight: targeted runs only; Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "19-05",
+          "name": "Change box on Your route",
+          "deps": [
+            "19-04"
+          ],
+          "estimated_hours": 3,
+          "description": "D495, D502, D513 3 and 7. web/src/lib/ChangeBox.svelte inside RouteCard between the summary and the itinerary, on Your route only (fresh or out of date), absent when `changes` is null: 'Since your route of {when}' (planWhen); `unchanged` reads only 'No changes since your route of {when}.'; else the signed total (a part reading 0.0 km or 0h00 unsigned), the road/off-road line, one 1-line row per changed stop with StopRow's disc (`discText(row, stop_count)`, a removed one `discText(was_row, previous_stop_count)` on a grey disc) and 'added', 'removed' (name struck through) or 'was N'; 'Roads to check on the ground: 2 → 3' only when the counts differ and neither is null; more than three rows fold behind 'Show N more'. Rows never wrap at 390 px.",
+          "criteria": [
+            "Playwright (test.fixme removed), green in CI on chromium and webkit-iphone14: 'The change box sits between the summary and the itinerary', 'A part that did not change reads without a sign', 'The roads to check on the ground show only when their count changed', 'More than three changed stops fold behind \"Show N more\"' (W4), 'Planning again with nothing changed reads one line', 'The first route shows no change box', 'The change box stays on a route that is out of date', 'Giulia reads the change box on her phone'.",
+            "Vitest: signs and zero parts, discs (S, n, E, grey removed), the roads row absent when a count is null, the fold, the box on an out-of-date route.",
+            "Unit tests before production code: each rule of this step has its vitest case written and seen RED first (RED evidence in the commit body).",
+            "Guard: `uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass and nothing under tests/golden nor the pin file is in the diff; if any fails or a golden changes, STOP and report: no bless."
+          ],
+          "test_file": "web/src/lib/ChangeBox.test.ts",
+          "scenario_name": "The change box sits between the summary and the itinerary (and the 7 other change-box @ui scenarios listed in criteria)",
+          "files_to_modify": [
+            "web/src/lib/ChangeBox.svelte",
+            "web/src/lib/ChangeBox.test.ts",
+            "web/src/lib/RouteCard.svelte",
+            "web/src/lib/RouteCard.test.ts",
+            "tests/e2e/plan-history.spec.ts"
+          ],
+          "implementation_notes": "Slice 10; D495, D502, D513. Read first: DESIGN section 7; the owner-approved sketch (D495). Signed values use legKmText and durationText on the absolute value; `discText` from StopRow is the one disc rule. Step 3 keeps its look (D444-D448): flat one-line rows, fixed height. Disk on the Mac is tight: Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally; 390 px wrapping seen in CI job 7 only.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "19-06",
+          "name": "Plan history dialog and an earlier plan read-only",
+          "deps": [
+            "19-05"
+          ],
+          "estimated_hours": 5,
+          "description": "D493, D495, D499, D503, D504 2, D513 2 and 7. planState.ts: `storedFailureSentences(failure)` extracted from the Couldn't plan block (the far-place line from the report with the bridge limit once, else \"'<name>' cannot be connected to any other stop.\", a timeout or stop its planner line; no coverage argument); the coverage lines ('outside the road map') stay for the latest failed run only, so opening History reads no road map. web/src/lib/HistoryDialog.svelte ('Plan history', newest first, one fixed-height row per run: planWhen; km and time or the stored failure sentence cut with '…' and whole in its title; marks 'N to check', 'not fully optimised', 'on show'; 'Couldn't plan' in red), fed by the panel's run list. 'History' in the title rows of Your route, Couldn't plan and an earlier plan, when a run exists and no job is active. PlanPanel holds `viewedRun`, reports phase 'route' and names it through `onrunshown` so the map draws it; closed by the Back action, a phase change (Build the trip, a new plan) or a page reload; a finished poll and `reload()` leave it open. RouteCard `old` mode: 'Plan of {when}', 'An earlier plan, read-only. Its trip may differ from today's.', no badge, no change box, its stints read-only, CheckDialog without Search again, the Back action as the main action ('Back to your route' with a ready route, else 'Back to your trip'), 'Export GPX' secondary. An earlier failed plan: Couldn't plan, its stored failure sentences, ConsideredList, no action.",
+          "criteria": [
+            "Playwright (test.fixme removed), green in CI on chromium and webkit-iphone14: 'The plan history lists every plan, newest first', 'A plan not fully optimised is marked in the history' (W4), 'History is offered on Your route, on Couldn't plan and on an earlier plan' (W4), 'An earlier plan opens read-only with its map', 'An earlier plan is left by going back, by building the trip, by a new plan or by reloading', 'An earlier plan stays open when a plan being made finishes', 'Back to your trip when the trip has no route' (W4), 'An earlier failed plan shows Couldn't plan and what it considered', 'An earlier failed plan shows only what it stored, not today's road map', 'A plan stored before this update shows in the history without figures' (W4).",
+            "Vitest: storedFailureSentences (far place, unreachable, timeout, run stored before its messages: the D211 line); the latest failed run keeps its coverage lines; HistoryDialog order, marks, cut and title; PlanPanel: viewedRun opened, a finished poll leaves it open, a phase change closes it, onrunshown names it, the Back label; CheckDialog without Search again; no road-map read when History opens.",
+            "Unit tests before production code: each rule of this step has its vitest case written and seen RED first (RED evidence in the commit body).",
+            "Guard: `uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass and nothing under tests/golden nor the pin file is in the diff; if any fails or a golden changes, STOP and report: no bless."
+          ],
+          "test_file": "web/src/lib/HistoryDialog.test.ts",
+          "scenario_name": "The plan history lists every plan, newest first (and the 9 other history and earlier-plan @ui scenarios listed in criteria)",
+          "files_to_modify": [
+            "web/src/lib/planState.ts",
+            "web/src/lib/planState.test.ts",
+            "web/src/lib/HistoryDialog.svelte",
+            "web/src/lib/HistoryDialog.test.ts",
+            "web/src/lib/PlanPanel.svelte",
+            "web/src/lib/PlanPanel.test.ts",
+            "web/src/lib/RouteCard.svelte",
+            "web/src/lib/RouteCard.test.ts",
+            "web/src/lib/CheckDialog.svelte",
+            "web/src/lib/CheckDialog.test.ts",
+            "tests/e2e/plan-history.spec.ts"
+          ],
+          "implementation_notes": "Slice 10; D493, D495, D499, D503, D504, D513. Read first: DESIGN sections 4 and 8 with Revision 1; the sketch (D495). One stop-card layout everywhere: reuse RouteCard and Itinerary, no new card. The map follows via onrunshown (WorkspacePage resets the selected stop when the id changes). The web composes no wording beyond D211/D223/D459 rules. Disk on the Mac is tight: Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally; 390 px wrapping seen in CI job 7 only.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "19-07",
+          "name": "Slice 10 blocking in CI; Pi gate; screenshots and docs",
+          "deps": [
+            "19-06"
+          ],
+          "estimated_hours": 3,
+          "description": "The slice 10 feature loses its @pending; PENDING_FLAGS in .github/workflows/ci.yml gains `--run-pending=slice-10` as 18-09 did for 06b; tests/ci/test_ci_workflow.py pins the enable check; no test.fixme is left in tests/e2e/plan-history.spec.ts. Screenshots spec tests/e2e/slice-10-screenshots.spec.ts for the Pi gate like slice-06b-screenshots.spec.ts (the change box, the history dialog, an earlier plan, an earlier failed plan, at 1440, 768, 390, light and dark; opt-in by SLICE_10_SCREENSHOTS, never in CI; demo data only in a project whose name starts with '__demo'; .data/e2e/slice-10/ gitignored; D341). Docs: feature-delta gets the slice 10 DELIVER notes; README 'Using the planner' says what the change box and Plan history show and that the GPX is named by the plan's date and time. Pi gate (orchestrator): deploy, household 15 projects byte-identical to the slice's first snapshot (no write path added), screenshots, a GPX downloaded to check its name in the Pi's zone.",
+          "criteria": [
+            "The feature tag line becomes `@slice-10` (no `@pending`); no scenario's words change; PENDING_FLAGS gains `--run-pending=slice-10`; pins in tests/ci/test_ci_workflow.py prove it; all 38 scenarios green: the 18 bound tests in CI job 2, the 19 @ui tests per project in job 7 (webkit-iphone14 390 px seen green there), the Vitest outline in the web job.",
+            "`uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_10.py` passes without a flag.",
+            "CI job 2 budget (40 min, D340, D374): test_slice_10.py run with `--durations=20`, its total in the commit body with the projected job 2 time; anything at 3 s or more already in HEAVY_JOB_2; if the projection passes 32 min, STOP and report; timeout-minutes is not raised.",
+            "Screenshots spec present, skipped unless SLICE_10_SCREENSHOTS is set, its project name starting with '__demo', no address or secret in it (pinned as the 06b screenshots spec is); markdownlint green on feature-delta.md and README.md.",
+            "Unit tests before production code: each rule of this step has its pytest or vitest case written and seen RED first (RED evidence in the commit body).",
+            "Guard: `uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass and nothing under tests/golden nor the pin file is in the diff; if any fails or a golden changes, STOP and report: no bless.",
+            "The Pi gate (deploy, household snapshot byte-identical, screenshots, GPX name) is an orchestrator gate after this step, not part of the crafter's DoD."
+          ],
+          "test_file": "tests/ci/test_ci_workflow.py",
+          "scenario_name": "NOT_APPLICABLE: activates the 38 slice 10 scenarios owned by 19-02 to 19-06; CI wiring, screenshots and docs",
+          "files_to_modify": [
+            "tests/acceptance/overland_route_planner_mvp/slice-10-run-diff-history.feature",
+            ".github/workflows/ci.yml",
+            "tests/ci/test_ci_workflow.py",
+            "tests/e2e/plan-history.spec.ts",
+            "tests/e2e/slice-10-screenshots.spec.ts",
+            ".gitignore",
+            "README.md",
+            "docs/feature/overland-route-planner-mvp/feature-delta.md"
+          ],
+          "implementation_notes": "Slice 10; D341, D374, D491-D514. Read first: the DESIGN section (step plan 19-07) and the DISTILL section (its DoD), distill/red-classification.md. Activate the scenarios without the pending flag only here. Precedent: step 18-09 and tests/e2e/slice-06b-screenshots.spec.ts. No ADR change (no new port, adapter or migration). Disk on the Mac is tight: targeted runs only; no e2e-local on the Mac; webkit-iphone14 checked in CI job 7 only. The orchestrator runs the full suite, mutation (>= 80 % on the modified Python files) and the Pi gate (ask the owner's start time before heavy non-gate runs on the Pi).",
+          "agent": "nw-software-crafter"
+        }
+      ]
     }
   ],
   "implementation_scope": {
@@ -6278,9 +6494,9 @@
   },
   "validation": {
     "status": "approved",
-    "scope": "phase 18",
-    "reviewer": "not yet reviewed; roadmap author: 36 of 36 DISTILL scenarios mapped to exactly one step, no orphan; des-verify-integrity --roadmap-only not yet run (author had no shell); phase 17 was approved (34 of 34 mapped, exit 0)",
-    "approved_on": "2026-12-05",
-    "notes": "Phase 18 reviewed by nw-acceptance-designer-reviewer; findings applied by the orchestrator (D476); des-verify-integrity --roadmap-only exit 0."
+    "scope": "phase 19",
+    "reviewer": "nw-acceptance-designer-reviewer: needs revision (3 high, 4 medium, 4 low); all 11 applied by the acceptance designer (D517, D518); 41 of 41 scenarios mapped to one owning step; JSON load and des-verify-integrity --roadmap-only exit 0",
+    "approved_on": "2026-12-07",
+    "notes": "Phase 19 reviewed by nw-acceptance-designer-reviewer; findings applied (D517, D518, D519)."
   }
 }
