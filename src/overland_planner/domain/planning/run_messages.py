@@ -68,7 +68,6 @@ def run_messages(
     not_fully_optimised: str | None,
     *,
     failure_reason: str | None = None,
-    number: int | None = None,
     items_planned: int | None = None,
     run_time_ms: int | None = None,
     reused_from: int | None = None,
@@ -84,17 +83,17 @@ def run_messages(
         lines.append(_LABELS[not_fully_optimised])
     if failure_reason is None and reused_from is not None:
         lines.append(f"Reused the identical plan of run #{reused_from}")
-    return (*lines, *_failure_lines(failure_reason, number, items))
+    return (*lines, *_failure_lines(failure_reason, items))
 
 
-def job_message(failure_reason: str | None, number: int | None, items: Sequence[str] = ()) -> str | None:
+def job_message(failure_reason: str | None, items: Sequence[str] = ()) -> str | None:
     """What the ended job of a Failed run says, with no plan number (D500); `None` for a reason with no words yet."""
-    return "; ".join(_failure_lines(failure_reason, number, items)) or None
+    return "; ".join(_failure_lines(failure_reason, items)) or None
 
 
-def _failure_lines(failure_reason: str | None, number: int | None, items: Sequence[str]) -> tuple[str, ...]:
-    if failure_reason == UNREACHABLE and number is not None:
+def _failure_lines(failure_reason: str | None, items: Sequence[str]) -> tuple[str, ...]:
+    if failure_reason == UNREACHABLE:
         return tuple(_UNREACHABLE.format(item=item) for item in items)
-    if failure_reason not in _FAILED or number is None:
+    if failure_reason not in _FAILED:
         return ()
     return (_FAILED[failure_reason],)

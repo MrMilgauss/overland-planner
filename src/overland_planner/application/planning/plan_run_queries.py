@@ -94,7 +94,6 @@ def _shown(detail: PlanRunDetail, *, reused_from: int | None) -> PlanRunDetail:
     messages = run_messages(
         detail.not_fully_optimised,
         failure_reason=detail.failure_reason,
-        number=detail.number,
         items_planned=detail.items_planned,
         run_time_ms=detail.run_time_ms,
         reused_from=reused_from,

@@ -297,7 +297,7 @@ class _ScriptsInTurn:
         return script if script is not None else TourFound(order=model.node_item_ids)
 
 
-def _failed_job_message(reason: str | None, number: int) -> str | None:
+def _failed_job_message(reason: str | None) -> str | None:
     """What an ended job says of its Failed run, as Marco reads it (D151); only a timeout has words yet."""
     return "No valid route found within the time limit." if reason == "timeout" else None  # no number (D500)
 
@@ -381,7 +381,7 @@ def test_any_solver_outcome_ends_in_one_terminal_state_with_a_run_named_iff_one_
     if row is None:
         assert (job.state, job.reason, job.message, job.plan_run_id) == ("failed", None, FAILED_MESSAGE, None)
     else:
-        assert (job.state, job.reason, job.message) == ("done", row[2], _failed_job_message(row[2], row[0]))
+        assert (job.state, job.reason, job.message) == ("done", row[2], _failed_job_message(row[2]))
         stored = planner.queries.get(str(job.plan_run_id))
         assert stored is not None, "the job names a run that is not stored"
         assert (stored.project_id, stored.number, stored.status, stored.failure_reason) == (PROJECT, *row[:3])
@@ -646,7 +646,7 @@ def test_every_ending_writes_one_log_row_a_refusal_none_and_a_failing_write_chan
     def end(job_id: str, press: Press) -> None:
         job = planner.wait_until_ended(job_id)
         state, reason, stored = _ending_of(press.script)
-        message = _failed_job_message(reason, len(runs) + 1) if stored else FAILED_MESSAGE
+        message = _failed_job_message(reason) if stored else FAILED_MESSAGE
         assert (job.state, job.reason, job.message) == (state, reason, message)
         assert (job.plan_run_id is not None) == stored, f"a run is named iff one is stored: {job}"
         if stored:

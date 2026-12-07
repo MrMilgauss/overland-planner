@@ -479,7 +479,7 @@ class PlanRequestJob:
             legs_new=project.legs_found.new,
             legs_cached=project.legs_found.cached,
         )
-        message = job_message(finding.failure_reason, run.number, finding.report_items)
+        message = job_message(finding.failure_reason, finding.report_items)
         return StoredRun(run.id, finding.failure_reason, finding.reproducible, finding.not_fully_optimised, message)
 
     def _new_run(self, project: _PlannedProject, finding: _Finding, number: int) -> NewPlanRun:

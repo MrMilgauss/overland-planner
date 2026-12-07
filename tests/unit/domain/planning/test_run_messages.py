@@ -1,7 +1,7 @@
 """The user-facing lines of a plan run's results, of its ended job and of a Calculate (D223 b, D220 e; D151; D146).
 
-Driving ports: `run_messages(not_fully_optimised, failure_reason=..., number=..., items_planned=..., run_time_ms=...,
-reused_from=..., items=...)`, `job_message(failure_reason, number, items)`, `run_time_text(ms)` and
+Driving ports: `run_messages(not_fully_optimised, failure_reason=..., items_planned=..., run_time_ms=...,
+reused_from=..., items=...)`, `job_message(failure_reason, items)`, `run_time_text(ms)` and
 `project_notices(items)`, pure domain functions (their signatures are the interface).
 Test Budget: 4 behaviors (a run's stored facts give its lines and its job's message; a run time reads in the binding's
 pattern at its precision; a project above 60 Included items gets the large-project notice; a run failed as unreachable
@@ -42,27 +42,25 @@ MS = st.integers(min_value=0, max_value=30 * 3_600_000)
         st.tuples(st.sampled_from(sorted(SHOWN, key=str)), st.none()),
         st.tuples(st.none(), st.sampled_from(sorted([*FAILED_TEXT, *OTHER_REASONS]))),
     ),
-    number=st.integers(min_value=1, max_value=10**6),
     items=st.integers(min_value=0, max_value=200),
     run_time_ms=st.none() | MS,
     reused_from=st.none() | st.integers(min_value=1, max_value=10**6),
 )
 def test_a_run_shows_its_run_time_its_label_its_source_and_a_timeout_names_the_failed_run(
-    run: tuple[str | None, str | None], number: int, items: int, run_time_ms: int | None, reused_from: int | None
+    run: tuple[str | None, str | None], items: int, run_time_ms: int | None, reused_from: int | None
 ) -> None:
     code, reason = run
-    failed_text = FAILED_TEXT[reason].format(number=number) if reason in FAILED_TEXT else None
+    failed_text = FAILED_TEXT.get(reason)
 
     after = {
         "messages": run_messages(
             code,
             failure_reason=reason,
-            number=number,
             items_planned=items,
             run_time_ms=run_time_ms,
             reused_from=reused_from,
         ),
-        "job.message": job_message(reason, number),
+        "job.message": job_message(reason),
     }
 
     ready = reason is None
@@ -119,21 +117,20 @@ ITEM_NAMES = st.lists(
 )
 
 
-@given(names=ITEM_NAMES, number=st.integers(min_value=1, max_value=10**6), run_time_ms=st.none() | MS)
+@given(names=ITEM_NAMES, run_time_ms=st.none() | MS)
 def test_a_run_failed_as_unreachable_names_each_item_once_without_a_plan_number_in_its_lines_and_its_job_message(
-    names: list[str], number: int, run_time_ms: int | None
+    names: list[str], run_time_ms: int | None
 ) -> None:
-    lines = tuple(UNREACHABLE_TEXT.format(number=number, item=name) for name in names)
+    lines = tuple(UNREACHABLE_TEXT.format(item=name) for name in names)
     after = {
         "messages": run_messages(
             None,
             failure_reason="unreachable",
-            number=number,
             items_planned=len(names),
             run_time_ms=run_time_ms,
             items=names,
         ),
-        "job.message": job_message("unreachable", number, names),
+        "job.message": job_message("unreachable", names),
     }
 
     assert_state_delta(
