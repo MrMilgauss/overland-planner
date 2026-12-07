@@ -860,16 +860,17 @@ test("On a laptop the summary card and the first steps are in view", async ({
   await expect(main).toBeVisible();
   await expect(main).toHaveClass(/primary/);
   // D444: the title row "Your route" holds the stints button on the right (44 px), no Edit trip; Export GPX is the
-  //   full-width main action under the itinerary.
+  //   full-width main action under the itinerary. Slice 10 (D495, D503): "History" follows it, last in the row.
   await expect(region.getByRole("button", { name: "Edit trip" })).toHaveCount(
     0,
   );
   const titleRow = region
     .getByRole("heading", { name: "Your route", exact: true })
     .locator("xpath=..");
-  await expect(titleRow.locator("a, button").last()).toHaveText(
+  await expect(titleRow.locator("a, button").nth(-2)).toHaveText(
     "Split into stints",
   );
+  await expect(titleRow.locator("a, button").last()).toHaveText("History");
   for (const control of await titleRow.locator("a, button").all())
     expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   const split = region.getByRole("button", { name: "Split into stints" });
