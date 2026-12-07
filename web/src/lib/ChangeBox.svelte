@@ -78,11 +78,11 @@
 
 <div class="change-box" role="group" aria-label="What changed">
   {#if changes.unchanged}
-    <p class="muted">{unchangedLine}</p>
+    <p class="muted one-line" title={unchangedLine}>{unchangedLine}</p>
   {:else}
-    <p class="muted">{heading}</p>
-    <p class="total">{total}</p>
-    <p class="muted">{parts}</p>
+    <p class="muted one-line" title={heading}>{heading}</p>
+    <p class="total one-line" title={total}>{total}</p>
+    <p class="muted one-line" title={parts}>{parts}</p>
     {#if shown.length > 0}
       <ul>
         {#each shown as stop (stop.item_id)}
@@ -105,7 +105,7 @@
       >
     {/if}
     {#if roads}
-      <p class="muted one-line">{roads}</p>
+      <p class="muted one-line" title={roads}>{roads}</p>
     {/if}
   {/if}
 </div>

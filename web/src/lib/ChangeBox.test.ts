@@ -52,6 +52,34 @@ const box = () => screen.getByRole('group', { name: 'What changed' });
 const rows = () => within(box()).queryAllByRole('listitem');
 
 describe('ChangeBox', () => {
+  // D495, D502: at 390 px every line stays on one line (CI run 47896188143: the road / off-road line wrapped to two
+  // lines in WebKit); a line too long is cut with "…" and kept whole in its title.
+  it.each<[string, RunChanges]>([
+    [
+      'a route that changed',
+      changes({
+        total_km: -29.8,
+        total_s: -5340,
+        road_km: -12.3,
+        road_s: -1500,
+        offroad_km: -17.5,
+        offroad_s: -3840,
+        to_check_before: 0,
+        to_check_after: 2,
+      }),
+    ],
+    ['a route that did not change', changes({ unchanged: true })],
+  ])('keeps every line of %s on one line, whole in its title', (_case, shown) => {
+    render(ChangeBox, { props: { changes: shown, now: NOW } });
+
+    const lines = [...box().querySelectorAll('p')];
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) {
+      expect(line).toHaveClass('one-line');
+      expect(line).toHaveAttribute('title', line.textContent?.trim());
+    }
+  });
+
   it('reads only "No changes since your route of {when}." when nothing changed', () => {
     render(ChangeBox, { props: { changes: changes({ unchanged: true }), now: NOW } });
 
