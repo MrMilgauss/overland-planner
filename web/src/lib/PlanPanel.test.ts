@@ -399,9 +399,7 @@ describe('Plan panel: refusals and failures', () => {
     await pressCalculate();
     await tick();
 
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'This plan run failed (no_valid_route_found)',
-    );
+    expect(screen.getByRole('alert')).toHaveTextContent('This plan failed (no_valid_route_found).');
     expect(exportLink()).not.toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Itinerary' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Plan the route' })).toBeEnabled();
@@ -425,7 +423,7 @@ describe('Plan panel: refusals and failures', () => {
 
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent(words);
-    expect(alert).not.toHaveTextContent('This plan run failed');
+    expect(alert).not.toHaveTextContent('This plan failed');
     expect(alert).not.toHaveTextContent(`(${code})`);
     expect(exportLink()).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Plan the route' })).toBeEnabled();
@@ -446,7 +444,7 @@ describe('Plan panel: refusals and failures', () => {
     await settled();
 
     const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent('This plan run failed (internal invariant violation)');
+    expect(alert).toHaveTextContent('This plan failed (internal invariant violation).');
     expect(alert).not.toHaveTextContent('invariant_violation');
   });
 
@@ -710,7 +708,7 @@ describe('Plan panel: reopening a project', () => {
     await settled();
 
     expect(screen.getByRole('list', { name: 'Itinerary' })).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent('This plan run failed (optimizer_failed)');
+    expect(screen.getByRole('alert')).toHaveTextContent('This plan failed (optimizer_failed).');
     expect(screen.getByText('Previous route')).toBeInTheDocument();
     expect(exportLink()).toHaveAttribute('href', '/api/plan-runs/r1/export.gpx'); // the older run keeps its export (D208)
   });

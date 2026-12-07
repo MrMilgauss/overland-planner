@@ -5,13 +5,15 @@ reused_from=..., items=...)`, `job_message(failure_reason, items)`, `run_time_te
 `project_notices(items)`, pure domain functions (their signatures are the interface).
 Test Budget: 4 behaviors (a run's stored facts give its lines and its job's message; a run time reads in the binding's
 pattern at its precision; a project above 60 Included items gets the large-project notice; a run failed as unreachable
-names each item once, in a line of its own, with no plan number: D500, D504) x 2 = 8; 4 property tests used.
+names each item once, in a line of its own, with no plan number: D500, D504) x 2 = 8; 5 property tests used, the
+fifth checking the web's sentence for an older run is the planner's.
 The texts are written here as the product shows them, not imported.
 """
 
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 from hypothesis import example, given
 from hypothesis import strategies as st
@@ -141,3 +143,18 @@ def test_a_run_failed_as_unreachable_names_each_item_once_without_a_plan_number_
         strict=True,
     )
     assert all("".join(after["messages"]).count(name) == 1 for name in names), "each item is named once"
+
+
+WEB_PLAN_STATE = Path(__file__).parents[4] / "web" / "src" / "lib" / "planState.ts"
+WEB_UNCONNECTED = re.compile(r"const unconnected = \(name: string\): string => `(?P<template>[^`]*)`;")
+
+
+@given(name=st.sampled_from(["Valle Stretta", "Isola del Giglio", "Forte di Fenestrelle"]))
+def test_the_web_composes_the_planners_own_sentence_for_a_run_stored_before_its_lines(name: str) -> None:
+    # bypass: a cross-language check; the web composes the sentence only for older runs, never a copy that drifts (D504)
+    found = WEB_UNCONNECTED.search(WEB_PLAN_STATE.read_text(encoding="utf-8"))
+    assert found is not None, f"no `unconnected` sentence in {WEB_PLAN_STATE}"
+
+    web = found["template"].replace("${name}", name)
+
+    assert (web,) == run_messages(None, failure_reason="unreachable", items=(name,))

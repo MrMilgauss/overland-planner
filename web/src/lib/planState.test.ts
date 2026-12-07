@@ -276,10 +276,23 @@ describe('storedFailureSentences (D499, D504, D513 2)', () => {
       ],
     ],
     [
-      'a place with no distance beside a far one',
+      'a place with no distance beside a far one, stored before its lines',
       { failed: [GIGLIO, LAGO], bridge_m: 1500, search_m: 10_000 },
       [
         "'Isola del Giglio' cannot be connected to any other stop.",
+        'Lago Nero is 2.1 km from the nearest road. The planner can bridge up to 1.5 km. Move it closer to a road, or exclude it.',
+      ],
+    ],
+    [
+      "a place with no distance beside a far one, in the planner's own line whatever its words",
+      {
+        failed: [GIGLIO, LAGO],
+        bridge_m: 1500,
+        search_m: 10_000,
+        messages: ["'Isola del Giglio' is on an island.", "'Lago Nero' is far from a road."],
+      },
+      [
+        "'Isola del Giglio' is on an island.",
         'Lago Nero is 2.1 km from the nearest road. The planner can bridge up to 1.5 km. Move it closer to a road, or exclude it.',
       ],
     ],
@@ -296,7 +309,7 @@ describe('storedFailureSentences (D499, D504, D513 2)', () => {
     [
       'a run stored before its messages (D211)',
       { reason: 'timeout', report_reason: 'time limit' },
-      ['This plan run failed (time limit)'],
+      ['This plan failed (time limit).'],
     ],
   ])('tells %s from what the run stored only', (_case, fields, lines) => {
     expect(storedFailureSentences(failure(fields))).toEqual(lines);

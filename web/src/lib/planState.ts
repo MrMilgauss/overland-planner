@@ -264,12 +264,21 @@ const NO_COVERAGE: Coverage = { outsideIds: [], known: false, regions: [] };
 export function plannerSentences(failure: StoredFailure): string[] {
   if (failure.messages.length > 0) return failure.messages;
   const reason = failure.report_reason ?? failure.reason;
-  return [`This plan run failed${reason ? ` (${reason})` : ''}`];
+  return [`This plan failed${reason ? ` (${reason})` : ''}.`];
+}
+
+/** The planner's sentence for a place no order can connect (run_messages.py `_UNREACHABLE`, D504 1), composed only for
+ * a run stored before its lines; tests/unit/domain/planning/test_run_messages.py checks it is the planner's. */
+const unconnected = (name: string): string => `'${name}' cannot be connected to any other stop.`;
+
+/** The planner's own line naming a place, or for a run stored before its lines the same sentence composed. */
+function plannerLineOf(failure: StoredFailure, name: string): string {
+  return failure.messages.find((line) => line.startsWith(`'${name}'`)) ?? unconnected(name);
 }
 
 /** A failed run's sentences from what it stored only, never today's road map (D499, D513 2): per place no road reaches,
- * the far-place line with the bridge limit once (D459), else the planner's "'<name>' cannot be connected to any other
- * stop." (D504 1); any other failure its planner line. The history row and an earlier failed plan show these. */
+ * the far-place line with the bridge limit once (D459), else the planner's own line naming it (D504 1); any other
+ * failure its planner line. The history row and an earlier failed plan show these. */
 export function storedFailureSentences(failure: StoredFailure | null | undefined): string[] {
   if (!failure) return [];
   const failed = failure.failed.map((item) => ({ ...item, id: item.item_id }));
@@ -278,6 +287,6 @@ export function storedFailureSentences(failure: StoredFailure | null | undefined
   if (far.length === 0) return plannerSentences(failure);
   const rest = failed
     .filter((item) => !tooFar(item))
-    .map((item) => `'${item.name}' cannot be connected to any other stop.`);
+    .map((item) => plannerLineOf(failure, item.name));
   return [...rest, ...failureLines(far, NO_COVERAGE, failure)];
 }
