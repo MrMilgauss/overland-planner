@@ -204,3 +204,16 @@ describe('CheckDialog', () => {
     },
   );
 });
+
+describe('CheckDialog of an earlier plan (D503)', () => {
+  it('offers no Search again and says nothing of clearing stints when it cannot plan again', async () => {
+    render(CheckDialog, { props: { run: run({ not_fully_optimised: 'stopped' }), stints: 2 } });
+
+    const dialog = await openDialog();
+    expect(within(dialog).getByRole('group', { name: 'Not fully optimised' })).toHaveTextContent(
+      'The planning was stopped early. A better order may exist.',
+    );
+    expect(within(dialog).queryByRole('button', { name: 'Search again' })).not.toBeInTheDocument();
+    expect(dialog).not.toHaveTextContent('will be cleared');
+  });
+});

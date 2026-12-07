@@ -19,8 +19,9 @@
     run: PlanRunDetail;
     /** How many stints the run has: Search again clears them. */
     stints: number;
-    /** Plan again, ignoring the earlier answer (a reused run would give back the same order). */
-    onsearchagain: () => void;
+    /** Plan again, ignoring the earlier answer (a reused run would give back the same order); absent on an earlier
+     * plan, read-only, which offers no Search again (D503). */
+    onsearchagain?: () => void;
   } = $props();
 
   const BETTER = 'A better order may exist.';
@@ -62,7 +63,7 @@
 
   function searchAgain(): void {
     open = false;
-    onsearchagain();
+    onsearchagain?.();
   }
 </script>
 
@@ -82,12 +83,14 @@
       <section class="box" role="group" aria-labelledby={`${uid}-optimised`}>
         <h3 id={`${uid}-optimised`}>Not fully optimised</h3>
         <p>{why}</p>
-        <div class="again">
-          <button type="button" onclick={searchAgain}>Search again</button>
-          {#if cleared}
-            <span class="cleared">{cleared}</span>
-          {/if}
-        </div>
+        {#if onsearchagain}
+          <div class="again">
+            <button type="button" onclick={searchAgain}>Search again</button>
+            {#if cleared}
+              <span class="cleared">{cleared}</span>
+            {/if}
+          </div>
+        {/if}
       </section>
     {/if}
     {#if toCheck.length > 0}

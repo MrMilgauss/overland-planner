@@ -14,8 +14,16 @@
   // are the planner's lines, shown verbatim: the web composes no wording (D211, D223 b), but for a Failed run stored
   // before its messages, which names its reason. A ready run's engine details (run number, provider, objective, its
   // messages, what it included) are not shown (D442): what Marco must check before driving is in the Check dialog.
+  //
+  // History (D493, D503) sits in the title row of Your route, of Couldn't plan and of an earlier plan, when the trip has a
+  // run and no job of this panel is active; it lists the run list the panel reads. An earlier plan (`viewedRun`) is shown
+  // read-only, as phase 'route', and named to the page so that the map draws it; Back, a phase change (Build the trip, a
+  // new plan) or a page reload close it, while a finished poll and `reload()` re-read the runs and leave it open (D513 7).
+  // Back reads 'Back to your route' with a ready route, else 'Back to your trip' (D504 2), and reads the runs again. An
+  // earlier failed plan shows only what it stored (D513 2): the coverage lines are the latest failed run's only.
   import { onMount, type Snippet } from 'svelte';
   import ConsideredList from './ConsideredList.svelte';
+  import HistoryDialog from './HistoryDialog.svelte';
   import Itinerary from './Itinerary.svelte';
   import PhaseSteps from './PhaseSteps.svelte';
   import { planWhen } from './planWhen';
@@ -26,8 +34,11 @@
     failureLines,
     lookingUpLine,
     namesTooFar,
+    plannerSentences,
     planState,
+    storedFailureSentences,
     type LookUpCounts,
+    type StoredFailure,
   } from './planState';
   import { tripPhase, type TripPhase } from './tripPhase';
   import { durationText } from './duration';
@@ -130,6 +141,9 @@
   let endedWithoutRun = $state(''); // a job stopped before the solve: what it did, not a problem
   let jobStopped = $state(false); // the last job ended with no run: failed, timed out or stopped (D359)
   let lookUp = $state<LookUpCounts>({}); // the running job's roads, from its poll (D353)
+  let runs = $state<PlanRun[]>([]); // the run list as last read: the plan history
+  let viewedRun = $state<PlanRunDetail | undefined>(); // an earlier plan on show, read-only (D503)
+  let historyOpen = $state(false);
 
   let nextPoll: ReturnType<typeof setTimeout> | undefined;
   let gone = false;
@@ -160,13 +174,19 @@
       namesTooFar(unreachedNames, coverage, failedRun.report ?? {}),
   );
   const phase = $derived(
-    tripPhase({
-      loading: firstRead,
-      jobActive,
-      readyRun: readyRun !== undefined,
-      editing,
-    }),
+    viewedRun
+      ? 'route'
+      : tripPhase({
+          loading: firstRead,
+          jobActive,
+          readyRun: readyRun !== undefined,
+          editing,
+        }),
   );
+  const historyOffered = $derived(runs.length > 0 && !jobActive);
+  // The plan on show: the earlier one, else Your route's ready run, else the latest failed run under Couldn't plan.
+  const shownRunId = $derived(viewedRun?.id ?? (phase === 'route' ? readyRun?.id : failedRun?.id));
+  const backLabel = $derived(readyRun ? 'Back to your route' : 'Back to your trip');
   const look = $derived(
     planState({
       loading: firstRead,
@@ -185,10 +205,62 @@
   // Your route shows the badge only under a failed plan; the other phases show it whenever the state is known.
   // The stints of the ready run on show (D426): planning again clears them, as the line beside Plan the route says.
   const shownStints = $derived(readyRun ? stintsOf(readyRun).items : []);
-  const showsBadge = $derived(phase === 'route' ? previous : look.state !== 'unknown');
+  const showsBadge = $derived(
+    !viewedRun && (phase === 'route' ? previous : look.state !== 'unknown'),
+  );
+  // Couldn't plan with no route on show: History beside its status, as its title row.
+  const historyBesideBadge = $derived(
+    historyOffered && !viewedRun && phase !== 'route' && (failedRun !== undefined || jobFailed),
+  );
 
   function showRoute(): void {
+    viewedRun = undefined;
     editing = false;
+  }
+
+  function toBuild(): void {
+    viewedRun = undefined;
+    editing = true;
+  }
+
+  /** A plan of the history: the one on show only closes the dialog; Your route's or the latest failed one is shown as
+   * such; any other is read and shown read-only. */
+  async function openRun(runId: string): Promise<void> {
+    historyOpen = false;
+    if (runId === readyRun?.id || runId === failedRun?.id) {
+      showRoute();
+      return;
+    }
+    try {
+      viewedRun = await readPlanRun(runId);
+    } catch (error) {
+      problem = failureText(error);
+    }
+  }
+
+  /** Back from an earlier plan to the phase on show before, the runs read again (a plan may have finished meanwhile). */
+  async function back(): Promise<void> {
+    showRoute();
+    await showLatestRuns();
+  }
+
+  /** What a failed run stored of its failure, as the run list serves it (D499). */
+  function storedFailure(run: PlanRunDetail): StoredFailure {
+    const report = run.report;
+    return {
+      reason: run.failure_reason,
+      messages: run.messages ?? [],
+      report_reason: report?.reason ?? null,
+      failed: (report?.considered ?? [])
+        .filter((item) => item.status === 'failed')
+        .map((item) => ({
+          item_id: item.item_id,
+          name: item.name,
+          off_road_m: item.off_road_m ?? null,
+        })),
+      bridge_m: report?.bridge_m,
+      search_m: report?.search_m,
+    };
   }
 
   function highestNumbered(runs: PlanRun[]): PlanRun | undefined {
@@ -211,7 +283,7 @@
   /** The highest-numbered ready run stays on show under the failure of a later run. */
   async function showLatestRuns(): Promise<void> {
     try {
-      const runs = await listPlanRuns(projectId);
+      runs = await listPlanRuns(projectId);
       const latest = highestNumbered(runs);
       const ready = highestNumbered(runs.filter((run) => run.status === 'ready'));
       failedRun = latest && latest !== ready ? await readPlanRun(latest.id) : undefined;
@@ -229,19 +301,12 @@
 
   /** A change of the trip made elsewhere on the page (a place added on the map) takes Marco back to building. */
   export function edit(): void {
-    editing = true;
+    toBuild();
   }
 
   /** The page asks for the runs again, e.g. after a POI added on the map, so that the latest shows Stale at once. */
   export async function reload(): Promise<void> {
     await showLatestRuns();
-  }
-
-  /** The report's reason in product words (D211); the code only for a run stored without a report. Only for a Failed
-   * run stored without its messages: one with them shows the planner's words verbatim. */
-  function failedReason(run: PlanRunDetail): string {
-    const reason = run.report?.reason ?? run.failure_reason;
-    return reason ? ` (${reason})` : '';
   }
 
   /** The best route so far: road seconds as a duration for `time`, road metres as km for `distance`. */
@@ -321,6 +386,7 @@
     endedWithoutRun = '';
     notices = [];
     failedRun = undefined;
+    viewedRun = undefined;
     incumbent = undefined;
     try {
       const accepted = await startPlan(projectId, ignoreMemo);
@@ -351,7 +417,8 @@
   $effect(() => {
     // The route is on the map only on Your route: while the trip is built or planned the map shows the trip's items.
     if (firstRead) return; // the runs are not read yet: nothing to say, the page's map waits for it
-    const shown = phase === 'route' ? readyRun : undefined;
+    const route = phase === 'route' ? readyRun : undefined;
+    const shown = viewedRun ? (viewedRun.status === 'ready' ? viewedRun : undefined) : route;
     onrunshown?.(shown?.id, shown?.estimate === true);
   });
 
@@ -394,24 +461,73 @@
   {/if}
 {/snippet}
 
+{#snippet historyButton()}
+  <button type="button" aria-haspopup="dialog" onclick={() => (historyOpen = true)}>History</button>
+{/snippet}
+
+{#snippet badge()}
+  <StatusBadge
+    tone={look.role}
+    fill={look.fill}
+    glyph={look.glyph}
+    label={look.label}
+    data-plan-state={look.state}
+    aria-busy={look.state === 'loading' ? 'true' : undefined}
+  />
+{/snippet}
+
+{#snippet earlierPlan(run: PlanRunDetail)}
+  {#if run.status === 'ready'}
+    <RouteCard
+      {run}
+      {look}
+      exportUrl={planRunExportUrl(run.id)}
+      stints={stintsOf(run).items}
+      history={historyOffered ? historyButton : undefined}
+      old={{ back: backLabel, onback: back }}
+    >
+      <Itinerary
+        stops={run.stops}
+        stints={stintsOf(run).items}
+        selected={selectedStop}
+        onselect={onselectstop}
+      />
+    </RouteCard>
+  {:else}
+    <div class="bar">
+      <h3>Plan of {run.created_at ? planWhen(run.created_at) : ''}</h3>
+      {#if historyOffered}{@render historyButton()}{/if}
+    </div>
+    <p class="ro">An earlier plan, read-only. Its trip may differ from today's.</p>
+    <div class="failed">
+      <p><strong>Couldn't plan</strong></p>
+      {#each storedFailureSentences(storedFailure(run)) as line, index (index)}
+        <p>{line}</p>
+      {/each}
+    </div>
+    <ConsideredList {run} />
+    <div class="main-action">
+      <button type="button" class="primary" onclick={back}>{backLabel}</button>
+    </div>
+  {/if}
+{/snippet}
+
 <div class="plan">
   <PhaseSteps
     {phase}
     canShowRoute={readyRun !== undefined && !jobActive}
     onshowroute={showRoute}
-    onbuild={() => (editing = true)}
+    onbuild={toBuild}
   />
 
   <section class="phase" aria-label={PHASE_NAMES[phase]}>
-    {#if showsBadge}
-      <StatusBadge
-        tone={look.role}
-        fill={look.fill}
-        glyph={look.glyph}
-        label={look.label}
-        data-plan-state={look.state}
-        aria-busy={look.state === 'loading' ? 'true' : undefined}
-      />
+    {#if historyBesideBadge}
+      <div class="bar">
+        {#if showsBadge}{@render badge()}{/if}
+        {@render historyButton()}
+      </div>
+    {:else if showsBadge}
+      {@render badge()}
     {/if}
     {#if phase === 'planning'}
       <div class="progress" role="progressbar" aria-label="Planning" data-testid="plan-progress">
@@ -439,7 +555,9 @@
     {#if pollProblem}
       <p role="alert">{pollProblem}</p>
     {/if}
-    {#if failedRun && failedRunStale}
+    {#if viewedRun}
+      {@render earlierPlan(viewedRun)}
+    {:else if failedRun && failedRunStale}
       <p>
         The trip changed since {failedRun.created_at
           ? `the plan of ${planWhen(failedRun.created_at)}`
@@ -449,24 +567,21 @@
       <div role="alert">
         {@render outsideTheRoadMap(failedRun)}
       </div>
-    {:else if failedRun?.messages?.length}
+    {:else if failedRun}
       <div role="alert">
-        {#each failedRun.messages as message, index (index)}
-          <p>{message}</p>
+        {#each plannerSentences(storedFailure(failedRun)) as line, index (index)}
+          <p>{line}</p>
         {/each}
         {@render outsideTheRoadMap(failedRun)}
       </div>
-    {:else if failedRun}
-      <div role="alert">
-        <p>This plan run failed{failedReason(failedRun)}</p>
-        {@render outsideTheRoadMap(failedRun)}
-      </div>
     {/if}
-    {#if failedRun}
+    {#if failedRun && !viewedRun}
       <ConsideredList run={failedRun} />
     {/if}
 
-    {#if phase === 'build'}
+    {#if viewedRun}
+      <!-- the earlier plan above is the whole body -->
+    {:else if phase === 'build'}
       {@render build?.()}
       <div class="main-action">
         <button
@@ -503,6 +618,7 @@
         stoppedWithoutRun={jobStopped}
         stints={shownStints}
         stintsControl={readyRun.stops.length > 0 ? stintsControl : undefined}
+        history={historyOffered ? historyButton : undefined}
       >
         <Itinerary
           stops={readyRun.stops}
@@ -514,6 +630,15 @@
     {/if}
   </section>
 </div>
+
+{#if historyOpen}
+  <HistoryDialog
+    {runs}
+    shownId={shownRunId}
+    onopen={(runId) => void openRun(runId)}
+    onclose={() => (historyOpen = false)}
+  />
+{/if}
 
 <style>
   .plan {
@@ -563,6 +688,33 @@
       width: 100%;
       animation: none;
     }
+  }
+  /* The title row of Couldn't plan and of an earlier failed plan, as Your route's: the status or heading left,
+     History right. */
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+  h3 {
+    margin: var(--space-2) 0;
+  }
+  .ro {
+    padding: var(--space-2) var(--space-3);
+    border: 1px dashed var(--color-text-muted);
+    border-radius: var(--radius-md);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+  .failed {
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-3);
+    border-left: 3px solid var(--color-danger-fg);
+    background: var(--color-danger-bg);
+    overflow-wrap: anywhere;
   }
   .not-ready,
   .cleared {

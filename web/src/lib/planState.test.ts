@@ -7,6 +7,7 @@ import {
   failureLines,
   lookingUpLine,
   planState,
+  storedFailureSentences,
   unreachableLine,
   type PlanFacts,
   type PlanStateName,
@@ -245,5 +246,63 @@ describe('failureLines (D459, D464, D483)', () => {
     ['beyond the search with no bound', [{ ...LAGO, off_road_m: 0 }], { bridge_m: 1500 }],
   ])('reads a run stored before (%s) as before', (_case, failed, limits) => {
     expect(failureLines(failed, COVERAGE, limits)).toEqual([INSIDE]);
+  });
+});
+
+describe('storedFailureSentences (D499, D504, D513 2)', () => {
+  const failure = (fields: Record<string, unknown>) => ({
+    reason: 'unreachable',
+    messages: [],
+    report_reason: null,
+    failed: [],
+    bridge_m: null,
+    search_m: null,
+    ...fields,
+  });
+  const LAGO = { item_id: 'i1', name: 'Lago Nero', off_road_m: 2100 };
+  const GIGLIO = { item_id: 'i3', name: 'Isola del Giglio', off_road_m: null };
+
+  it.each<[string, Record<string, unknown>, string[]]>([
+    [
+      'a far place with the bridge limit once',
+      {
+        failed: [LAGO],
+        bridge_m: 1500,
+        search_m: 10_000,
+        messages: ["'Lago Nero' cannot be connected to any other stop."],
+      },
+      [
+        'Lago Nero is 2.1 km from the nearest road. The planner can bridge up to 1.5 km. Move it closer to a road, or exclude it.',
+      ],
+    ],
+    [
+      'a place with no distance beside a far one',
+      { failed: [GIGLIO, LAGO], bridge_m: 1500, search_m: 10_000 },
+      [
+        "'Isola del Giglio' cannot be connected to any other stop.",
+        'Lago Nero is 2.1 km from the nearest road. The planner can bridge up to 1.5 km. Move it closer to a road, or exclude it.',
+      ],
+    ],
+    [
+      'an unreachable place, in the planner line',
+      { failed: [GIGLIO], messages: ["'Isola del Giglio' cannot be connected to any other stop."] },
+      ["'Isola del Giglio' cannot be connected to any other stop."],
+    ],
+    [
+      'a timeout, in the planner line',
+      { reason: 'timeout', messages: ['No valid route found within the time limit.'] },
+      ['No valid route found within the time limit.'],
+    ],
+    [
+      'a run stored before its messages (D211)',
+      { reason: 'timeout', report_reason: 'time limit' },
+      ['This plan run failed (time limit)'],
+    ],
+  ])('tells %s from what the run stored only', (_case, fields, lines) => {
+    expect(storedFailureSentences(failure(fields))).toEqual(lines);
+  });
+
+  it('tells nothing of a run with no failure', () => {
+    expect(storedFailureSentences(null)).toEqual([]);
   });
 });

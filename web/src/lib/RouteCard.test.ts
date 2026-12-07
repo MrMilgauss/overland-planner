@@ -9,6 +9,7 @@ import { createRawSnippet } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import RouteCard from './RouteCard.svelte';
 import { planState } from './planState';
+import { planWhen } from './planWhen';
 import type { PlanRunDetail } from './api';
 
 afterEach(cleanup);
@@ -411,5 +412,55 @@ describe('RouteCard change box', () => {
 
     expect(screen.queryByRole('group', { name: 'What changed' })).not.toBeInTheDocument();
     expect(screen.queryByText(/since your route/i)).not.toBeInTheDocument();
+  });
+});
+
+describe('RouteCard of an earlier plan (D503, D504)', () => {
+  const MADE = '2026-12-05T17:52:00+00:00';
+  const totals = { ...TOTALS_FOR_STINTS, stop_s: 0 };
+  const changes = {
+    since: '2026-12-04T09:00:00+00:00',
+    previous_run_id: 'r6',
+    unchanged: true,
+    stops: [],
+    stop_count: 2,
+    previous_stop_count: 2,
+    total_km: 0,
+    total_s: 0,
+    road_km: 0,
+    road_s: 0,
+    offroad_km: 0,
+    offroad_s: 0,
+    to_check_before: null,
+    to_check_after: null,
+  };
+
+  it('is the plan of its day and time, read-only, with no status nor change box, Back first and Export GPX second', async () => {
+    const onback = vi.fn();
+    render(RouteCard, {
+      props: {
+        run: run(false, { totals, changes, created_at: MADE, not_fully_optimised: 'stopped' }),
+        look: ready,
+        exportUrl: '/api/plan-runs/r7/export.gpx',
+        old: { back: 'Back to your route', onback },
+      },
+    });
+
+    expect(screen.getByRole('heading', { name: `Plan of ${planWhen(MADE)}` })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Your route' })).not.toBeInTheDocument();
+    expect(
+      screen.getByText("An earlier plan, read-only. Its trip may differ from today's."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Route ready')).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'What changed' })).not.toBeInTheDocument();
+    const back = screen.getByRole('button', { name: 'Back to your route' });
+    expect(back).toHaveClass('primary');
+    const gpx = screen.getByRole('link', { name: 'Export GPX' });
+    expect(gpx).not.toHaveClass('primary');
+    expect(back.compareDocumentPosition(gpx)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await fireEvent.click(back);
+    expect(onback).toHaveBeenCalledOnce();
+    await fireEvent.click(screen.getByRole('button', { name: /^Check before you go/ }));
+    expect(screen.queryByRole('button', { name: 'Search again' })).not.toBeInTheDocument();
   });
 });

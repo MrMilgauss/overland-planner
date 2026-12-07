@@ -9,6 +9,7 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import PlanPanel from './PlanPanel.svelte';
+import { planWhen } from './planWhen';
 import type { Item } from './api';
 
 type Reply = { status: number; body: unknown } | 'network down';
@@ -1797,5 +1798,199 @@ describe('Plan panel: what the plan considered', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Build the trip' }));
 
     expect(screen.queryByText(/will be cleared/)).not.toBeInTheDocument();
+  });
+});
+
+// Slice 10 (D493, D495, D499, D503, D504 2, D513 2 and 7): History in the title rows, an earlier plan read-only.
+describe('Plan panel: the plan history and an earlier plan', () => {
+  const MADE = [
+    '2026-12-03T08:15:00+00:00',
+    '2026-12-04T09:00:00+00:00',
+    '2026-12-05T17:52:00+00:00',
+  ];
+  const ISLAND = 'Isola del Giglio';
+  const ISLAND_LINE = `'${ISLAND}' cannot be connected to any other stop.`;
+  const OUTSIDE = /outside the road map/;
+  const READ_ONLY = "An earlier plan, read-only. Its trip may differ from today's.";
+  const ROAD_MAP: Reply = {
+    status: 200,
+    body: {
+      served: {
+        known: true,
+        map_date: null,
+        total_bytes: 0,
+        regions: [{ key: 'it', name: 'Italy', parent_name: null, bytes: 1 }],
+      },
+      change: { state: 'none' },
+    },
+  };
+  const islandFailure = {
+    reason: 'unreachable',
+    messages: [ISLAND_LINE],
+    report_reason: 'unreachable',
+    failed: [{ item_id: 'giglio', name: ISLAND, off_road_m: null }],
+    bridge_m: null,
+    search_m: null,
+  };
+  const considered = ['Casa', ISLAND].map((name) => ({
+    item_id: name === ISLAND ? 'giglio' : 'casa',
+    name,
+    type: 'poi',
+    status: name === ISLAND ? 'failed' : 'included',
+    positions: [],
+    reason: null,
+  }));
+
+  function row(id: string, number: number, status: string, made: string, fields = {}) {
+    return { id, number, status, created_at: made, ...fields };
+  }
+
+  function islandRun(id: string, number: number, made: string): Reply {
+    const run = failedRun(id, number, 'unreachable', null, [ISLAND_LINE]) as {
+      status: number;
+      body: Record<string, unknown>;
+    };
+    run.body.created_at = made;
+    run.body.report = { reason: 'unreachable', considered };
+    return run;
+  }
+
+  /** Two routes and a failed plan between them: r1 (with Via del Sale), r2 failed, r3 the latest route. */
+  function twoRoutes(): string[] {
+    return stubPlanner({
+      [`GET ${RUNS}`]: {
+        status: 200,
+        body: [
+          row('r1', 1, 'ready', MADE[0], { total_km: 388, total_s: 34_800, to_check: 1 }),
+          row('r2', 2, 'failed', MADE[1], { failure: islandFailure }),
+          row('r3', 3, 'ready', MADE[2], { total_km: 236, total_s: 20_880, to_check: 0 }),
+        ],
+      },
+      'GET /api/plan-runs/r1': readyRun('r1', 1, 'Via del Sale', TOTALS, { created_at: MADE[0] }),
+      'GET /api/plan-runs/r3': readyRun('r3', 3, 'Briancon', TOTALS, { created_at: MADE[2] }),
+      'GET /api/road-map': ROAD_MAP,
+    });
+  }
+
+  async function openFromHistory(when: string): Promise<void> {
+    if (!screen.queryByRole('dialog', { name: 'Plan history' }))
+      await fireEvent.click(screen.getByRole('button', { name: 'History' }));
+    const dialog = screen.getByRole('dialog', { name: 'Plan history' });
+    const rows = within(dialog).getAllByRole('listitem');
+    const pressed = rows.find((r) => r.querySelector('.when')?.textContent === planWhen(when));
+    await fireEvent.click(within(pressed as HTMLElement).getByRole('button'));
+    await settled();
+  }
+
+  it('opens an earlier route read-only on the map, and Back to your route shows the latest again', async () => {
+    twoRoutes();
+    const shown = vi.fn();
+    const phase = vi.fn();
+    render(PlanPanel, { props: { projectId: 'p1', onrunshown: shown, onphase: phase } });
+    await settled();
+    expect(shown).toHaveBeenLastCalledWith('r3', false);
+
+    await openFromHistory(MADE[0]);
+
+    expect(screen.getByRole('heading', { name: `Plan of ${planWhen(MADE[0])}` })).toBeVisible();
+    expect(screen.getByText(READ_ONLY)).toBeVisible();
+    expect(screen.getByRole('list', { name: 'Itinerary' })).toHaveTextContent('Via del Sale');
+    expect(exportLink()).toHaveAttribute('href', '/api/plan-runs/r1/export.gpx');
+    expect(shown).toHaveBeenLastCalledWith('r1', false);
+    expect(phase).toHaveBeenLastCalledWith('route');
+    expect(screen.getByRole('button', { name: 'History' })).toBeVisible();
+    await fireEvent.click(screen.getByRole('button', { name: 'Back to your route' }));
+    await settled();
+
+    expect(screen.getByRole('heading', { name: 'Your route' })).toBeVisible();
+    expect(screen.queryByText(READ_ONLY)).not.toBeInTheDocument();
+    expect(shown).toHaveBeenLastCalledWith('r3', false);
+  });
+
+  it('keeps the earlier plan open when the runs are read again, as when a plan finishes (D513 7)', async () => {
+    const calls = twoRoutes();
+    const { component } = render(PlanPanel, { props: { projectId: 'p1' } });
+    await settled();
+    await openFromHistory(MADE[0]);
+
+    await component.reload();
+    await settled();
+
+    expect(count(calls, `GET ${RUNS}`)).toBe(2);
+    expect(screen.getByRole('heading', { name: `Plan of ${planWhen(MADE[0])}` })).toBeVisible();
+  });
+
+  it('closes the earlier plan when Marco goes to Build the trip', async () => {
+    twoRoutes();
+    const shown = vi.fn();
+    render(PlanPanel, { props: { projectId: 'p1', onrunshown: shown } });
+    await settled();
+    await openFromHistory(MADE[0]);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Build the trip' }));
+    await settled();
+
+    expect(screen.getByRole('region', { name: 'Build the trip' })).toBeInTheDocument();
+    expect(screen.queryByText(READ_ONLY)).not.toBeInTheDocument();
+    expect(shown).toHaveBeenLastCalledWith(undefined, false);
+  });
+
+  it("offers History on Couldn't plan and not while a plan is being made, nor before any plan", async () => {
+    stubPlanner({
+      [`GET ${RUNS}`]: [NO_RUNS, { status: 200, body: [row('r1', 1, 'failed', MADE[0])] }],
+      [`POST ${RUNS}`]: ACCEPTED,
+      [`GET ${JOB}`]: [job('solving'), job('done', { plan_run_id: 'r1' })],
+      'GET /api/plan-runs/r1': failedRun('r1', 1, 'timeout', null, [
+        'No valid route found within the time limit.',
+      ]),
+    });
+    render(PlanPanel, { props: { projectId: 'p1' } });
+    await settled();
+    expect(screen.queryByRole('button', { name: 'History' })).not.toBeInTheDocument();
+
+    await pressCalculate();
+    await tick();
+    expect(screen.queryByRole('button', { name: 'History' })).not.toBeInTheDocument();
+    await tick();
+
+    expect(badge()).toHaveTextContent("Couldn't plan");
+    expect(screen.getByRole('button', { name: 'History' })).toBeVisible();
+  });
+
+  it('shows an earlier failed plan by what it stored only, reading no road map, and Back to your trip with no route (D504 2, D513 2)', async () => {
+    const calls = stubPlanner({
+      [`GET ${RUNS}`]: {
+        status: 200,
+        body: [
+          row('r1', 1, 'failed', MADE[0], { failure: islandFailure }),
+          row('r2', 2, 'failed', MADE[1], { failure: islandFailure }),
+        ],
+      },
+      'GET /api/plan-runs/r1': islandRun('r1', 1, MADE[0]),
+      'GET /api/plan-runs/r2': islandRun('r2', 2, MADE[1]),
+      'GET /api/road-map': ROAD_MAP,
+    });
+    const phase = vi.fn();
+    render(PlanPanel, {
+      props: { projectId: 'p1', outsideIds: ['giglio'], coverageKnown: true, onphase: phase },
+    });
+    await settled();
+    expect(screen.getByRole('alert')).toHaveTextContent(OUTSIDE); // the latest failed run keeps its coverage lines
+    expect(count(calls, 'GET /api/road-map')).toBe(1);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'History' }));
+    const dialog = screen.getByRole('dialog', { name: 'Plan history' });
+    expect(dialog).not.toHaveTextContent(OUTSIDE);
+    await openFromHistory(MADE[0]);
+
+    expect(screen.getByRole('heading', { name: `Plan of ${planWhen(MADE[0])}` })).toBeVisible();
+    expect(screen.getByText("Couldn't plan")).toBeVisible();
+    expect(screen.getByText(ISLAND_LINE)).toBeVisible();
+    expect(document.body).not.toHaveTextContent(OUTSIDE);
+    expect(screen.getByRole('region', { name: 'What this plan considered' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Back to your trip' })).toHaveClass('primary');
+    expect(screen.queryByRole('button', { name: 'Plan the route' })).not.toBeInTheDocument();
+    expect(phase).toHaveBeenLastCalledWith('route');
+    expect(count(calls, 'GET /api/road-map')).toBe(1);
   });
 });

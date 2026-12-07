@@ -7,11 +7,15 @@
   // it, that the stints will be cleared (D428) and Export GPX as a secondary (D259), also on a Previous route once the
   // trip changed since the failed run (D337). Under Couldn't plan the status reads 'Previous route'. No Edit trip: the
   // step '1 Build the trip' goes back to the trip.
+  // An earlier plan (`old`, D503, D504 2) is the same card read-only: "Plan of {when}", the dashed line that it is an
+  // earlier plan, no status and no change box, its own '⚠ N' without Search again, the Back action as the main action
+  // and Export GPX as a secondary. 'History' sits in the title row whenever the panel offers it.
   import type { Snippet } from 'svelte';
   import ChangeBox from './ChangeBox.svelte';
   import CheckDialog from './CheckDialog.svelte';
   import StatusBadge from './StatusBadge.svelte';
   import type { PlanLook } from './planState';
+  import { planWhen } from './planWhen';
   import type { PlanRunDetail, Stint } from './api';
   import { durationText } from './duration';
   import { legKmText } from './legKm';
@@ -27,6 +31,8 @@
     stints = [],
     onreoptimise = () => {},
     stintsControl,
+    history,
+    old,
     children,
   }: {
     run: PlanRunDetail;
@@ -45,6 +51,10 @@
     onreoptimise?: () => void;
     /** The stints button ('Split into stints' / 'Edit stints') and its dialog, in the title row. */
     stintsControl?: Snippet;
+    /** The History button, in the title row, when the panel offers it. */
+    history?: Snippet;
+    /** An earlier plan, read-only: the Back action's words and what it does. */
+    old?: { back: string; onback: () => void };
     /** The itinerary, between the summary and the main action. */
     children?: Snippet;
   } = $props();
@@ -52,8 +62,8 @@
   const totals = $derived(run.totals ?? null);
   // What changed since the last ready route, on Your route fresh or out of date (D502, D513 7); not on the previous
   // route under Couldn't plan.
-  const changes = $derived(previous ? null : (run.changes ?? null));
-  const outOfDate = $derived(look.state === 'stale');
+  const changes = $derived(previous || old ? null : (run.changes ?? null));
+  const outOfDate = $derived(!old && look.state === 'stale');
   const planOffered = $derived(outOfDate && onplan !== undefined);
   const parts = $derived.by((): string => {
     if (!totals) return '';
@@ -68,7 +78,7 @@
 </script>
 
 {#snippet status()}
-  {#if previous}
+  {#if old}{:else if previous}
     <StatusBadge tone="success" fill="filled" glyph="✓" label="Previous route" />
   {:else}
     <StatusBadge
@@ -83,12 +93,18 @@
 
 <div class="route">
   <div class="bar">
-    <h3 id="route-heading">Your route</h3>
+    <h3 id="route-heading">
+      {old ? `Plan of ${run.created_at ? planWhen(run.created_at) : ''}` : 'Your route'}
+    </h3>
     <span class="tools">
-      <CheckDialog {run} stints={stints.length} onsearchagain={onreoptimise} />
-      {@render stintsControl?.()}
+      <CheckDialog {run} stints={stints.length} onsearchagain={old ? undefined : onreoptimise} />
+      {#if !old}{@render stintsControl?.()}{/if}
+      {@render history?.()}
     </span>
   </div>
+  {#if old}
+    <p class="ro">An earlier plan, read-only. Its trip may differ from today's.</p>
+  {/if}
   {#if totals}
     <div class="summary" role="group" aria-label="Totals">
       <p class="headline">
@@ -110,7 +126,14 @@
     <ChangeBox {changes} />
   {/if}
   {@render children?.()}
-  {#if planOffered || exportUrl}
+  {#if old}
+    <div class="main-action">
+      <button type="button" class="primary" onclick={old.onback}>{old.back}</button>
+      {#if exportUrl}
+        <a class="button" href={exportUrl}>Export GPX</a>
+      {/if}
+    </div>
+  {:else if planOffered || exportUrl}
     <div class="main-action">
       {#if planOffered}
         <button type="button" class="primary" onclick={onplan}>Plan the route</button>
@@ -157,6 +180,14 @@
   }
   .headline strong {
     font-size: var(--text-lg);
+  }
+  /* An earlier plan, read-only (sketch v1 section 4): a dashed, muted line under the title row. */
+  .ro {
+    padding: var(--space-2) var(--space-3);
+    border: 1px dashed var(--color-text-muted);
+    border-radius: var(--radius-md);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
   }
   .parts,
   .cleared {

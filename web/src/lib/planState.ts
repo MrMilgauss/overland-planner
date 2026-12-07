@@ -231,3 +231,39 @@ export function failureLines(
   const limit = `The planner can bridge up to ${kmLimit(bridge as number)} km. Move ${one ? 'it' : 'them'} closer to a road, or exclude ${one ? 'it' : 'them'}.`;
   return one ? [...lines, `${far[0]} ${limit}`] : [...lines, ...far, limit];
 }
+
+/** What a failed run stored of its failure (the run list's `failure`, D499; a run detail gives the same facts). */
+export interface StoredFailure extends BridgeLimits {
+  reason: string | null;
+  messages: string[];
+  report_reason: string | null;
+  failed: { item_id: string; name: string; off_road_m: number | null }[];
+}
+
+const NO_COVERAGE: Coverage = { outsideIds: [], known: false, regions: [] };
+
+/** The planner's own lines of a failed run (D211, D223 b), or for a run stored before its messages the D211 line that
+ * names its reason. */
+export function plannerSentences(failure: StoredFailure): string[] {
+  if (failure.messages.length > 0) return failure.messages;
+  const reason = failure.report_reason ?? failure.reason;
+  return [`This plan run failed${reason ? ` (${reason})` : ''}`];
+}
+
+/** A failed run's sentences from what it stored only, never today's road map (D499, D513 2): per place no road reaches,
+ * the far-place line with the bridge limit once (D459), else the planner's "'<name>' cannot be connected to any other
+ * stop." (D504 1); any other failure its planner line. The history row and an earlier failed plan show these. */
+export function storedFailureSentences(failure: StoredFailure | null | undefined): string[] {
+  if (!failure) return [];
+  const failed = failure.failed.map((item) => ({ ...item, id: item.item_id }));
+  if (!namesTooFar(failed, NO_COVERAGE, failure)) return plannerSentences(failure);
+  const rest = failed
+    .filter((item) => !namesTooFar([item], NO_COVERAGE, failure))
+    .map((item) => `'${item.name}' cannot be connected to any other stop.`);
+  const far = failureLines(
+    failed.filter((item) => namesTooFar([item], NO_COVERAGE, failure)),
+    NO_COVERAGE,
+    failure,
+  );
+  return [...rest, ...far];
+}
