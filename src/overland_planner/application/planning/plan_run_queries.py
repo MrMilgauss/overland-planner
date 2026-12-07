@@ -28,7 +28,7 @@ from overland_planner.domain.routing.provider_label import is_estimate, provider
 @dataclass(frozen=True)
 class HistoryRow:
     """One plan of the trip's history (D499): its detail with its lines, stale or not, and its roads to check (rows
-    with a check, D497), null for a failed run."""
+    with a check, D497), null for a failed run and for a route stored before slice 06b (D513 3)."""
 
     detail: PlanRunDetail
     stale: bool
@@ -117,4 +117,5 @@ def _changes(previous: PlanRunDetail | None, current: PlanRunDetail) -> RunChang
 
 
 def _to_check(detail: PlanRunDetail) -> int | None:
-    return roads_to_check(detail.stops) if detail.status == "ready" else None
+    """A ready route's roads to check; unknown (null) for a failed run and a route stored before 06b (D513 3)."""
+    return roads_to_check(detail.stops) if detail.status == "ready" and not detail.before_06b else None

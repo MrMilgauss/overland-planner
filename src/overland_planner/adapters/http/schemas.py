@@ -577,7 +577,8 @@ class PlanRunResource(BaseModel):
     `not_fully_optimised` names why a ready run is not (brief section 8 run flags), null otherwise. `created_at`: when
     it was made, ISO 8601 UTC ending "+00:00", null for a run stored without it. `total_km` and `total_s`: a ready
     run's totals, null for a Failed run and a run stored before totals; `to_check`: a ready run's roads to check on the
-    ground (D497), null for a Failed run; `failure`: why a Failed run has no route, null for a ready one."""
+    ground (D497), null for a Failed run and a run stored before slice 06b (D513 3); `failure`: why a Failed run has
+    no route, null for a ready one."""
 
     id: str
     number: int

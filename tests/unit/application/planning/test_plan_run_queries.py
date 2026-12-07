@@ -233,6 +233,9 @@ class Planned:
     totals: bool
     revision: int
     unconfirmed: int  # its road legs Unconfirmed with a reason: the rows to check
+    round_trip: bool  # its Start is also its End: the first place again as the last row
+    memo: bool  # a memo hit of the trip's first run (from the second run on)
+    old: bool  # stored before slice 06b (the history test marks it so)
 
 
 PLANNED = st.builds(
@@ -242,7 +245,19 @@ PLANNED = st.builds(
     totals=st.booleans(),
     revision=st.integers(min_value=1, max_value=3),
     unconfirmed=st.integers(min_value=0, max_value=3),
+    round_trip=st.booleans(),
+    memo=st.booleans(),
+    old=st.booleans(),
 )
+
+
+def _route(planned: Planned) -> tuple[str, ...]:
+    """The rows of a ready run: a Start that is also the End comes back as the last row."""
+    return (*planned.order, planned.order[0]) if planned.round_trip and len(planned.order) > 1 else planned.order
+
+
+def _to_check(planned: Planned) -> int:
+    return min(planned.unconfirmed, len(_route(planned)))
 
 
 def _planned_stops(planned: Planned) -> tuple[PlanStop, ...]:
@@ -258,7 +273,7 @@ def _planned_stops(planned: Planned) -> tuple[PlanStop, ...]:
             leg_reason="check on the ground" if checked else None,
         )
 
-    return tuple(stop(index, item_id) for index, item_id in enumerate(planned.order))
+    return tuple(stop(index, item_id) for index, item_id in enumerate(_route(planned)))
 
 
 def _trip(runs: Sequence[Planned], current: int = 1) -> InMemoryPlanning:
@@ -279,6 +294,8 @@ def _trip(runs: Sequence[Planned], current: int = 1) -> InMemoryPlanning:
                 inputs={},
                 stops=stops,
                 totals=Totals.of(stops) if planned.ready and planned.totals else None,
+                run_time_ms=1_000,
+                memo_source_run_id="run-1" if planned.memo and planned.ready and number > 1 else None,
             )
         )
     return planning
@@ -308,9 +325,10 @@ def test_a_ready_run_says_what_changed_since_the_trips_ready_run_before_and_any_
         old, new = runs[previous - 1].order, planned.order
         assert sorted(s.item_id for s in detail.changes.stops if s.change == "added") == sorted(set(new) - set(old))
         assert sorted(s.item_id for s in detail.changes.stops if s.change == "removed") == sorted(set(old) - set(new))
+        assert detail.changes.stop_count == len(_route(planned))
         assert (detail.changes.to_check_before, detail.changes.to_check_after) == (
-            min(runs[previous - 1].unconfirmed, len(old)),
-            min(planned.unconfirmed, len(new)),
+            _to_check(runs[previous - 1]),
+            _to_check(planned),
         )
     assert_state_delta(before, _view(planning), UNIVERSE, {}, strict=True)
 
@@ -330,7 +348,7 @@ def test_the_roads_to_check_are_not_compared_when_either_route_was_stored_before
     detail = PlanRunQueries(planning.unit_of_work).get("run-2")
 
     assert detail is not None and detail.changes is not None
-    counts = tuple(min(run.unconfirmed, len(run.order)) for run in pair)
+    counts = tuple(_to_check(run) for run in pair)
     expected = (None, None) if old_first or old_second else counts
     assert (detail.changes.to_check_before, detail.changes.to_check_after) == expected
 
@@ -341,6 +359,7 @@ def test_the_history_answers_every_run_stale_its_roads_to_check_and_its_lines_re
     runs: list[Planned], current: int
 ) -> None:
     planning = _trip(runs, current)
+    planning.before_06b.update(f"run-{number}" for number, run in enumerate(runs, start=1) if run.old)
     before = _view(planning)
 
     history = PlanRunQueries(planning.unit_of_work).history(PROJECT)
@@ -349,12 +368,15 @@ def test_the_history_answers_every_run_stale_its_roads_to_check_and_its_lines_re
     assert [(row.detail.number, row.stale) for row in history] == [
         (number, run.revision != current) for number, run in enumerate(runs, start=1)
     ]
-    assert [row.to_check for row in history] == [
-        sum(check is not None for check in checks_of(_planned_stops(run))) if run.ready else None for run in runs
+    assert [row.to_check for row in history] == [  # unknown for a route stored before 06b (D513 3)
+        sum(check is not None for check in checks_of(_planned_stops(run))) if run.ready and not run.old else None
+        for run in runs
     ]
     shown = PlanRunQueries(planning.unit_of_work)
     for row in history:
         detail = shown.get(row.detail.id)
-        assert detail is not None and row.detail.messages == detail.messages
+        assert detail is not None and row.detail.memo_hit == detail.memo_hit
+        reused = tuple(line for line in detail.messages if line.startswith("Reused the identical plan of run #"))
+        assert row.detail.messages == tuple(line for line in detail.messages if line not in reused)
         assert row.detail.created_at == detail.created_at
     assert_state_delta(before, _view(planning), UNIVERSE, {}, strict=True)
