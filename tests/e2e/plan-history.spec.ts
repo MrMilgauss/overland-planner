@@ -110,12 +110,13 @@ function oneWidth(testInfo: TestInfo, project: string): void {
 }
 
 /** TRIP (Via del Sale and the places, Start and End at CASA) planned once, then `change`d through the planner's own
- * API (`page.request`) and planned again: the planner's real runs and their real `changes`. */
+ * API (`page.request`) and planned again: the planner's real runs and their real `changes`. Via del Sale is the
+ * acceptance file, one trail of that name (the corpus file imports as "Via del Sale · part 1" and "· part 2"). */
 async function plannedAgain(
   page: Page,
   testInfo: TestInfo,
   change: (trip: Seeded) => Promise<void>,
-  files = ["via-del-sale.gpx"],
+  files = ["acceptance/via-del-sale.gpx"],
 ): Promise<Seeded> {
   await serveTheBaseMap(page, testInfo);
   const trip = await seedTrip(page, testInfo, files, PLACES);
@@ -127,6 +128,7 @@ async function plannedAgain(
 }
 
 async function exclude(page: Page, trip: Seeded, name: string): Promise<void> {
+  expect(trip.ids[name], `the trip holds "${name}"`).toBeDefined();
   const answer = await page.request.patch(`/api/projects/${trip.id}/items`, {
     data: { item_ids: [trip.ids[name]], included: false },
   });
@@ -176,7 +178,10 @@ async function lookAtYourRoute(
   viewport = AT_LAPTOP,
 ): Promise<void> {
   await page.setViewportSize(viewport);
-  await page.goto(`/#/projects/${trip.id}`);
+  const url = `/#/projects/${trip.id}`;
+  // The same URL again only moves to its own fragment, reading nothing: read the page again instead.
+  if (page.url().endsWith(url)) await page.reload();
+  else await page.goto(url);
   await expect(
     page.getByRole("heading", { name: "Your route", exact: true }),
   ).toBeVisible();

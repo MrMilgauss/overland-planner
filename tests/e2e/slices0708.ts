@@ -23,7 +23,12 @@ export const TRIP = "Alpi Occidentali giugno 2027";
 
 export type Seeded = { id: string; ids: Record<string, string> };
 
+/** A file of the corpus, or of the acceptance fixtures when named so or prefixed "acceptance/" (the corpus
+ * "via-del-sale.gpx" imports in two parts, the acceptance one as the one trail "Via del Sale"). */
 export function gpxPath(testInfo: TestInfo, file: string): string {
+  const acceptance = /^acceptance\/(.+)$/.exec(file);
+  if (acceptance)
+    return path.join(testInfo.project.testDir, ACCEPTANCE_GPX, acceptance[1]);
   const folder = FROM_ACCEPTANCE.has(file) ? ACCEPTANCE_GPX : CORPUS_GPX;
   return path.join(testInfo.project.testDir, folder, file);
 }
