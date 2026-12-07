@@ -130,13 +130,14 @@ def test_test_python_builds_web_before_pytest_and_passes_pending_flags() -> None
     # D170: slice 00b is GREEN (step 02-07), slice 01a (step 03-10), slice 01b (step 04-11), slice 02 (step 05-12),
     # slice 03 (step 06-13), slice 03b (step 07-13), slice 06a (step 09-11), slice 09 (step 10-06),
     # slice 12 (step 11-08), slice 12b (step 12-07), slice 12c (step 13-30), slice 04 (step 14-07),
-    # slice 05 (step 15-07), slices 07 and 08 (step 16-09), slice stints (step 17-05), slice 06b (step 18-09).
+    # slice 05 (step 15-07), slices 07 and 08 (step 16-09), slice stints (step 17-05), slice 06b (step 18-09),
+    # slice 10 (step 19-07).
     assert workflow["env"]["PENDING_FLAGS"] == (
         "--run-pending=slice-00b --run-pending=slice-01a --run-pending=slice-01b --run-pending=slice-02"
         " --run-pending=slice-03 --run-pending=slice-03b --run-pending=slice-06a --run-pending=slice-09"
         " --run-pending=slice-12 --run-pending=slice-12b --run-pending=slice-12c --run-pending=slice-04"
         " --run-pending=slice-05 --run-pending=slice-07 --run-pending=slice-08 --run-pending=slice-stints"
-        " --run-pending=slice-06b"
+        " --run-pending=slice-06b --run-pending=slice-10"
     )
     assert _index(job, "vite build") < _index(job, "df -T") < job["steps"].index(pytest_step)
     assert _index(job, "npm ci") <= _index(job, "vite build")
@@ -1139,7 +1140,7 @@ HEAVY_SLICE_04 = (  # >= 3 s each at profile ci on the Mac when job 2 hit its ti
     f"{MODULE_04}::test_the_report_states_why_a_run_failed",  # waits out the 3 s feasibility limit, about 3.4 s
 )
 MODULE_10 = "tests/acceptance/overland_route_planner_mvp/test_slice_10.py"
-HEAVY_SLICE_10 = (  # the two slice-10 properties, two plans a case at profile ci; pending until 19-07 (D505, D340)
+HEAVY_SLICE_10 = (  # the two slice-10 properties, two plans a case at profile ci; enabled at 19-07 (D505, D340)
     f"{MODULE_10}::test_planning_any_trip_again_with_nothing_changed_shows_no_changes",
     f"{MODULE_10}::test_every_stop_of_either_route_is_added_removed_moved_or_kept_in_its_order",
 )
@@ -1532,6 +1533,57 @@ def test_slice_06b_screenshots_run_only_when_asked_and_hold_no_address_or_secret
     assert re.search(r"const name = `__demo screenshots slice 06b \(", spec)
     assert spec.count('"/api/projects"') == 1, "one project of its own, made once"
     assert '.data/e2e/slice-06b"' in spec
+    assert ".data/" in (REPO_ROOT / ".gitignore").read_text().splitlines()
+    assert ".gpx" not in spec and "../acceptance" not in spec, "synthetic places only, never a file"
+
+
+FEATURE_10 = "tests/acceptance/overland_route_planner_mvp/slice-10-run-diff-history.feature"
+PLAN_HISTORY_SPEC = "tests/e2e/plan-history.spec.ts"
+
+
+# bypass: tag lines, a flag list and one spec file; no input space to generate over
+def test_slice_10_is_enabled_in_ci_and_its_playwright_spec_has_no_fixme_left() -> None:
+    """Step 19-07: the feature's tag line loses `@pending` and no scenario keeps one; the pending-slices module does not
+    bind the slice (test_slice_10.py does); PENDING_FLAGS enables it with a 19-07 comment and every test of
+    plan-history.spec.ts runs (job 7 runs the whole e2e folder)."""
+    pending_slices = (REPO_ROOT / "tests/acceptance/overland_route_planner_mvp/test_pending_slices.py").read_text()
+    workflow_text = (REPO_ROOT / ".github/workflows/ci.yml").read_text()
+    tagged = [
+        line.strip() for line in (REPO_ROOT / FEATURE_10).read_text().splitlines() if line.strip().startswith("@")
+    ]
+
+    assert tagged[0] == "@slice-10"
+    assert [line for line in tagged if "@pending" in line.split()] == []
+    assert 'scenarios("slice-10-run-diff-history.feature")' not in pending_slices
+    assert (
+        '@scenario(FEATURE, "Marco sees what changed after excluding a trail")' in (REPO_ROOT / MODULE_10).read_text()
+    )
+    assert "--run-pending=slice-10" in _workflow()["env"]["PENDING_FLAGS"].split()
+    assert "19-07 --run-pending=slice-10" in workflow_text
+    assert "test.fixme" not in (REPO_ROOT / PLAN_HISTORY_SPEC).read_text()
+    assert any(
+        "playwright test --project=chromium --project=webkit-iphone14" in run and "--grep " not in run
+        for run in _runs(_job(_workflow(), "e2e"))
+    )
+
+
+# bypass: one spec file and the workflow text; no input space to generate over
+def test_slice_10_screenshots_run_only_when_asked_and_hold_no_address_or_secret() -> None:
+    """Step 19-07: the Pi-gate screenshots spec skips itself unless SLICE_10_SCREENSHOTS is set, which CI never sets;
+    the address comes from PLANNER_URL and the household password from env vars only; its demo data lives in a project
+    of its own whose name starts with '__demo'; it saves under .data/e2e/slice-10 (gitignored); synthetic places
+    only, never a file."""
+    spec = (REPO_ROOT / "tests/e2e/slice-10-screenshots.spec.ts").read_text()
+    workflows = "".join(path.read_text() for path in (REPO_ROOT / ".github/workflows").glob("*.yml"))
+
+    assert "test.skip(!process.env.SLICE_10_SCREENSHOTS" in spec
+    assert "SLICE_10_SCREENSHOTS" not in workflows
+    assert "process.env.PLANNER_BASIC_AUTH_USER" in spec
+    assert "process.env.PLANNER_BASIC_AUTH_PASSWORD" in spec
+    assert not re.search(r"https?://|\b\d{1,3}(\.\d{1,3}){3}\b", spec)
+    assert re.search(r"const name = `__demo screenshots slice 10 \(", spec)
+    assert spec.count('"/api/projects"') == 1, "one project of its own, made once"
+    assert '.data/e2e/slice-10"' in spec
     assert ".data/" in (REPO_ROOT / ".gitignore").read_text().splitlines()
     assert ".gpx" not in spec and "../acceptance" not in spec, "synthetic places only, never a file"
 

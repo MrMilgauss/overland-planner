@@ -3,7 +3,7 @@
 // it. DISTILL D505-D512, D515-D516; the Gherkin lines are kept in each body as its steps. The Scenario Outline "A plan is named by
 // the day and time it was made" is not here: its examples are Vitest cases of web/src/lib/planWhen.test.ts (19-04).
 //
-// Every test was `test.fixme` until DELIVER built its screen: 19-04 (plan names, the failed-plan headings), 19-05 (the
+// Every test was marked fixme until DELIVER built its screen: 19-04 (plan names, the failed-plan headings), 19-05 (the
 // change box), 19-06 (History, an earlier plan); all are built and no `fixme` is left. They run in CI job 7 on chromium
 // (Desktop Chrome; 1440 x 900 set per test) and webkit-iphone14 (390 px) against the packaged planner on PLANNER_URL,
 // as stints.spec.ts and compromise-legs.spec.ts; a test meant for one width skips itself on the other.

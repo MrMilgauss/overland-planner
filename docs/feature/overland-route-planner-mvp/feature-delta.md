@@ -9015,3 +9015,54 @@ dialog. Kept: the domain tests of `Stints.for_itinerary` and the README `docker 
 | Pi gate | Household projects (14, names not starting "__"): project, items and plan-run lists byte-identical before the deploy, after the deploy and after the gate. `make diag` before: planner 105 MiB (9da9f70); after: 87 MiB (e63daed), status ok. Real-browser screenshots (chromium against the Pi) at 1440, 768 and 390 px, light and dark, in `__demo screenshots slice stints (...)`: 30 images, taken twice (before and after D439). D439: at 1440 the side-panel cards wrapped the figures under the name; now they wrap only below the 600 px phone breakpoint, test first. |
 | Known, not fixed | Each figure is rounded to the minute on its own, so stint totals can differ from the route total by a minute (screenshot: 0h53 + 3h38 = 4h31 against the route's 4h32). Recorded for the owner's review. |
 | Sketch deviations (v5) | No "+ Start new stint here" right after the Start (D427 ruling); the dialog uses the Modal shell with a Close (×) as first focus; the stint heading is an `h3` in the first stop's list item. Pending the owner's review. |
+
+## Wave: DELIVER / [REF] Slice 10 (2026-12-07)
+
+Steps 19-01 to 19-07, one commit each (hash after the step name; follow-up commits in brackets). The gates (refactor,
+review, mutation, CI, deploy, Pi gate) are in the table at the end of this section.
+
+| Step | What | Commit |
+|---|---|---|
+| 19-01 | Compare two stored ready routes | `8bd2985` |
+| 19-02 | Read the ready run before, the plan history and what changed | `e9d3bdf` |
+| 19-03 | Serve what changed, when a plan was made and the plan history | `a134846` |
+| 19-04 | Name plans by their date and time, not a run number | `721f2f0` (+`cf1994d` log, `80fc0ce` pin restatements) |
+| 19-05 | The change box on Your route | `fb44967` (+`0a4bb5d` log) |
+| 19-06 | The plan history dialog and an earlier plan read-only | `91986a0` |
+| 19-07 | Slice 10 blocking in CI, screenshots spec, docs as built | this step |
+
+**Deviations.**
+
+| Where | What |
+|---|---|
+| 19-02 | The history is returned as a tuple; the doubles live in `planning_doubles.py`. |
+| 19-03 | `created_at` and `since` are served as strings (no `format: date-time` in the OpenAPI document); a DISTILL step bug in `plan_history_steps.py` was fixed without changing what it checks. |
+| 19-04 | Extra restated tests beyond the DESIGN list (slice-01b, slice-12, slice-12b, trip-workflow, `test_gpxpy_writer`); the export answers not-found when `created_at` is missing (not reachable today); the stale line has no time fallback. |
+| 19-05 | The roads row reads as one muted line; no change box under Couldn't plan's previous route; "Since your last route" when `since` is null. |
+| 19-06 | An earlier plan stays open when the page reads its runs again; Back always goes to Your route when there is a ready route; the latest rows show "Your route" or "Couldn't plan"; History placed in Couldn't plan's title row; `plannerSentences` is a shared helper; `not_fully_optimised` read through a local type (gap in `api.ts`); stints are not exercised in the e2e tests. |
+| 19-07 | `.gitignore` unchanged: `.data/` already covers `.data/e2e/slice-10/` (pinned). Outside the scenarios: the header comment of `plan-history.spec.ts` no longer spells the fixme marker (the pin reads the whole file). The docstring of `test_slice_10.py` still says `@pending` (not in the step's files). |
+
+**19-07.** `@pending` removed from the feature's tag line (no scenario keeps one; no scenario words changed);
+`--run-pending=slice-10` in PENDING_FLAGS with a 19-07 comment; pins in `tests/ci/test_ci_workflow.py` prove the tag
+line, the flag, the comment, the binding in `test_slice_10.py`, no fixme in `plan-history.spec.ts` and that job 7 runs
+the whole folder (RED before the edit, GREEN after). The bound scenarios block in job 2 (the two properties in job 10,
+D505), the `@ui` tests in job 7 and the Scenario Outline of plan names in the web job (Vitest). The screenshots spec
+`tests/e2e/slice-10-screenshots.spec.ts` (Pi gate evidence, real tiles) skips itself unless `SLICE_10_SCREENSHOTS` is
+set, which no workflow sets (pinned); it reads the address from `PLANNER_URL` and a household password from
+`PLANNER_BASIC_AUTH_USER` and `PLANNER_BASIC_AUTH_PASSWORD`, in memory only, and saves under `.data/e2e/slice-10/`. It
+makes one project of its own (`__demo screenshots slice 10 ...`) with four synthetic places, plans it for real, excludes
+a place and plans again, adds an island and plans, then excludes the island and plans again (D341: the failed plan is
+shot only if the real planner fails on the island). It shoots the change box, the Plan history dialog, the first plan
+opened read-only and the failed plan, at 1440, 768 and 390 px, light and dark; no W4 rewrite is used.
+
+**Gates.**
+
+| Gate | Outcome |
+|---|---|
+| Refactor (L1-L6) | pending |
+| Adversarial review | pending |
+| Mutation | pending |
+| DES integrity | pending |
+| CI | pending |
+| Deploy | pending |
+| Pi gate | pending |

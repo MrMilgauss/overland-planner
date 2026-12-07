@@ -14,7 +14,7 @@
 # names, the History dialog, an earlier plan's screen), checked by tests/e2e/plan-history.spec.ts (test.fixme until
 # DELIVER 19-05/19-06) and, for the plan names, by the Vitest examples of web/src/lib/planWhen.test.ts (19-04, D501).
 
-@slice-10 @pending
+@slice-10
 Feature: What changed since my last route, and every earlier plan
   As Marco, after planning again I want to see what changed against my last route and to look back at earlier plans,
   so that I can compare variants without copying numbers into a spreadsheet.

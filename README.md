@@ -71,6 +71,18 @@ road) a place found with no road within the old search is looked at again. After
 slice the planner forgets, once, the pairs where it had found no road open to traffic: the first plan of each trip asks
 those again; every road it found stays remembered.
 
+**What changed and earlier plans** (slice 10). After planning again, **Your route** shows what changed since your last
+route, between the summary and the itinerary ("Since your route of Today, 14:32"): the change in km and in time
+("+12.4 km · −0h25"), each stop added, removed or moved ("was 2"), and the roads to check on the ground when their
+number changed; past three stops, "Show N more" opens the rest. Planning again with nothing changed reads one line, and
+the first route of a trip shows no box. Plans are named by the day and time they were made ("Today, 14:32",
+"Yesterday, 18:10", "Thu 3 Dec, 09:15"), never by a number. **History**, beside the title of the route, lists every
+plan of the trip, newest first, with its km and time or why it could not plan. Opening one shows it read-only, with its
+itinerary and its map ("An earlier plan, read-only. Its trip may differ from today's."); a plan that could not plan
+shows what it considered. **Back to your route** returns to today's route. A GPX file is named by the trip and the
+plan's date and time ("alpi-occidentali-giugno-2027 2026-12-07 1432.gpx", with " estimate" before ".gpx" on the
+offline road map), and the trip inside it reads "Alpi Occidentali giugno 2027, plan of 7 Dec 2026 14:32".
+
 ## CI
 
 `.github/workflows/ci.yml`: lint, test-python and test-web on every push and pull request; on main pushes the
