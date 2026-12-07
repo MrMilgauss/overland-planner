@@ -1,10 +1,10 @@
 """pytest-bdd binding: the slice 10 scenarios checked at the planner (US-17; DISTILL D505-D512, D515-D518).
 
-The feature is `@slice-10 @pending`: step 19-07 adds `--run-pending=slice-10` to PENDING_FLAGS
-(.github/workflows/ci.yml) and removes `@pending`, as slices stints and 06b did. Until then `--run-pending=slice-10`
-runs these scenarios RED. The `@ui` scenarios (the change box, the plan names, the History dialog, an earlier plan's
-screen and its Back button) are what the browser composes; they are checked by tests/e2e/plan-history.spec.ts
-(Playwright, CI job 7) and, for the plan names, by web/src/lib/planWhen.test.ts (Vitest, 19-04), not bound here.
+The feature is `@slice-10`, enabled: step 19-07 added `--run-pending=slice-10` to PENDING_FLAGS
+(.github/workflows/ci.yml) and removed `@pending`, as slices stints and 06b did. The `@ui` scenarios (the change box,
+the plan names, the History dialog, an earlier plan's screen and its Back button) are what the browser composes; they
+are checked by tests/e2e/plan-history.spec.ts (Playwright, CI job 7) and, for the plan names, by
+web/src/lib/planWhen.test.ts (Vitest, 19-04), not bound here.
 
 Markers (D199 precedent): every example scenario plans in the solver child (real OR-Tools), so each is `solver_child`
 and pre-push leaves it to CI job 2. The two `@property` scenarios plan in-process at layer 1-2 (Mandate 9), two plans a
