@@ -13,6 +13,7 @@
   import type { Snippet } from 'svelte';
   import ChangeBox from './ChangeBox.svelte';
   import CheckDialog from './CheckDialog.svelte';
+  import EarlierPlanNote from './EarlierPlanNote.svelte';
   import StatusBadge from './StatusBadge.svelte';
   import type { PlanLook } from './planState';
   import { storedPlanWhen } from './planWhen';
@@ -103,7 +104,7 @@
     </span>
   </div>
   {#if old}
-    <p class="ro">An earlier plan, read-only. Its trip may differ from today's.</p>
+    <EarlierPlanNote />
   {/if}
   {#if totals}
     <div class="summary" role="group" aria-label="Totals">
@@ -180,14 +181,6 @@
   }
   .headline strong {
     font-size: var(--text-lg);
-  }
-  /* An earlier plan, read-only (sketch v1 section 4): a dashed, muted line under the title row. */
-  .ro {
-    padding: var(--space-2) var(--space-3);
-    border: 1px dashed var(--color-text-muted);
-    border-radius: var(--radius-md);
-    color: var(--color-text-muted);
-    font-size: var(--text-sm);
   }
   .parts,
   .cleared {

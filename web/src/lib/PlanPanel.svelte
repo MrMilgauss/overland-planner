@@ -23,6 +23,7 @@
   // earlier failed plan shows only what it stored (D513 2): the coverage lines are the latest failed run's only.
   import { onMount, type Snippet } from 'svelte';
   import ConsideredList from './ConsideredList.svelte';
+  import EarlierPlanNote from './EarlierPlanNote.svelte';
   import HistoryDialog from './HistoryDialog.svelte';
   import Itinerary from './Itinerary.svelte';
   import PhaseSteps from './PhaseSteps.svelte';
@@ -479,7 +480,7 @@
       <h3>Plan of {storedPlanWhen(run.created_at)}</h3>
       {#if historyOffered}{@render historyButton()}{/if}
     </div>
-    <p class="ro">An earlier plan, read-only. Its trip may differ from today's.</p>
+    <EarlierPlanNote />
     <div class="failed">
       <p><strong>Couldn't plan</strong></p>
       {#each storedFailureSentences(storedFailureOf(run)) as line, index (index)}
@@ -681,13 +682,6 @@
   }
   h3 {
     margin: var(--space-2) 0;
-  }
-  .ro {
-    padding: var(--space-2) var(--space-3);
-    border: 1px dashed var(--color-text-muted);
-    border-radius: var(--radius-md);
-    color: var(--color-text-muted);
-    font-size: var(--text-sm);
   }
   .failed {
     display: grid;
