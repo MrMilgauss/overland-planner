@@ -13,6 +13,7 @@ from typing import Any
 
 from sqlalchemy import JSON, Connection, Select, func, literal, select
 
+from overland_planner.adapters.persistence.stored_instant import read_utc
 from overland_planner.adapters.persistence.tables import import_warnings, items, pois, project_history, tracks
 from overland_planner.application.ports.repositories import HistoryEntry, StoredHistory, StoredWarning, TrackStatsFill
 from overland_planner.domain.catalog.coordinate import Coordinate
@@ -178,7 +179,9 @@ class SqlAlchemyItemRepository:
             .order_by(import_warnings.c.id)
         ).mappings()
         stored = [
-            StoredWarning(row["id"], row["item_id"], warning_from(row["kind"], row["detail"]), _read(row["created_at"]))
+            StoredWarning(
+                row["id"], row["item_id"], warning_from(row["kind"], row["detail"]), read_utc(row["created_at"])
+            )
             for row in rows
         ]
         return [warning for warning in stored if _cause_remains(warning, trip)]
@@ -257,7 +260,7 @@ def _history_detail(entry: HistoryEntry) -> dict[str, Any]:
 
 
 def _history(row: Any) -> StoredHistory:
-    at = _read(row["at"])
+    at = read_utc(row["at"])
     detail = row["detail"]
     entry: HistoryEntry = ReversedEntry(at=at, **detail) if row["kind"] == ReversedEntry.kind else MergedEntry(**detail)
     return StoredHistory(item_name=row["item_name"], at=at, entry=entry)
@@ -265,10 +268,6 @@ def _history(row: Any) -> StoredHistory:
 
 def _utc(moment: datetime) -> datetime:
     return moment.astimezone(UTC)
-
-
-def _read(moment: datetime) -> datetime:
-    return moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment.astimezone(UTC)
 
 
 def _segments_column(segments: tuple[tuple[int, int], ...] | None) -> list[list[int]] | None:

@@ -16,6 +16,7 @@ from sqlalchemy import ColumnClause, RowMapping, exists, literal_column, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from overland_planner.adapters.persistence.database import SqliteDatabase
+from overland_planner.adapters.persistence.stored_instant import read_utc
 from overland_planner.adapters.persistence.tables import (
     leg_cache_clears,
     plan_job_log,
@@ -57,13 +58,9 @@ _REFUSAL_QUERY = select(plan_refusals.c.project_id, plan_refusals.c.reason, plan
 _FORGET_QUERY = select(leg_cache_clears.c.project_id, leg_cache_clears.c.cleared_at).order_by(leg_cache_clears.c.id)
 
 
-def _utc(moment: datetime) -> datetime:
-    return moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment.astimezone(UTC)
-
-
 def _job(row: RowMapping) -> JobLogRow:
     values: dict[str, Any] = dict(row)
-    values["started_at"] = _utc(row["started_at"])
+    values["started_at"] = read_utc(row["started_at"])
     values["memo_hit"] = bool(row["memo_hit"])
     return JobLogRow(**values)
 
@@ -72,7 +69,7 @@ def _run(row: RowMapping) -> PlanRunRow:
     stops = (row["itinerary"] or {}).get("stops", [])
     return PlanRunRow(
         project_id=row["project_id"],
-        created_at=_utc(row["created_at"]),
+        created_at=read_utc(row["created_at"]),
         status=row["status"],
         failure_reason=row["failure_reason"],
         included_item_ids=tuple(row["inputs"].get("included_item_ids", [])),
@@ -81,7 +78,7 @@ def _run(row: RowMapping) -> PlanRunRow:
 
 
 def _refusal(row: RowMapping) -> RefusalRow:
-    return RefusalRow(row["project_id"], row["reason"], _utc(row["created_at"]))
+    return RefusalRow(row["project_id"], row["reason"], read_utc(row["created_at"]))
 
 
 class SqlAlchemyDiagnosticsReader:
@@ -94,7 +91,8 @@ class SqlAlchemyDiagnosticsReader:
 
     def jobs_since(self, since: datetime) -> Sequence[JobLogRow]:
         written: ColumnClause[int] = literal_column("plan_job_log.rowid")  # the order of the rows within one start
-        query = _JOB_QUERY.where(plan_job_log.c.started_at >= _utc(since)).order_by(plan_job_log.c.started_at, written)
+        since_utc = read_utc(since)
+        query = _JOB_QUERY.where(plan_job_log.c.started_at >= since_utc).order_by(plan_job_log.c.started_at, written)
         with self._database.engine.connect() as connection:
             return [_job(row) for row in connection.execute(query).mappings()]
 
@@ -103,14 +101,14 @@ class SqlAlchemyDiagnosticsReader:
             return [_run(row) for row in connection.execute(_RUN_QUERY).mappings()]
 
     def refusals_since(self, since: datetime) -> Sequence[RefusalRow]:
-        query = _REFUSAL_QUERY.where(plan_refusals.c.created_at >= _utc(since)).order_by(plan_refusals.c.created_at)
+        query = _REFUSAL_QUERY.where(plan_refusals.c.created_at >= read_utc(since)).order_by(plan_refusals.c.created_at)
         with self._database.engine.connect() as connection:
             return [_refusal(row) for row in connection.execute(query).mappings()]
 
     def forgets(self) -> Sequence[ForgetRow]:
         with self._database.engine.connect() as connection:
             rows = connection.execute(_FORGET_QUERY).mappings()
-            return [ForgetRow(row["project_id"], _utc(row["cleared_at"])) for row in rows]
+            return [ForgetRow(row["project_id"], read_utc(row["cleared_at"])) for row in rows]
 
     def probe(self) -> ProbeResult:
         check = ProbeCheck("diagnostics_unreadable", lambda: self.jobs_since(_PROBE_SINCE) == [])

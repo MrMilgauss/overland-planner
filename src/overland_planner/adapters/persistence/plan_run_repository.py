@@ -21,7 +21,7 @@ job's `plan_job_log` row, written before the job's end is published; a run whose
 them null.
 A run's stints (D425) live in `plan_run_stints`, one row per run ever split; a run with no row reads none at version 0.
 A save replaces the row and never updates `plan_runs`.
-`created_at` is read as an aware UTC instant: SQLite gives it back without a zone (`_utc`). A run whose stops were
+`created_at` is read as an aware UTC instant: SQLite gives it back without a zone (`read_utc`). A run whose stops were
 stored without the compromise keys of slice 06b is marked `before_06b`. `ready_before` and `history` (slice 10) read
 the rows alone, without stints or the job log.
 """
@@ -29,12 +29,12 @@ the rows alone, without stints or the job log.
 from __future__ import annotations
 
 from dataclasses import asdict, fields, replace
-from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import Connection, RowMapping, func, null, select
 from sqlalchemy.dialects.sqlite import insert
 
+from overland_planner.adapters.persistence.stored_instant import read_utc
 from overland_planner.adapters.persistence.tables import plan_job_log, plan_run_stints, plan_runs
 from overland_planner.application.ports.plan_run_repository import HistoryRun, NewPlanRun, PlanRunDetail, RunStints
 from overland_planner.domain.catalog.coordinate import Coordinate
@@ -212,14 +212,9 @@ def _read(row: RowMapping) -> PlanRunDetail:
         objective=Objective.TIME if row["objective"] == Objective.TIME else Objective.DISTANCE,
         legs_new=row.get("legs_new"),
         legs_cached=row.get("legs_cached"),
-        created_at=_utc(row["created_at"]),
+        created_at=read_utc(row["created_at"]),
         before_06b=_before_06b(row["itinerary"]),
     )
-
-
-def _utc(moment: datetime) -> datetime:
-    """A stored instant as an aware UTC datetime: SQLite gives it back without a zone, which is UTC."""
-    return moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment.astimezone(UTC)
 
 
 def _before_06b(itinerary: dict[str, Any] | None) -> bool:
