@@ -15,7 +15,7 @@
   import CheckDialog from './CheckDialog.svelte';
   import StatusBadge from './StatusBadge.svelte';
   import type { PlanLook } from './planState';
-  import { planWhen } from './planWhen';
+  import { storedPlanWhen } from './planWhen';
   import type { PlanRunDetail, Stint } from './api';
   import { durationText } from './duration';
   import { legKmText } from './legKm';
@@ -94,7 +94,7 @@
 <div class="route">
   <div class="bar">
     <h3 id="route-heading">
-      {old ? `Plan of ${run.created_at ? planWhen(run.created_at) : ''}` : 'Your route'}
+      {old ? `Plan of ${storedPlanWhen(run.created_at)}` : 'Your route'}
     </h3>
     <span class="tools">
       <CheckDialog {run} stints={stints.length} onsearchagain={old ? undefined : onreoptimise} />

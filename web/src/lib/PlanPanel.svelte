@@ -26,7 +26,7 @@
   import HistoryDialog from './HistoryDialog.svelte';
   import Itinerary from './Itinerary.svelte';
   import PhaseSteps from './PhaseSteps.svelte';
-  import { planWhen } from './planWhen';
+  import { planWhen, storedPlanWhen } from './planWhen';
   import RouteCard from './RouteCard.svelte';
   import StatusBadge from './StatusBadge.svelte';
   import StintsDialog from './StintsDialog.svelte';
@@ -476,7 +476,7 @@
     </RouteCard>
   {:else}
     <div class="bar">
-      <h3>Plan of {run.created_at ? planWhen(run.created_at) : ''}</h3>
+      <h3>Plan of {storedPlanWhen(run.created_at)}</h3>
       {#if historyOffered}{@render historyButton()}{/if}
     </div>
     <p class="ro">An earlier plan, read-only. Its trip may differ from today's.</p>

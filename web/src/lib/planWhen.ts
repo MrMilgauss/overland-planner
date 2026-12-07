@@ -26,3 +26,8 @@ export function planWhen(iso: string, now: Date = new Date()): string {
   if (made.getFullYear() === now.getFullYear()) return `${DAYS[made.getDay()]} ${day}, ${time}`;
   return `${day} ${made.getFullYear()}, ${time}`;
 }
+
+/** A stored run's name: planWhen of its `created_at`, empty for a run stored without one (D498). */
+export function storedPlanWhen(createdAt: string | null | undefined): string {
+  return createdAt ? planWhen(createdAt) : '';
+}

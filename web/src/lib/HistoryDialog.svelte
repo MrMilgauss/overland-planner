@@ -8,7 +8,7 @@
   import { durationText } from './duration';
   import { legKmText } from './legKm';
   import { storedFailureSentences } from './planState';
-  import { planWhen } from './planWhen';
+  import { storedPlanWhen } from './planWhen';
   import type { PlanRun } from './api';
 
   let {
@@ -40,7 +40,7 @@
     if (run.id === shownId) marks.push(['pill', 'on show']);
     return {
       id: run.id,
-      when: run.created_at ? planWhen(run.created_at) : '',
+      when: storedPlanWhen(run.created_at),
       sub: failed ? storedFailureSentences(run.failure).join(' ') : figures,
       cut: failed,
       marks,
