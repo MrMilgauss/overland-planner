@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
 
@@ -34,11 +34,6 @@ class RunChanges(RunComparison):
 
     previous_run_id: str
     since: datetime | None
-
-    @classmethod
-    def since_run(cls, comparison: RunComparison, previous: PlanRunDetail) -> RunChanges:
-        compared = {name.name: getattr(comparison, name.name) for name in fields(RunComparison)}
-        return cls(**compared, previous_run_id=previous.id, since=previous.created_at)
 
 
 @dataclass(frozen=True)

@@ -14,7 +14,7 @@ does, its roads to check and its lines, without the memo source's number, so no 
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
 
 from overland_planner.application.catalog.facade import ProjectNotFoundError
 from overland_planner.application.ports.plan_run_repository import PlanningUnitOfWork, PlanRunDetail, RunChanges
@@ -113,7 +113,8 @@ def _changes(previous: PlanRunDetail | None, current: PlanRunDetail) -> RunChang
         StoredRoute(current.stops, current.totals),
         before_06b=previous.before_06b or current.before_06b,
     )
-    return RunChanges.since_run(comparison, previous)
+    compared = {name.name: getattr(comparison, name.name) for name in fields(RunComparison)}
+    return RunChanges(**compared, previous_run_id=previous.id, since=previous.created_at)
 
 
 def _to_check(detail: PlanRunDetail) -> int | None:
