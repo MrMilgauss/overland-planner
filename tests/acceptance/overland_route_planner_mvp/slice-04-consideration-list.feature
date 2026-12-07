@@ -307,7 +307,7 @@ Feature: Every item accounted for
   Scenario: A failed plan's report names what was not reached
     Given plan run #6 failed because of "Isola del Giglio"
     When Marco opens "Couldn't plan"
-    Then the report is headed "What plan #6 considered"
+    Then the report is headed "What this plan considered"
     And it reads "13 items: 1 not reached, 12 not planned"
     And "Isola del Giglio" is under "Not reached" reading "No road reaches it"
 

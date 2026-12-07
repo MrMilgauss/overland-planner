@@ -43,7 +43,7 @@ PLAIN_DECIMAL_OF_AT_MOST_SIX_PLACES = re.compile(r"-?\d+(\.\d{1,6})?")
 ASSIETTA_POINT_COUNT = 23_295  # the size of the real Strada dell'Assietta recording (D198: the file stays out of git)
 
 A_PLAN = GpxDocument(
-    name="Plan run #3",
+    name="Alpi, plan of 7 Dec 2026 14:32",
     description="Casa Marco: Included (1, 4)\nTotals: 212 km",
     waypoints=(
         GpxWaypoint("Casa Marco, Torino (S/E)", Coordinate(45.0703, 7.6869), "Stop 1 and 4 - Included"),
@@ -124,7 +124,7 @@ def test_every_field_lands_on_its_adr_010_element() -> None:
     root = _read(WRITER.write(A_PLAN))
 
     assert [root.findtext(f"{NS}metadata/{NS}{tag}") for tag in ("name", "desc")] == [
-        "Plan run #3",
+        "Alpi, plan of 7 Dec 2026 14:32",
         "Casa Marco: Included (1, 4)\nTotals: 212 km",
     ]
     assert [

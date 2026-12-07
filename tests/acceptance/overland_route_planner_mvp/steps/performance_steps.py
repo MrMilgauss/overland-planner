@@ -779,15 +779,15 @@ def then_the_road_legs_are_kept(world: PlannerWorld) -> None:
     world.marco().stop_plan_job(world.scratch["job_id"])
 
 
-@then(parsers.re(r'he sees "(?P<text>[^"]*#N[^"]*)", N being the new run\'s number'))
-def then_he_sees_the_new_runs_number(world: PlannerWorld, text: str) -> None:
+@then(parsers.re(r'he sees "(?P<text>[^"]*)" for the new failed run, with no plan number \(D500\)'))
+def then_he_sees_the_new_failed_run_without_its_number(world: PlannerWorld, text: str) -> None:
     job = ended_job(world)
     number = new_run_number(world)
     assert_state_delta(world.before, world.after, PLANNING_UNIVERSE, {"project.plan_runs": gained((number, "failed"))})
     detail = latest_run(world)
     assert detail.get("failure_reason") == "timeout", f"plan run #{number} fails with {detail.get('failure_reason')!r}"
-    message = text.replace("#N", f"#{number}")
-    assert message in world.seen_messages, f"{message!r} not shown; Marco saw {world.seen_messages}"
+    assert text in world.seen_messages, f"{text!r} not shown; Marco saw {world.seen_messages}"
+    assert not any(f"#{number}" in seen for seen in world.seen_messages), f"a plan number shown: {world.seen_messages}"
     assert job["state"] == "done"
 
 

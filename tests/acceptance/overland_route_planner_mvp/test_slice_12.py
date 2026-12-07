@@ -24,11 +24,12 @@ def test_the_planner_reports_a_plan_on_the_offline_road_map_as_an_estimate() -> 
 @pytest.mark.driving_port
 @scenario(FEATURE, "The GPX of an offline-road-map plan says it is an estimate")
 def test_the_gpx_of_an_offline_road_map_plan_says_it_is_an_estimate() -> None:
-    """Content-Disposition names `...-run4-estimate.gpx`; `<metadata><name>` is "Plan run #4 (estimate)" (D268)."""
+    """Content-Disposition names `<trip> <date> <time> estimate.gpx`; `<metadata><name>` is "<trip>, plan of <when>
+    (estimate)" (D268, D514, D517)."""
 
 
 @pytest.mark.solver_child
 @pytest.mark.driving_port
 @scenario(FEATURE, "A plan on real roads is not called an estimate, in the planner or in its GPX")
 def test_a_plan_on_real_roads_is_not_called_an_estimate() -> None:
-    """Plan run #6 on Valhalla: `estimate: false`, today's file name and trip name."""
+    """Plan run #6 on Valhalla: `estimate: false`, the file and trip named by the plan's date and time, no mark."""

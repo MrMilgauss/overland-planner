@@ -887,7 +887,9 @@ test("An estimate route says so in the Check dialog and on the map", async ({
   const planners = /filename="?([^";]+)"?/.exec(
     exported.headers()["content-disposition"] ?? "",
   )![1];
-  expect(planners).toMatch(/-run1-estimate\.gpx$/);
+  // D514, D517: named by the plan's date and time, the estimate mark at the end, no run number.
+  expect(planners).toMatch(/ \d{4}-\d{2}-\d{2} \d{4} estimate\.gpx$/);
+  expect(planners).not.toMatch(/-run\d/);
 
   const link = page.getByRole("link", { name: "Export GPX" });
   const [download] = await Promise.all([
@@ -1137,8 +1139,7 @@ async function holdPlanning(page: Page): Promise<void> {
   );
 }
 
-const FAILED_WORDS =
-  "No valid route found within the time limit - plan run #2 failed";
+const FAILED_WORDS = "No valid route found within the time limit.";
 
 for (const status of Object.keys(STATE_LOOKS)) {
   test(`Every status has its own words and look: ${status}`, async ({
@@ -1276,7 +1277,7 @@ test("Couldn't plan keeps the previous route and its export", async ({
     await page.request.get(`/api/plan-runs/${runId}`)
   ).json()) as { number: number };
   const failedNumber = real.number + 1;
-  const words = `No valid route found within the time limit - plan run #${failedNumber} failed`;
+  const words = "No valid route found within the time limit.";
   await answerWith<Record<string, unknown>>(
     page,
     new RegExp(`/api/plan-runs/${runId}$`),
@@ -1325,7 +1326,7 @@ test("Couldn't plan keeps the previous route and its export", async ({
   // Slice 04 (D332): under the failure lines, the failed run's report; stored without one, it says so.
   await expect(
     page.getByRole("region", {
-      name: `What plan #${failedNumber} considered`,
+      name: "What this plan considered",
       exact: true,
     }),
   ).toContainText(
@@ -1338,7 +1339,9 @@ test("Couldn't plan keeps the previous route and its export", async ({
   const download = page.waitForEvent("download");
   await link.click();
   expect((await download).suggestedFilename()).toBe(own);
-  expect(own).toMatch(new RegExp(`run${real.number}`));
+  // D514: the link is the previous run's own (its href names the run); the file is named by its date and time
+  expect(own).toMatch(/ \d{4}-\d{2}-\d{2} \d{4}( estimate)?\.gpx$/);
+  expect(own).not.toMatch(/-run\d/);
 });
 
 test("Couldn't plan without an earlier route keeps Marco on Build the trip", async ({
@@ -1412,7 +1415,7 @@ test("An out-of-date route asks to be planned again and can still be exported", 
   await expect(link).toBeVisible();
   await expect(link).not.toHaveClass(/primary/);
   const own = await exportName(page, (await link.getAttribute("href"))!);
-  expect(own).toMatch(/-estimate\.gpx$/);
+  expect(own).toMatch(/ \d{4}-\d{2}-\d{2} \d{4} estimate\.gpx$/); // D514, D517
   const download = page.waitForEvent("download");
   await link.click();
   expect((await download).suggestedFilename()).toBe(own);

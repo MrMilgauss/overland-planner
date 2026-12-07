@@ -1,24 +1,28 @@
-"""The file name of an exported plan run (US-02b). Pure domain.
+"""The file name of an exported plan (US-02b, D514, D517). Pure domain: the plan's local date and time is given.
 
-Accents fold to ASCII, letters lowercase, and every run of anything else becomes one hyphen, so no project name can
-reach a header or a path as anything but `[a-z0-9-]`. A name with nothing usable falls back to `plan`. The project part
-is cut so the whole name fits the 255 bytes of common file systems: nothing limits how long a project name is.
+`<trip> YYYY-MM-DD HHMM.gpx`, never a run number. Accents fold to ASCII, letters lowercase, and every run of anything
+else becomes one hyphen, so no trip name can reach a header or a path as anything but `[a-z0-9-]`. A name with nothing
+usable falls back to `plan`. The trip part is cut so the whole name fits the 255 bytes of common file systems: nothing
+limits how long a trip name is.
 """
 
 from __future__ import annotations
 
 import re
 import unicodedata
+from datetime import datetime
 
 _ANYTHING_ELSE = re.compile(r"[^a-z0-9]+")
 _FALLBACK = "plan"
 _LONGEST_PROJECT_PART = 200
-_ESTIMATE = "-estimate"
+_ESTIMATE = " estimate"
 
 
-def run_file_name(project_name: str, run_number: int, *, estimate: bool = False) -> str:
-    """`<project>-run<N>.gpx`, or `<project>-run<N>-estimate.gpx` for a plan on the offline road map (D268)."""
-    return f"{_project_part(project_name)}-run{run_number}{_ESTIMATE if estimate else ''}.gpx"
+def run_file_name(project_name: str, made_at: datetime, *, estimate: bool = False) -> str:
+    """`<trip> 2026-12-07 1432.gpx`, or `<trip> 2026-12-07 1432 estimate.gpx` for a plan on the offline road map
+    (D268, D517); `made_at` is the plan's local date and time, its wall clock written as it is."""
+    when = f"{made_at.year:04d}-{made_at.month:02d}-{made_at.day:02d} {made_at.hour:02d}{made_at.minute:02d}"
+    return f"{_project_part(project_name)} {when}{_ESTIMATE if estimate else ''}.gpx"
 
 
 def _project_part(project_name: str) -> str:

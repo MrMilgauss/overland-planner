@@ -408,7 +408,7 @@ describe('Plan panel: refusals and failures', () => {
 
   // The planner's words for a Failed run (run_messages._FAILED), shown verbatim instead of the composed line.
   it.each([
-    ['timeout', 'No valid route found within the time limit - plan run #2 failed'],
+    ['timeout', 'No valid route found within the time limit.'],
     ['stopped', 'stopped before a valid route was found'],
   ])('shows the words of a Failed %s run on a done job, not its code', async (code, words) => {
     stubPlanner({
@@ -1131,7 +1131,7 @@ describe('Plan panel: one plan state at a time', () => {
   });
 
   it("is Couldn't plan, in the planner words, with the ready run kept as the Previous route", async () => {
-    const words = 'No valid route found within the time limit - plan run #2 failed';
+    const words = 'No valid route found within the time limit.';
     stubPlanner({
       [`GET ${RUNS}`]: listed(['r1', 1, 'ready'], ['r2', 2, 'failed']),
       'GET /api/plan-runs/r1': readyRun('r1', 1),
@@ -1176,7 +1176,7 @@ describe('Plan panel: one plan state at a time', () => {
         reason: null,
       }));
     const unreachable = (road: Reply | 'network down', failed: string[]) => {
-      const line = "Plan run #2 failed: 'Ruta' cannot be connected to any other stop";
+      const line = "'Ruta' cannot be connected to any other stop.";
       const run = failedRun('r2', 2, 'unreachable', null, [line]) as {
         status: number;
         body: Record<string, unknown>;
@@ -1228,12 +1228,7 @@ describe('Plan panel: one plan state at a time', () => {
     );
 
     it.each<[string, string[] | undefined]>([
-      [
-        'with the planner lines',
-        [
-          "Plan run #2 failed: 'Lago Nero' cannot be connected to any other stop at any confidence level",
-        ],
-      ],
+      ['with the planner lines', ["'Lago Nero' cannot be connected to any other stop."]],
       ['without them', undefined],
     ])(
       'names each place too far with its distance, then the limit once, in place of the failure sentence (D459, D483, D489): %s',
@@ -1278,13 +1273,17 @@ describe('Plan panel: one plan state at a time', () => {
     it('says nothing of the road map when the run failed for another reason', async () => {
       stubPlanner({
         [`GET ${RUNS}`]: listed(['r2', 2, 'failed']),
-        'GET /api/plan-runs/r2': failedRun('r2', 2, 'timeout', null, ['Plan run #2 failed']),
+        'GET /api/plan-runs/r2': failedRun('r2', 2, 'timeout', null, [
+          'No valid route found within the time limit.',
+        ]),
         'GET /api/road-map': served(['Italy']),
       });
       render(PlanPanel, { props: { projectId: 'p1', coverageKnown: true } });
       await settled();
 
-      expect(screen.getByRole('alert')).toHaveTextContent('Plan run #2 failed');
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'No valid route found within the time limit.',
+      );
       expect(screen.queryByText(/No road reaches/)).not.toBeInTheDocument();
     });
   });
@@ -1554,8 +1553,7 @@ describe('Plan panel: one phase at a time (D283)', () => {
 // Slice 04 (D331, D336): the run's report under the itinerary, or under the failure lines; the ids the latest failed
 // run could not reach go up to the page; a failed run the trip changed since reads Out of date.
 describe('Plan panel: what the plan considered', () => {
-  const ISLAND =
-    "Plan run #6 failed: 'Isola del Giglio' cannot be connected to any other stop at any confidence level";
+  const ISLAND = "'Isola del Giglio' cannot be connected to any other stop.";
   const considered = [
     {
       item_id: 'casa',
@@ -1616,7 +1614,7 @@ describe('Plan panel: what the plan considered', () => {
     await settled();
 
     const alert = screen.getByRole('alert');
-    const report = screen.getByRole('region', { name: 'What plan #6 considered' });
+    const report = screen.getByRole('region', { name: 'What this plan considered' });
     expect(alert).toHaveTextContent(ISLAND);
     expect(alert.compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(onunreached).toHaveBeenLastCalledWith(['giglio']);
@@ -1638,21 +1636,36 @@ describe('Plan panel: what the plan considered', () => {
     await settled();
 
     expect(state()).toHaveAttribute('data-plan-state', 'stale');
-    expect(screen.getByRole('region', { name: 'What plan #6 considered' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'What this plan considered' })).toBeInTheDocument();
   });
 
-  it('says the trip changed since the failed run, in place of its failure alert, and keeps its report and Not reached ids', async () => {
-    stubPlanner(unreachable(true));
+  it('says the trip changed since the plan of its day and time failed, in place of its failure alert, and keeps its report and Not reached ids (D500, D501)', async () => {
+    const routes = unreachable(true);
+    const detail = routes['GET /api/plan-runs/r6'] as { status: number; body: object };
+    routes['GET /api/plan-runs/r6'] = {
+      ...detail,
+      body: { ...detail.body, created_at: '2025-11-12T08:15:00+00:00' },
+    };
+    stubPlanner(routes);
+    const savedZone = process.env.TZ;
+    process.env.TZ = 'Europe/Rome';
     const onunreached = vi.fn();
-    render(PlanPanel, { props: { projectId: 'p1', onunreached } });
-    await settled();
+    try {
+      render(PlanPanel, { props: { projectId: 'p1', onunreached } });
+      await settled();
 
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.queryByText(ISLAND)).not.toBeInTheDocument();
-    expect(
-      screen.getByText('The trip changed since plan #6 failed. Plan the route again.'),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'What plan #6 considered' })).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.queryByText(ISLAND)).not.toBeInTheDocument();
+      expect(
+        screen.getByText(
+          'The trip changed since the plan of 12 Nov 2025, 09:15 failed. Plan the route again.',
+        ),
+      ).toBeInTheDocument();
+    } finally {
+      if (savedZone === undefined) delete process.env.TZ;
+      else process.env.TZ = savedZone;
+    }
+    expect(screen.getByRole('region', { name: 'What this plan considered' })).toBeInTheDocument();
     expect(onunreached).toHaveBeenLastCalledWith(['giglio']);
   });
 
@@ -1666,7 +1679,9 @@ describe('Plan panel: what the plan considered', () => {
         ],
       },
       'GET /api/plan-runs/r1': readyRun('r1', 1),
-      'GET /api/plan-runs/r2': failedRun('r2', 2, 'timeout', null, ['Plan run #2 failed']),
+      'GET /api/plan-runs/r2': failedRun('r2', 2, 'timeout', null, [
+        'No valid route found within the time limit.',
+      ]),
     });
     render(PlanPanel, { props: { projectId: 'p1' } });
     await settled();

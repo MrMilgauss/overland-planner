@@ -299,7 +299,7 @@ class _ScriptsInTurn:
 
 def _failed_job_message(reason: str | None, number: int) -> str | None:
     """What an ended job says of its Failed run, as Marco reads it (D151); only a timeout has words yet."""
-    return f"No valid route found within the time limit - plan run #{number} failed" if reason == "timeout" else None
+    return "No valid route found within the time limit." if reason == "timeout" else None  # no number (D500)
 
 
 def _row(run: NewPlanRun) -> tuple[Any, ...]:

@@ -18,6 +18,7 @@
   import ConsideredList from './ConsideredList.svelte';
   import Itinerary from './Itinerary.svelte';
   import PhaseSteps from './PhaseSteps.svelte';
+  import { planWhen } from './planWhen';
   import RouteCard from './RouteCard.svelte';
   import StatusBadge from './StatusBadge.svelte';
   import StintsDialog from './StintsDialog.svelte';
@@ -439,7 +440,11 @@
       <p role="alert">{pollProblem}</p>
     {/if}
     {#if failedRun && failedRunStale}
-      <p>The trip changed since plan #{failedRun.number} failed. Plan the route again.</p>
+      <p>
+        The trip changed since {failedRun.created_at
+          ? `the plan of ${planWhen(failedRun.created_at)}`
+          : 'this plan'} failed. Plan the route again.
+      </p>
     {:else if failedRun && tooFar}
       <div role="alert">
         {@render outsideTheRoadMap(failedRun)}

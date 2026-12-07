@@ -4,12 +4,15 @@ Each trail holds the canonical points of the run's own direction version, 1:1 in
 proven against the hash the run recorded; a retrace is proven against the hash of its track's points reversed. A track
 that cannot be proven refuses the whole file and logs one `invariant.violation`; a Failed run is refused before
 anything is read (D203). Road legs come from the stored itinerary, with no provider call. Exporting reads only: no
-project, item or plan run changes. Each file logs one `export.gpx`; `stale` stays false until slice 04.
+project, item or plan run changes. The file and the trip inside it are named by the current trip name and the run's
+`created_at` in the planner process's local zone, converted at the run's own instant so a DST change is right (D514).
+Each file logs one `export.gpx`; `stale` stays false until slice 04.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 
 from overland_planner.application.catalog.facade import (
     InvalidCanonicalPointsFileError,
@@ -74,8 +77,12 @@ class GpxExportService:
         if run.status == "failed":
             raise FailedRunExportError()
         estimate = is_estimate(run.provider_id)
-        content = self._writer.write(self._document_of(run, estimate))
-        file_name = run_file_name(self._projects.open(run.project_id).name.value, run.number, estimate=estimate)
+        trip_name = self._projects.open(run.project_id).name.value
+        if run.created_at is None:  # every stored run has its time (D498); only a bare detail lacks one
+            raise PlanRunNotFoundError(plan_run_id)
+        made_at = run.created_at.astimezone()
+        content = self._writer.write(self._document_of(run, trip_name, made_at, estimate))
+        file_name = run_file_name(trip_name, made_at, estimate=estimate)
         self._event_log.info(
             "export.gpx",
             plan_run_id=run.id,
@@ -86,13 +93,13 @@ class GpxExportService:
         )
         return GpxFile(file_name, content)
 
-    def _document_of(self, run: PlanRunDetail, estimate: bool) -> GpxDocument:
+    def _document_of(self, run: PlanRunDetail, trip_name: str, made_at: datetime, estimate: bool) -> GpxDocument:
         trail_points = {stop.item_id: self._stored_points(run.id, stop) for stop in run.stops if stop.kind == "track"}
         for stop in run.stops:
             if stop.kind == "retrace":
                 self._prove_retrace(run.id, stop, trail_points.get(stop.item_id))
         try:
-            return GpxDocumentBuilder(run.number, run.stops, trail_points, estimate).build()
+            return GpxDocumentBuilder(trip_name, made_at, run.stops, trail_points, estimate).build()
         except StopWithoutPlaceError as error:
             raise self._refusal(run.id, str(error)) from error
 

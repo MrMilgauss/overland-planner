@@ -121,7 +121,7 @@ Feature: The planner follows the trip
     When Marco opens the project and presses "Export GPX"
     Then the summary card says "Estimate" and the map says "Estimate"
     And "Real roads" is not shown
-    And the file is "assietta-weekend-run1-estimate.gpx"
+    And the file is "assietta-weekend <date> <time> estimate.gpx", named by when the plan was made
 
   # trip-workflow.spec.ts: "Selecting a step moves the map to it" (chromium; Valhalla run by rewrite, W4; the map's
   # published centre and zoom, as slice 12's `__overlandRunMap`). Inner: Itinerary.test.ts, runMap.test.ts (bounds).
@@ -196,10 +196,10 @@ Feature: The planner follows the trip
   Scenario: Couldn't plan keeps the previous route and its export
     Given run #6 of "Alpi Occidentali giugno 2027" is ready on real roads and run #7 failed on its time limit
     When Marco opens the project
-    Then the status reads "Couldn't plan" with "No valid route found within the time limit - plan run #7 failed" word for word
+    Then the status reads "Couldn't plan" with "No valid route found within the time limit." word for word
     And the summary card and the itinerary of run #6 stay, under the heading "Previous route"
     And the "Details" of the previous route names "Plan run #6"
-    And "Export GPX" of the previous route is offered and gives "alpi-occidentali-giugno-2027-run6.gpx"
+    And "Export GPX" of the previous route is offered and gives "alpi-occidentali-giugno-2027 <date> <time>.gpx", named by when that plan was made
     And the failed run offers no export and shows no "Estimate"
 
   # trip-workflow.spec.ts: "Couldn't plan without an earlier route keeps Marco on Build the trip" (chromium; the job
@@ -221,7 +221,7 @@ Feature: The planner follows the trip
     When Marco opens the project
     Then the status reads "Out of date, plan again" and the card still says "Estimate"
     And the route of run #4 stays on show with "Plan the route" as the main action
-    And "Export GPX" is still offered and gives "alpi-occidentali-giugno-2027-run4-estimate.gpx"
+    And "Export GPX" is still offered and gives "alpi-occidentali-giugno-2027 <date> <time> estimate.gpx", named by when the plan was made
 
   # trip-workflow.spec.ts: "Planning an unchanged trip with a retrace reuses the route and keeps each stop once"
   # (chromium; a real memo reuse, the retrace added to both runs' answers, W4). D279, D73.

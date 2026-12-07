@@ -9,8 +9,8 @@
 //
 // Words are the owner's (D329), drawn as the slice 05 grid (D357, D358): the in/out circle "In plan: <name>"
 // (aria-pressed), the anchor's lock with the anchor line as its tooltip, "Select", "Exclude", "Include", "Done", the bulk
-// bar's "N excluded" / "N included", the filter "All N" / "Trails N" / "Places N", "N of M in plan", "What plan #N
-// considered" and "Find an item" of a failed plan (a ready plan shows no report since D442, its roads to check on the
+// bar's "N excluded" / "N included", the filter "All N" / "Trails N" / "Places N", "N of M in plan", "What this plan
+// considered" (D500) and "Find an item" of a failed plan (a ready plan shows no report since D442, its roads to check on the
 // ground are a box of the Check dialog, D441, D460), the status icon "Not reached" (the
 // circle excludes it), "Stop <n>" as the map's discs (D332).
 //
@@ -570,9 +570,7 @@ async function failedOnTheIsland(
         stops: [],
         totals: null,
         estimate: true,
-        messages: [
-          `Plan run #${FAILED_NUMBER} failed: '${ISLAND}' cannot be connected to any other stop at any confidence level`,
-        ],
+        messages: [`'${ISLAND}' cannot be connected to any other stop.`],
         report: {
           reason: "unreachable",
           items: [ISLAND],
@@ -603,11 +601,11 @@ test("A failed plan's report names what was not reached", async ({
   // W4: the latest run answers Failed `unreachable`, naming "Isola del Giglio", with its `considered` rows
   // Given plan run #6 failed because of "Isola del Giglio"
   // When Marco opens "Couldn't plan"
-  // Then the report is headed "What plan #6 considered"
+  // Then the report is headed "What this plan considered"
   // And it reads "13 items: 1 not reached, 12 not planned"
   // And "Isola del Giglio" is under "Not reached" reading "No road reaches it"
   await expect(page.locator("[data-plan-state]")).toHaveText(/Couldn't plan/);
-  const report = reportOf(page, `What plan #${FAILED_NUMBER} considered`);
+  const report = reportOf(page, "What this plan considered");
   await expect(report).toContainText("13 items: 1 not reached, 12 not planned");
   const notReached = report.getByRole("region", { name: "Not reached" });
   await expect(notReached.getByRole("listitem")).toHaveCount(1);
@@ -654,7 +652,7 @@ test("An item the last plan could not reach is tagged and excluded with one clic
   // The failure of a run the trip changed since is no longer an alert: one line says so (review F4)
   await expect(
     page.getByText(
-      `The trip changed since plan #${FAILED_NUMBER} failed. Plan the route again.`,
+      /^The trip changed since the plan of .+ failed\. Plan the route again\.$/,
     ),
   ).toBeVisible();
   await expect(

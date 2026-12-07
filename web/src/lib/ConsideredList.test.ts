@@ -50,7 +50,7 @@ function run(fields: Record<string, unknown> = {}, rows: ConsideredItem[] | null
   } as unknown as PlanRunDetail;
 }
 
-const report = () => screen.getByRole('region', { name: 'What plan #6 considered' });
+const report = () => screen.getByRole('region', { name: 'What this plan considered' });
 const group = (name: string) =>
   within(screen.getByRole('region', { name })).getAllByRole('listitem');
 const texts = (rows: HTMLElement[]) => rows.map((r) => r.textContent?.replace(/\s+/g, ' ').trim());

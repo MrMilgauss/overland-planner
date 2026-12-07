@@ -1,20 +1,22 @@
 """A stored itinerary becomes a GPX document (D10, ADR-010, slice 01b). Pure domain.
 
-Waypoints: one per POI item in itinerary order, named as the item; a round-trip anchor, one item both first and last,
-is one waypoint named "<name> (S/E)". Tracks, in itinerary order: every stop but the first is reached by its road leg
-"Leg k: A -> B", straight from where A is left to where B is reached, also when the two are the same point; a trail
-follows with its own stored points. A retrace row (ADR-017 section 3) builds no road leg into it: it is written right
-after its trail as its own track, kind `retrace`, the trail's stored points reversed (the only track written
-reversed), and the next road leg leaves where the retrace ends. A trail's `number` is its stop and a leg's is the stop
-it leaves. A leg that is Unconfirmed, retrace or road, ends its name with "[UNCONFIRMED - <sentence>]" (FR-5.8):
-the row's sentence from `compromise_words` (D457), a stored text on a run before slice 06b.
-Slice 11 adds the report, the stale label, the stop positions and the provider's road shapes.
+Waypoints: one per POI item in itinerary order, named as the item; a round-trip anchor, one item both first and last, is
+one waypoint named "<name> (S/E)". Tracks, in itinerary order: every stop but the first is reached by its road leg "Leg
+k: A -> B", straight from where A is left to where B is reached, also when the two are the same point; a trail follows
+with its own stored points. A retrace row (ADR-017 section 3) builds no road leg into it: it is written right after its
+trail as its own track, kind `retrace`, the trail's stored points reversed (the only track written reversed), and the
+next road leg leaves where the retrace ends. A trail's `number` is its stop and a leg's is the stop it leaves. A leg
+that is Unconfirmed, retrace or road, ends its name with "[UNCONFIRMED - <sentence>]" (FR-5.8): the row's sentence from
+`compromise_words` (D457), a stored text on a run before slice 06b. The document is named by the trip and the plan's
+local date and time, "<trip>, plan of 7 Dec 2026 14:32", never a run number (D514); the date-time is given, so no clock
+and no zone are read here. Slice 11 adds the report, the stale label, the stop positions and the provider's road shapes.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime
 
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.track import TrackPoint
@@ -24,6 +26,7 @@ from overland_planner.domain.planning.plan_run import PlanStop
 
 _ROUND_TRIP_SUFFIX = " (S/E)"
 _ESTIMATE_SUFFIX = " (estimate)"
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")  # fixed English names
 _POI = "poi"
 _TRACK = "track"
 _ROAD = "road"
@@ -41,9 +44,11 @@ class StopWithoutPlaceError(ValueError):
 
 @dataclass(frozen=True)
 class GpxDocumentBuilder:
-    """`trail_points` holds the stored points of every track stop, by item id; `estimate` names the trip so (D268)."""
+    """`made_at` is the plan's local date and time; `trail_points` holds the stored points of every track stop, by item
+    id; `estimate` names the trip so (D268)."""
 
-    run_number: int
+    trip_name: str
+    made_at: datetime
     stops: tuple[PlanStop, ...]
     trail_points: Mapping[str, tuple[TrackPoint, ...]]
     estimate: bool = False
@@ -51,9 +56,11 @@ class GpxDocumentBuilder:
     def build(self) -> GpxDocument:
         """Raises `StopWithoutPlaceError` when a stop has lost a coordinate the document needs."""
         suffix = _ESTIMATE_SUFFIX if self.estimate else ""
-        return GpxDocument(
-            name=f"Plan run #{self.run_number}{suffix}", waypoints=self._waypoints(), tracks=self._tracks()
-        )
+        return GpxDocument(name=f"{self._plan_name()}{suffix}", waypoints=self._waypoints(), tracks=self._tracks())
+
+    def _plan_name(self) -> str:
+        at = self.made_at
+        return f"{self.trip_name}, plan of {at.day} {_MONTHS[at.month - 1]} {at.year} {at.hour:02d}:{at.minute:02d}"
 
     def _waypoints(self) -> tuple[GpxWaypoint, ...]:
         places = {stop.item_id: stop for stop in self.stops if stop.kind == _POI}

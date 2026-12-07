@@ -21,7 +21,7 @@
 
   let find = $state('');
 
-  const heading = $derived(`What plan #${run.number} considered`);
+  const heading = 'What this plan considered';
   const considered = $derived(run.report?.considered ?? null);
   const headingId = $derived(`considered-${run.id}`);
 

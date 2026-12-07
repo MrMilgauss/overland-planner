@@ -90,7 +90,7 @@ BUDGET = 500
 EVERY_S = 1.5  # the fake clock moves on this much before each incumbent
 CRASH_LABEL = ("not fully optimised (optimizer failed)",)
 TIME_LIMIT_LABEL = ("not fully optimised (time limit)",)
-TIMEOUT_TEXT = "No valid route found within the time limit - plan run #1 failed"
+TIMEOUT_TEXT = "No valid route found within the time limit."  # no plan number (D500)
 STOPPED_LABEL = ("not fully optimised (stopped)",)
 STOPPED_TEXT = "stopped before a valid route was found"
 RUN_TIME = r" (?:\d+ h )?(?:\d+ min )?\d+(?:\.\d+)? s"  # the acceptance binding's pattern
@@ -561,7 +561,7 @@ STAGES_BEFORE_THE_SOLVE = ("guard_persist", "matrix", "reach_model", "snapshot")
 
 
 def _item_failure(number: int, name: str) -> str:
-    return f"Plan run #{number} failed: '{name}' cannot be connected to any other stop at any confidence level"
+    return f"'{name}' cannot be connected to any other stop."  # no plan number (D500, D504)
 
 
 def _connected(trip: Trip, no_road: set[RoadPairOfPoints], origin: CatalogItem, destination: CatalogItem) -> bool:

@@ -161,8 +161,7 @@ def test_a_run_shows_the_lines_of_its_stored_facts_and_a_memo_hit_names_its_sour
         *([f"Reused the identical plan of run #{source_number}"] if reused else []),
         *(
             [
-                f"Plan run #{source_number + 1} failed: '{name}' cannot be connected to any other stop at any "
-                "confidence level"
+                f"'{name}' cannot be connected to any other stop."  # no plan number (D500, D504)
                 for name in stored.cut_off or ()
             ]
             if not ready

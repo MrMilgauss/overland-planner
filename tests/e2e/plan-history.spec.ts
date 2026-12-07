@@ -3,7 +3,7 @@
 // it. DISTILL D505-D512, D515-D516; the Gherkin lines are kept in each body as its steps. The Scenario Outline "A plan is named by
 // the day and time it was made" is not here: its examples are Vitest cases of web/src/lib/planWhen.test.ts (19-04).
 //
-// Every test is `test.fixme` until DELIVER builds the screens: 19-04 (plan names, the failed-plan headings), 19-05
+// Every test is `test.fixme` until DELIVER builds the screens: 19-04 (plan names, the failed-plan headings; built), 19-05
 // (the change box), 19-06 (History, an earlier plan); 19-07 removes the last `fixme`. Runs then in CI job 7 on chromium
 // (Desktop Chrome; 1440 x 900 set per test) and webkit-iphone14 (390 px) against the packaged planner on PLANNER_URL,
 // as stints.spec.ts and compromise-legs.spec.ts; a test meant for one width skips itself on the other.
@@ -44,11 +44,13 @@
 //   considered", "The trip changed since plan #6 failed. Plan the route again.");
 // - known-roads.spec.ts:689, trip-grid.spec.ts:239, slice-04-screenshots.spec.ts:349, road-map.spec.ts:634 (the
 //   unreachable line with "Plan run #N failed:");
-// - trip-workflow.spec.ts:887-898 (the export's file name "-run1-estimate.gpx", D514);
+// - trip-workflow.spec.ts:887-898, and 1342 and 1416 found by the 19-04 grep (the export's file name "-run1-estimate.gpx",
+//   D514);
 // - ui-foundation.spec.ts:748 and trip-workflow.spec.ts:1141, 1279, 1328 (the time-limit line with "plan run #N failed",
 //   "What plan #N considered").
-import { test } from "@playwright/test";
-import { AT_LAPTOP, AT_PHONE, TRIP } from "./slices0708";
+import { expect, test } from "@playwright/test";
+import { serveTheBaseMap } from "./blankTile";
+import { anchorAt, AT_LAPTOP, AT_PHONE, seedTrip, TRIP } from "./slices0708";
 
 const CASA = "Casa Marco, Torino";
 const BRIANCON = "Briancon";
@@ -210,14 +212,94 @@ test.fixme("An earlier failed plan shows only what it stored, not today's road m
   // And neither reads a line about the road map loaded today
 });
 
-test.fixme("The headings of a failed plan name no plan number", async () => {
-  throw new Error("not built: 19-04"); // un-fixme only with the body written (DISTILL D518)
+test("The headings of a failed plan name no plan number", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  test.skip(testInfo.project.name !== "chromium", "a desktop browser");
+  await serveTheBaseMap(page, testInfo);
+  const trip = await seedTrip(
+    page,
+    testInfo,
+    [],
+    [
+      [CASA, 45.0703, 7.6869],
+      [BRIANCON, 44.8986, 6.6419],
+      [ISLAND, 42.36, 10.901],
+    ],
+  );
+  await anchorAt(page, trip, CASA);
+  // W4 (D510): CI's road map holds the island, so the planner cannot fail on it; the run list (read once, empty) is
+  //   answered with one failed plan made on 12 Nov 2025 at 08:15 UTC, the trip changed since, and its detail with the
+  //   planner's own words for it and a `considered` row for each item.
+  const items = (await (
+    await page.request.get(`/api/projects/${trip.id}/items`)
+  ).json()) as { id: string; name: string; type: string }[];
+  const failed = {
+    id: "failed-run-9",
+    number: 9,
+    status: "failed",
+    stale: true,
+    created_at: "2025-11-12T08:15:00+00:00",
+  };
+  await page.route(/\/api\/projects\/[^/]+\/plan-runs$/, (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ json: [failed] })
+      : route.continue(),
+  );
+  await page.route(/\/api\/plan-runs\/failed-run-9$/, (route) =>
+    route.fulfill({
+      json: {
+        ...failed,
+        project_id: trip.id,
+        failure_reason: "unreachable",
+        stops: [],
+        totals: null,
+        estimate: true,
+        changes: null,
+        messages: [UNREACHABLE],
+        report: {
+          reason: "unreachable",
+          items: [ISLAND],
+          unconfirmed_legs: null,
+          considered: items.map((item) => ({
+            item_id: item.id,
+            name: item.name,
+            type: item.type,
+            status: item.name === ISLAND ? "failed" : "included",
+            positions: [],
+            reason: item.name === ISLAND ? "unreachable" : null,
+          })),
+        },
+      },
+    }),
+  );
+  await page.setViewportSize(AT_LAPTOP);
+
   // Given Marco's latest plan failed because of "Isola del Giglio"
   // And Marco has changed the trip since
   // When Marco looks at Couldn't plan
+  await page.goto(`/#/projects/${trip.id}`);
+  await expect(page.locator("[data-plan-state]")).toHaveText(
+    /Out of date, plan again/,
+  );
   // Then he reads "The trip changed since the plan of {when} failed. Plan the route again."
+  //   ({when} is planWhen's: another year, in the browser's zone, so only the hour depends on it)
+  await expect(
+    page.getByText(
+      /^The trip changed since the plan of 12 Nov 2025, \d{2}:\d{2} failed\. Plan the route again\.$/,
+    ),
+  ).toBeVisible();
   // And the list is headed "What this plan considered"
+  await expect(
+    page.getByRole("region", {
+      name: "What this plan considered",
+      exact: true,
+    }),
+  ).toBeVisible();
   // And no line on the screen names a plan number
+  await expect(page.locator("body")).not.toContainText(/plan #\d|run #\d/i);
+  await expect(page.locator("body")).not.toContainText("confidence level");
 });
 
 test.fixme("A plan stored before this update shows in the history without figures", async () => {

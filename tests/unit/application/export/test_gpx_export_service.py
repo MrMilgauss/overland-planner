@@ -8,14 +8,17 @@ as the store holds them, the `documents` handed to the writer and the `events` l
 Test Budget: 9 behaviors (each trail holds its stored points by the run's version; a track that cannot be proven
 refuses with the fixed message; the refusal logs its violation; a retrace is written after its track as its own leg
 of the stored points reversed, and one whose hash does not match refuses likewise; nothing changes, and an unknown
-run is not found; a Failed run is refused; the file and document are named from the project and the run; one
-`export.gpx` event per file) x 2 = 18; 11 used.
+run is not found; a Failed run is refused; the file and document are named from the trip and the plan's date and
+time in the planner's zone, never its number (D514); one `export.gpx` event per file) x 2 = 18; 12 used.
 """
 
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable
+import os
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
@@ -143,6 +146,7 @@ class _Harness:
     tracks: tuple[_StoredTrack, ...]
     project_name: str = "Alpi"
     number: int = 1
+    created_at: datetime = datetime(2026, 1, 1, tzinfo=UTC)
     planning: InMemoryPlanning = field(default_factory=InMemoryPlanning)
     catalog: InMemoryCatalog = field(default_factory=InMemoryCatalog)
     files: InMemoryFileStore = field(default_factory=InMemoryFileStore)
@@ -162,7 +166,7 @@ class _Harness:
                 number=self.number,
                 status="ready",
                 failure_reason=None,
-                created_at=datetime(2026, 1, 1, tzinfo=UTC),
+                created_at=self.created_at,
                 revision=1,
                 provider_id="mock",
                 objective="distance",
@@ -485,17 +489,21 @@ def test_failed_run_export_is_refused_with_422_and_its_message(tracks: tuple[_St
 @pytest.mark.heavy_property  # >= 3 s at profile ci (D221 pattern, 2026-11-10): slow-properties job
 @settings(deadline=None)
 @given(tracks=_tracks, project_name=_project_names, number=st.integers(1, 10_000))
-def test_the_file_and_the_document_are_named_from_the_project_and_the_run(
+def test_the_file_and_the_document_are_named_from_the_trip_and_the_plan_never_its_number(
     tracks: tuple[_StoredTrack, ...], project_name: str, number: int
 ) -> None:
-    harness = _Harness(tracks, project_name, number)
+    harness = _Harness(tracks, project_name, number, created_at=datetime(2026, 12, 7, 13, 32, tzinfo=UTC))
     before = harness.view()
 
-    answer = harness.service.export(RUN)
+    with planner_zone("Europe/Rome"):
+        answer = harness.service.export(RUN)
 
-    assert answer.file_name == run_file_name(project_name, number, estimate=True)  # harness provider `mock`
+    made_at = datetime(2026, 12, 7, 14, 32, tzinfo=UTC)  # the wall clock in Rome, the zone itself not written
+    assert answer.file_name == run_file_name(project_name, made_at, estimate=True)  # harness provider `mock`
     document = harness.writer.documents[-1]
-    assert document.name == f"Plan run #{number} (estimate)"
+    trip = harness.catalog.projects[PROJECT].name.value  # the trip's current name, as the catalog keeps it
+    assert document.name == f"{trip}, plan of 7 Dec 2026 14:32 (estimate)"
+    assert answer.file_name.endswith(" 2026-12-07 1432 estimate.gpx") and f"run{number}" not in answer.file_name
     assert [point.name for point in document.waypoints] == ["Casa Marco (S/E)"]
     assert len([track for track in document.tracks if track.kind == "road"]) == len(tracks) + 1
     assert_state_delta(
@@ -521,3 +529,45 @@ def test_each_export_logs_one_event_with_the_kpi_fields(tracks: tuple[_StoredTra
         "bytes": len(answer.content),
         "stale": False,
     }
+
+
+@contextmanager
+def planner_zone(zone: str) -> Iterator[None]:
+    """The planner process's local time zone set to `zone`, given back after."""
+    saved = os.environ.get("TZ")
+    os.environ["TZ"] = zone
+    time.tzset()
+    try:
+        yield
+    finally:
+        if saved is None:
+            del os.environ["TZ"]
+        else:
+            os.environ["TZ"] = saved
+        time.tzset()
+
+
+# bypass: the zones and instants are the rule's edges: one instant in two zones, and the hour either side of the
+# spring and autumn changes in Rome, where today's offset would name the plan an hour off.
+@pytest.mark.parametrize(
+    ("zone", "stored_utc", "file_when", "track_when"),
+    [
+        ("Europe/Rome", datetime(2026, 12, 7, 13, 32, tzinfo=UTC), "2026-12-07 1432", "7 Dec 2026 14:32"),
+        ("America/New_York", datetime(2026, 12, 7, 13, 32, tzinfo=UTC), "2026-12-07 0832", "7 Dec 2026 08:32"),
+        ("Europe/Rome", datetime(2026, 3, 29, 0, 30, tzinfo=UTC), "2026-03-29 0130", "29 Mar 2026 01:30"),
+        ("Europe/Rome", datetime(2026, 3, 29, 1, 30, tzinfo=UTC), "2026-03-29 0330", "29 Mar 2026 03:30"),
+        ("Europe/Rome", datetime(2026, 10, 25, 0, 30, tzinfo=UTC), "2026-10-25 0230", "25 Oct 2026 02:30"),
+        ("Europe/Rome", datetime(2026, 10, 25, 1, 30, tzinfo=UTC), "2026-10-25 0230", "25 Oct 2026 02:30"),
+        ("UTC", datetime(2026, 12, 31, 23, 59, tzinfo=UTC), "2026-12-31 2359", "31 Dec 2026 23:59"),
+    ],
+)
+def test_the_plan_is_named_by_its_own_instant_in_the_planner_zone_across_a_daylight_saving_change(
+    zone: str, stored_utc: datetime, file_when: str, track_when: str
+) -> None:
+    harness = _Harness((), "Alpi Occidentali", created_at=stored_utc)
+
+    with planner_zone(zone):
+        answer = harness.service.export(RUN)
+
+    assert answer.file_name == f"alpi-occidentali {file_when} estimate.gpx"
+    assert harness.writer.documents[-1].name == f"Alpi Occidentali, plan of {track_when} (estimate)"

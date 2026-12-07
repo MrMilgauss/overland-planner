@@ -345,9 +345,7 @@ async function failOnTheIsland(page: Page, trip: Seeded): Promise<void> {
         stops: [],
         totals: null,
         estimate: true,
-        messages: [
-          `Plan run #${failed.number} failed: '${ISLAND}' cannot be connected to any other stop at any confidence level`,
-        ],
+        messages: [`'${ISLAND}' cannot be connected to any other stop.`],
         report: {
           reason: "unreachable",
           items: [ISLAND],

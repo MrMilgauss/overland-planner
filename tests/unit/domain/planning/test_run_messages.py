@@ -5,7 +5,7 @@ reused_from=..., items=...)`, `job_message(failure_reason, number, items)`, `run
 `project_notices(items)`, pure domain functions (their signatures are the interface).
 Test Budget: 4 behaviors (a run's stored facts give its lines and its job's message; a run time reads in the binding's
 pattern at its precision; a project above 60 Included items gets the large-project notice; a run failed as unreachable
-names each item once, in a line of its own, with the run's number) x 2 = 8; 4 property tests used.
+names each item once, in a line of its own, with no plan number: D500, D504) x 2 = 8; 4 property tests used.
 The texts are written here as the product shows them, not imported.
 """
 
@@ -26,8 +26,8 @@ SHOWN = {  # a ready run's not_fully_optimised code -> what Marco reads (D223 b)
     "time_limit": ("not fully optimised (time limit)",),
     "stopped": ("not fully optimised (stopped)",),
 }
-FAILED_TEXT = {  # a Failed run's reason -> what Marco reads, N its number (D151); other reasons say nothing yet
-    "timeout": "No valid route found within the time limit - plan run #{number} failed",
+FAILED_TEXT = {  # a Failed run's reason -> what Marco reads (D151, D500); other reasons say nothing yet
+    "timeout": "No valid route found within the time limit.",  # no plan number on screen (D500)
     "stopped": "stopped before a valid route was found",  # the feature's words (US-06b S2), with no number
 }
 OTHER_REASONS = ("no_valid_route_found", "optimizer_failed", "internal_invariant_violation")
@@ -113,14 +113,14 @@ def test_a_project_above_sixty_included_items_gets_the_large_project_notice_and_
     assert project_notices(items) == ((NOTICE,) if items > 60 else ())
 
 
-UNREACHABLE_TEXT = "Plan run #{number} failed: '{item}' cannot be connected to any other stop at any confidence level"
+UNREACHABLE_TEXT = "'{item}' cannot be connected to any other stop."  # D504 (1), no plan number (D500)
 ITEM_NAMES = st.lists(
     st.sampled_from(["Valle Stretta", "Colle Sommeiller", "Rifugio Mongioie", "Assietta"]), unique=True
 )
 
 
 @given(names=ITEM_NAMES, number=st.integers(min_value=1, max_value=10**6), run_time_ms=st.none() | MS)
-def test_a_run_failed_as_unreachable_names_each_item_once_with_its_number_in_its_lines_and_its_job_message(
+def test_a_run_failed_as_unreachable_names_each_item_once_without_a_plan_number_in_its_lines_and_its_job_message(
     names: list[str], number: int, run_time_ms: int | None
 ) -> None:
     lines = tuple(UNREACHABLE_TEXT.format(number=number, item=name) for name in names)

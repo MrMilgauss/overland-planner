@@ -536,11 +536,17 @@ def then_browser_shows_the_stops(world: PlannerWorld) -> None:
         assert figures in row, f"row {number + 1} should show {figures!r}: {row!r}"
 
 
-@then(parsers.re(r'a file "(?P<file_name>[^"]+)" is downloaded'))
-def then_a_file_is_downloaded(world: PlannerWorld, file_name: str) -> None:
+@then(
+    parsers.re(
+        r'a file "(?P<trip>[^"<]+) <date> <time>(?P<mark>[^"]*)\.gpx" is downloaded, named by when the plan was made'
+    )
+)
+def then_a_file_named_by_the_plan_is_downloaded(world: PlannerWorld, trip: str, mark: str) -> None:
+    """D514, D517: the real server's own clock and zone name the file, so the date and time are a shape here."""
     run: BrowserRun = world.scratch["browser_run"]
-    assert run.downloaded_name == file_name, f"the browser saved {run.downloaded_name!r}"
-    assert _is_gpx(run.downloaded_file), f"{file_name} is not a GPX file"
+    shape = rf"{re.escape(trip)} \d{{4}}-\d{{2}}-\d{{2}} \d{{4}}{re.escape(mark)}\.gpx"
+    assert re.fullmatch(shape, run.downloaded_name), f"the browser saved {run.downloaded_name!r}"
+    assert _is_gpx(run.downloaded_file), f"{run.downloaded_name} is not a GPX file"
 
 
 def _is_gpx(file: Path) -> bool:

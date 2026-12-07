@@ -685,9 +685,7 @@ async function failedOn(
         stops: [],
         totals: null,
         estimate: true,
-        messages: [
-          `Plan run #6 failed: '${failed[0][0]}' cannot be connected to any other stop at any confidence level`,
-        ],
+        messages: [`'${failed[0][0]}' cannot be connected to any other stop.`],
         report: {
           reason: "unreachable",
           items: failed.map(([name]) => name),

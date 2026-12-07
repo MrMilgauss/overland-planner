@@ -80,7 +80,7 @@ Feature: A full-size trip planned within budget, with Stop
   Scenario: No valid route within the feasibility limit
     Given the feasibility limit is set to 30 seconds and the optimizer finds no valid route for the 60-item project in that time
     When Marco calculates a plan for the 60-item project
-    Then he sees "No valid route found within the time limit - plan run #N failed", N being the new run's number
+    Then he sees "No valid route found within the time limit." for the new failed run, with no plan number (D500)
 
   @US-06b @J-01 @error
   Scenario: The optimizer ends without any route

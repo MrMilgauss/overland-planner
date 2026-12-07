@@ -630,8 +630,7 @@ test("Planning is not blocked by an outside item and says why it fails", async (
     page.getByRole("region", { name: "Your route", exact: true }),
   ).toBeVisible({ timeout: 90_000 });
   const id = encodeURIComponent(projectIdOf(page.url()));
-  const line =
-    "Plan run #1 failed: 'Chefchaouen' cannot be connected to any other stop";
+  const line = "'Chefchaouen' cannot be connected to any other stop.";
   await answerWith<{ id: string; status: string }[]>(
     page,
     /\/api\/projects\/[^/]+\/plan-runs(\?.*)?$/,

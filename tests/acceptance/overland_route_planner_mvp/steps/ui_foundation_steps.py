@@ -1,8 +1,8 @@
 """Slice 12 steps at the HTTP API (US-21, ADR-007, D267, D268): whether a plan run's roads are an estimate.
 
 `GET /api/plan-runs/{id}` gains `estimate: bool` (true when the run's road legs came from the offline road map, the
-provider id `mock:...`); `GET /api/plan-runs/{id}/export.gpx` names the file `<project>-run<N>-estimate.gpx` and the
-trip `Plan run #N (estimate)` for such a run, and keeps `<project>-run<N>.gpx` and `Plan run #N` for a Valhalla run.
+provider id `mock:...`); `GET /api/plan-runs/{id}/export.gpx` names the file `<project> <date> <time> estimate.gpx` and
+the trip `<trip>, plan of <when> (estimate)` for such a run, and leaves the mark off for a Valhalla run (D514, D517).
 The `@ui` scenarios of the feature are checked in tests/e2e/ui-foundation.spec.ts, not here.
 
 No production module is imported: every step goes through the driving port, so until DELIVER adds the flag and the

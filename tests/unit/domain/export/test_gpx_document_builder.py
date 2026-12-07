@@ -1,16 +1,17 @@
 """The stored itinerary becomes the GPX document's waypoints and tracks (US-02b, D10, ADR-010).
 
 Driving port: `GpxDocumentBuilder.build`, pure. Observable universe: the document's `name`, `description`, `waypoints`
-and `tracks`, each as it would be written.
-Test Budget: 4 behaviors (waypoints are the distinct POI items with only a round-trip anchor suffixed; road legs are
-straight named tracks, one fewer than the stops; trails keep their points, in itinerary order among the legs; the
-document is labelled by its run; a retrace is its own leg of the track reversed and a leg is marked when it is
-Unconfirmed) x 2 = 12; 7 used.
+and `tracks`, each as it would be written. Test Budget: 4 behaviors (waypoints are the distinct POI items with only a
+round-trip anchor suffixed; road legs are straight named tracks, one fewer than the stops; trails keep their points, in
+itinerary order among the legs; the document is labelled by its trip and the plan's local date and time, never a run
+number (D514); a retrace is its own leg of the track reversed and a leg is marked when it is Unconfirmed) x 2 = 12; 8
+used.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime, timedelta, timezone
 from typing import Any, Literal
 
 import pytest
@@ -32,6 +33,24 @@ BRIANCON = Coordinate(44.9, 6.64)
 ENTRY = TrackPoint.at(45.05, 7.04, 1650.0)
 MIDDLE = TrackPoint.at(45.0, 6.95)
 EXIT = TrackPoint.at(44.96, 6.88, 1530.0)
+TRIP = "Alpi Occidentali giugno 2027"
+MADE_AT = datetime(2026, 12, 7, 14, 32, tzinfo=timezone(timedelta(hours=1)))  # the plan's local time (D514)
+TRIP_NAME = "Alpi Occidentali giugno 2027, plan of 7 Dec 2026 14:32"
+# fixed English names, whatever the locale
+MONTHS = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+]  # fixed English names, whatever the locale
 
 
 def _view(document: GpxDocument) -> dict[str, Any]:
@@ -71,7 +90,7 @@ class _Plan:
     waypoints: tuple[tuple[str, Coordinate, None], ...]
 
     def built(self) -> GpxDocument:
-        return GpxDocumentBuilder(self.number, self.stops, self.trail_points).build()
+        return GpxDocumentBuilder(TRIP, MADE_AT, self.stops, self.trail_points).build()
 
     def tracks(self) -> tuple[tuple[str, int, str, None, tuple[TrackPoint, ...]], ...]:
         """Every stop but the first is reached by its road leg; a trail follows the leg that reaches it."""
@@ -135,7 +154,7 @@ def test_any_plan_becomes_its_waypoints_and_its_legs_and_trails_in_itinerary_ord
         _view(plan.built()),
         UNIVERSE,
         {
-            "name": set_to(f"Plan run #{plan.number}"),
+            "name": set_to(TRIP_NAME),
             "description": set_to(None),
             "waypoints": set_to(plan.waypoints),
             "tracks": set_to(plan.tracks()),
@@ -166,14 +185,14 @@ def test_a_round_trip_reads_as_the_plan_marco_sees() -> None:
         _poi("casa", "Casa Marco, Torino", CASA),
     )
 
-    document = GpxDocumentBuilder(1, stops, {"assietta": points}).build()
+    document = GpxDocumentBuilder(TRIP, MADE_AT, stops, {"assietta": points}).build()
 
     assert_state_delta(
         _view(GpxDocument()),
         _view(document),
         UNIVERSE,
         {
-            "name": set_to("Plan run #1"),
+            "name": set_to(TRIP_NAME),
             "waypoints": set_to(
                 (("Casa Marco, Torino (S/E)", CASA, None), ("Briancon", BRIANCON, None)),
             ),
@@ -217,7 +236,11 @@ def test_a_zero_length_leg_still_appears_as_a_two_point_track() -> None:
         _poi("casa", "Casa", CASA),
     )
 
-    legs = [track for track in GpxDocumentBuilder(1, stops, {"trail": points}).build().tracks if track.kind == "road"]
+    legs = [
+        track
+        for track in GpxDocumentBuilder(TRIP, MADE_AT, stops, {"trail": points}).build().tracks
+        if track.kind == "road"
+    ]
 
     assert_state_delta(
         {"road_legs": ()},
@@ -245,9 +268,9 @@ def test_an_itinerary_too_short_to_return_names_no_anchor_and_no_leg(
 ) -> None:
     assert_state_delta(
         _view(GpxDocument()),
-        _view(GpxDocumentBuilder(7, stops, {}).build()),
+        _view(GpxDocumentBuilder(TRIP, MADE_AT, stops, {}).build()),
         UNIVERSE,
-        {"name": set_to("Plan run #7"), "waypoints": set_to(waypoints)},
+        {"name": set_to(TRIP_NAME), "waypoints": set_to(waypoints)},
         strict=True,
     )
 
@@ -270,7 +293,7 @@ class _Marked:
     expected: tuple[tuple[str, int, str, tuple[TrackPoint, ...]], ...]
 
     def built(self) -> GpxDocument:
-        return GpxDocumentBuilder(1, self.stops, self.pool).build()
+        return GpxDocumentBuilder(TRIP, MADE_AT, self.stops, self.pool).build()
 
 
 def _marked_plan(
@@ -373,13 +396,45 @@ def test_a_trail_is_written_once_forwards_and_its_reverse_only_as_a_retrace(plan
     assert len(written) == len(stored)
 
 
-@given(number=st.integers(1, 100_000), estimate=st.booleans())
-def test_the_trip_is_named_an_estimate_only_for_a_plan_on_the_offline_road_map(number: int, estimate: bool) -> None:
+# bypass: the owner's example (D514) and the edges of the written form (one-digit day, padded hour, a zone far
+# from UTC whose wall clock is what is written); the property below states the rest.
+@pytest.mark.parametrize(
+    ("trip", "made_at", "name"),
+    [
+        (TRIP, MADE_AT, TRIP_NAME),
+        ("Pirenei", datetime(2027, 1, 3, 9, 5, tzinfo=UTC), "Pirenei, plan of 3 Jan 2027 09:05"),
+        (
+            "Corsica",
+            datetime(2026, 5, 31, 23, 59, tzinfo=timezone(timedelta(hours=-7))),
+            "Corsica, plan of 31 May 2026 23:59",
+        ),
+        ("Sud", datetime(2026, 9, 15, 0, 0), "Sud, plan of 15 Sep 2026 00:00"),
+    ],
+)
+def test_the_trip_inside_the_file_is_named_by_the_trip_and_the_plans_local_date_and_time(
+    trip: str, made_at: datetime, name: str
+) -> None:
+    assert GpxDocumentBuilder(trip, made_at, (), {}).build().name == name
+
+
+@given(
+    trip=st.text(min_size=1, max_size=40),
+    made_at=st.datetimes(min_value=datetime(2000, 1, 1), max_value=datetime(2099, 12, 31)),
+    estimate=st.booleans(),
+)
+def test_the_trip_is_named_an_estimate_only_for_a_plan_on_the_offline_road_map_and_never_by_a_run_number(
+    trip: str, made_at: datetime, estimate: bool
+) -> None:
     stops = (_poi("casa", "Casa", CASA),)
 
-    name = GpxDocumentBuilder(number, stops, {}, estimate=estimate).build().name
+    name = GpxDocumentBuilder(trip, made_at, stops, {}, estimate=estimate).build().name or ""
 
-    assert name == f"Plan run #{number}" + (" (estimate)" if estimate else "")
+    when = name.removeprefix(f"{trip}, plan of ").removesuffix(" (estimate)" if estimate else "")
+    assert name.startswith(f"{trip}, plan of ") and name.endswith(" (estimate)") == estimate
+    day, month, year, hour_minute = when.split(" ")
+    hour, minute = hour_minute.split(":")
+    read_back = datetime(int(year), MONTHS.index(month) + 1, int(day), int(hour), int(minute))
+    assert read_back == made_at.replace(second=0, microsecond=0) and len(hour) == len(minute) == 2
 
 
 def test_a_compromise_road_is_named_with_its_sentence_at_each_end() -> None:
@@ -393,7 +448,7 @@ def test_a_compromise_road_is_named_with_its_sentence_at_each_end() -> None:
         replace(home, **link, leg_link_from_m=1200),  # type: ignore[arg-type]
     )
 
-    names = [track.name for track in GpxDocumentBuilder(1, stops, {}).build().tracks]
+    names = [track.name for track in GpxDocumentBuilder(TRIP, MADE_AT, stops, {}).build().tracks]
 
     assert names == [
         "Leg 1: Casa Marco, Torino -> Lago Nero [UNCONFIRMED - Lago Nero is 1.2 km from the nearest road. "

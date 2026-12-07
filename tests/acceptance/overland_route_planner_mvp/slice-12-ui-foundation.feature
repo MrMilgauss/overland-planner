@@ -94,7 +94,7 @@ Feature: A planner that looks and feels like a product
     Given plan run #5 of "Alpi Occidentali giugno 2027" failed on its time limit
     When Marco opens the project
     Then the status reads "Couldn't plan"
-    And it shows "No valid route found within the time limit - plan run #5 failed" word for word
+    And it shows "No valid route found within the time limit." word for word
     And plan run #5 offers no "Export GPX"
     And the failed run carries no "Estimate" marker
     And the route of plan run #4 stays under the heading "Previous route" with its "Export GPX", and its Details names "Plan run #4"
@@ -115,22 +115,25 @@ Feature: A planner that looks and feels like a product
     When Marco opens plan run #4
     Then plan run #4 is reported as an estimate
 
-  # test_slice_12.py (HTTP API): the export of plan run #4 (file name and trip name)
+  # test_slice_12.py (HTTP API): the export of plan run #4 (file name and trip name by the plan's date and time, D514;
+  # the planner's clock stores the plan at 2 Nov 2026 19:30 UTC, 20:30 in Rome)
   @US-21 @J-04 @driving_port
   Scenario: The GPX of an offline-road-map plan says it is an estimate
-    Given plan run #4 of "Alpi Occidentali giugno 2027" took its road legs from the offline road map
+    Given the planner runs on Rome time
+    And plan run #4 of "Alpi Occidentali giugno 2027" took its road legs from the offline road map
     When Marco downloads its GPX
-    Then he downloads "alpi-occidentali-giugno-2027-run4-estimate.gpx"
-    And the trip name inside the file is "Plan run #4 (estimate)"
+    Then he downloads "alpi-occidentali-giugno-2027 2026-11-02 2030 estimate.gpx"
+    And the trip name inside the file is "Alpi Occidentali giugno 2027, plan of 2 Nov 2026 20:30 (estimate)"
 
   # test_slice_12.py (HTTP API): plan run #6 on the real Valhalla adapter (synthetic engine, as slice 06a)
   @US-21 @J-01 @J-04 @driving_port @edge
   Scenario: A plan on real roads is not called an estimate, in the planner or in its GPX
-    Given plan run #6 of "Alpi Occidentali giugno 2027" took its road legs from Valhalla
+    Given the planner runs on Rome time
+    And plan run #6 of "Alpi Occidentali giugno 2027" took its road legs from Valhalla
     When Marco opens plan run #6 and downloads its GPX
     Then plan run #6 is not reported as an estimate
-    And he downloads "alpi-occidentali-giugno-2027-run6.gpx"
-    And the trip name inside the file is "Plan run #6"
+    And he downloads "alpi-occidentali-giugno-2027 2026-11-02 2030.gpx"
+    And the trip name inside the file is "Alpi Occidentali giugno 2027, plan of 2 Nov 2026 20:30"
 
   # ui-foundation.spec.ts: "A plan on real roads shows no estimate marker" (chromium; run detail rewritten to a Valhalla
   # run, W4). Inner: PlanPanel.test.ts and RunMap.test.ts with `estimate: false`.

@@ -235,9 +235,7 @@ async function failedOnTheIsland(
         stops: [],
         totals: null,
         estimate: true,
-        messages: [
-          `Plan run #${FAILED_NUMBER} failed: '${ISLAND}' cannot be connected to any other stop at any confidence level`,
-        ],
+        messages: [`'${ISLAND}' cannot be connected to any other stop.`],
         report: {
           reason: "unreachable",
           items: [ISLAND],

@@ -744,8 +744,7 @@ async function makeAProjectReadyToPlan(
   await setStartAndEnd(page, HOME);
 }
 
-const FAILED_WORDS =
-  "No valid route found within the time limit - plan run #5 failed";
+const FAILED_WORDS = "No valid route found within the time limit.";
 
 // Plan run #5 failed on its time limit, as the planner words it: the run list and that run's detail are rewritten (W4),
 // every other answer is the planner's own.
