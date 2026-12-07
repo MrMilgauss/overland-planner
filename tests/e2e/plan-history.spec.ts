@@ -63,7 +63,6 @@ import {
   planFromPage,
   planOnce,
   seedTrip,
-  TRIP,
   type Seeded,
 } from "./slices0708";
 
@@ -77,10 +76,6 @@ const READ_ONLY =
   "An earlier plan, read-only. Its trip may differ from today's.";
 const UNREACHABLE = `'${ISLAND}' cannot be connected to any other stop.`;
 const MINUS = "−";
-
-// Decided once here so DELIVER fills the bodies against the same names and words.
-void [CASA, BRIANCON, MONCENISIO, VIA_DEL_SALE, FENESTRELLE, READ_ONLY];
-void [UNREACHABLE, MINUS, AT_LAPTOP, AT_PHONE, TRIP];
 
 // ----------------------------------------------------------------------------------- the change box (19-05)
 
@@ -1040,9 +1035,9 @@ test("The headings of a failed plan name no plan number", async ({
       exact: true,
     }),
   ).toBeVisible();
-  // And no line on the screen names a plan number
-  await expect(page.locator("body")).not.toContainText(/plan #\d|run #\d/i);
-  await expect(page.locator("body")).not.toContainText("confidence level");
+  // And no line on the screen names a plan number: not checked here, the failure's lines above are written by this
+  //   test (W4). The planner's own words are checked by the bound acceptance scenario "A failed plan is told without a
+  //   plan number" (test_slice_10.py), and the headings above are matched whole.
 });
 
 test("A plan stored before this update shows in the history without figures", async ({
