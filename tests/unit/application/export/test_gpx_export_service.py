@@ -9,7 +9,8 @@ Test Budget: 9 behaviors (each trail holds its stored points by the run's versio
 refuses with the fixed message; the refusal logs its violation; a retrace is written after its track as its own leg
 of the stored points reversed, and one whose hash does not match refuses likewise; nothing changes, and an unknown
 run is not found; a Failed run is refused; the file and document are named from the trip and the plan's date and
-time in the planner's zone, never its number (D514); one `export.gpx` event per file) x 2 = 18; 12 used.
+time in the planner's zone, never its number (D514); one `export.gpx` event per file) x 2 = 18; 13 used (a stored run
+without its time is an internal error, not an unknown run).
 """
 
 from __future__ import annotations
@@ -484,6 +485,23 @@ def test_failed_run_export_is_refused_with_422_and_its_message(tracks: tuple[_St
     assert answer.status_code == 422, "a Failed run is not exported"
     assert answer.json() == {"code": "validation_error", "message": "This plan run failed"}
     assert_state_delta(before, harness.view(), UNIVERSE, {}, strict=True)
+
+
+def test_a_stored_run_without_its_time_answers_an_internal_error_not_not_found() -> None:
+    # bypass: one example; the stored time is the only input, and every stored run has one (D498): a broken row
+    harness = _Harness(())
+    harness.planning.runs[0] = replace(harness.planning.runs[0], created_at=None)
+    app = FastAPI()
+    install_error_handlers(app, harness.log)
+    app.include_router(export_routes(harness.service))
+    before = harness.view()
+
+    answer = TestClient(app, raise_server_exceptions=False).get(f"/api/plan-runs/{RUN}/export.gpx")
+
+    assert (answer.status_code, answer.json()["code"]) == (500, "internal_error"), "the run exists: never 404"
+    assert_state_delta(
+        before, harness.view(), UNIVERSE, {"events": gained(("http.unhandled_error", None, None))}, strict=True
+    )
 
 
 @pytest.mark.heavy_property  # >= 3 s at profile ci (D221 pattern, 2026-11-10): slow-properties job

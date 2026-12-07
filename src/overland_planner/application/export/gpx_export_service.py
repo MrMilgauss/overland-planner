@@ -52,6 +52,14 @@ class FailedRunExportError(ValueError):
         super().__init__(_FAILED_MESSAGE)
 
 
+class RunWithoutTimeError(RuntimeError):
+    """A stored run with no `created_at`: every stored run has one (D498), so this is a broken row, never an unknown
+    run; it answers as an internal error."""
+
+    def __init__(self, plan_run_id: str) -> None:
+        super().__init__(f"plan run {plan_run_id} has no created_at")
+
+
 @dataclass(frozen=True)
 class GpxFile:
     file_name: str
@@ -69,8 +77,8 @@ class GpxExportService:
         self._event_log = event_log
 
     def export(self, plan_run_id: str) -> GpxFile:
-        """The run's named GPX file. Raises `PlanRunNotFoundError`, `FailedRunExportError` or
-        `TrackDataInconsistentError`."""
+        """The run's named GPX file. Raises `PlanRunNotFoundError`, `FailedRunExportError`,
+        `TrackDataInconsistentError` or `RunWithoutTimeError`."""
         run = self._runs.get(plan_run_id)
         if run is None:
             raise PlanRunNotFoundError(plan_run_id)
@@ -78,8 +86,8 @@ class GpxExportService:
             raise FailedRunExportError()
         estimate = is_estimate(run.provider_id)
         trip_name = self._projects.open(run.project_id).name.value
-        if run.created_at is None:  # every stored run has its time (D498); only a bare detail lacks one
-            raise PlanRunNotFoundError(plan_run_id)
+        if run.created_at is None:
+            raise RunWithoutTimeError(plan_run_id)
         made_at = run.created_at.astimezone()
         content = self._writer.write(self._document_of(run, trip_name, made_at, estimate))
         file_name = run_file_name(trip_name, made_at, estimate=estimate)
