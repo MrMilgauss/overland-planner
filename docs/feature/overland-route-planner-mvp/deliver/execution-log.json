@@ -6728,6 +6728,41 @@
       "s": "EXECUTED",
       "d": "PASS",
       "t": "2026-12-07T15:12:30Z"
+    },
+    {
+      "sid": "19-05",
+      "p": "PREPARE",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-12-07T15:37:52Z"
+    },
+    {
+      "sid": "19-05",
+      "p": "RED_ACCEPTANCE",
+      "s": "SKIPPED",
+      "d": "NOT_APPLICABLE: @ui scenarios run in CI job 7 only (owner disk rule); RouteCard vitest tests rendering the box through the card are the local RED (2 failing: no 'What changed' group)",
+      "t": "2026-12-07T15:37:52Z"
+    },
+    {
+      "sid": "19-05",
+      "p": "RED_UNIT",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-12-07T15:37:52Z"
+    },
+    {
+      "sid": "19-05",
+      "p": "GREEN",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-12-07T15:42:15Z"
+    },
+    {
+      "sid": "19-05",
+      "p": "COMMIT",
+      "s": "EXECUTED",
+      "d": "PASS",
+      "t": "2026-12-07T15:42:23Z"
     }
   ]
 }
