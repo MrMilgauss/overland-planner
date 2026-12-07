@@ -285,6 +285,18 @@ test("At tablet width nothing overlaps", async ({ page }, testInfo) => {
   await expect(
     page.getByRole("region", { name: "Map of the trip" }),
   ).toBeVisible();
+  // D521 (CI run 47865225894): at tablet width the Export GPX bar sticks to the bottom of the screen by design and
+  //   floats over a route longer than the screen, so the page is checked scrolled to the end of the panel, where
+  //   the bar rests under the itinerary. The bar itself stays in the check.
+  await page
+    .getByRole("region", { name: "Your route", exact: true })
+    .evaluate((panel) => panel.scrollIntoView({ block: "end" }));
+  await page.evaluate(
+    () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      ),
+  );
 
   // Controls, labels, headings and panels (the map's own widgets aside); an element and its own ancestors do not count.
   const overlaps = await page.evaluate(() => {
