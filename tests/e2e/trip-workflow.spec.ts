@@ -457,6 +457,18 @@ test("While planning, the trip is read-only and nothing is exported", async ({
 });
 
 // The planner's own file name for a run's export, from its Content-Disposition header (D268).
+// The browser saves the file under the planner's name. Playwright's WebKit on Linux turns its spaces into "_" in
+// `suggestedFilename` (CI run 47855813400: "…_2026-12-07_1609_estimate.gpx" for "… 2026-12-07 1609 estimate.gpx");
+// the planner's own name is asserted exactly from its Content-Disposition, the saved one with that rule on webkit only.
+function expectSavedAs(
+  saved: string,
+  served: string,
+  testInfo: TestInfo,
+): void {
+  const onWebkit = testInfo.project.name.startsWith("webkit");
+  expect(saved).toBe(onWebkit ? served.replaceAll(" ", "_") : served);
+}
+
 async function exportName(page: Page, href: string): Promise<string> {
   const response = await page.request.get(href);
   const header = response.headers()["content-disposition"] ?? "";
@@ -897,7 +909,7 @@ test("An estimate route says so in the Check dialog and on the map", async ({
     link.click(),
   ]);
 
-  expect(download.suggestedFilename()).toBe(planners);
+  expectSavedAs(download.suggestedFilename(), planners, testInfo);
   const card = page.getByRole("region", { name: "Your route" });
   // D441: the card's badge became a box of the Check dialog; the map keeps its chip.
   await expect(card.getByRole("note", { name: ESTIMATE_NOTE })).toHaveCount(0);
@@ -1338,7 +1350,7 @@ test("Couldn't plan keeps the previous route and its export", async ({
   const own = await exportName(page, (await link.getAttribute("href"))!);
   const download = page.waitForEvent("download");
   await link.click();
-  expect((await download).suggestedFilename()).toBe(own);
+  expectSavedAs((await download).suggestedFilename(), own, testInfo);
   // D514: the link is the previous run's own (its href names the run); the file is named by its date and time
   expect(own).toMatch(/ \d{4}-\d{2}-\d{2} \d{4}( estimate)?\.gpx$/);
   expect(own).not.toMatch(/-run\d/);
@@ -1418,7 +1430,7 @@ test("An out-of-date route asks to be planned again and can still be exported", 
   expect(own).toMatch(/ \d{4}-\d{2}-\d{2} \d{4} estimate\.gpx$/); // D514, D517
   const download = page.waitForEvent("download");
   await link.click();
-  expect((await download).suggestedFilename()).toBe(own);
+  expectSavedAs((await download).suggestedFilename(), own, testInfo);
 });
 
 test("Planning an unchanged trip with a retrace reuses the route and keeps each stop once", async ({

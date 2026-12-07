@@ -550,6 +550,7 @@ async function failedOnTheIsland(
     id: "failed-run-6",
     number: FAILED_NUMBER,
     status: "failed",
+    created_at: "2025-11-12T08:15:00+00:00", // as the planner serves every run (D498): the panel names the plan by it
     stale: false,
   };
   let changed = false;
@@ -652,7 +653,7 @@ test("An item the last plan could not reach is tagged and excluded with one clic
   // The failure of a run the trip changed since is no longer an alert: one line says so (review F4)
   await expect(
     page.getByText(
-      /^The trip changed since the plan of .+ failed\. Plan the route again\.$/,
+      /^The trip changed since the plan of 12 Nov 2025, \d{2}:\d{2} failed\. Plan the route again\.$/,
     ),
   ).toBeVisible();
   await expect(
