@@ -89,20 +89,28 @@ def _solve(model: TourModel, budget: int, time_limit_s: float, answer: Connectio
 
     # The search holds the GIL in C++ and gives it up only to call Python, so without this callback the watchdog never
     # runs during a solve (checked on OR-Tools 9.15). It sends each improving incumbent.
+    # OR-Tools' C++ side holds the callback, so a callback that refers to the model directly forms a cycle Python's
+    # collector cannot see and the model is never freed (a leak only in-process hosting shows, where thousands of solves
+    # share one process). The callback reads the model from `searching`, which is emptied once the search ends.
     sent_cost: list[int] = []
+    searching: list[Any] = [routing, manager]
 
     def send_improving_incumbent() -> None:
-        cost = int(routing.CostVar().Value())
+        searched, indices = searching
+        cost = int(searched.CostVar().Value())
         if not sent_cost or cost < sent_cost[-1]:
             sent_cost.append(cost)
-            answer.send((INCUMBENT, _node_order(routing, manager, lambda var: var.Value()), cost))
+            answer.send((INCUMBENT, _node_order(searched, indices, lambda var: var.Value()), cost))
 
     routing.AddAtSolutionCallback(send_improving_incumbent)
     parameters = first_solution_search_parameters(budget)
     parameters.local_search_metaheuristic = routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH
     parameters.time_limit.FromMilliseconds(round(time_limit_s * _MILLISECONDS_PER_SECOND))  # the backstop, see above
-    solution = routing.SolveWithParameters(parameters)
-    return None if solution is None else _node_order(routing, manager, solution.Value)
+    try:
+        solution = routing.SolveWithParameters(parameters)
+        return None if solution is None else _node_order(routing, manager, solution.Value)
+    finally:
+        searching.clear()
 
 
 def _remove_missing_arcs(routing: Any, manager: Any, model: TourModel) -> None:
