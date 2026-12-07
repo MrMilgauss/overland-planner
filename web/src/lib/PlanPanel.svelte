@@ -36,9 +36,9 @@
     namesTooFar,
     plannerSentences,
     planState,
+    storedFailureOf,
     storedFailureSentences,
     type LookUpCounts,
-    type StoredFailure,
   } from './planState';
   import { tripPhase, type TripPhase } from './tripPhase';
   import { durationText } from './duration';
@@ -242,25 +242,6 @@
   async function back(): Promise<void> {
     showRoute();
     await showLatestRuns();
-  }
-
-  /** What a failed run stored of its failure, as the run list serves it (D499). */
-  function storedFailure(run: PlanRunDetail): StoredFailure {
-    const report = run.report;
-    return {
-      reason: run.failure_reason,
-      messages: run.messages ?? [],
-      report_reason: report?.reason ?? null,
-      failed: (report?.considered ?? [])
-        .filter((item) => item.status === 'failed')
-        .map((item) => ({
-          item_id: item.item_id,
-          name: item.name,
-          off_road_m: item.off_road_m ?? null,
-        })),
-      bridge_m: report?.bridge_m,
-      search_m: report?.search_m,
-    };
   }
 
   function highestNumbered(runs: PlanRun[]): PlanRun | undefined {
@@ -501,7 +482,7 @@
     <p class="ro">An earlier plan, read-only. Its trip may differ from today's.</p>
     <div class="failed">
       <p><strong>Couldn't plan</strong></p>
-      {#each storedFailureSentences(storedFailure(run)) as line, index (index)}
+      {#each storedFailureSentences(storedFailureOf(run)) as line, index (index)}
         <p>{line}</p>
       {/each}
     </div>
@@ -569,7 +550,7 @@
       </div>
     {:else if failedRun}
       <div role="alert">
-        {#each plannerSentences(storedFailure(failedRun)) as line, index (index)}
+        {#each plannerSentences(storedFailureOf(failedRun)) as line, index (index)}
           <p>{line}</p>
         {/each}
         {@render outsideTheRoadMap(failedRun)}

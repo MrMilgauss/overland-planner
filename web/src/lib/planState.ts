@@ -1,6 +1,8 @@
 // The one status of the trip's plan (D266, D284 words), chosen from what the panel knows, in this order: Loading,
 // Planning…, Couldn't plan, Out of date, plan again, Route ready, then No plan yet, or no status at all when the runs are
 // unreadable. Pure, so that the rules are tested without a DOM.
+import type { PlanRunDetail, RunFailure } from './api';
+
 export type PlanStateName =
   'loading' | 'planning' | 'failed' | 'stale' | 'success' | 'empty' | 'unknown';
 export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
@@ -181,9 +183,6 @@ const kmUp = (metres: number): string => (Math.ceil(metres / 100) / 10).toFixed(
 /** A limit as km, one decimal only when it has one (1.5 km, 10 km). */
 const kmLimit = (metres: number): string => String(Math.round(metres / 100) / 10);
 
-/** The failure lines of a plan no road reaches, per failed item in this order (D459): outside the road map (D360),
- * else too far from any road ("<name> is X km from the nearest road.", the limit once after them; D464, D483), else
- * the D360 inside-the-map line. A run stored before reads no distance and shows the D360 lines. */
 /** How far a place no road reaches is from the nearest road, in product words; none when the run's report cannot
  * tell (stored before 06b, no distance, or the place is outside the served road map). */
 function offRoadDistance(
@@ -209,6 +208,9 @@ export function namesTooFar(
   return failed.some((item) => offRoadDistance(item, coverage, limits) !== undefined);
 }
 
+/** The failure lines of a plan no road reaches, per failed item in this order (D459): outside the road map (D360),
+ * else too far from any road ("<name> is X km from the nearest road.", the limit once after them; D464, D483), else
+ * the D360 inside-the-map line. A run stored before reads no distance and shows the D360 lines. */
 export function failureLines(
   failed: FailedItem[],
   coverage: Coverage,
@@ -232,12 +234,27 @@ export function failureLines(
   return one ? [...lines, `${far[0]} ${limit}`] : [...lines, ...far, limit];
 }
 
-/** What a failed run stored of its failure (the run list's `failure`, D499; a run detail gives the same facts). */
-export interface StoredFailure extends BridgeLimits {
-  reason: string | null;
-  messages: string[];
-  report_reason: string | null;
-  failed: { item_id: string; name: string; off_road_m: number | null }[];
+/** What a failed run stored of its failure: the run list's `failure` (D499), or the same facts read from a run detail. */
+export type StoredFailure = RunFailure;
+
+/** A failed run's stored failure as the run list serves it (D499), read from its detail: its reason code, its lines,
+ * its report's reason, the items it could not reach and its bridge limits. */
+export function storedFailureOf(run: PlanRunDetail): StoredFailure {
+  const report = run.report;
+  return {
+    reason: run.failure_reason,
+    messages: run.messages ?? [],
+    report_reason: report?.reason ?? null,
+    failed: (report?.considered ?? [])
+      .filter((item) => item.status === 'failed')
+      .map((item) => ({
+        item_id: item.item_id,
+        name: item.name,
+        off_road_m: item.off_road_m ?? null,
+      })),
+    bridge_m: report?.bridge_m ?? null,
+    search_m: report?.search_m ?? null,
+  };
 }
 
 const NO_COVERAGE: Coverage = { outsideIds: [], known: false, regions: [] };
@@ -256,14 +273,11 @@ export function plannerSentences(failure: StoredFailure): string[] {
 export function storedFailureSentences(failure: StoredFailure | null | undefined): string[] {
   if (!failure) return [];
   const failed = failure.failed.map((item) => ({ ...item, id: item.item_id }));
-  if (!namesTooFar(failed, NO_COVERAGE, failure)) return plannerSentences(failure);
+  const tooFar = (item: FailedItem): boolean => namesTooFar([item], NO_COVERAGE, failure);
+  const far = failed.filter(tooFar);
+  if (far.length === 0) return plannerSentences(failure);
   const rest = failed
-    .filter((item) => !namesTooFar([item], NO_COVERAGE, failure))
+    .filter((item) => !tooFar(item))
     .map((item) => `'${item.name}' cannot be connected to any other stop.`);
-  const far = failureLines(
-    failed.filter((item) => namesTooFar([item], NO_COVERAGE, failure)),
-    NO_COVERAGE,
-    failure,
-  );
-  return [...rest, ...far];
+  return [...rest, ...failureLines(far, NO_COVERAGE, failure)];
 }
