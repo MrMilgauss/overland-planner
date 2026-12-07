@@ -14,20 +14,20 @@ from datetime import datetime
 
 _ANYTHING_ELSE = re.compile(r"[^a-z0-9]+")
 _FALLBACK = "plan"
-_LONGEST_PROJECT_PART = 200
+_LONGEST_TRIP_PART = 200
 _ESTIMATE = " estimate"
 
 
-def run_file_name(project_name: str, made_at: datetime, *, estimate: bool = False) -> str:
+def run_file_name(trip_name: str, made_at: datetime, *, estimate: bool = False) -> str:
     """`<trip> 2026-12-07 1432.gpx`, or `<trip> 2026-12-07 1432 estimate.gpx` for a plan on the offline road map
     (D268, D517); `made_at` is the plan's local date and time, its wall clock written as it is."""
     when = f"{made_at.year:04d}-{made_at.month:02d}-{made_at.day:02d} {made_at.hour:02d}{made_at.minute:02d}"
-    return f"{_project_part(project_name)} {when}{_ESTIMATE if estimate else ''}.gpx"
+    return f"{_trip_part(trip_name)} {when}{_ESTIMATE if estimate else ''}.gpx"
 
 
-def _project_part(project_name: str) -> str:
-    hyphenated = _ANYTHING_ELSE.sub("-", _without_accents(project_name).lower())
-    return hyphenated[:_LONGEST_PROJECT_PART].strip("-") or _FALLBACK
+def _trip_part(trip_name: str) -> str:
+    hyphenated = _ANYTHING_ELSE.sub("-", _without_accents(trip_name).lower())
+    return hyphenated[:_LONGEST_TRIP_PART].strip("-") or _FALLBACK
 
 
 def _without_accents(text: str) -> str:
