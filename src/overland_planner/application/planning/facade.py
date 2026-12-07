@@ -15,7 +15,7 @@ from overland_planner.application.planning.plan_request_service import (
     PlanRefusedError,
     PlanRequestService,
 )
-from overland_planner.application.planning.plan_run_queries import PlanRunNotFoundError, PlanRunQueries
+from overland_planner.application.planning.plan_run_queries import HistoryRow, PlanRunNotFoundError, PlanRunQueries
 from overland_planner.application.planning.run_geometry import (
     LineFeature,
     PointFeature,
@@ -27,6 +27,7 @@ from overland_planner.application.planning.run_stints_service import RunStintsSe
 
 __all__ = [
     "FingerprintMemo",
+    "HistoryRow",
     "LineFeature",
     "MissingAnchorError",
     "OptimizerUnavailableError",

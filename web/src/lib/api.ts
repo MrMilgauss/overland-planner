@@ -215,6 +215,56 @@ export interface PlanRun {
   number: number;
   status: 'ready' | 'failed';
   stale?: boolean; // the project changed since the run was computed
+  /** When the run was made, ISO 8601 UTC ("+00:00"); null for a run stored without it (D498, D499). */
+  created_at?: string | null;
+  /** Run list only (D499): a ready run's totals, null for a failed run and one stored before totals. */
+  total_km?: number | null;
+  total_s?: number | null;
+  /** Run list only (D499): a ready run's roads to check on the ground (D497), null for a failed run. */
+  to_check?: number | null;
+  /** Run list only (D499): why a failed run has no route, null for a ready one. */
+  failure?: RunFailure | null;
+}
+
+/** Why a failed run has no route, as the run list serves it (D499): the reason code, the planner's lines, the report's
+ * reason in words, the items it could not reach, and how far it could bridge and looked for a road (null before). */
+export interface RunFailure {
+  reason: string | null;
+  messages: string[];
+  report_reason: string | null;
+  failed: { item_id: string; name: string; off_road_m: number | null }[];
+  bridge_m: number | null;
+  search_m: number | null;
+}
+
+/** A stop added, removed or moved since the route before (D494, D496): 0-based rows, `row` null when removed,
+ * `was_row` null when added. */
+export interface ChangedStop {
+  item_id: string;
+  name: string;
+  type: 'track' | 'poi' | 'retrace';
+  change: 'added' | 'removed' | 'moved';
+  row: number | null;
+  was_row: number | null;
+}
+
+/** What changed since the trip's ready run before (D496, D498): signed, unrounded differences (this route minus that
+ * one); the roads to check are null when either route was stored before slice 06b (D513 3). */
+export interface RunChanges {
+  since: string | null;
+  previous_run_id: string;
+  unchanged: boolean;
+  stops: ChangedStop[];
+  stop_count: number;
+  previous_stop_count: number;
+  total_km: number;
+  total_s: number;
+  road_km: number;
+  road_s: number;
+  offroad_km: number;
+  offroad_s: number;
+  to_check_before: number | null;
+  to_check_after: number | null;
 }
 
 /** Why a ready run is not fully optimised; the words are in the run's `messages` (D223 b). */
@@ -244,6 +294,9 @@ export interface PlanRunDetail extends PlanRun {
   legs_cached?: number | null;
   /** The stints Marco split the route into (D426): version 0 and no items when none; absent in an older answer. */
   stints?: RunStints;
+  /** What changed since the trip's ready run before (D498); null for a failed run, the first route, or a run stored
+   * before totals; absent in an older answer. */
+  changes?: RunChanges | null;
 }
 
 /** A stint as stored: `starts_at` is the 0-based itinerary row of its first stop; no name reads as "Stint n". */

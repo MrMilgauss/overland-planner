@@ -248,6 +248,69 @@
         "title": "ChangeSummaryBody",
         "type": "object"
       },
+      "ChangedStopResource": {
+        "description": "A stop added, removed or moved since the route before (D494, D496): `row` in this route (null when removed),\n`was_row` in the route before (null when added), both 0-based itinerary rows.",
+        "properties": {
+          "change": {
+            "enum": [
+              "added",
+              "removed",
+              "moved"
+            ],
+            "title": "Change",
+            "type": "string"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "row": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row"
+          },
+          "type": {
+            "enum": [
+              "poi",
+              "track",
+              "retrace"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "was_row": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Was Row"
+          }
+        },
+        "required": [
+          "item_id",
+          "name",
+          "type",
+          "change",
+          "row",
+          "was_row"
+        ],
+        "title": "ChangedStopResource",
+        "type": "object"
+      },
       "CheckResource": {
         "description": "What a row asks to check on the ground (D453, D457): the short tag and the sentence that explains it.",
         "properties": {
@@ -505,6 +568,37 @@
           "pause_minutes"
         ],
         "title": "EstimateBody",
+        "type": "object"
+      },
+      "FailedItemResource": {
+        "description": "An item a Failed run could not reach (D459): its `off_road_m` from the nearest road, null when not known.",
+        "properties": {
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "off_road_m": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Off Road M"
+          }
+        },
+        "required": [
+          "item_id",
+          "name",
+          "off_road_m"
+        ],
+        "title": "FailedItemResource",
         "type": "object"
       },
       "ForgottenBody": {
@@ -2118,8 +2212,29 @@
         "type": "object"
       },
       "PlanRunDetailResource": {
-        "description": "A plan run with its ordered stops and totals; a Failed run has neither, names its `failure_reason` and keeps the\nreason in product words in `report`. Every run's `report` lists what it considered (slice 04); a run stored before\n05-08, and a ready run stored before slice 04, shows `report` null; a run\nstored before the totals were (0006) shows `totals` null. `reproducible` and `not_fully_optimised` are the run\nflags (`not_fully_optimised`: `optimizer_failed`, `time_limit` or `stopped`); `messages` the lines the results show\nin words, composed from the run's stored facts, such as \"Planned 60 items in 2 min 41 s\", \"not fully optimised\n(time limit)\", \"Reused the identical plan of run #N\" or, for a run failed on the feasibility limit, \"No valid route\nfound within the time limit - plan run #N failed\" (D151); a run stored before 06-10 has no run time line.\n`memo_hit` is true when the run reused an earlier run's plan: \"Re-optimise (ignore previous result)\" is offered.\n`provider_header` names the road map the run was planned on, from what it stored: \"Provider: Valhalla (map data\n2026-11-01) / profile: 4x4\", or \"Provider: offline estimate (straight line x 1.3) / profile: estimate\".\n`estimate` is true when the roads are that offline road map: the planner says so, and so does the\nexported file (D267, D268). `legs_new` and `legs_cached`: the roads the run's plan looked up and those it already\nknew, pairs of identical points left out, as its job's poll last showed them (D353, D369); null for a run stored\nbefore the planner counted them. `stints`: Marco's split of the route (D426), version 0 and no items for a run with\nnone, every run stored before included.",
+        "description": "A plan run with its ordered stops and totals; a Failed run has neither, names its `failure_reason` and keeps the\nreason in product words in `report`. Every run's `report` lists what it considered (slice 04); a run stored before\n05-08, and a ready run stored before slice 04, shows `report` null; a run\nstored before the totals were (0006) shows `totals` null. `reproducible` and `not_fully_optimised` are the run\nflags (`not_fully_optimised`: `optimizer_failed`, `time_limit` or `stopped`); `messages` the lines the results show\nin words, composed from the run's stored facts, such as \"Planned 60 items in 2 min 41 s\", \"not fully optimised\n(time limit)\", \"Reused the identical plan of run #N\" or, for a run failed on the feasibility limit, \"No valid route\nfound within the time limit - plan run #N failed\" (D151); a run stored before 06-10 has no run time line.\n`memo_hit` is true when the run reused an earlier run's plan: \"Re-optimise (ignore previous result)\" is offered.\n`provider_header` names the road map the run was planned on, from what it stored: \"Provider: Valhalla (map data\n2026-11-01) / profile: 4x4\", or \"Provider: offline estimate (straight line x 1.3) / profile: estimate\".\n`estimate` is true when the roads are that offline road map: the planner says so, and so does the\nexported file (D267, D268). `legs_new` and `legs_cached`: the roads the run's plan looked up and those it already\nknew, pairs of identical points left out, as its job's poll last showed them (D353, D369); null for a run stored\nbefore the planner counted them. `stints`: Marco's split of the route (D426), version 0 and no items for a run with\nnone, every run stored before included. `created_at`: when the run was made, ISO 8601 UTC ending \"+00:00\" (D498),\nnull for a run stored without it. `changes`: what changed since the trip's ready run before (D496), null for a\nFailed run, the trip's first ready run, or when either run was stored before totals.",
         "properties": {
+          "changes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunChangesResource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
           "estimate": {
             "title": "Estimate",
             "type": "boolean"
@@ -2270,14 +2385,37 @@
           "estimate",
           "legs_new",
           "legs_cached",
-          "stints"
+          "stints",
+          "created_at",
+          "changes"
         ],
         "title": "PlanRunDetailResource",
         "type": "object"
       },
       "PlanRunResource": {
-        "description": "A numbered plan run; a job still running has none. `stale`: the project changed since it was computed.\n`reproducible` is false when its search did not end on its budget; `not_fully_optimised` names why a ready run is\nnot (brief section 8 run flags), null otherwise.",
+        "description": "A numbered plan run as the trip's plan history lists it (D499); a job still running has none. `stale`: the\nproject changed since it was computed. `reproducible` is false when its search did not end on its budget;\n`not_fully_optimised` names why a ready run is not (brief section 8 run flags), null otherwise. `created_at`: when\nit was made, ISO 8601 UTC ending \"+00:00\", null for a run stored without it. `total_km` and `total_s`: a ready\nrun's totals, null for a Failed run and a run stored before totals; `to_check`: a ready run's roads to check on the\nground (D497), null for a Failed run; `failure`: why a Failed run has no route, null for a ready one.",
         "properties": {
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunFailureResource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -2317,6 +2455,39 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "to_check": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Check"
+          },
+          "total_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Km"
+          },
+          "total_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total S"
           }
         },
         "required": [
@@ -2325,7 +2496,12 @@
           "status",
           "stale",
           "reproducible",
-          "not_fully_optimised"
+          "not_fully_optimised",
+          "created_at",
+          "total_km",
+          "total_s",
+          "to_check",
+          "failure"
         ],
         "title": "PlanRunResource",
         "type": "object"
@@ -2933,6 +3109,182 @@
           "rebuilds_set_up"
         ],
         "title": "RoadMapLimitsBody",
+        "type": "object"
+      },
+      "RunChangesResource": {
+        "description": "What changed since the trip's ready run before (D496, D498): `since` is that run's `created_at`, null when it\nwas stored without one; the differences are this route's minus that one's, unrounded; `to_check_before` and\n`to_check_after` are null when either route was stored before slice 06b (D513 3). `unchanged` when nothing of it\nwould show.",
+        "properties": {
+          "offroad_km": {
+            "title": "Offroad Km",
+            "type": "number"
+          },
+          "offroad_s": {
+            "title": "Offroad S",
+            "type": "number"
+          },
+          "previous_run_id": {
+            "title": "Previous Run Id",
+            "type": "string"
+          },
+          "previous_stop_count": {
+            "title": "Previous Stop Count",
+            "type": "integer"
+          },
+          "road_km": {
+            "title": "Road Km",
+            "type": "number"
+          },
+          "road_s": {
+            "title": "Road S",
+            "type": "integer"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          },
+          "stop_count": {
+            "title": "Stop Count",
+            "type": "integer"
+          },
+          "stops": {
+            "items": {
+              "$ref": "#/components/schemas/ChangedStopResource"
+            },
+            "title": "Stops",
+            "type": "array"
+          },
+          "to_check_after": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Check After"
+          },
+          "to_check_before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Check Before"
+          },
+          "total_km": {
+            "title": "Total Km",
+            "type": "number"
+          },
+          "total_s": {
+            "title": "Total S",
+            "type": "number"
+          },
+          "unchanged": {
+            "title": "Unchanged",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "since",
+          "previous_run_id",
+          "unchanged",
+          "stops",
+          "stop_count",
+          "previous_stop_count",
+          "total_km",
+          "total_s",
+          "road_km",
+          "road_s",
+          "offroad_km",
+          "offroad_s",
+          "to_check_before",
+          "to_check_after"
+        ],
+        "title": "RunChangesResource",
+        "type": "object"
+      },
+      "RunFailureResource": {
+        "description": "Why a Failed run has no route, as its history row words it (D499): the `reason` code, the planner's lines\n(`messages`), the report's `report_reason` in product words, the items it could not reach (`failed`, empty for a\nreport stored before slice 04 or none), and the report's `bridge_m` and `search_m` (null alike).",
+        "properties": {
+          "bridge_m": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bridge M"
+          },
+          "failed": {
+            "items": {
+              "$ref": "#/components/schemas/FailedItemResource"
+            },
+            "title": "Failed",
+            "type": "array"
+          },
+          "messages": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Messages",
+            "type": "array"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "report_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Reason"
+          },
+          "search_m": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search M"
+          }
+        },
+        "required": [
+          "reason",
+          "messages",
+          "report_reason",
+          "failed",
+          "bridge_m",
+          "search_m"
+        ],
+        "title": "RunFailureResource",
         "type": "object"
       },
       "RunGeometryResource": {
@@ -4648,6 +5000,7 @@
     },
     "/api/projects/{project_id}/plan-runs": {
       "get": {
+        "description": "The trip's plan history (D499), ordered by number: each run's keys as before, when it was made, a ready\nrun's km, time and roads to check, and why a Failed run has no route. 404 `not_found` for an unknown trip.",
         "operationId": "project_plan_runs_api_projects__project_id__plan_runs_get",
         "parameters": [
           {

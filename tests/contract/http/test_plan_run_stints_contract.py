@@ -22,7 +22,13 @@ from overland_planner.bootstrap.app_factory import create_app
 from tests.common.workspace import workspace_data_dir
 
 UNKNOWN_ID = "0" * 32
-RUN_LIST_KEYS = {"id", "number", "status", "stale", "reproducible", "not_fully_optimised"}
+RUN_LIST_KEYS = {"id", "number", "status", "stale", "reproducible", "not_fully_optimised"} | {  # D499 grew it
+    "created_at",
+    "total_km",
+    "total_s",
+    "to_check",
+    "failure",
+}
 
 
 CASA, BRIANCON, MONCENISIO, ISLAND = (45.07, 7.68), (44.90, 6.8), (45.23, 6.8), (42.36, 10.92)

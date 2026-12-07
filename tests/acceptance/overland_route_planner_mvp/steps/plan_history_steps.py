@@ -355,9 +355,9 @@ def make_the_trip(world: PlannerWorld, trip: str) -> None:
 def plan_again(world: PlannerWorld) -> None:
     """Marco plans the route, 10 minutes after the plan before; the plan must end ready."""
     world.clock.advance(PLAN_GAP_S)
-    world.before = history_state(world)
+    before = history_state(world)  # Calculate captures its own `before` (plan_steps.press_calculate): kept apart
     plan_the_route(world)
-    world.after = history_state(world)
+    world.before, world.after = before, history_state(world)
     world.scratch["last_act"] = "plan"
     latest = latest_plan(world)
     assert latest["status"] == "ready", f"plan #{latest['number']} is {latest['status']}: {latest.get('messages')}"
@@ -366,11 +366,11 @@ def plan_again(world: PlannerWorld) -> None:
 def plan_that_fails(world: PlannerWorld) -> None:
     """Marco plans the route and the plan fails; what the ended job said is kept (it is what the panel shows)."""
     world.clock.advance(PLAN_GAP_S)
-    world.before = history_state(world)
+    before = history_state(world)  # Calculate captures its own `before` (plan_steps.press_calculate): kept apart
     plan_until_it_ends(world)
     job = _plan_job(world, str(world.scratch["job_id"]))
     world.scratch["job_message"] = job.get("message")
-    world.after = history_state(world)
+    world.before, world.after = before, history_state(world)
     latest = latest_plan(world)
     assert latest["status"] == "failed", f"precondition failed: plan #{latest['number']} is {latest['status']}"
 

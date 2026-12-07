@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, StrictBool
 
 from overland_planner.application.catalog.facade import ImportOutcome, ItemDetails, ItemView, RefusedFile
 from overland_planner.application.planning.facade import (
+    HistoryRow,
     LineFeature,
     PlanJobState,
     PlanJobView,
@@ -16,7 +17,7 @@ from overland_planner.application.planning.facade import (
     RunGeometry,
 )
 from overland_planner.application.platform.facade import DiagnosticsReport
-from overland_planner.application.ports.plan_run_repository import PlanRunDetail, RunStints
+from overland_planner.application.ports.plan_run_repository import PlanRunDetail, RunChanges, RunStints
 from overland_planner.application.ports.repositories import StoredHistory, StoredWarning
 from overland_planner.application.roadmap.facade import (
     CatalogueHit,
@@ -34,7 +35,8 @@ from overland_planner.domain.catalog.project import Project
 from overland_planner.domain.catalog.track_orientation import TrackOrientation, Turning
 from overland_planner.domain.planning.compromise_words import Check, checks_of
 from overland_planner.domain.planning.consideration import ConsideredItem, ConsideredStatus
-from overland_planner.domain.planning.plan_run import PlanReport, PlanRun, PlanRunStatus, PlanStop, StopKind, Totals
+from overland_planner.domain.planning.plan_run import PlanReport, PlanRunStatus, PlanStop, StopKind, Totals
+from overland_planner.domain.planning.run_comparison import Change
 from overland_planner.domain.planning.run_messages import NotFullyOptimised
 from overland_planner.domain.planning.stints import Stint
 from overland_planner.domain.routing.road_leg import RoadLevel
@@ -530,10 +532,52 @@ class ImportResource(BaseModel):
         )
 
 
+def utc_text(instant: datetime | None) -> str | None:
+    """An aware UTC instant as ISO 8601 ending "+00:00" (D498, D513 5), null for none."""
+    return None if instant is None else instant.isoformat()
+
+
+class FailedItemResource(BaseModel):
+    """An item a Failed run could not reach (D459): its `off_road_m` from the nearest road, null when not known."""
+
+    item_id: str
+    name: str
+    off_road_m: int | None
+
+
+class RunFailureResource(BaseModel):
+    """Why a Failed run has no route, as its history row words it (D499): the `reason` code, the planner's lines
+    (`messages`), the report's `report_reason` in product words, the items it could not reach (`failed`, empty for a
+    report stored before slice 04 or none), and the report's `bridge_m` and `search_m` (null alike)."""
+
+    reason: str | None
+    messages: list[str]
+    report_reason: str | None
+    failed: list[FailedItemResource]
+    bridge_m: int | None
+    search_m: int | None
+
+    @classmethod
+    def of(cls, run: PlanRunDetail) -> RunFailureResource:
+        report = run.report or PlanReport()
+        failed = [row for row in report.considered or () if row.status == "failed"]
+        return cls(
+            reason=run.failure_reason,
+            messages=list(run.messages),
+            report_reason=report.reason,
+            failed=[FailedItemResource(item_id=r.item_id, name=r.name, off_road_m=r.off_road_m) for r in failed],
+            bridge_m=report.bridge_m,
+            search_m=report.search_m,
+        )
+
+
 class PlanRunResource(BaseModel):
-    """A numbered plan run; a job still running has none. `stale`: the project changed since it was computed.
-    `reproducible` is false when its search did not end on its budget; `not_fully_optimised` names why a ready run is
-    not (brief section 8 run flags), null otherwise."""
+    """A numbered plan run as the trip's plan history lists it (D499); a job still running has none. `stale`: the
+    project changed since it was computed. `reproducible` is false when its search did not end on its budget;
+    `not_fully_optimised` names why a ready run is not (brief section 8 run flags), null otherwise. `created_at`: when
+    it was made, ISO 8601 UTC ending "+00:00", null for a run stored without it. `total_km` and `total_s`: a ready
+    run's totals, null for a Failed run and a run stored before totals; `to_check`: a ready run's roads to check on the
+    ground (D497), null for a Failed run; `failure`: why a Failed run has no route, null for a ready one."""
 
     id: str
     number: int
@@ -541,16 +585,27 @@ class PlanRunResource(BaseModel):
     stale: bool
     reproducible: bool
     not_fully_optimised: NotFullyOptimised | None
+    created_at: str | None
+    total_km: float | None
+    total_s: float | None
+    to_check: int | None
+    failure: RunFailureResource | None
 
     @classmethod
-    def of(cls, run: PlanRun) -> PlanRunResource:
+    def of(cls, row: HistoryRow) -> PlanRunResource:
+        run, totals = row.detail, row.detail.totals
         return cls(
             id=run.id,
             number=run.number,
             status=run.status,
-            stale=run.stale,
+            stale=row.stale,
             reproducible=run.reproducible,
             not_fully_optimised=run.not_fully_optimised,
+            created_at=utc_text(run.created_at),
+            total_km=None if totals is None else totals.total_km,
+            total_s=None if totals is None else totals.total_s,
+            to_check=row.to_check,
+            failure=RunFailureResource.of(run) if run.status == "failed" else None,
         )
 
 
@@ -792,6 +847,65 @@ class StintsChange(BaseModel):
     items: list[StintResource] = Field(max_length=1000)
 
 
+class ChangedStopResource(BaseModel):
+    """A stop added, removed or moved since the route before (D494, D496): `row` in this route (null when removed),
+    `was_row` in the route before (null when added), both 0-based itinerary rows."""
+
+    item_id: str
+    name: str
+    type: StopKind
+    change: Change
+    row: int | None
+    was_row: int | None
+
+
+class RunChangesResource(BaseModel):
+    """What changed since the trip's ready run before (D496, D498): `since` is that run's `created_at`, null when it
+    was stored without one; the differences are this route's minus that one's, unrounded; `to_check_before` and
+    `to_check_after` are null when either route was stored before slice 06b (D513 3). `unchanged` when nothing of it
+    would show."""
+
+    since: str | None
+    previous_run_id: str
+    unchanged: bool
+    stops: list[ChangedStopResource]
+    stop_count: int
+    previous_stop_count: int
+    total_km: float
+    total_s: float
+    road_km: float
+    road_s: int
+    offroad_km: float
+    offroad_s: float
+    to_check_before: int | None
+    to_check_after: int | None
+
+    @classmethod
+    def of(cls, changes: RunChanges) -> RunChangesResource:
+        stops = [
+            ChangedStopResource(
+                item_id=s.item_id, name=s.name, type=s.kind, change=s.change, row=s.row, was_row=s.was_row
+            )
+            for s in changes.stops
+        ]
+        return cls(
+            since=utc_text(changes.since),
+            previous_run_id=changes.previous_run_id,
+            unchanged=changes.unchanged,
+            stops=stops,
+            stop_count=changes.stop_count,
+            previous_stop_count=changes.previous_stop_count,
+            total_km=changes.total_km,
+            total_s=changes.total_s,
+            road_km=changes.road_km,
+            road_s=changes.road_s,
+            offroad_km=changes.offroad_km,
+            offroad_s=changes.offroad_s,
+            to_check_before=changes.to_check_before,
+            to_check_after=changes.to_check_after,
+        )
+
+
 class PlanRunDetailResource(BaseModel):
     """A plan run with its ordered stops and totals; a Failed run has neither, names its `failure_reason` and keeps the
     reason in product words in `report`. Every run's `report` lists what it considered (slice 04); a run stored before
@@ -808,7 +922,9 @@ class PlanRunDetailResource(BaseModel):
     exported file (D267, D268). `legs_new` and `legs_cached`: the roads the run's plan looked up and those it already
     knew, pairs of identical points left out, as its job's poll last showed them (D353, D369); null for a run stored
     before the planner counted them. `stints`: Marco's split of the route (D426), version 0 and no items for a run with
-    none, every run stored before included."""
+    none, every run stored before included. `created_at`: when the run was made, ISO 8601 UTC ending "+00:00" (D498),
+    null for a run stored without it. `changes`: what changed since the trip's ready run before (D496), null for a
+    Failed run, the trip's first ready run, or when either run was stored before totals."""
 
     id: str
     project_id: str
@@ -829,6 +945,8 @@ class PlanRunDetailResource(BaseModel):
     legs_new: int | None
     legs_cached: int | None
     stints: StintsResource
+    created_at: str | None
+    changes: RunChangesResource | None
 
     @classmethod
     def of(cls, run: PlanRunDetail) -> PlanRunDetailResource:
@@ -854,6 +972,8 @@ class PlanRunDetailResource(BaseModel):
             legs_new=run.legs_new,
             legs_cached=run.legs_cached,
             stints=StintsResource.of(run.stints),
+            created_at=utc_text(run.created_at),
+            changes=None if run.changes is None else RunChangesResource.of(run.changes),
         )
 
 

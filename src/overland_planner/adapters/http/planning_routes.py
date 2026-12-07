@@ -83,7 +83,9 @@ def planning_routes(use_cases: PlanningUseCases) -> APIRouter:
 
     @router.get("/projects/{project_id}/plan-runs", responses=ERROR_RESPONSES)
     def project_plan_runs(project_id: str) -> list[PlanRunResource]:
-        return [PlanRunResource.of(run) for run in runs.list(project_id)]
+        """The trip's plan history (D499), ordered by number: each run's keys as before, when it was made, a ready
+        run's km, time and roads to check, and why a Failed run has no route. 404 `not_found` for an unknown trip."""
+        return [PlanRunResource.of(row) for row in runs.history(project_id)]
 
     @router.get("/plan-runs/{plan_run_id}", responses=ERROR_RESPONSES)
     def plan_run(plan_run_id: str) -> PlanRunDetailResource:
