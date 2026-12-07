@@ -145,6 +145,7 @@
   let runs = $state<PlanRun[]>([]); // the run list as last read: the plan history
   let viewedRun = $state<PlanRunDetail | undefined>(); // an earlier plan on show, read-only (D503)
   let historyOpen = $state(false);
+  let viewing = 0; // bumped by every move away from an earlier plan: a read that arrives after one is dropped (D513 7)
 
   let nextPoll: ReturnType<typeof setTimeout> | undefined;
   let gone = false;
@@ -214,13 +215,18 @@
     historyOffered && !viewedRun && phase !== 'route' && (failedRun !== undefined || jobFailed),
   );
 
-  function showRoute(): void {
+  function closeEarlierPlan(): void {
+    viewing += 1;
     viewedRun = undefined;
+  }
+
+  function showRoute(): void {
+    closeEarlierPlan();
     editing = false;
   }
 
   function toBuild(): void {
-    viewedRun = undefined;
+    closeEarlierPlan();
     editing = true;
   }
 
@@ -232,10 +238,12 @@
       showRoute();
       return;
     }
+    const request = ++viewing;
     try {
-      viewedRun = await readPlanRun(runId);
+      const run = await readPlanRun(runId);
+      if (request === viewing) viewedRun = run;
     } catch (error) {
-      problem = failureText(error);
+      if (request === viewing) problem = failureText(error);
     }
   }
 
@@ -368,7 +376,7 @@
     endedWithoutRun = '';
     notices = [];
     failedRun = undefined;
-    viewedRun = undefined;
+    closeEarlierPlan();
     incumbent = undefined;
     try {
       const accepted = await startPlan(projectId, ignoreMemo);

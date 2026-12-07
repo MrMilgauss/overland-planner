@@ -1993,4 +1993,71 @@ describe('Plan panel: the plan history and an earlier plan', () => {
     expect(phase).toHaveBeenLastCalledWith('route');
     expect(count(calls, 'GET /api/road-map')).toBe(1);
   });
+
+  /** Holds the read of one run until the test lets it arrive: Marco acts while it is on its way. */
+  function holdRead(runId: string): () => Promise<void> {
+    const answer = vi.mocked(fetch);
+    const planner = answer.getMockImplementation() as PlannerStub;
+    let arrive: () => void = () => {};
+    const held = new Promise<void>((done) => (arrive = done));
+    answer.mockImplementation(async (url, init) => {
+      if (url === `/api/plan-runs/${runId}`) await held;
+      return planner(url as string, init);
+    });
+    return async () => {
+      arrive();
+      await settled();
+    };
+  }
+
+  async function pressHistoryRow(when: string): Promise<void> {
+    await fireEvent.click(screen.getByRole('button', { name: 'History' }));
+    const dialog = screen.getByRole('dialog', { name: 'Plan history' });
+    const rows = within(dialog).getAllByRole('listitem');
+    const pressed = rows.find((r) => r.querySelector('.when')?.textContent === planWhen(when));
+    await fireEvent.click(within(pressed as HTMLElement).getByRole('button'));
+  }
+
+  it('drops an earlier plan read that arrives after Marco went to Build the trip (D513 7)', async () => {
+    twoRoutes();
+    const phase = vi.fn();
+    render(PlanPanel, { props: { projectId: 'p1', onphase: phase } });
+    await settled();
+    const arrive = holdRead('r1');
+    await pressHistoryRow(MADE[0]);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Build the trip' }));
+    await arrive();
+
+    expect(screen.getByRole('region', { name: 'Build the trip' })).toBeInTheDocument();
+    expect(screen.queryByText(READ_ONLY)).not.toBeInTheDocument();
+    expect(phase).toHaveBeenLastCalledWith('build');
+  });
+
+  it('drops an earlier plan read that arrives while a plan is being made (D513 7)', async () => {
+    stubPlanner({
+      [`GET ${RUNS}`]: {
+        status: 200,
+        body: [row('r1', 1, 'failed', MADE[0]), row('r2', 2, 'failed', MADE[1])],
+      },
+      [`POST ${RUNS}`]: ACCEPTED,
+      [`GET ${JOB}`]: job('solving'),
+      'GET /api/plan-runs/r1': islandRun('r1', 1, MADE[0]),
+      'GET /api/plan-runs/r2': islandRun('r2', 2, MADE[1]),
+      'GET /api/road-map': ROAD_MAP,
+    });
+    const phase = vi.fn();
+    render(PlanPanel, { props: { projectId: 'p1', onphase: phase } });
+    await settled();
+    const arrive = holdRead('r1');
+    await pressHistoryRow(MADE[0]);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Plan the route' }));
+    await settled();
+    await arrive();
+
+    expect(screen.getByRole('region', { name: 'Planning' })).toBeInTheDocument();
+    expect(screen.queryByText(READ_ONLY)).not.toBeInTheDocument();
+    expect(phase).toHaveBeenLastCalledWith('planning');
+  });
 });
