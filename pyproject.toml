@@ -91,7 +91,7 @@ pytest_add_cli_args = ["-m", "not solver_child", "-p", "no:cacheprovider"]
 # The home-page integration tests serve the real web build (`make mutate` builds it first); every app start migrates
 # the database with the repository's Alembic migrations (MIGRATIONS_DIR defaults to <repo>/migrations).
 # test_run_messages reads web/src/lib/planState.ts to keep the web fallback sentence equal to the planner's.
-also_copy = ["web/dist/", "web/src/lib/planState.ts", "migrations/", "alembic.ini"]
+also_copy = ["web/dist/", "web/src/lib/", "migrations/", "alembic.ini"]
 
 [tool.ruff]
 target-version = "py312"
