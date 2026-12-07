@@ -583,13 +583,13 @@ uv run python -m pytest tests/acceptance/overland_route_planner_mvp/test_slice_1
 | # | Scenario | Class | Where it fails and why |
 |---|---|---|---|
 | 10-1 | Marco sees what changed after excluding a trail | MISSING_FUNCTIONALITY (observed) | Givens and When passed (the route with the trail, then without it, as scripted; "Via del Sale" 19,848.7 m); Then `plan_history_steps.py:changes_shown` "plan #2 does not say what changed: its detail has no `changes` (DESIGN D498)" |
-| 10-2..8, 10-13 | added, renumbered not moved, deleted, no changes, first route, failed plan skipped, failed plan, stored before totals | MISSING_FUNCTIONALITY (expected, not run) | the same `changes_shown` assertion (the key `changes` is absent today, null or not after 19-03) |
-| 10-9 | A failed plan is told without a plan number | MISSING_FUNCTIONALITY (expected, not run) | `then_the_plan_fails_with`: today's line is "Plan run #3 failed: '...' cannot be connected to any other stop at any confidence level" (19-04, D500, D504) |
-| 10-10, 10-14 | plan history; the plan list's keys | MISSING_FUNCTIONALITY (expected, not run) | `time_made`: the run list has no `created_at` (19-02/19-03, D499) |
-| 10-11, 10-12 | an earlier plan after a delete; an earlier failed plan | MISSING_FUNCTIONALITY (expected, not run) | `time_made`: the run detail has no `created_at` (D498) |
-| 10-P1, 10-P2 | the two `@property` scenarios (layer 1-2) | MISSING_FUNCTIONALITY (expected, not run) | `changes_in_memory`: `PlanRunQueries.get` returns no `changes` (19-02) |
+| 10-2..8, 10-13 | added, renumbered not moved, deleted, no changes, first route, failed plan skipped, failed plan, stored before totals | MISSING_FUNCTIONALITY (observed at DELIVER 19-01) | the same `changes_shown` assertion (the key `changes` is absent today, null or not after 19-03) |
+| 10-9 | A failed plan is told without a plan number | MISSING_FUNCTIONALITY (observed at DELIVER 19-01) | `then_the_plan_fails_with`: today's line is "Plan run #3 failed: '...' cannot be connected to any other stop at any confidence level" (19-04, D500, D504) |
+| 10-10, 10-14 | plan history; the plan list's keys | MISSING_FUNCTIONALITY (observed at DELIVER 19-01) | `time_made`: the run list has no `created_at` (19-02/19-03, D499) |
+| 10-11, 10-12 | an earlier plan after a delete; an earlier failed plan | MISSING_FUNCTIONALITY (observed at DELIVER 19-01) | `time_made`: the run detail has no `created_at` (D498) |
+| 10-P1, 10-P2 | the two `@property` scenarios (layer 1-2) | MISSING_FUNCTIONALITY (observed at DELIVER 19-01) | `changes_in_memory`: `PlanRunQueries.get` returns no `changes` (19-02) |
 
-The other 15 were not run here (`-x`, and the owner's one-run rule): DELIVER makes the full RED run first (19-01, on CI or the Pi) and replaces the "expected" rows with what it saw. The `@ui` scenarios stay `test.fixme` in `tests/e2e/plan-history.spec.ts` (not run here).
+The other 15 were not run here (`-x`, and the owner's one-run rule); DELIVER 19-01 made the full RED run (below) and every row above is now observed. The `@ui` scenarios stay `test.fixme` in `tests/e2e/plan-history.spec.ts` (not run here).
 
 ### Slice 10 revision for DESIGN Revision 1 (D515, D516), 2026-12-07
 
@@ -623,3 +623,36 @@ uv run python -m pytest tests/acceptance/overland_route_planner_mvp/test_slice_1
 | 10-G1..3 | unknown trip history, unknown plan, never-planned trip | GUARD (green today, on purpose) | 404 `not_found` envelope; empty list |
 
 Bound scenarios are now 21. No case is `IMPORT_ERROR`, `FIXTURE_BROKEN` or `SETUP_FAILURE`.
+
+### Slice 10 full RED run at DELIVER 19-01, 2026-12-07
+
+Host: dev-mac (macOS arm64, Python 3.12.13), pytest only, no browser, made at the orchestrator's instruction (D520, as in 06b) before any slice 10 code. Tree at `bf363c8`, nothing under `src/` changed.
+
+```
+uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_10.py --run-pending=slice-10 -p no:cacheprovider
+  -> 21 collected, 18 failed, 3 passed, 0 errors; about 25 s; exception class of every failure: AssertionError (18)
+```
+
+| # | Scenario | Class | Where it fails and why |
+|---|---|---|---|
+| 10-01 | Marco sees what changed after excluding a trail | MISSING_FUNCTIONALITY (observed) | `plan_history_steps.py:204` `changes_shown`: plan #2 has no `changes` (D498) |
+| 10-02 | A place added shows as added and the stop after it is not moved | MISSING_FUNCTIONALITY (observed) | same line: plan #3 has no `changes` |
+| 10-03 | A stop renumbered only because another left is not moved | MISSING_FUNCTIONALITY (observed) | same line: plan #4 has no `changes` |
+| 10-04 | A stop deleted from the trip reads as removed | MISSING_FUNCTIONALITY (observed) | same line: plan #3 has no `changes` |
+| 10-05 | Planning again with nothing changed shows no changes | MISSING_FUNCTIONALITY (observed) | same line: plan #3 has no `changes` |
+| 10-06 | The first route of a trip has nothing to compare with | MISSING_FUNCTIONALITY (observed) | same line: plan #1 has no `changes` key (null expected) |
+| 10-07 | A failed plan between two routes is skipped | MISSING_FUNCTIONALITY (observed) | same line: plan #4 has no `changes` |
+| 10-08 | A failed plan has nothing to compare with | MISSING_FUNCTIONALITY (observed) | same line: plan #3 has no `changes` |
+| 10-09 | A failed plan is told without a plan number | MISSING_FUNCTIONALITY (observed) | `plan_history_steps.py:743`: the line is "Plan run #3 failed: '...' cannot be connected to any other stop at any confidence level" (D500, D504, 19-04) |
+| 10-GPX | The GPX file and the trip inside it are named by the plan's date and time | MISSING_FUNCTIONALITY (observed) | `plan_history_steps.py:213` `time_made`: plan #1 does not say when it was made (D498, D499) |
+| 10-10 | Marco sees every plan of the trip in his plan history | MISSING_FUNCTIONALITY (observed) | same line: plan #1 has no `created_at` |
+| 10-11 | An earlier plan keeps its own route after a stop is deleted | MISSING_FUNCTIONALITY (observed) | same line: plan #1 has no `created_at` |
+| 10-12 | An earlier failed plan keeps what it considered | MISSING_FUNCTIONALITY (observed) | same line: plan #3 has no `created_at` |
+| 10-13 | A route stored before totals has nothing to compare with | MISSING_FUNCTIONALITY (observed) | `plan_history_steps.py:204`: plan #2 has no `changes` |
+| 10-06b | The roads to check are left out of the comparison with a route before 06b | MISSING_FUNCTIONALITY (observed) | same line: plan #2 has no `changes` |
+| 10-14 | The plan list still answers everything it answered before | MISSING_FUNCTIONALITY (observed) | `plan_history_steps.py:213`: plan #1 has no `created_at` |
+| 10-P1 | Planning any trip again with nothing changed shows no changes | MISSING_FUNCTIONALITY (observed) | `plan_history_steps.py:970` `changes_in_memory`: `PlanRunQueries.get` has no `changes`; message carries the Hypothesis seed |
+| 10-P2 | Every stop of either route is added, removed, moved or kept in its order | MISSING_FUNCTIONALITY (observed) | same line, same cause |
+| 10-G1..3 | unknown trip history, unknown plan, never-planned trip | GUARD (green by design, D518) | passed: 404 `not_found` envelope; empty list |
+
+Every bound scenario fails with an AssertionError on missing functionality; the three D518 guards pass; no case is `IMPORT_ERROR`, `FIXTURE_BROKEN`, `SETUP_FAILURE` or a collection error.
