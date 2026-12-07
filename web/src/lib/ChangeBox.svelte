@@ -61,17 +61,18 @@
     return signed(value, durationText);
   }
 
+  /** StopRow's disc of a stop at its place in the earlier route. */
+  function wasDisc(stop: ChangedStop): string {
+    return discText(stop.was_row ?? 0, changes.previous_stop_count);
+  }
+
   /** StopRow's disc: a removed stop at its old place in the earlier route. */
   function disc(stop: ChangedStop): string {
-    return stop.change === 'removed'
-      ? discText(stop.was_row ?? 0, changes.previous_stop_count)
-      : discText(stop.row ?? 0, changes.stop_count);
+    return stop.change === 'removed' ? wasDisc(stop) : discText(stop.row ?? 0, changes.stop_count);
   }
 
   function what(stop: ChangedStop): string {
-    if (stop.change === 'moved')
-      return `was ${discText(stop.was_row ?? 0, changes.previous_stop_count)}`;
-    return stop.change;
+    return stop.change === 'moved' ? `was ${wasDisc(stop)}` : stop.change;
   }
 </script>
 
