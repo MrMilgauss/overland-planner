@@ -3,10 +3,13 @@
 Driving port: `PlanRunQueries` from the planning facade. Driven port: `PlanningUnitOfWork` (in-memory double), whose
 `ProjectSnapshotReader.stamp` gives the project's current revision and whose plan runs store the revision they were
 computed at. Observable universe: `plan_runs` as stored and `projects` as planning reads them.
-Test Budget: 3 behaviors (each listed run is stale iff its revision differs from the project's; a run's detail shows the
+Test Budget: 6 behaviors (each listed run is stale iff its revision differs from the project's; a run's detail shows the
 lines composed from its stored facts, an unreachable run naming its report's items, and `memo_hit` from its memo
 source, the stored column for a run stored before 06-10; a project's Calculate notices follow its Included non-anchor
-items) x 2 = 6; 3 used, none changes anything.
+items; slice 10: a ready run's changes compare it with the trip's ready run before, failed runs skipped, null for a
+failed run, the first ready run or null totals on either side; the roads to check are not compared when either run was
+stored before 06b; the history answers each run stale, its roads to check and its lines, with no run read one by
+one) x 2 = 12; 7 used, none changes anything.
 Every stale example holds both a current and a stale run, so both outcomes are checked each time (D212).
 Mutant judged equivalent (07-12, slice 01b precedent): `None if source_id is None else get(source_id)` -> always
 `get(source_id)` in `PlanRunQueries.get`: the repository answers `None` for a null id, as for any id it does not hold
@@ -15,8 +18,9 @@ Mutant judged equivalent (07-12, slice 01b precedent): `None if source_id is Non
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -26,7 +30,8 @@ from overland_planner.application.ports.plan_run_repository import NewPlanRun
 from overland_planner.application.ports.project_snapshot_reader import ProjectStamp
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.poi import PoiItem
-from overland_planner.domain.planning.plan_run import PlanReport
+from overland_planner.domain.planning.compromise_words import checks_of
+from overland_planner.domain.planning.plan_run import PlanReport, PlanStop, Totals
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
 from tests.common.state_delta import assert_state_delta
 from tests.unit.application.planning.planning_doubles import InMemoryPlanning
@@ -213,4 +218,144 @@ def test_a_calculate_carries_the_large_project_notice_iff_more_than_sixty_items_
     notices = PlanRunQueries(planning.unit_of_work).notices(PROJECT)
 
     assert notices == (("Large project - calculation may take longer than 3 minutes",) if included > 60 else ())
+    assert_state_delta(before, _view(planning), UNIVERSE, {}, strict=True)
+
+
+# ------------------------------------------------------------------- slice 10: what changed and the plan history
+ITEMS = ("lago", "colle", "rifugio", "forte", "passo")
+
+
+@dataclass(frozen=True)
+class Planned:
+    """A stored run of the trip: ready with its order of places (`totals` false: stored before 0006), or failed."""
+
+    ready: bool
+    order: tuple[str, ...]
+    totals: bool
+    revision: int
+    unconfirmed: int  # its road legs Unconfirmed with a reason: the rows to check
+
+
+PLANNED = st.builds(
+    Planned,
+    ready=st.booleans(),
+    order=st.permutations(ITEMS).flatmap(lambda order: st.integers(1, len(order)).map(lambda n: tuple(order[:n]))),
+    totals=st.booleans(),
+    revision=st.integers(min_value=1, max_value=3),
+    unconfirmed=st.integers(min_value=0, max_value=3),
+)
+
+
+def _planned_stops(planned: Planned) -> tuple[PlanStop, ...]:
+    def stop(index: int, item_id: str) -> PlanStop:
+        checked = index < planned.unconfirmed
+        return PlanStop(
+            item_id=item_id,
+            name=item_id.title(),
+            kind="poi",
+            leg_km=float(index + 1),
+            location=Coordinate(45.0, 7.0 + index / 100),
+            leg_confidence="unconfirmed" if checked else "confirmed",
+            leg_reason="check on the ground" if checked else None,
+        )
+
+    return tuple(stop(index, item_id) for index, item_id in enumerate(planned.order))
+
+
+def _trip(runs: Sequence[Planned], current: int = 1) -> InMemoryPlanning:
+    planning = _planning(History(run_revisions=(), current=current))
+    for number, planned in enumerate(runs, start=1):
+        stops = _planned_stops(planned) if planned.ready else ()
+        planning.runs.append(
+            NewPlanRun(
+                id=f"run-{number}",
+                project_id=PROJECT,
+                number=number,
+                status="ready" if planned.ready else "failed",
+                failure_reason=None if planned.ready else "no_valid_route_found",
+                created_at=datetime(2026, 12, 1, tzinfo=UTC) + timedelta(hours=number),
+                revision=planned.revision,
+                provider_id="road-map-double",
+                objective="distance",
+                inputs={},
+                stops=stops,
+                totals=Totals.of(stops) if planned.ready and planned.totals else None,
+            )
+        )
+    return planning
+
+
+@settings(max_examples=60)
+@given(runs=st.lists(PLANNED, min_size=1, max_size=6))
+def test_a_ready_run_says_what_changed_since_the_trips_ready_run_before_and_any_other_run_says_nothing(
+    runs: list[Planned],
+) -> None:
+    planning = _trip(runs)
+    before = _view(planning)
+    queries = PlanRunQueries(planning.unit_of_work)
+
+    for number, planned in enumerate(runs, start=1):
+        detail = queries.get(f"run-{number}")
+        assert detail is not None
+        earlier = [n for n, run in enumerate(runs[: number - 1], start=1) if run.ready]
+        previous = None if not planned.ready or not earlier else earlier[-1]
+        comparable = previous is not None and planned.totals and runs[previous - 1].totals
+        if not comparable:
+            assert detail.changes is None, f"run {number} of {runs} says what changed: {detail.changes}"
+            continue
+        assert previous is not None and detail.changes is not None, f"run {number} of {runs} says nothing changed"
+        assert detail.changes.previous_run_id == f"run-{previous}"
+        assert detail.changes.since == datetime(2026, 12, 1, tzinfo=UTC) + timedelta(hours=previous)
+        old, new = runs[previous - 1].order, planned.order
+        assert sorted(s.item_id for s in detail.changes.stops if s.change == "added") == sorted(set(new) - set(old))
+        assert sorted(s.item_id for s in detail.changes.stops if s.change == "removed") == sorted(set(old) - set(new))
+        assert (detail.changes.to_check_before, detail.changes.to_check_after) == (
+            min(runs[previous - 1].unconfirmed, len(old)),
+            min(planned.unconfirmed, len(new)),
+        )
+    assert_state_delta(before, _view(planning), UNIVERSE, {}, strict=True)
+
+
+@settings(max_examples=30)
+@given(
+    pair=st.lists(PLANNED.map(lambda run: replace(run, ready=True, totals=True)), min_size=2, max_size=2),
+    old_first=st.booleans(),
+    old_second=st.booleans(),
+)
+def test_the_roads_to_check_are_not_compared_when_either_route_was_stored_before_06b(
+    pair: list[Planned], old_first: bool, old_second: bool
+) -> None:
+    planning = _trip(pair)
+    planning.before_06b.update(run for run, old in (("run-1", old_first), ("run-2", old_second)) if old)
+
+    detail = PlanRunQueries(planning.unit_of_work).get("run-2")
+
+    assert detail is not None and detail.changes is not None
+    counts = tuple(min(run.unconfirmed, len(run.order)) for run in pair)
+    expected = (None, None) if old_first or old_second else counts
+    assert (detail.changes.to_check_before, detail.changes.to_check_after) == expected
+
+
+@settings(max_examples=40)
+@given(runs=st.lists(PLANNED, min_size=0, max_size=6), current=st.integers(min_value=1, max_value=3))
+def test_the_history_answers_every_run_stale_its_roads_to_check_and_its_lines_reading_no_run_one_by_one(
+    runs: list[Planned], current: int
+) -> None:
+    planning = _trip(runs, current)
+    before = _view(planning)
+
+    history = PlanRunQueries(planning.unit_of_work).history(PROJECT)
+
+    assert planning.opened == [], f"the history read runs one by one: {planning.opened}"
+    assert [(row.detail.number, row.stale) for row in history] == [
+        (number, run.revision != current) for number, run in enumerate(runs, start=1)
+    ]
+    assert [row.to_check for row in history] == [
+        sum(check is not None for check in checks_of(_planned_stops(run))) if run.ready else None for run in runs
+    ]
+    shown = PlanRunQueries(planning.unit_of_work)
+    for row in history:
+        detail = shown.get(row.detail.id)
+        assert detail is not None and row.detail.messages == detail.messages
+        assert row.detail.created_at == detail.created_at
     assert_state_delta(before, _view(planning), UNIVERSE, {}, strict=True)

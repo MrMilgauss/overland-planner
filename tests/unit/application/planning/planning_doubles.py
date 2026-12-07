@@ -1,11 +1,12 @@
 """In-memory doubles of planning's driven ports for unit tests (they honour the production Protocols and preconditions).
 
 `InMemoryPlanning` stands for the database: a unit of work holds the one writer lock and stages its changes, and only
-`commit()` publishes them. `InMemoryPlanJobLog` stands for the `plan_job_log` table of the same database: it writes
-under that writer lock, can be made to fail like a full disk, and refuses a row naming a run that is not stored.
-`RecordingRoadMap` answers from a table of road legs and refuses identical points, which no
-router answers. A `Gate` holds a double at one point of the job until the test releases it; a `Taking` gate also
-moves a `FakeClock` on by its duration at every passing after the first `free` ones.
+`commit()` publishes them. A run named in `before_06b` reads as stored before slice 06b; `opened` lists the runs read
+one by one (`get`), so a test sees which reads a query made. `InMemoryPlanJobLog` stands for the `plan_job_log`
+table of the same database: it writes under that writer lock, can be made to fail like a full disk, and refuses a
+row naming a run that is not stored. `RecordingRoadMap` answers from a table of road legs and refuses identical
+points, which no router answers. A `Gate` holds a double at one point of the job until the test releases it; a
+`Taking` gate also moves a `FakeClock` on by its duration at every passing after the first `free` ones.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from typing import Self
 
 from overland_planner.application.planning.facade import PlanJobRegistry, PlanJobView
 from overland_planner.application.ports.plan_job_log import PlanJobLogEntry
-from overland_planner.application.ports.plan_run_repository import NewPlanRun, PlanRunDetail, RunStints
+from overland_planner.application.ports.plan_run_repository import HistoryRun, NewPlanRun, PlanRunDetail, RunStints
 from overland_planner.application.ports.probe import ProbeResult
 from overland_planner.application.ports.project_snapshot_reader import ProjectStamp
 from overland_planner.application.ports.routing_provider import RoutingObserver, RoutingProviderError
@@ -98,6 +99,8 @@ class InMemoryPlanning:
     stamps: dict[str, ProjectStamp] = field(default_factory=dict)
     runs: list[NewPlanRun] = field(default_factory=list)
     stints: dict[str, RunStints] = field(default_factory=dict)
+    before_06b: set[str] = field(default_factory=set)
+    opened: list[str] = field(default_factory=list)
     commits: int = 0
     reading: Gate = field(default_factory=Gate)
     storing: Gate = field(default_factory=Gate)
@@ -167,10 +170,13 @@ class InMemoryPlanRefusalLog:
 
 
 class _Runs:
-    def __init__(self, rows: list[NewPlanRun], gate: Gate, stints: dict[str, RunStints] | None = None) -> None:
+    def __init__(
+        self, rows: list[NewPlanRun], gate: Gate, stints: dict[str, RunStints], planning: InMemoryPlanning
+    ) -> None:
         self._rows = rows
         self._gate = gate
-        self._stints = {} if stints is None else stints
+        self._stints = stints
+        self._planning = planning
 
     def list(self, project_id: str) -> list[PlanRun]:
         rows = sorted((row for row in self._rows if row.project_id == project_id), key=lambda row: row.number)
@@ -187,28 +193,42 @@ class _Runs:
         ]
 
     def get(self, plan_run_id: str) -> PlanRunDetail | None:
+        self._planning.opened.append(plan_run_id)
         for row in self._rows:
             if row.id == plan_run_id:
-                return PlanRunDetail(
-                    row.id,
-                    row.project_id,
-                    row.number,
-                    row.status,
-                    row.failure_reason,
-                    row.stops,
-                    row.totals,
-                    row.report,
-                    reproducible=row.reproducible,
-                    not_fully_optimised=row.not_fully_optimised,
-                    memo_hit=row.memo_hit,
-                    run_time_ms=row.run_time_ms,
-                    memo_source_run_id=row.memo_source_run_id,
-                    items_planned=_items_planned(row.inputs),
-                    provider_id=row.provider_id,
-                    profile=row.profile,
-                    stints=self.stints_of(row.id),
-                )
+                return replace(self._detail(row), stints=self.stints_of(row.id))
         return None
+
+    def ready_before(self, project_id: str, number: int) -> PlanRunDetail | None:
+        earlier = [row for row in self._rows if (row.project_id, row.status) == (project_id, "ready")]
+        earlier = [row for row in earlier if row.number < number]
+        return None if not earlier else self._detail(max(earlier, key=lambda row: row.number))
+
+    def history(self, project_id: str) -> tuple[HistoryRun, ...]:
+        rows = sorted((row for row in self._rows if row.project_id == project_id), key=lambda row: row.number)
+        return tuple(HistoryRun(self._detail(row), row.revision) for row in rows)
+
+    def _detail(self, row: NewPlanRun) -> PlanRunDetail:
+        return PlanRunDetail(
+            row.id,
+            row.project_id,
+            row.number,
+            row.status,
+            row.failure_reason,
+            row.stops,
+            row.totals,
+            row.report,
+            reproducible=row.reproducible,
+            not_fully_optimised=row.not_fully_optimised,
+            memo_hit=row.memo_hit,
+            run_time_ms=row.run_time_ms,
+            memo_source_run_id=row.memo_source_run_id,
+            items_planned=_items_planned(row.inputs),
+            provider_id=row.provider_id,
+            profile=row.profile,
+            created_at=row.created_at,
+            before_06b=row.id in self._planning.before_06b,
+        )
 
     def stints_of(self, plan_run_id: str) -> RunStints:
         return self._stints.get(plan_run_id, RunStints.none())
@@ -261,7 +281,7 @@ class InMemoryPlanningUnitOfWork:
         self._planning = planning
         self._staged: list[NewPlanRun] = []
         self._staged_stints: dict[str, RunStints] = {}
-        self.plan_runs = _Runs(self._staged, planning.storing, self._staged_stints)
+        self.plan_runs = _Runs(self._staged, planning.storing, self._staged_stints, planning)
         self.project_snapshots = _Snapshots(planning)
 
     def __enter__(self) -> Self:

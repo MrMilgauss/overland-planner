@@ -2,6 +2,9 @@
 a run stored before the levels and the retrace reads back with every new field null, no migration. A report holds
 what the run considered and its Unconfirmed roads (slice 04, D336); a ready run stored before reads no report, a
 failed one its report with nothing considered.
+Slice 10 (D498, D499, D513): `ready_before` and `history` read the runs as stored, `created_at` as an aware UTC
+instant; the run queries on this database answer the changes, null against a run stored before 0006, and leave the roads
+to check out against a run stored before 06b.
 
 Integration level: single examples on a real SQLite file at head in a workspace data folder; they verify the wiring.
 The assembly itself lives in tests/unit/domain/planning.
@@ -21,8 +24,10 @@ from overland_planner.adapters.persistence.database import SqliteDatabase
 from overland_planner.adapters.persistence.migrator import AlembicMigrator, DatabaseStartup
 from overland_planner.adapters.persistence.plan_job_log_repository import SqlAlchemyPlanJobLog
 from overland_planner.adapters.persistence.plan_run_repository import SqlAlchemyPlanRunRepository
+from overland_planner.adapters.persistence.planning_unit_of_work import SqlAlchemyPlanningUnitOfWork
 from overland_planner.adapters.persistence.tables import plan_run_stints, plan_runs, projects
 from overland_planner.adapters.persistence.unit_of_work import SqlAlchemyUnitOfWork
+from overland_planner.application.planning.facade import PlanRunQueries
 from overland_planner.application.ports.plan_job_log import PlanJobLogEntry
 from overland_planner.application.ports.plan_run_repository import NewPlanRun, RunStints
 from overland_planner.application.ports.probe import ProbeResult
@@ -30,6 +35,7 @@ from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.planning.consideration import ConsideredItem
 from overland_planner.domain.planning.plan_run import RETRACE_REASON, PlanReport, PlanStop, RunWarning, Totals
 from overland_planner.domain.planning.stints import Stint, Stints
+from tests.common.catalog_fakes import RecordingEventLog
 from tests.common.fakes import FakeClock
 from tests.common.workspace import workspace_data_dir
 
@@ -335,3 +341,94 @@ def test_deleting_the_trip_removes_its_runs_stints(database: SqliteDatabase) -> 
         left = work.connection.execute(select(func.count()).select_from(plan_run_stints)).scalar_one()
 
     assert left == 0
+
+
+COMPROMISE_KEYS = ("leg_closed_road", "leg_link_from_m", "leg_link_to_m")  # what slice 06b added to a stored stop
+
+
+def _queries(database: SqliteDatabase) -> PlanRunQueries:
+    return PlanRunQueries(lambda: SqlAlchemyPlanningUnitOfWork(database, RecordingEventLog()))
+
+
+def test_ready_before_is_the_trips_last_ready_run_below_skipping_failed_runs_and_other_trips(
+    database: SqliteDatabase,
+) -> None:
+    with SqlAlchemyUnitOfWork(database) as work:
+        work.connection.execute(
+            insert(projects).values(
+                id="p2", name="Other", objective="min_time", settings={}, revision=1, created_at=CREATED
+            )
+        )
+        repository = SqlAlchemyPlanRunRepository(work.connection)
+        repository.add(_run(_stops()))
+        failed = replace(_run(()), id="r2", number=2, status="failed", failure_reason="timeout", totals=None)
+        repository.add(failed)
+        repository.add(replace(_run(_stops()), id="r3", number=3))
+        repository.add(replace(_run(_stops()), id="other", project_id="p2", number=2))
+        work.commit()
+
+    with SqlAlchemyUnitOfWork(database) as work:
+        repository = SqlAlchemyPlanRunRepository(work.connection)
+        found = {number: repository.ready_before("p1", number) for number in (1, 2, 3, 4)}
+
+    assert {number: None if run is None else run.id for number, run in found.items()} == {
+        1: None,
+        2: "r1",
+        3: "r1",
+        4: "r3",
+    }
+    assert found[3] is not None and found[3].stops == _stops() and found[3].created_at == CREATED
+
+
+def test_the_history_reads_every_run_in_number_order_with_created_at_in_utc_and_its_stale_flag(
+    database: SqliteDatabase,
+) -> None:
+    later = datetime(2026, 12, 7, 13, 32, 5, tzinfo=UTC)
+    with SqlAlchemyUnitOfWork(database) as work:
+        repository = SqlAlchemyPlanRunRepository(work.connection)
+        repository.add(replace(_run(_stops()), id="r2", number=2, created_at=later))
+        repository.add(replace(_run(_stops()), revision=0))
+        work.commit()
+
+    history = _queries(database).history("p1")
+    detail = _queries(database).get("r2")
+
+    assert [(row.detail.id, row.detail.created_at, row.stale) for row in history] == [
+        ("r1", CREATED, True),
+        ("r2", later, False),
+    ]
+    assert all(row.detail.created_at is not None and row.detail.created_at.utcoffset() is not None for row in history)
+    assert detail is not None and detail.created_at == later and detail.created_at.tzinfo is not None
+
+
+def test_runs_stored_before_0006_slice_04_and_06b_read_with_no_changes_no_report_and_no_roads_to_check(
+    database: SqliteDatabase,
+) -> None:
+    with SqlAlchemyUnitOfWork(database) as work:
+        repository = SqlAlchemyPlanRunRepository(work.connection)
+        for number in (1, 2, 3, 4):
+            repository.add(
+                replace(_run(_stops()), id=f"r{number}", number=number, report=PlanReport(unconfirmed_legs=1))
+            )
+        before_06b = [{k: v for k, v in stop.items() if k not in COMPROMISE_KEYS} for stop in _stored_stops(work, "r1")]
+        work.connection.execute(  # SQL-level: r1 as stored before slice 06b, r3 before 0006 (and slice 04)
+            update(plan_runs).where(plan_runs.c.id == "r1").values(itinerary={"stops": before_06b})
+        )
+        work.connection.execute(update(plan_runs).where(plan_runs.c.id == "r3").values(totals=None, report=None))
+        work.commit()
+
+    queries = _queries(database)
+    after_06b, after_0006, after_null = queries.get("r2"), queries.get("r3"), queries.get("r4")
+    history = queries.history("p1")
+
+    assert after_06b is not None and after_06b.changes is not None
+    assert (after_06b.changes.to_check_before, after_06b.changes.to_check_after) == (None, None)
+    assert after_06b.changes.unchanged is True and after_06b.changes.previous_run_id == "r1"
+    assert after_0006 is not None and after_0006.changes is None
+    assert after_null is not None and after_null.changes is None
+    assert [(row.detail.before_06b, row.detail.report is None, row.to_check) for row in history] == [
+        (True, False, 2),
+        (False, False, 2),
+        (False, True, 2),
+        (False, False, 2),
+    ]

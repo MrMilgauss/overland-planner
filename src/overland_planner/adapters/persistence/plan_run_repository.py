@@ -21,18 +21,22 @@ job's `plan_job_log` row, written before the job's end is published; a run whose
 them null.
 A run's stints (D425) live in `plan_run_stints`, one row per run ever split; a run with no row reads none at version 0.
 A save replaces the row and never updates `plan_runs`.
+`created_at` is read as an aware UTC instant: SQLite gives it back without a zone (`_utc`). A run whose stops were
+stored without the compromise keys of slice 06b is marked `before_06b`. `ready_before` and `history` (slice 10) read
+the rows alone, without stints or the job log.
 """
 
 from __future__ import annotations
 
 from dataclasses import asdict, fields, replace
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import Connection, RowMapping, func, null, select
 from sqlalchemy.dialects.sqlite import insert
 
 from overland_planner.adapters.persistence.tables import plan_job_log, plan_run_stints, plan_runs
-from overland_planner.application.ports.plan_run_repository import NewPlanRun, PlanRunDetail, RunStints
+from overland_planner.application.ports.plan_run_repository import HistoryRun, NewPlanRun, PlanRunDetail, RunStints
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.project import Objective
 from overland_planner.domain.planning.consideration import ConsideredItem
@@ -59,6 +63,7 @@ _DRIVING_FIELDS = frozenset(
         "leg_link_to_m",
     }
 )
+_COMPROMISE_KEYS = ("leg_closed_road", "leg_link_from_m", "leg_link_to_m")  # what slice 06b added to a stored stop
 
 
 class SqlAlchemyPlanRunRepository:
@@ -138,6 +143,19 @@ class SqlAlchemyPlanRunRepository:
         )
         return _detail(self._connection.execute(query).mappings().first())
 
+    def ready_before(self, project_id: str, number: int) -> PlanRunDetail | None:
+        query = (
+            select(plan_runs)
+            .where(plan_runs.c.project_id == project_id, plan_runs.c.status == "ready", plan_runs.c.number < number)
+            .order_by(plan_runs.c.number.desc())
+            .limit(1)
+        )
+        return _detail(self._connection.execute(query).mappings().first())
+
+    def history(self, project_id: str) -> tuple[HistoryRun, ...]:
+        query = select(plan_runs).where(plan_runs.c.project_id == project_id).order_by(plan_runs.c.number)
+        return tuple(HistoryRun(_read(row), row["revision"]) for row in self._connection.execute(query).mappings())
+
     def next_number(self, project_id: str) -> int:
         query = select(func.max(plan_runs.c.number)).where(plan_runs.c.project_id == project_id)
         return (self._connection.execute(query).scalar_one() or 0) + 1
@@ -170,8 +188,10 @@ class SqlAlchemyPlanRunRepository:
 
 
 def _detail(row: RowMapping | None) -> PlanRunDetail | None:
-    if row is None:
-        return None
+    return None if row is None else _read(row)
+
+
+def _read(row: RowMapping) -> PlanRunDetail:
     return PlanRunDetail(
         id=row["id"],
         project_id=row["project_id"],
@@ -192,7 +212,19 @@ def _detail(row: RowMapping | None) -> PlanRunDetail | None:
         objective=Objective.TIME if row["objective"] == Objective.TIME else Objective.DISTANCE,
         legs_new=row.get("legs_new"),
         legs_cached=row.get("legs_cached"),
+        created_at=_utc(row["created_at"]),
+        before_06b=_before_06b(row["itinerary"]),
     )
+
+
+def _utc(moment: datetime) -> datetime:
+    """A stored instant as an aware UTC datetime: SQLite gives it back without a zone, which is UTC."""
+    return moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment.astimezone(UTC)
+
+
+def _before_06b(itinerary: dict[str, Any] | None) -> bool:
+    stops = () if itinerary is None else itinerary["stops"]
+    return any(key not in stop for stop in stops for key in _COMPROMISE_KEYS)
 
 
 def _stints(stored: list[dict[str, Any]], stop_count: int) -> Stints:

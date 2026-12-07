@@ -4,19 +4,36 @@ A run's detail shows the lines composed from its stored facts (`run_messages`, D
 run's number. `memo_hit` is true exactly when the run names a memo source; a run stored before 06-10 (no run time)
 keeps its stored `memo_hit` column. A Calculate's notices follow the project's Included items other than its anchors
 (D146).
+
+A ready run's detail says what changed since the trip's ready run before it, failed runs skipped (D492, D496): nothing
+for a failed run, the first ready run, or when either run has no totals (stored before 0006); the roads to check are
+not compared when either was stored before slice 06b (D513 3). The history (D499) answers every run stale as `list`
+does, its roads to check and its lines, without the memo source's number, so no run is read one by one.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from overland_planner.application.catalog.facade import ProjectNotFoundError
-from overland_planner.application.ports.plan_run_repository import PlanningUnitOfWork, PlanRunDetail
+from overland_planner.application.ports.plan_run_repository import PlanningUnitOfWork, PlanRunDetail, RunChanges
+from overland_planner.domain.planning.compromise_words import checks_of
 from overland_planner.domain.planning.plan_run import PlanRun
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
+from overland_planner.domain.planning.run_comparison import RunComparison, StoredRoute
 from overland_planner.domain.planning.run_messages import project_notices, run_messages
 from overland_planner.domain.routing.provider_label import is_estimate, provider_header
+
+
+@dataclass(frozen=True)
+class HistoryRow:
+    """One plan of the trip's history (D499): its detail with its lines, stale or not, and its roads to check (rows
+    with a check, D497), null for a failed run."""
+
+    detail: PlanRunDetail
+    stale: bool
+    to_check: int | None
 
 
 class PlanRunNotFoundError(LookupError):
@@ -43,29 +60,63 @@ class PlanRunQueries:
             return [run.seen_at(revision) for run in uow.plan_runs.list(project_id)]
 
     def get(self, plan_run_id: str) -> PlanRunDetail | None:
-        """The stored run with its itinerary, totals and the lines it shows, or `None` for an unknown id."""
+        """The stored run with its itinerary, totals, lines and what changed, or `None` for an unknown id."""
         with self._unit_of_work() as uow:
             detail = uow.plan_runs.get(plan_run_id)
             source_id = None if detail is None else detail.memo_source_run_id
             source = None if source_id is None else uow.plan_runs.get(source_id)
-        if detail is None:
-            return None
-        messages = run_messages(
-            detail.not_fully_optimised,
-            failure_reason=detail.failure_reason,
-            number=detail.number,
-            items_planned=detail.items_planned,
-            run_time_ms=detail.run_time_ms,
-            reused_from=None if source is None else source.number,
-            items=() if detail.report is None else detail.report.items,
+            if detail is None:
+                return None
+            ready = detail.status == "ready"
+            previous = uow.plan_runs.ready_before(detail.project_id, detail.number) if ready else None
+        shown = _shown(detail, reused_from=None if source is None else source.number)
+        return replace(shown, changes=_changes(previous, detail))
+
+    def history(self, project_id: str) -> tuple[HistoryRow, ...]:
+        """Every plan of the project in number order, as the history shows it (D499). Raises `ProjectNotFoundError`."""
+        with self._unit_of_work() as uow:
+            existing_snapshot(uow, project_id)
+            revision = uow.project_snapshots.stamp(project_id).revision
+            runs = uow.plan_runs.history(project_id)
+        return tuple(
+            HistoryRow(_shown(run.detail, reused_from=None), run.revision != revision, _to_check(run.detail))
+            for run in runs
         )
-        memo_hit = detail.memo_hit if detail.run_time_ms is None else source_id is not None
-        header = "" if detail.provider_id is None else provider_header(detail.provider_id, detail.profile)
-        estimate = is_estimate(detail.provider_id)
-        return replace(detail, messages=messages, memo_hit=memo_hit, provider_header=header, estimate=estimate)
 
     def notices(self, project_id: str) -> tuple[str, ...]:
         """What a Calculate of the project says first (D146). Raises `ProjectNotFoundError`."""
         with self._unit_of_work() as uow:
             snapshot = existing_snapshot(uow, project_id)
         return project_notices(len(snapshot.visited_items()))
+
+
+def _shown(detail: PlanRunDetail, *, reused_from: int | None) -> PlanRunDetail:
+    """The run with the lines it shows, its memo hit and its road map's header (D223 b)."""
+    messages = run_messages(
+        detail.not_fully_optimised,
+        failure_reason=detail.failure_reason,
+        number=detail.number,
+        items_planned=detail.items_planned,
+        run_time_ms=detail.run_time_ms,
+        reused_from=reused_from,
+        items=() if detail.report is None else detail.report.items,
+    )
+    memo_hit = detail.memo_hit if detail.run_time_ms is None else detail.memo_source_run_id is not None
+    header = "" if detail.provider_id is None else provider_header(detail.provider_id, detail.profile)
+    estimate = is_estimate(detail.provider_id)
+    return replace(detail, messages=messages, memo_hit=memo_hit, provider_header=header, estimate=estimate)
+
+
+def _changes(previous: PlanRunDetail | None, current: PlanRunDetail) -> RunChanges | None:
+    if previous is None or previous.totals is None or current.totals is None:
+        return None
+    comparison = RunComparison.compare(
+        StoredRoute(previous.stops, previous.totals),
+        StoredRoute(current.stops, current.totals),
+        before_06b=previous.before_06b or current.before_06b,
+    )
+    return RunChanges.since_run(comparison, previous)
+
+
+def _to_check(detail: PlanRunDetail) -> int | None:
+    return sum(check is not None for check in checks_of(detail.stops)) if detail.status == "ready" else None
