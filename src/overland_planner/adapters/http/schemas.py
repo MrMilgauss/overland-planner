@@ -913,8 +913,9 @@ class PlanRunDetailResource(BaseModel):
     stored before the totals were (0006) shows `totals` null. `reproducible` and `not_fully_optimised` are the run
     flags (`not_fully_optimised`: `optimizer_failed`, `time_limit` or `stopped`); `messages` the lines the results show
     in words, composed from the run's stored facts, such as "Planned 60 items in 2 min 41 s", "not fully optimised
-    (time limit)", "Reused the identical plan of run #N" or, for a run failed on the feasibility limit, "No valid route
-    found within the time limit - plan run #N failed" (D151); a run stored before 06-10 has no run time line.
+    (time limit)", "Reused the identical plan of run #N" (API only, D442) or, for a run failed on the feasibility
+    limit, "No valid route found within the time limit." with no plan number (D151, D500); a run stored before 06-10
+    has no run time line.
     `memo_hit` is true when the run reused an earlier run's plan: "Re-optimise (ignore previous result)" is offered.
     `provider_header` names the road map the run was planned on, from what it stored: "Provider: Valhalla (map data
     2026-11-01) / profile: 4x4", or "Provider: offline estimate (straight line x 1.3) / profile: estimate".

@@ -280,6 +280,11 @@ def test_the_plan_run_list_is_empty_until_a_run_exists_then_ordered_by_number(da
                 "stale": True,
                 "reproducible": True,
                 "not_fully_optimised": None,
+                "created_at": "2026-11-04T08:00:00+00:00",  # stored without a zone, read as UTC (D513 5)
+                "total_km": None,  # stored with no itinerary: no figures (D499)
+                "total_s": None,
+                "to_check": 0,
+                "failure": None,
             },
             {
                 "id": "r10",
@@ -288,6 +293,18 @@ def test_the_plan_run_list_is_empty_until_a_run_exists_then_ordered_by_number(da
                 "stale": True,
                 "reproducible": True,
                 "not_fully_optimised": None,
+                "created_at": "2026-11-04T08:00:00+00:00",
+                "total_km": None,
+                "total_s": None,
+                "to_check": None,
+                "failure": {  # stored with no reason: nothing to word (D499)
+                    "reason": None,
+                    "messages": [],
+                    "report_reason": None,
+                    "failed": [],
+                    "bridge_m": None,
+                    "search_m": None,
+                },
             },
         ],
     )

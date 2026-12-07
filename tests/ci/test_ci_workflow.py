@@ -1058,7 +1058,7 @@ HEAVY_UNIT_AND_PERF = {  # >= 3 s each at profile ci on the Mac when job 2 hit i
     ),
     "tests/unit/application/export/test_gpx_export_service.py": (
         "test_failed_run_export_is_refused_with_422_and_its_message",
-        "test_the_file_and_the_document_are_named_from_the_project_and_the_run",
+        "test_the_file_and_the_document_are_named_from_the_trip_and_the_plan_never_its_number",
         "test_inconsistent_file_logs_invariant_violation",
         "test_each_export_logs_one_event_with_the_kpi_fields",
         "test_inconsistent_file_refuses_with_the_verbatim_message",

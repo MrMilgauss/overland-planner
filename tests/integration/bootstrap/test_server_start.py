@@ -269,7 +269,10 @@ def test_a_plan_stores_every_stop_field_in_item_order_and_http_shows_the_contrac
         "estimate",
         *("legs_new", "legs_cached"),  # the roads its plan looked up, as the poll showed them (D353)
         "stints",  # Marco's split of the route, none for a new run (D426)
+        *("created_at", "changes"),  # when it was made, what changed since the ready run before (D498)
     }
+    assert shown["changes"] is None, "the trip's first ready route has nothing to compare with (D496)"
+    assert shown["created_at"].endswith("+00:00"), "the time a plan was made is served in UTC (D513 5)"
     assert (shown["legs_new"], shown["legs_cached"]) == (job["legs_new"], job["legs_cached"])
     assert (shown["objective"], shown["objective_label"]) == ("distance", "minimise road distance")
     assert shown["provider_header"] == "Provider: offline estimate (straight line x 1.3) / profile: estimate"
@@ -351,6 +354,18 @@ def test_a_failed_run_is_stored_without_stops_and_named_by_the_job(data_dir: Pat
             "stale": False,
             "reproducible": True,
             "not_fully_optimised": None,
+            "created_at": shown["created_at"],
+            "total_km": None,  # a failed plan has no figures (D499)
+            "total_s": None,
+            "to_check": None,
+            "failure": {
+                "reason": "no_valid_route_found",
+                "messages": [],  # no words for this reason, so none and no plan number (D500)
+                "report_reason": "no valid route found",
+                "failed": [],
+                "bridge_m": None,
+                "search_m": None,
+            },
         }
     ]
 
