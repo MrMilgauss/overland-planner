@@ -18,10 +18,9 @@ from dataclasses import dataclass, replace
 
 from overland_planner.application.catalog.facade import ProjectNotFoundError
 from overland_planner.application.ports.plan_run_repository import PlanningUnitOfWork, PlanRunDetail, RunChanges
-from overland_planner.domain.planning.compromise_words import checks_of
 from overland_planner.domain.planning.plan_run import PlanRun
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
-from overland_planner.domain.planning.run_comparison import RunComparison, StoredRoute
+from overland_planner.domain.planning.run_comparison import RunComparison, StoredRoute, roads_to_check
 from overland_planner.domain.planning.run_messages import project_notices, run_messages
 from overland_planner.domain.routing.provider_label import is_estimate, provider_header
 
@@ -63,10 +62,10 @@ class PlanRunQueries:
         """The stored run with its itinerary, totals, lines and what changed, or `None` for an unknown id."""
         with self._unit_of_work() as uow:
             detail = uow.plan_runs.get(plan_run_id)
-            source_id = None if detail is None else detail.memo_source_run_id
-            source = None if source_id is None else uow.plan_runs.get(source_id)
             if detail is None:
                 return None
+            source_id = detail.memo_source_run_id
+            source = None if source_id is None else uow.plan_runs.get(source_id)
             ready = detail.status == "ready"
             previous = uow.plan_runs.ready_before(detail.project_id, detail.number) if ready else None
         shown = _shown(detail, reused_from=None if source is None else source.number)
@@ -119,4 +118,4 @@ def _changes(previous: PlanRunDetail | None, current: PlanRunDetail) -> RunChang
 
 
 def _to_check(detail: PlanRunDetail) -> int | None:
-    return sum(check is not None for check in checks_of(detail.stops)) if detail.status == "ready" else None
+    return roads_to_check(detail.stops) if detail.status == "ready" else None

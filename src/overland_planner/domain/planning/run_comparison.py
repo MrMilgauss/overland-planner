@@ -26,6 +26,11 @@ _SHOWN_KM = 0.05  # below it the web reads 0.0 km
 _SHOWN_S = 30  # below it the web reads 0h00
 
 
+def roads_to_check(stops: Sequence[PlanStop]) -> int:
+    """A route's roads to check on the ground (D497): its rows with a check, retraces included."""
+    return sum(check is not None for check in checks_of(stops))
+
+
 @dataclass(frozen=True)
 class StoredRoute:
     """A stored ready run as compared: its stops in route order and its totals."""
@@ -42,7 +47,7 @@ class StoredRoute:
         return entries
 
     def to_check(self) -> int:
-        return sum(check is not None for check in checks_of(self.stops))
+        return roads_to_check(self.stops)
 
 
 @dataclass(frozen=True)
