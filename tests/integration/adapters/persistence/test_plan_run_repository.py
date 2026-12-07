@@ -427,7 +427,7 @@ def test_runs_stored_before_0006_slice_04_and_06b_read_with_no_changes_no_report
     assert after_0006 is not None and after_0006.changes is None
     assert after_null is not None and after_null.changes is None
     assert [(row.detail.before_06b, row.detail.report is None, row.to_check) for row in history] == [
-        (True, False, 2),
+        (True, False, None),  # stored before 06b: its roads to check are unknown (D513 3)
         (False, False, 2),
         (False, True, 2),
         (False, False, 2),
