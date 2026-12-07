@@ -8121,7 +8121,7 @@ Summary: **41 scenarios** (1 outline: 4 examples), **44 cases**. Bound at the pl
 | A route compared with one stored before the planner kept totals has nothing to compare with | @D496 @D498 @technical @edge @real-io @adapter-integration | test_slice_10.py, plan_history_steps.py (W9) | 19-03 |
 | The roads to check are left out of the comparison with a route stored before compromise roads | @D497 @D513 @technical @edge @real-io @adapter-integration | test_slice_10.py, plan_history_steps.py (W10) | 19-03 |
 | The plan list still answers everything it answered before | @D499 @technical @edge | test_slice_10.py, plan_history_steps.py | 19-03 |
-| Planning any trip again with nothing changed shows no changes | @FR-6.4 @A-6 @D496 @property | test_slice_10.py, plan_history_steps.py (`PlanIteration`, Hypothesis) | 19-02 |
+| Planning any trip again with nothing changed shows no changes | @FR-6.4 @D496 @property (traces A-6, untagged: the A_6 marker would keep it out of jobs 10 and 11) | test_slice_10.py, plan_history_steps.py (`PlanIteration`, Hypothesis) | 19-02 |
 | Every stop of either route is added, removed, moved or kept in its order | @FR-6.4 @D494 @D496 @property | test_slice_10.py, plan_history_steps.py (`PlanIteration`, Hypothesis, the test's own LCS) | 19-02 |
 | The change box sits between the summary and the itinerary | @FR-6.4 @D495 @D502 @ui | plan-history.spec.ts (`test.fixme`) | 19-05 |
 | A part that did not change reads without a sign | @D502 @ui @edge | plan-history.spec.ts (`test.fixme`) | 19-05 |

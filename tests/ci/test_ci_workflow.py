@@ -1138,6 +1138,11 @@ HEAVY_SLICE_04 = (  # >= 3 s each at profile ci on the Mac when job 2 hit its ti
     f"{MODULE_04}::test_the_report_is_complete_for_any_project",  # A-3, about 6.1 s
     f"{MODULE_04}::test_the_report_states_why_a_run_failed",  # waits out the 3 s feasibility limit, about 3.4 s
 )
+MODULE_10 = "tests/acceptance/overland_route_planner_mvp/test_slice_10.py"
+HEAVY_SLICE_10 = (  # the two slice-10 properties, two plans a case at profile ci; pending until 19-07 (D505, D340)
+    f"{MODULE_10}::test_planning_any_trip_again_with_nothing_changed_shows_no_changes",
+    f"{MODULE_10}::test_every_stop_of_either_route_is_added_removed_moved_or_kept_in_its_order",
+)
 
 HEAVY_JOB_2 = (  # >= 3 s each at profile ci on the Mac when job 2 hit its 25-minute limit (513171e, D370)
     "tests/ci/test_git_hook_isolation.py::test_git_using_tests_ignore_the_calling_hooks_repository",  # 20.2 s
@@ -1590,9 +1595,10 @@ def _collected_slice_03(*selection: str) -> list[str]:
 
 @pytest.mark.heavy_property  # about 9.0 s at profile ci on the Mac (D370): job 10
 def test_slow_properties_job_runs_the_slow_and_heavy_scenarios_at_profile_ci_and_job_2_does_not() -> None:
-    """D220, D221, D223, D340, D370: A-6, the HC properties, the slice-03 scenarios that wait out a 20 s or 30 s limit,
-    the costliest registry properties, the unit and perf tests, the slice-04 scenarios and every other job-2 test at 3 s
-    or more at profile ci but the browser scenarios; job 2 runs the rest of slice 03 but the @pi pair and the golden."""
+    """D220, D221, D223, D340, D370, D505: A-6, the HC properties, the slice-03 scenarios that wait out a 20 s or 30 s
+    limit, the costliest registry properties, the unit and perf tests, the slice-04 scenarios, the slice-10 properties
+    and every other job-2 test at 3 s or more at profile ci but the browser scenarios; job 2 runs the rest of slice 03
+    but the @pi pair and the golden."""
     workflow = _workflow()
     job = _job(workflow, "slow-properties")
     pytest_steps = [s for s in job["steps"] if "pytest" in s.get("run", "")]
@@ -1625,6 +1631,7 @@ def test_slow_properties_job_runs_the_slow_and_heavy_scenarios_at_profile_ci_and
         *_names(sorted(moved)),
         *_names(list(HEAVY_TIER_B)),
         *_names(list(HEAVY_SLICE_04)),
+        *_names(list(HEAVY_SLICE_10)),
         *_names(list(HEAVY_JOB_2)),
     }
     job_10_ids = _collected_node_ids(expression["expression"])
@@ -1632,6 +1639,7 @@ def test_slow_properties_job_runs_the_slow_and_heavy_scenarios_at_profile_ci_and
     assert moved <= set(job_10_ids), "each moved unit or perf test is found under its own module"
     assert set(HEAVY_TIER_B) <= set(job_10_ids), "the Tier B journey (D114) is found under its own module"
     assert set(HEAVY_SLICE_04) <= set(job_10_ids), "the slice-04 A-3 property and failure report (D340) run in job 10"
+    assert set(HEAVY_SLICE_10) <= set(job_10_ids), "the slice-10 properties (D505) run in job 10"
     assert set(HEAVY_JOB_2) <= set(job_10_ids), "every job-2 test of 3 s or more (D370) is found under its own module"
     assert set(_collected_everywhere(job_2["expression"])).isdisjoint({A_6, *slow})
     others = set(_collected_slice_03()) - {*SLOW_SLICE_03, *HEAVY_SLICE_03, GOLDEN_SCENARIO, *PI_SCENARIOS}

@@ -169,7 +169,9 @@ Feature: What changed since my last route, and every earlier plan
     And each plan also has the time it was made
 
   # ----------------------------------------------------------------------- for any trip (layer 1-2, Hypothesis)
-  @US-17 @J-03 @FR-6.4 @A-6 @D496 @property
+  # Traces A-6 but is not tagged @A-6: that tag is the A_6 marker, which CI job 10 leaves out and job 11 runs only
+  # when slow (D231), so this heavy_property would run in no job.
+  @US-17 @J-03 @FR-6.4 @D496 @property
   Scenario: Planning any trip again with nothing changed shows no changes
     # 1000 at the ci Hypothesis profile, 100 at dev, 50 at mutation (tests/conftest.py, D192)
     Given 1000 randomly generated trips, each planned once
