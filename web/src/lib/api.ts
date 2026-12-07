@@ -215,6 +215,8 @@ export interface PlanRun {
   number: number;
   status: 'ready' | 'failed';
   stale?: boolean; // the project changed since the run was computed
+  /** Why a ready run is not fully optimised, null otherwise (brief section 8 run flags). */
+  not_fully_optimised?: NotFullyOptimised | null;
   /** When the run was made, ISO 8601 UTC ("+00:00"); null for a run stored without it (D498, D499). */
   created_at?: string | null;
   /** Run list only (D499): a ready run's totals, null for a failed run and one stored before totals. */
@@ -280,7 +282,6 @@ export interface PlanRunDetail extends PlanRun {
   stops: PlanStop[];
   totals: PlanTotals | null;
   report: PlanReport | null;
-  not_fully_optimised?: NotFullyOptimised | null;
   messages?: string[];
   memo_hit?: boolean;
   /** Provider header and objective of the run; absent on a run stored before them. */

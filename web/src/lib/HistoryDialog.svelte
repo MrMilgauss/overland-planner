@@ -9,7 +9,7 @@
   import { legKmText } from './legKm';
   import { storedFailureSentences } from './planState';
   import { planWhen } from './planWhen';
-  import type { NotFullyOptimised, PlanRun } from './api';
+  import type { PlanRun } from './api';
 
   let {
     runs,
@@ -25,10 +25,9 @@
     onclose: () => void;
   } = $props();
 
-  type Listed = PlanRun & { not_fully_optimised?: NotFullyOptimised | null };
   type Row = { id: string; when: string; sub: string; cut: boolean; marks: [string, string][] };
 
-  function rowOf(run: Listed): Row {
+  function rowOf(run: PlanRun): Row {
     const failed = run.status === 'failed';
     const figures =
       run.total_km != null && run.total_s != null
