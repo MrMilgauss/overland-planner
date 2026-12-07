@@ -48,9 +48,23 @@
 //   D514);
 // - ui-foundation.spec.ts:748 and trip-workflow.spec.ts:1141, 1279, 1328 (the time-limit line with "plan run #N failed",
 //   "What plan #N considered").
-import { expect, test } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type TestInfo,
+} from "@playwright/test";
 import { serveTheBaseMap } from "./blankTile";
-import { anchorAt, AT_LAPTOP, AT_PHONE, seedTrip, TRIP } from "./slices0708";
+import {
+  anchorAt,
+  AT_LAPTOP,
+  AT_PHONE,
+  planOnce,
+  seedTrip,
+  TRIP,
+  type Seeded,
+} from "./slices0708";
 
 const CASA = "Casa Marco, Torino";
 const BRIANCON = "Briancon";
@@ -67,63 +81,334 @@ const MINUS = "−";
 void [CASA, BRIANCON, MONCENISIO, VIA_DEL_SALE, FENESTRELLE, READ_ONLY];
 void [UNREACHABLE, MINUS, AT_LAPTOP, AT_PHONE, TRIP];
 
-test.fixme("The change box sits between the summary and the itinerary", async () => {
-  throw new Error("not built: 19-05"); // un-fixme only with the body written (DISTILL D518)
+// ----------------------------------------------------------------------------------- the change box (19-05)
+
+const FENESTRELLE_AT: [string, number, number] = [FENESTRELLE, 45.0353, 7.0506];
+const PLACES: [string, number, number][] = [
+  [CASA, 45.0703, 7.6869],
+  [BRIANCON, 44.8986, 6.6419],
+  [MONCENISIO, 45.2333, 6.9333],
+];
+
+type ChangedStop = { name: string; change: string };
+type Detail = Record<string, unknown> & {
+  id: string;
+  changes: (Record<string, unknown> & { stops: ChangedStop[] }) | null;
+};
+
+const changeBox = (page: Page): Locator =>
+  page.getByRole("group", { name: "What changed" });
+const changedRow = (page: Page, name: string): Locator =>
+  changeBox(page).getByRole("listitem").filter({ hasText: name });
+/** The plan names of planWhen, any of its four forms. */
+const WHEN = String.raw`(Today|Yesterday|\w{3} \d{1,2} \w{3}|\d{1,2} \w{3} \d{4}), \d{2}:\d{2}`;
+const SIGNED_KM = String.raw`[+${MINUS}]\d+\.\d km`;
+const SIGNED_TIME = String.raw`[+${MINUS}]\d+h\d{2}`;
+
+function oneWidth(testInfo: TestInfo, project: string): void {
+  test.setTimeout(300_000);
+  test.skip(
+    testInfo.project.name !== project,
+    project === "chromium" ? "a desktop browser" : "a phone",
+  );
+}
+
+/** TRIP (Via del Sale and the places, Start and End at CASA) planned once, then `change`d through the planner's own
+ * API (`page.request`) and planned again: the planner's real runs and their real `changes`. */
+async function plannedAgain(
+  page: Page,
+  testInfo: TestInfo,
+  change: (trip: Seeded) => Promise<void>,
+  files = ["via-del-sale.gpx"],
+): Promise<Seeded> {
+  await serveTheBaseMap(page, testInfo);
+  const trip = await seedTrip(page, testInfo, files, PLACES);
+  await anchorAt(page, trip, CASA);
+  await planOnce(page, trip);
+  await change(trip);
+  await planOnce(page, trip);
+  return trip;
+}
+
+async function exclude(page: Page, trip: Seeded, name: string): Promise<void> {
+  const answer = await page.request.patch(`/api/projects/${trip.id}/items`, {
+    data: { item_ids: [trip.ids[name]], included: false },
+  });
+  expect(answer.status()).toBe(200);
+}
+
+async function addPlace(
+  page: Page,
+  trip: Seeded,
+  [name, lat, lon]: [string, number, number],
+): Promise<void> {
+  const answer = await page.request.post(`/api/projects/${trip.id}/pois`, {
+    data: { name, lat, lon },
+  });
+  expect(answer.ok()).toBe(true);
+}
+
+/** The detail of the trip's latest run, as the planner answers it. */
+async function latestRun(page: Page, trip: Seeded): Promise<Detail> {
+  const runs = (await (
+    await page.request.get(`/api/projects/${trip.id}/plan-runs`)
+  ).json()) as { id: string; number: number }[];
+  const latest = runs.reduce((a, b) => (b.number > a.number ? b : a));
+  return (await (
+    await page.request.get(`/api/plan-runs/${latest.id}`)
+  ).json()) as Detail;
+}
+
+/** W4 (D510): the latest run's real detail is read once, `change`d, and every later GET of it gets the copy. */
+async function answerWith(
+  page: Page,
+  trip: Seeded,
+  change: (real: Detail) => Detail,
+): Promise<void> {
+  const real = await latestRun(page, trip);
+  const rewritten = change(real);
+  await page.route(new RegExp(`/api/plan-runs/${real.id}$`), (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ json: rewritten })
+      : route.continue(),
+  );
+}
+
+async function lookAtYourRoute(
+  page: Page,
+  trip: Seeded,
+  viewport = AT_LAPTOP,
+): Promise<void> {
+  await page.setViewportSize(viewport);
+  await page.goto(`/#/projects/${trip.id}`);
+  await expect(
+    page.getByRole("heading", { name: "Your route", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("list", { name: "Itinerary" })).toBeVisible();
+}
+
+/** Via del Sale removed: struck through on a grey disc, "removed" on the right. */
+async function expectRemoved(page: Page, name: string): Promise<void> {
+  const row = changedRow(page, name);
+  await expect(row).toHaveCount(1);
+  await expect(row.locator("s")).toHaveText(name);
+  await expect(row.locator(".disc")).toHaveAttribute("data-kind", "gone");
+  await expect(row.locator(".what")).toHaveText("removed");
+}
+
+test("The change box sits between the summary and the itinerary", async ({
+  page,
+}, testInfo) => {
+  oneWidth(testInfo, "chromium");
   // Given Marco has excluded "Via del Sale" from "Alpi Occidentali giugno 2027" and planned the route again
+  const trip = await plannedAgain(page, testInfo, (t) =>
+    exclude(page, t, VIA_DEL_SALE),
+  );
+  const served = (await latestRun(page, trip)).changes!;
   // When Marco looks at Your route
+  await lookAtYourRoute(page, trip);
   // Then between the summary and the itinerary he reads "Since your route of {when}", {when} being the earlier plan's name
-  // And the total "−29.8 km · −1h29", then the road and off-road line
-  // And one line for "Lago del Moncenisio" with its disc and "was 2"
+  const box = changeBox(page);
+  await expect(box).toBeVisible();
+  const summary = (await page
+    .getByRole("group", { name: "Totals" })
+    .boundingBox())!;
+  const at = (await box.boundingBox())!;
+  const itinerary = (await page
+    .getByRole("list", { name: "Itinerary" })
+    .boundingBox())!;
+  expect(summary.y + summary.height).toBeLessThanOrEqual(at.y);
+  expect(at.y + at.height).toBeLessThanOrEqual(itinerary.y);
+  await expect(box.locator("p").first()).toHaveText(
+    new RegExp(`^Since your route of ${WHEN}$`),
+  );
+  // And the total, shorter on both parts without the trail, then the road and off-road line
+  await expect(box.locator("p.total")).toHaveText(
+    new RegExp(`^${MINUS}\\d+\\.\\d km · ${MINUS}\\d+h\\d{2}$`),
+  );
+  await expect(box.getByText(/^Road .+ · Off-road .+$/)).toHaveText(
+    new RegExp(
+      `^Road (0\\.0 km|${SIGNED_KM}) (0h00|${SIGNED_TIME}) · Off-road ${MINUS}\\d+\\.\\d km ${MINUS}\\d+h\\d{2}$`,
+    ),
+  );
+  // And one line for each stop that moved, with its disc and "was N" (the planner's order on the offline map)
+  for (const moved of served.stops.filter((s) => s.change === "moved")) {
+    await expect(changedRow(page, moved.name).locator(".what")).toHaveText(
+      /^was (S|E|\d+)$/,
+    );
+  }
   // And one line for "Via del Sale", its name struck through on a grey disc, and "removed"
+  await expectRemoved(page, VIA_DEL_SALE);
 });
 
-test.fixme("A part that did not change reads without a sign", async () => {
-  throw new Error("not built: 19-05"); // un-fixme only with the body written (DISTILL D518)
+test("A part that did not change reads without a sign", async ({
+  page,
+}, testInfo) => {
+  oneWidth(testInfo, "chromium");
   // Given Marco has added "Forte di Fenestrelle" to "Alpi Occidentali giugno 2027" and planned the route again
+  // (places only: no trail, so nothing off road before or after)
+  const trip = await plannedAgain(
+    page,
+    testInfo,
+    (t) => addPlace(page, t, FENESTRELLE_AT),
+    [],
+  );
   // When Marco looks at Your route
-  // Then the off-road part reads "0.0 km · 0h00", without a sign
-  // And the line for "Forte di Fenestrelle" reads "added" beside its disc 3
+  await lookAtYourRoute(page, trip);
+  // Then the off-road part reads "0.0 km 0h00", without a sign
+  const box = changeBox(page);
+  await expect(box.getByText(/^Road .+ · Off-road .+$/)).toHaveText(
+    new RegExp(
+      `^Road (0\\.0 km|\\+\\d+\\.\\d km) (0h00|\\+\\d+h\\d{2}) · Off-road 0\\.0 km 0h00$`,
+    ),
+  );
+  // And the line for "Forte di Fenestrelle" reads "added" beside its disc, a number between the Start and the End
+  const row = changedRow(page, FENESTRELLE);
+  await expect(row.locator(".what")).toHaveText("added");
+  await expect(row.locator(".disc")).toHaveText(/^\d+$/);
 });
 
-test.fixme("The roads to check on the ground show only when their count changed", async () => {
-  throw new Error("not built: 19-05"); // un-fixme only with the body written (DISTILL D518)
+test("The roads to check on the ground show only when their count changed", async ({
+  page,
+}, testInfo) => {
+  oneWidth(testInfo, "chromium");
+  // W4 (D510): the offline road map's counts are rewritten, 0 → 2, then the same before and after, then unknown
   // Given Marco has added "Forte di Fenestrelle" to "Alpi Occidentali giugno 2027" and planned the route again
+  const trip = await plannedAgain(page, testInfo, (t) =>
+    addPlace(page, t, FENESTRELLE_AT),
+  );
+  const counts = { before: 0 as number | null, after: 2 as number | null };
+  const real = await latestRun(page, trip);
+  await page.route(new RegExp(`/api/plan-runs/${real.id}$`), (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({
+          json: {
+            ...real,
+            changes: {
+              ...real.changes!,
+              unchanged: false,
+              to_check_before: counts.before,
+              to_check_after: counts.after,
+            },
+          },
+        })
+      : route.continue(),
+  );
   // When Marco looks at Your route
+  await lookAtYourRoute(page, trip);
   // Then the box reads "Roads to check on the ground: 0 → 2"
-  // And after excluding a trail with no road to check the box has no such line
+  await expect(
+    changeBox(page).getByText("Roads to check on the ground: 0 → 2", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  // And with the count unchanged, or unknown on a route stored before slice 06b, the box has no such line
+  for (const [before, after] of [
+    [2, 2],
+    [null, 2],
+  ] as const) {
+    counts.before = before;
+    counts.after = after;
+    await lookAtYourRoute(page, trip);
+    await expect(changeBox(page)).toBeVisible();
+    await expect(changeBox(page)).not.toContainText("Roads to check");
+  }
 });
 
-test.fixme('More than three changed stops fold behind "Show N more"', async () => {
-  throw new Error("not built: 19-05"); // un-fixme only with the body written (DISTILL D518)
+test('More than three changed stops fold behind "Show N more"', async ({
+  page,
+}, testInfo) => {
+  oneWidth(testInfo, "chromium");
   // W4: the route's `changes` rewritten to 5 changed stops
   // Given Marco's new route has 5 changed stops
+  const trip = await plannedAgain(page, testInfo, (t) =>
+    addPlace(page, t, FENESTRELLE_AT),
+  );
+  const five = [
+    [FENESTRELLE, "added", 1, null],
+    [BRIANCON, "moved", 2, 1],
+    [MONCENISIO, "moved", 3, 2],
+    ["Rifugio Barbara", "added", 4, null],
+    [VIA_DEL_SALE, "removed", null, 3],
+  ] as const;
+  await answerWith(page, trip, (real) => ({
+    ...real,
+    changes: {
+      ...real.changes!,
+      unchanged: false,
+      stop_count: 6,
+      previous_stop_count: 5,
+      stops: five.map(([name, change, row, wasRow]) => ({
+        item_id: `w4-${name}`,
+        name,
+        type: "poi",
+        change,
+        row,
+        was_row: wasRow,
+      })),
+    },
+  }));
   // When Marco looks at Your route
+  await lookAtYourRoute(page, trip);
   // Then the box shows 3 of them and "Show 2 more"
+  const rows = changeBox(page).getByRole("listitem");
+  await expect(rows).toHaveCount(3);
   // And pressing "Show 2 more" shows all 5
+  await changeBox(page).getByRole("button", { name: "Show 2 more" }).click();
+  await expect(rows).toHaveCount(5);
+  await expect(changeBox(page).getByRole("button")).toHaveCount(0);
 });
 
-test.fixme("Planning again with nothing changed reads one line", async () => {
-  throw new Error("not built: 19-05"); // un-fixme only with the body written (DISTILL D518)
+test("Planning again with nothing changed reads one line", async ({
+  page,
+}, testInfo) => {
+  oneWidth(testInfo, "chromium");
   // Given Marco has planned the route again with nothing changed
+  const trip = await plannedAgain(page, testInfo, async () => {});
   // When Marco looks at Your route
+  await lookAtYourRoute(page, trip);
   // Then the box reads only "No changes since your route of {when}."
+  await expect(changeBox(page)).toHaveText(
+    new RegExp(`^No changes since your route of ${WHEN}\\.$`),
+  );
+  await expect(changeBox(page).getByRole("listitem")).toHaveCount(0);
 });
 
-test.fixme("The first route shows no change box", async () => {
-  throw new Error("not built: 19-05"); // un-fixme only with the body written (DISTILL D518)
+test("The first route shows no change box", async ({ page }, testInfo) => {
+  oneWidth(testInfo, "chromium");
   // Given Marco has planned his trip for the first time
+  await serveTheBaseMap(page, testInfo);
+  const trip = await seedTrip(page, testInfo, [], PLACES);
+  await anchorAt(page, trip, CASA);
+  await planOnce(page, trip);
   // When Marco looks at Your route
+  await lookAtYourRoute(page, trip);
   // Then there is no change box between the summary and the itinerary
+  await expect(page.getByRole("group", { name: "Totals" })).toBeVisible();
+  await expect(changeBox(page)).toHaveCount(0);
+  await expect(page.getByText(/since your route/i)).toHaveCount(0);
 });
 
-test.fixme("The change box stays on a route that is out of date", async () => {
-  throw new Error("not built: 19-05"); // un-fixme only with the body written (DISTILL D518)
+test("The change box stays on a route that is out of date", async ({
+  page,
+}, testInfo) => {
+  oneWidth(testInfo, "chromium");
   // D513 (7)
   // Given Marco has excluded "Via del Sale" from "Alpi Occidentali giugno 2027" and planned the route again
+  const trip = await plannedAgain(page, testInfo, (t) =>
+    exclude(page, t, VIA_DEL_SALE),
+  );
   // And Marco has since excluded "Briancon"
+  await exclude(page, trip, BRIANCON);
   // When Marco looks at Your route
+  await lookAtYourRoute(page, trip);
   // Then the route reads "Out of date"
+  await expect(page.locator("[data-plan-state]")).toHaveText(/Out of date/);
   // And the change box still reads "Since your route of {when}" with "Via del Sale" removed
+  await expect(changeBox(page).locator("p").first()).toHaveText(
+    new RegExp(`^Since your route of ${WHEN}$`),
+  );
+  await expectRemoved(page, VIA_DEL_SALE);
 });
 
 test.fixme("The plan history lists every plan, newest first", async () => {
@@ -310,10 +595,37 @@ test.fixme("A plan stored before this update shows in the history without figure
   // Then its row shows its name and "Route ready" without km or time
 });
 
-test.fixme("Giulia reads the change box on her phone", async () => {
-  throw new Error("not built: 19-05"); // un-fixme only with the body written (DISTILL D518)
+test("Giulia reads the change box on her phone", async ({ page }, testInfo) => {
   // webkit-iphone14 (390 px) only
+  oneWidth(testInfo, "webkit-iphone14");
   // Given Marco has excluded "Via del Sale" from "Alpi Occidentali giugno 2027" and planned the route again
+  const trip = await plannedAgain(page, testInfo, (t) =>
+    exclude(page, t, VIA_DEL_SALE),
+  );
   // When Giulia looks at Your route on her phone
+  await lookAtYourRoute(page, trip, AT_PHONE);
   // Then every line of the change box stays on one line, long names cut with "…"
+  const box = changeBox(page);
+  await expect(box).toBeVisible();
+  for (const line of await box.locator("p, li").all()) {
+    const height = await line.evaluate(
+      (element) => element.getBoundingClientRect().height,
+    );
+    expect(height).toBeLessThanOrEqual(40);
+  }
+  for (const name of await box.locator(".name").all()) {
+    expect(
+      await name.evaluate((element) => ({
+        cut: getComputedStyle(element).textOverflow,
+        wrap: getComputedStyle(element).whiteSpace,
+      })),
+    ).toEqual({ cut: "ellipsis", wrap: "nowrap" });
+    await expect(name).toHaveAttribute("title", /.+/);
+  }
+  await expectRemoved(page, VIA_DEL_SALE);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
 });

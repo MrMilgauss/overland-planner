@@ -8,6 +8,7 @@
   // trip changed since the failed run (D337). Under Couldn't plan the status reads 'Previous route'. No Edit trip: the
   // step '1 Build the trip' goes back to the trip.
   import type { Snippet } from 'svelte';
+  import ChangeBox from './ChangeBox.svelte';
   import CheckDialog from './CheckDialog.svelte';
   import StatusBadge from './StatusBadge.svelte';
   import type { PlanLook } from './planState';
@@ -49,6 +50,9 @@
   } = $props();
 
   const totals = $derived(run.totals ?? null);
+  // What changed since the last ready route, on Your route fresh or out of date (D502, D513 7); not on the previous
+  // route under Couldn't plan.
+  const changes = $derived(previous ? null : (run.changes ?? null));
   const outOfDate = $derived(look.state === 'stale');
   const planOffered = $derived(outOfDate && onplan !== undefined);
   const parts = $derived.by((): string => {
@@ -101,6 +105,9 @@
       The plan stopped before a new route was found. Your route below is from before the last
       changes.
     </p>
+  {/if}
+  {#if changes}
+    <ChangeBox {changes} />
   {/if}
   {@render children?.()}
   {#if planOffered || exportUrl}

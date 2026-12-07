@@ -344,3 +344,72 @@ const TOTALS_FOR_STINTS = {
   total_km: 440,
   total_s: 50_400,
 };
+
+// The change box (D502, D513 7): on Your route between the summary and the itinerary, fresh or out of date; absent
+// when the run has no comparison (the first route) and on the previous route under Couldn't plan.
+describe('RouteCard change box', () => {
+  const CHANGES = {
+    since: '2026-12-06T17:10:00+00:00',
+    previous_run_id: 'r6',
+    unchanged: false,
+    stops: [
+      {
+        item_id: 'v',
+        name: 'Via del Sale',
+        type: 'track',
+        change: 'removed',
+        row: null,
+        was_row: 2,
+      },
+    ],
+    stop_count: 4,
+    previous_stop_count: 5,
+    total_km: -29.8,
+    total_s: -5340,
+    road_km: -29.8,
+    road_s: -5340,
+    offroad_km: 0,
+    offroad_s: 0,
+    to_check_before: null,
+    to_check_after: null,
+  };
+  const itinerary = createRawSnippet(() => ({ render: () => '<ol aria-label="Itinerary"></ol>' }));
+  const totals = { ...TOTALS_FOR_STINTS, stop_s: 0 };
+
+  it.each([
+    ['a fresh route', ready],
+    ['a route out of date', outOfDate],
+  ])('sits between the summary and the itinerary on %s', (_, look) => {
+    render(RouteCard, {
+      props: {
+        run: run(false, { totals, changes: CHANGES }),
+        look,
+        exportUrl: '/x',
+        onplan: () => {},
+        children: itinerary,
+      },
+    });
+
+    const box = screen.getByRole('group', { name: 'What changed' });
+    expect(within(box).getByText(/^Since your route of /)).toBeInTheDocument();
+    expect(within(box).getByText('Via del Sale')).toBeInTheDocument();
+    const summary = screen.getByRole('group', { name: 'Totals' });
+    expect(summary.compareDocumentPosition(box)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(box.compareDocumentPosition(screen.getByRole('list', { name: 'Itinerary' }))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it.each([
+    ['the first route (no comparison)', { changes: null }, false],
+    ['a run read before slice 10 (no key)', {}, false],
+    ["the previous route under Couldn't plan", { changes: CHANGES }, true],
+  ])('has no change box on %s', (_, fields, previous) => {
+    render(RouteCard, {
+      props: { run: run(false, { totals, ...fields }), look: ready, previous, exportUrl: '/x' },
+    });
+
+    expect(screen.queryByRole('group', { name: 'What changed' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/since your route/i)).not.toBeInTheDocument();
+  });
+});
