@@ -90,7 +90,7 @@ Feature: Device-ready GPX files that say what to trust, and deleting a trip
     When Marco exports the route as GPX
     Then the name of the road back to "Casa Marco, Torino" ends with "[UNCONFIRMED - The trail starts 0.6 km from the nearest road. The first part is a straight line.]"
     And "Colle del Sommeiller" driven back is its own track right after the trail, its name ending with "[UNCONFIRMED - Drives the trail back the way it came. Check it can be driven in reverse.]"
-    And the file's description says "Roads to check on the ground: 2"
+    And the file's description says "Roads to check on the ground: 3"
 
   @US-18b @J-04 @HC-1 @D542 @edge @real-io @adapter-integration
   Scenario: An earlier plan keeps the direction it was planned with after the trail is reversed
