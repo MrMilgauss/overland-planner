@@ -90,6 +90,7 @@ from overland_planner.application.planning.facade import (
     PlanRequestService,
     PlanRunQueries,
     RunGeometryService,
+    RunRoadShapes,
     RunStintsService,
 )
 from overland_planner.application.platform.facade import (
@@ -155,6 +156,7 @@ class _Wiring:
             search_m=settings.nearest_road_search_m,
         )
         self._jobs: PlanJobRegistry | None = None
+        self._shapes: ShapeStore | None = None
         self._started_at = clock.now()
         self._file_store = LocalFileStore(settings.data_dir)
         self._mount_table = ports.mount_table or ProcMountTable()
@@ -285,7 +287,7 @@ class _Wiring:
                 geometry=RunGeometryService(
                     runs,
                     self._file_store,
-                    ShapeStore(provider, self._settings.road_limits()),
+                    self._shape_store(),
                     lambda: (provider.provider_id, provider.profile),
                     self._event_log,
                     self._clock,
@@ -329,7 +331,19 @@ class _Wiring:
     def export_router(self) -> APIRouter:
         runs = PlanRunQueries(self._planning_unit_of_work)
         projects = ProjectService(self._catalog_unit_of_work, self._clock, self._event_log)
-        return export_routes(GpxExportService(runs, projects, self._file_store, self._gpx_writer, self._event_log))
+        provider = self._routing_provider
+        road_shapes = RunRoadShapes(self._shape_store(), lambda: (provider.provider_id, provider.profile))
+        return export_routes(
+            GpxExportService(
+                runs, projects, self._file_store, self._gpx_writer, self._event_log, road_shapes, self._clock
+            )
+        )
+
+    def _shape_store(self) -> ShapeStore:
+        """The one process-wide store of road shapes: the map and the GPX export draw the same roads (D532)."""
+        if self._shapes is None:
+            self._shapes = ShapeStore(self._routing_provider, self._settings.road_limits())
+        return self._shapes
 
 
 def _place_search(settings: Settings, clock: Clock) -> NominatimPlaceSearch | SwitchedOffPlaceSearch:

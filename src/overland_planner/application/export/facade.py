@@ -3,7 +3,15 @@
 from overland_planner.application.export.gpx_export_service import (
     FailedRunExportError,
     GpxExportService,
+    RoadMapChangedError,
+    RoadShapesUnavailableError,
     TrackDataInconsistentError,
 )
 
-__all__ = ["FailedRunExportError", "GpxExportService", "TrackDataInconsistentError"]
+__all__ = [
+    "FailedRunExportError",
+    "GpxExportService",
+    "RoadMapChangedError",
+    "RoadShapesUnavailableError",
+    "TrackDataInconsistentError",
+]

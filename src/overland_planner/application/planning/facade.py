@@ -15,7 +15,12 @@ from overland_planner.application.planning.plan_request_service import (
     PlanRefusedError,
     PlanRequestService,
 )
-from overland_planner.application.planning.plan_run_queries import HistoryRow, PlanRunNotFoundError, PlanRunQueries
+from overland_planner.application.planning.plan_run_queries import (
+    ExportedRun,
+    HistoryRow,
+    PlanRunNotFoundError,
+    PlanRunQueries,
+)
 from overland_planner.application.planning.run_geometry import (
     LineFeature,
     PointFeature,
@@ -27,6 +32,7 @@ from overland_planner.application.planning.run_road_shapes import LegShape, Road
 from overland_planner.application.planning.run_stints_service import RunStintsService, StintsRefusedError
 
 __all__ = [
+    "ExportedRun",
     "FingerprintMemo",
     "HistoryRow",
     "LegShape",

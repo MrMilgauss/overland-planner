@@ -9,6 +9,9 @@ A ready run's detail says what changed since the trip's ready run before it, fai
 for a failed run, the first ready run, or when either run has no totals (stored before 0006); the roads to check are
 not compared when either was stored before slice 06b (D513 3). The history (D499) answers every run stale as `list`
 does, its roads to check and its lines, without the memo source's number, so no run is read one by one.
+
+A run read for its export (slice 11, D534) says whether the trip moved past it, the rule of `PlanRun.seen_at`, read in
+one unit of work with the trip's revision; never stored.
 """
 
 from __future__ import annotations
@@ -33,6 +36,14 @@ class HistoryRow:
     detail: PlanRunDetail
     stale: bool
     to_check: int | None
+
+
+@dataclass(frozen=True)
+class ExportedRun:
+    """A stored run as its export reads it: its detail, and whether the trip changed since it was planned."""
+
+    detail: PlanRunDetail
+    stale: bool
 
 
 class PlanRunNotFoundError(LookupError):
@@ -70,6 +81,17 @@ class PlanRunQueries:
             previous = uow.plan_runs.ready_before(detail.project_id, detail.number) if ready else None
         shown = _shown(detail, reused_from=None if source is None else source.number)
         return replace(shown, changes=_changes(previous, detail))
+
+    def for_export(self, plan_run_id: str) -> ExportedRun | None:
+        """The stored run and whether it is out of date, or `None` for an unknown id."""
+        with self._unit_of_work() as uow:
+            detail = uow.plan_runs.get(plan_run_id)
+            if detail is None:
+                return None
+            revision = uow.project_snapshots.stamp(detail.project_id).revision
+            runs = uow.plan_runs.list(detail.project_id)
+        stale = any(run.seen_at(revision).stale for run in runs if run.id == plan_run_id)
+        return ExportedRun(detail, stale)
 
     def history(self, project_id: str) -> tuple[HistoryRow, ...]:
         """Every plan of the project in number order, as the history shows it (D499). Raises `ProjectNotFoundError`."""

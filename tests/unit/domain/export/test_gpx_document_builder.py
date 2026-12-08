@@ -1,11 +1,12 @@
 """The stored itinerary becomes the GPX document's waypoints and tracks (US-02b, D10, ADR-010).
 
 Driving port: `GpxDocumentBuilder.build`, pure. Observable universe: the document's `name`, `description`, `waypoints`
-and `tracks`, each as it would be written. Test Budget: 4 behaviors (waypoints are the distinct POI items with only a
-round-trip anchor suffixed; road legs are straight named tracks, one fewer than the stops; trails keep their points, in
-itinerary order among the legs; the document is labelled by its trip and the plan's local date and time, never a run
-number (D514); a retrace is its own leg of the track reversed and a leg is marked when it is Unconfirmed) x 2 = 12; 8
-used.
+and `tracks`, each as it would be written. Test Budget: 7 behaviors (waypoints are the distinct POI items with only a
+round-trip anchor suffixed, each described by its rows; road legs are named tracks, one fewer than the stops, each the
+road shape of its row or straight without one; trails keep their points, in itinerary order among the legs; the
+document is labelled by its trip and the plan's local date and time, never a run number (D514); a retrace is its own leg
+of the track reversed and a leg is marked when it is Unconfirmed; the document's report and its out-of-date marks
+(D534); identical places stay two identical points) x 2 = 14; 11 used.
 """
 
 from __future__ import annotations
@@ -22,7 +23,8 @@ from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.track import TrackPoint
 from overland_planner.domain.export.gpx_document import GpxDocument
 from overland_planner.domain.export.gpx_document_builder import GpxDocumentBuilder
-from overland_planner.domain.planning.plan_run import PlanStop
+from overland_planner.domain.planning.consideration import ConsideredItem
+from overland_planner.domain.planning.plan_run import PlanReport, PlanStop
 from tests.common.state_delta import assert_state_delta, set_to
 
 UNIVERSE = {"name", "description", "waypoints", "tracks"}
@@ -36,6 +38,7 @@ EXIT = TrackPoint.at(44.96, 6.88, 1530.0)
 TRIP = "Alpi Occidentali giugno 2027"
 MADE_AT = datetime(2026, 12, 7, 14, 32, tzinfo=timezone(timedelta(hours=1)))  # the plan's local time (D514)
 TRIP_NAME = "Alpi Occidentali giugno 2027, plan of 7 Dec 2026 14:32"
+NO_LIST = "This plan stored no list of what it considered."
 # fixed English names, whatever the locale
 MONTHS = [
     "Jan",
@@ -87,7 +90,7 @@ class _Plan:
     number: int
     stops: tuple[PlanStop, ...]
     trail_points: dict[str, tuple[TrackPoint, ...]]
-    waypoints: tuple[tuple[str, Coordinate, None], ...]
+    waypoints: tuple[tuple[str, Coordinate, str], ...]
 
     def built(self) -> GpxDocument:
         return GpxDocumentBuilder(TRIP, MADE_AT, self.stops, self.trail_points).build()
@@ -123,6 +126,7 @@ def _plan_of(
     stops = [_poi("start", start[0], start[1], None)]
     points: dict[str, tuple[TrackPoint, ...]] = {}
     waypoints = []
+    last = len(middle) + 2
     for position, (kind, name, content) in enumerate(middle):
         item_id = f"item-{position}"
         if kind == "track":
@@ -130,12 +134,14 @@ def _plan_of(
             points[item_id] = content
         else:
             stops.append(_poi(item_id, name, content))
-            waypoints.append((name, content, None))
+            waypoints.append((name, content, f"Stop {position + 2} - Included"))
     if end is None:
         stops.append(_poi("start", start[0], start[1]))
-        return _Plan(number, tuple(stops), points, ((f"{start[0]} (S/E)", start[1], None), *waypoints))
+        anchor = (f"{start[0]} (S/E)", start[1], f"Stops 1 and {last} - Included")
+        return _Plan(number, tuple(stops), points, (anchor, *waypoints))
     stops.append(_poi("end", end[0], end[1]))
-    return _Plan(number, tuple(stops), points, ((start[0], start[1], None), *waypoints, (end[0], end[1], None)))
+    ends = ((start[0], start[1], "Stop 1 - Included"), (end[0], end[1], f"Stop {last} - Included"))
+    return _Plan(number, tuple(stops), points, (ends[0], *waypoints, ends[1]))
 
 
 _plans = st.builds(
@@ -155,7 +161,7 @@ def test_any_plan_becomes_its_waypoints_and_its_legs_and_trails_in_itinerary_ord
         UNIVERSE,
         {
             "name": set_to(TRIP_NAME),
-            "description": set_to(None),
+            "description": set_to(NO_LIST),
             "waypoints": set_to(plan.waypoints),
             "tracks": set_to(plan.tracks()),
         },
@@ -193,8 +199,12 @@ def test_a_round_trip_reads_as_the_plan_marco_sees() -> None:
         UNIVERSE,
         {
             "name": set_to(TRIP_NAME),
+            "description": set_to(NO_LIST),
             "waypoints": set_to(
-                (("Casa Marco, Torino (S/E)", CASA, None), ("Briancon", BRIANCON, None)),
+                (
+                    ("Casa Marco, Torino (S/E)", CASA, "Stops 1 and 4 - Included"),
+                    ("Briancon", BRIANCON, "Stop 3 - Included"),
+                ),
             ),
             "tracks": set_to(
                 (
@@ -261,16 +271,16 @@ def test_a_zero_length_leg_still_appears_as_a_two_point_track() -> None:
 # bypass: the two itineraries too short to be a round trip; they have no content to vary.
 @pytest.mark.parametrize(
     ("stops", "waypoints"),
-    [((), ()), ((_poi("casa", "Casa", CASA, None),), (("Casa", CASA, None),))],
+    [((), ()), ((_poi("casa", "Casa", CASA, None),), (("Casa", CASA, "Stop 1 - Included"),))],
 )
 def test_an_itinerary_too_short_to_return_names_no_anchor_and_no_leg(
-    stops: tuple[PlanStop, ...], waypoints: tuple[tuple[str, Coordinate, None], ...]
+    stops: tuple[PlanStop, ...], waypoints: tuple[tuple[str, Coordinate, str], ...]
 ) -> None:
     assert_state_delta(
         _view(GpxDocument()),
         _view(GpxDocumentBuilder(TRIP, MADE_AT, stops, {}).build()),
         UNIVERSE,
-        {"name": set_to(TRIP_NAME), "waypoints": set_to(waypoints)},
+        {"name": set_to(TRIP_NAME), "description": set_to(NO_LIST), "waypoints": set_to(waypoints)},
         strict=True,
     )
 
@@ -455,4 +465,104 @@ def test_a_compromise_road_is_named_with_its_sentence_at_each_end() -> None:
         "The last part is a straight line.]",
         "Leg 2: Lago Nero -> Casa Marco, Torino [UNCONFIRMED - Lago Nero is 1.2 km from the nearest road. "
         "The first part is a straight line.]",
+    ]
+
+
+def _bend(leg: tuple[TrackPoint, ...], bends: int) -> tuple[Coordinate, ...]:
+    """A road of `bends` points between a leg's two ends, as a routing engine could answer it."""
+    first, last = leg[0].coordinate, leg[-1].coordinate
+    middle = tuple(Coordinate(first.latitude, (first.longitude + last.longitude) / 2 + i / 1000) for i in range(bends))
+    return (first, *middle, last)
+
+
+@given(plan=_plans, chosen=st.sets(st.integers(2, 8)), bends=st.integers(1, 4))
+def test_each_road_leg_is_the_shape_of_its_row_and_straight_without_one(
+    plan: _Plan, chosen: set[int], bends: int
+) -> None:
+    straight = plan.tracks()
+    rows = {number + 1: track for track in straight if track[2] == "road" for number in [track[1]]}
+    shapes = {row: _bend(rows[row][4], bends) for row in chosen if row in rows}
+
+    built = GpxDocumentBuilder(TRIP, MADE_AT, plan.stops, plan.trail_points, road_shapes=shapes).build()
+
+    expected = tuple(
+        (*track[:4], tuple(TrackPoint(point) for point in shapes[track[1] + 1]))
+        if track[2] == "road" and track[1] + 1 in shapes
+        else track
+        for track in straight
+    )
+    assert_state_delta(
+        {"tracks": ()},
+        {"tracks": _view(built)["tracks"]},
+        {"tracks"},
+        {"tracks": set_to(expected)},
+        strict=True,
+    )
+
+
+def test_identical_places_stay_two_identical_points_beside_a_shaped_road() -> None:
+    # bypass: one fixed geometry (D544 8): the road shapes answer nothing for a leg between identical places.
+    points = (TrackPoint(CASA), EXIT)
+    stops = (_poi("casa", "Casa", CASA, None), _trail("trail", "Trail", points), _poi("casa", "Casa", CASA))
+    road = (EXIT.coordinate, Coordinate(45.0, 7.3), CASA)
+
+    legs = [
+        (track.name, track.number, track.points)
+        for track in GpxDocumentBuilder(TRIP, MADE_AT, stops, {"trail": points}, road_shapes={3: road}).build().tracks
+        if track.kind == "road"
+    ]
+
+    assert legs == [
+        ("Leg 1: Casa -> Trail", 1, (TrackPoint(CASA), TrackPoint(CASA))),
+        ("Leg 2: Trail -> Casa", 2, tuple(TrackPoint(point) for point in road)),
+    ]
+
+
+def test_a_compromise_road_keeps_its_straight_links_and_the_file_counts_its_roads_to_check() -> None:
+    # bypass: the slice 06b compromise trip (D453, D462, D550): the road shape with its straight link, and the retrace.
+    points = (ENTRY, MIDDLE, EXIT)
+    home = _poi("home", "Casa Marco, Torino", CASA, None)
+    trail = replace(_trail("sommeiller", "Colle del Sommeiller", points), leg_link_to_m=600)
+    trail = replace(trail, leg_confidence="unconfirmed", leg_reason="off_road_link")
+    back = PlanStop(
+        "sommeiller", "Colle del Sommeiller", "retrace", None, entry=EXIT.coordinate, exit=ENTRY.coordinate,
+        confidence="unconfirmed", reason=_RETRACE_REASON,
+    )  # fmt: skip
+    home_again = replace(home, leg_km=1.0, leg_confidence="unconfirmed", leg_reason="off_road_link")
+    home_again = replace(home_again, leg_link_from_m=600)
+    linked = (ENTRY.coordinate, Coordinate(45.05, 7.05), Coordinate(45.06, 7.5), CASA)  # the link, then the road
+    report = PlanReport(considered=(ConsideredItem("home", "Casa Marco, Torino", "poi", "included", (1, 4)),))
+
+    document = GpxDocumentBuilder(
+        TRIP, MADE_AT, (home, trail, back, home_again), {"sommeiller": points}, road_shapes={4: linked}, report=report
+    ).build()
+
+    road_back = [track for track in document.tracks if track.kind == "road"][-1]
+    assert (road_back.name.split(" [")[0], road_back.number, road_back.points) == (
+        "Leg 2: Colle del Sommeiller -> Casa Marco, Torino",
+        3,
+        tuple(TrackPoint(point) for point in linked),
+    )
+    assert [track.kind for track in document.tracks] == ["road", "offroad", "retrace", "road"]
+    assert document.description == (
+        "What this plan considered (1):\nCasa Marco, Torino - Included - stops 1 and 4\nRoads to check on the ground: 3"
+    )
+
+
+@given(estimate=st.booleans(), stale=st.booleans())
+def test_an_out_of_date_plan_is_marked_last_in_its_name_and_first_in_its_description(
+    estimate: bool, stale: bool
+) -> None:
+    stops = (_poi("casa", "Casa", CASA, None), _poi("casa", "Casa", CASA))
+    report = PlanReport(considered=(ConsideredItem("casa", "Casa", "poi", "included", (1, 2)),))
+
+    document = GpxDocumentBuilder(TRIP, MADE_AT, stops, {}, estimate=estimate, stale=stale, report=report).build()
+
+    marks = (" (estimate)" if estimate else "") + (" (out of date)" if stale else "")
+    first = ["The trip changed since this plan."] if stale else []
+    assert document.name == f"{TRIP_NAME}{marks}"
+    assert (document.description or "").split("\n") == [
+        *first,
+        "What this plan considered (1):",
+        "Casa - Included - stops 1 and 2",
     ]

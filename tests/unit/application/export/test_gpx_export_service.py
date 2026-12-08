@@ -1,16 +1,19 @@
 """Export turns a stored run into a named file (US-02b, HC-1, ADR-009 Amendment 2, ADR-010 Amendment 1, D203).
 
 Driving port: `GpxExportService.export`. Driven ports: `PlanningUnitOfWork`, `CatalogUnitOfWork`, `FileStore`,
-`GpxWriter` (recording; the real writer is proven at its own test), `EventLog`. The document's rules are proven at
-tests/unit/domain/export/test_gpx_document_builder.py, the file name's at test_run_file_name.py.
+`GpxWriter` (recording; the real writer is proven at its own test), `EventLog`, and the road map behind the planning
+facade's `RunRoadShapes` (a double of the routing port's `route_shape`) with its identity. The document's rules are
+proven at tests/unit/domain/export/test_gpx_document_builder.py, the file name's at test_run_file_name.py.
 Observable universe: `plan_runs`, `commits`, `items`, `projects` as planning reads them, the `catalog` project, `files`
 as the store holds them, the `documents` handed to the writer and the `events` logged.
 Test Budget: 9 behaviors (each trail holds its stored points by the run's version; a track that cannot be proven
 refuses with the fixed message; the refusal logs its violation; a retrace is written after its track as its own leg
 of the stored points reversed, and one whose hash does not match refuses likewise; nothing changes, and an unknown
 run is not found; a Failed run is refused; the file and document are named from the trip and the plan's date and
-time in the planner's zone, never its number (D514); one `export.gpx` event per file) x 2 = 18; 13 used (a stored run
-without its time is an internal error, not an unknown run).
+time in the planner's zone, never its number (D514); one `export.gpx` event per file; slice 11: each road leg is the
+road the engine gave; every row of the D533 table refuses with its status, code and sentence, logs
+`export.gpx.refused` and changes nothing; an estimate is never refused for its road map; an out-of-date plan is marked
+and logged so) x 2 = 26; 17 used (a stored run without its time is an internal error, not an unknown run).
 """
 
 from __future__ import annotations
@@ -34,9 +37,12 @@ from overland_planner.adapters.http.errors import install_error_handlers
 from overland_planner.adapters.http.export_routes import export_routes
 from overland_planner.application.catalog.facade import ProjectService, canonical_points_file
 from overland_planner.application.export.facade import GpxExportService, TrackDataInconsistentError
-from overland_planner.application.planning.facade import PlanRunNotFoundError, PlanRunQueries
+from overland_planner.application.planning.facade import PlanRunNotFoundError, PlanRunQueries, RunRoadShapes
 from overland_planner.application.ports.plan_run_repository import NewPlanRun
 from overland_planner.application.ports.probe import ProbeResult
+from overland_planner.application.ports.project_snapshot_reader import ProjectStamp
+from overland_planner.application.ports.routing_provider import ProviderUnreachable
+from overland_planner.application.routing.facade import RoadMapKey, ShapeStore
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.item import TrackItem
 from overland_planner.domain.catalog.poi import PoiItem
@@ -46,6 +52,8 @@ from overland_planner.domain.export.gpx_document import GpxDocument
 from overland_planner.domain.export.run_file_name import run_file_name
 from overland_planner.domain.planning.plan_run import PlanStop
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
+from overland_planner.domain.routing.compromise import Access
+from overland_planner.domain.routing.road_shape import RoadShape
 from tests.common.catalog_fakes import InMemoryCatalog, InMemoryFileStore, RecordingEventLog
 from tests.common.fakes import FakeClock
 from tests.common.predicates import gained
@@ -58,10 +66,39 @@ RUN = "run-1"
 REFUSAL = "Track data for this run is inconsistent - recalculate"
 VIOLATION = ("invariant.violation", RUN, "HC-5")
 EXPORTED = ("export.gpx", RUN, None)
-EXPORT_FIELDS = {"plan_run_id", "project_id", "items_included", "bytes", "stale"}
+REFUSED = ("export.gpx.refused", RUN, None)
+EXPORT_FIELDS = {"plan_run_id", "project_id", "stint", "stale", "items_included", "legs", "bytes", "served_ms"}
+ENGINE: RoadMapKey = ("valhalla:2026-11-01", "4x4.v1")
 VIOLATION_FIELDS = {"plan_run_id", "check", "detail"}
 BIG_TRACK_POINTS = 23_295
 RETRACE_REASON = "retraces the trail backwards; check it is drivable in reverse"
+
+
+class _Engine:
+    """The routing engine's road map: a bent road through each leg's middle. From the `fail_from`-th leg asked on it
+    is unreachable; `no_road` finds no road at all. Records the legs asked."""
+
+    def __init__(self, *, fail_from: int | None = None, no_road: bool = False) -> None:
+        self.fail_from = fail_from
+        self.no_road = no_road
+        self.asked: list[tuple[Coordinate, Coordinate]] = []
+
+    def route_shape(self, origin: Coordinate, destination: Coordinate, *, access: Access = "legal") -> RoadShape:
+        self.asked.append((origin, destination))
+        if self.fail_from is not None and len(self.asked) >= self.fail_from:
+            raise ProviderUnreachable("the engine is down")
+        if self.no_road:
+            return RoadShape.straight_line(origin, destination, available=False)
+        return RoadShape((origin, bent(origin, destination), destination), available=True)
+
+    def probe(self) -> ProbeResult:
+        return ProbeResult(outcome="ok")
+
+
+def bent(origin: Coordinate, destination: Coordinate) -> Coordinate:
+    return Coordinate(
+        (origin.latitude + destination.latitude) / 2 + 0.0001, (origin.longitude + destination.longitude) / 2
+    )
 
 
 class _RecordingGpxWriter:
@@ -148,6 +185,10 @@ class _Harness:
     project_name: str = "Alpi"
     number: int = 1
     created_at: datetime = datetime(2026, 1, 1, tzinfo=UTC)
+    road_map: RoadMapKey = ("mock", "mock.v1")  # the offline road map: an estimate, its legs straight (D268)
+    serving: Callable[[], RoadMapKey] = lambda: ENGINE
+    engine: _Engine = field(default_factory=_Engine)
+    trip_revision: int = 1  # the run's own: a plan of the trip as it is
     planning: InMemoryPlanning = field(default_factory=InMemoryPlanning)
     catalog: InMemoryCatalog = field(default_factory=InMemoryCatalog)
     files: InMemoryFileStore = field(default_factory=InMemoryFileStore)
@@ -157,7 +198,9 @@ class _Harness:
     def __post_init__(self) -> None:
         start = PoiItem(id="start", project_id=PROJECT, name="Casa Marco", location=Coordinate(45.0, 7.0))
         self.planning.add_project(
-            PROJECT, ProjectSnapshot(start.id, start.id, (start, *(track.item() for track in self.tracks)))
+            PROJECT,
+            ProjectSnapshot(start.id, start.id, (start, *(track.item() for track in self.tracks))),
+            ProjectStamp(revision=self.trip_revision, objective="distance"),
         )
         anchor = PlanStop.of(start, None)
         self.planning.runs.append(
@@ -169,7 +212,8 @@ class _Harness:
                 failure_reason=None,
                 created_at=self.created_at,
                 revision=1,
-                provider_id="mock",
+                provider_id=self.road_map[0],
+                profile=self.road_map[1],
                 objective="distance",
                 inputs={},
                 stops=(anchor, *(row for track in self.tracks for row in _rows_of(track)), replace(anchor, leg_km=1.0)),
@@ -187,6 +231,8 @@ class _Harness:
             self.files,
             self.writer,
             self.log,
+            RunRoadShapes(ShapeStore(self.engine), self.serving),
+            FakeClock(),
         )
 
     def view(self) -> dict[str, Any]:
@@ -355,7 +401,7 @@ def test_a_retrace_that_does_not_match_its_recorded_hash_refuses_the_file(
         harness.service.export(RUN)
 
     assert str(refusal.value) == REFUSAL
-    assert_state_delta(before, harness.view(), UNIVERSE, {"events": gained(VIOLATION)}, strict=True)
+    assert_state_delta(before, harness.view(), UNIVERSE, {"events": gained(VIOLATION, REFUSED)}, strict=True)
     assert f"retrace of track {target.item_id}" in str(harness.violations()[0]["detail"])
 
 
@@ -391,7 +437,7 @@ def test_inconsistent_file_refuses_with_the_verbatim_message(
         harness.service.export(RUN)
 
     assert str(refusal.value) == REFUSAL
-    assert_state_delta(before, harness.view(), UNIVERSE, {"events": gained(VIOLATION)}, strict=True)
+    assert_state_delta(before, harness.view(), UNIVERSE, {"events": gained(VIOLATION, REFUSED)}, strict=True)
 
 
 @pytest.mark.heavy_property  # >= 3 s at profile ci (D221 pattern, 2026-11-10): slow-properties job
@@ -446,7 +492,7 @@ def test_a_track_that_cannot_be_read_by_the_run_refuses_the_same_way(broken_by: 
         harness.service.export(RUN)
 
     assert str(refusal.value) == REFUSAL
-    assert_state_delta(before, harness.view(), UNIVERSE, {"events": gained(VIOLATION)}, strict=True)
+    assert_state_delta(before, harness.view(), UNIVERSE, {"events": gained(VIOLATION, REFUSED)}, strict=True)
     assert detail in str(harness.violations()[0]["detail"])
 
 
@@ -460,7 +506,9 @@ def test_export_changes_nothing_and_unknown_run_is_not_found(tracks: tuple[_Stor
     with pytest.raises(PlanRunNotFoundError):
         harness.service.export(unknown)
 
-    assert_state_delta(before, harness.view(), UNIVERSE, {}, strict=True)
+    refused = ("export.gpx.refused", unknown, None)
+    assert_state_delta(before, harness.view(), UNIVERSE, {"events": gained(refused)}, strict=True)
+    before = harness.view()
 
     harness.service.export(RUN)
 
@@ -484,7 +532,7 @@ def test_failed_run_export_is_refused_with_422_and_its_message(tracks: tuple[_St
 
     assert answer.status_code == 422, "a Failed run is not exported"
     assert answer.json() == {"code": "validation_error", "message": "This plan run failed"}
-    assert_state_delta(before, harness.view(), UNIVERSE, {}, strict=True)
+    assert_state_delta(before, harness.view(), UNIVERSE, {"events": gained(REFUSED)}, strict=True)
 
 
 def test_a_stored_run_without_its_time_answers_an_internal_error_not_not_found() -> None:
@@ -543,9 +591,12 @@ def test_each_export_logs_one_event_with_the_kpi_fields(tracks: tuple[_StoredTra
     assert fields == {
         "plan_run_id": RUN,
         "project_id": PROJECT,
-        "items_included": len(tracks) + 1,  # the anchor, once, and every trail
-        "bytes": len(answer.content),
+        "stint": None,  # the whole trip
         "stale": False,
+        "items_included": len(tracks) + 1,  # the anchor, once, and every trail
+        "legs": len([track for track in harness.writer.documents[-1].tracks if track.kind == "road"]),
+        "bytes": len(answer.content),
+        "served_ms": 0,  # the fake clock stands still
     }
 
 
@@ -589,3 +640,97 @@ def test_the_plan_is_named_by_its_own_instant_in_the_planner_zone_across_a_dayli
 
     assert answer.file_name == f"alpi-occidentali {file_when} estimate.gpx"
     assert harness.writer.documents[-1].name == f"Alpi Occidentali, plan of {track_when} (estimate)"
+
+
+def _four_trails() -> tuple[_StoredTrack, ...]:
+    """Four trails apart from each other and from the Start: five road legs, Start to End."""
+    return tuple(
+        _StoredTrack(
+            f"trail-{i}", f"Trail {i}", 1, (TrackPoint.at(45.1 + i / 10, 7.1), TrackPoint.at(45.15 + i / 10, 7.2))
+        )
+        for i in range(4)
+    )
+
+
+def _road_legs(document: GpxDocument) -> list[tuple[TrackPoint, ...]]:
+    return [track.points for track in document.tracks if track.kind == "road"]
+
+
+def _gone(_: Any) -> RoadMapKey:
+    raise ProviderUnreachable("the engine cannot say which road map it serves")
+
+
+def test_each_road_leg_of_a_plan_on_the_routing_engine_is_the_road_the_engine_gave() -> None:
+    # bypass: one fixed trip of five legs; the shapes' own rules are RunRoadShapes' tests (20-01).
+    harness = _Harness(_four_trails(), road_map=ENGINE)
+    before = harness.view()
+
+    answer = harness.service.export(RUN)
+
+    legs = _road_legs(harness.writer.documents[-1])
+    assert [(leg[0].coordinate, leg[-1].coordinate) for leg in legs] == sorted(
+        harness.engine.asked, key=lambda a: a[0].latitude
+    )
+    assert all(leg[1].coordinate == bent(leg[0].coordinate, leg[-1].coordinate) and len(leg) == 3 for leg in legs)
+    assert len(legs) == 5 and not answer.file_name.endswith("estimate.gpx")
+    assert_state_delta(
+        before, harness.view(), UNIVERSE, {"documents": _one_more_document, "events": gained(EXPORTED)}, strict=True
+    )
+
+
+ROAD_MAP_CHANGED = "The road map changed since this plan. Plan the route again to export it."
+SHAPES_UNAVAILABLE = (
+    "Road shapes could not be fetched from the routing engine - export not possible right now. Try again later."
+)
+
+
+# bypass: the rows of the D533 table where the road map answers; each is one fixed state of the engine.
+@pytest.mark.parametrize(
+    ("engine", "serving", "status", "code", "message"),
+    [
+        (_Engine(fail_from=3), lambda: ENGINE, 503, "road_shapes_unavailable", SHAPES_UNAVAILABLE),
+        (_Engine(), lambda: _gone(None), 503, "road_shapes_unavailable", SHAPES_UNAVAILABLE),
+        (_Engine(), lambda: ("valhalla:2026-12-01", "4x4.v1"), 409, "road_map_changed", ROAD_MAP_CHANGED),
+        (_Engine(no_road=True), lambda: ENGINE, 409, "road_map_changed", ROAD_MAP_CHANGED),
+    ],
+    ids=["engine down on the 3rd leg", "identity unreadable", "road map rebuilt", "no road found"],
+)
+def test_a_plan_whose_roads_cannot_be_drawn_is_refused_with_its_code_and_changes_nothing(
+    engine: _Engine, serving: Callable[[], RoadMapKey], status: int, code: str, message: str
+) -> None:
+    harness = _Harness(_four_trails(), road_map=ENGINE, serving=serving, engine=engine)
+    app = FastAPI()
+    install_error_handlers(app, harness.log)
+    app.include_router(export_routes(harness.service))
+    before = harness.view()
+
+    answer = TestClient(app).get(f"/api/plan-runs/{RUN}/export.gpx")
+
+    assert (answer.status_code, answer.json()) == (status, {"code": code, "message": message})
+    assert harness.log.fields_of("export.gpx.refused") == [{"plan_run_id": RUN, "stint": None, "reason": code}]
+    assert_state_delta(before, harness.view(), UNIVERSE, {"events": gained(REFUSED)}, strict=True)
+
+
+def test_an_estimate_is_exported_with_straight_legs_whatever_road_map_serves_now() -> None:
+    # bypass: one fixed trip; the offline road map's legs are straight by definition (ADR-007 Decision 3).
+    harness = _Harness(_four_trails(), serving=lambda: ("valhalla:2026-12-01", "4x4.v1"))
+
+    answer = harness.service.export(RUN)
+
+    assert [len(leg) for leg in _road_legs(harness.writer.documents[-1])] == [2] * 5
+    assert harness.engine.asked == [] and answer.file_name.endswith(" estimate.gpx")
+
+
+@pytest.mark.parametrize("road_map", [ENGINE, ("mock", "mock.v1")], ids=["routing engine", "estimate"])
+def test_a_plan_the_trip_moved_past_is_marked_out_of_date_inside_the_file_and_in_its_log_line(
+    road_map: RoadMapKey,
+) -> None:
+    # bypass: the out-of-date rule is PlanRunQueries.for_export's property; here one moved trip per road map.
+    harness = _Harness(_four_trails(), road_map=road_map, trip_revision=2)
+
+    answer = harness.service.export(RUN)
+
+    document = harness.writer.documents[-1]
+    assert (document.name or "").endswith(" (out of date)") and "out of date" not in answer.file_name
+    assert (document.description or "").startswith("The trip changed since this plan.\n")
+    assert harness.log.fields_of("export.gpx")[0]["stale"] is True

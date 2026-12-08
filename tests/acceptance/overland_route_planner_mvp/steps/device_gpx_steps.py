@@ -106,7 +106,7 @@ from tests.acceptance.overland_route_planner_mvp.steps.plan_steps import (
     press_calculate,
 )
 from tests.acceptance.overland_route_planner_mvp.steps.planner import InProcessPlanner
-from tests.acceptance.overland_route_planner_mvp.steps.routing_steps import SyntheticValhalla
+from tests.acceptance.overland_route_planner_mvp.steps.routing_steps import SyntheticValhalla, encode_polyline6
 from tests.acceptance.overland_route_planner_mvp.steps.stints_steps import (
     MONCENISIO,
     OWN_TRAIL_MIN,
@@ -147,22 +147,6 @@ Point = tuple[float, float]
 
 
 # ============================================================================================ the routing engine
-def encode_polyline6(points: list[Point]) -> str:
-    """The engine's road shape as Valhalla writes it (Google's polyline, six decimals, latitude first)."""
-    out: list[str] = []
-    last_lat = last_lon = 0
-    for lat, lon in points:
-        whole_lat, whole_lon = round(lat * 1e6), round(lon * 1e6)
-        for step in (whole_lat - last_lat, whole_lon - last_lon):
-            value = ~(step << 1) if step < 0 else step << 1
-            while value >= 0x20:
-                out.append(chr((0x20 | (value & 0x1F)) + 63))
-                value >>= 5
-            out.append(chr(value + 63))
-        last_lat, last_lon = whole_lat, whole_lon
-    return "".join(out)
-
-
 def bent_road(origin: Point, destination: Point) -> list[Point]:
     """A road that is not the straight line: five points, bowed north by up to `BEND_DEGREES` in the middle."""
     points = []

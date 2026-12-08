@@ -9,7 +9,8 @@ source, the stored column for a run stored before 06-10; a project's Calculate n
 items; slice 10: a ready run's changes compare it with the trip's ready run before, failed runs skipped, null for a
 failed run, the first ready run or null totals on either side; the roads to check are not compared when either run was
 stored before 06b; the history answers each run stale, its roads to check and its lines, with no run read one by
-one) x 2 = 12; 7 used, none changes anything.
+one; slice 11: a run read for its export says whether it is out of date, an unknown run none) x 2 = 14; 8 used, none
+changes anything.
 Every stale example holds both a current and a stale run, so both outcomes are checked each time (D212).
 Mutant judged equivalent (07-12, slice 01b precedent): `None if source_id is None else get(source_id)` -> always
 `get(source_id)` in `PlanRunQueries.get`: the repository answers `None` for a null id, as for any id it does not hold
@@ -82,6 +83,23 @@ def test_a_run_is_stale_exactly_when_the_project_revision_moved_past_it(history:
     assert [(run.number, run.stale) for run in listed] == [
         (number, revision != history.current) for number, revision in enumerate(history.run_revisions, start=1)
     ]
+    assert_state_delta(before, _view(planning), UNIVERSE, {}, strict=True)
+
+
+@given(history=histories(), unknown=st.text(max_size=8).filter(lambda run_id: "seeded" not in run_id))
+def test_a_run_read_for_its_export_is_out_of_date_exactly_when_the_trip_moved_past_it(
+    history: History, unknown: str
+) -> None:
+    planning = _planning(history)
+    queries = PlanRunQueries(planning.unit_of_work)
+    before = _view(planning)
+
+    exported = [queries.for_export(f"{PROJECT}-seeded-{number}") for number in range(1, len(history.run_revisions) + 1)]
+
+    assert [(run.detail.number, run.stale) for run in exported if run is not None] == [
+        (number, revision != history.current) for number, revision in enumerate(history.run_revisions, start=1)
+    ]
+    assert queries.for_export(unknown) is None
     assert_state_delta(before, _view(planning), UNIVERSE, {}, strict=True)
 
 

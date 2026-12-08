@@ -14,7 +14,8 @@ merged"), `merge_repeated_segment` ("These include the same part of the file twi
 `validation_error` (more than 50 trails). A refused save of stints answers its own status and code with its sentence
 (D426, D427): 422 `run_has_no_route`, 409 `stints_not_latest` or `stints_changed`, or 422 `validation_error` with the
 rule's sentence. A forget of the known roads while a
-plan job is active answers 409 `plan_job_active` (D352).
+plan job is active answers 409 `plan_job_active` (D352). A refused GPX file answers 503 `road_shapes_unavailable` when
+the routing engine cannot give its road shapes, or 409 `road_map_changed` when the plan must be made again (D533, D543).
 Paths outside /api (/healthz, the web page) keep their bodies.
 """
 
@@ -35,7 +36,12 @@ from overland_planner.application.catalog.facade import (
     TrackFilesRefusedError,
     WarningNotFoundError,
 )
-from overland_planner.application.export.facade import FailedRunExportError, TrackDataInconsistentError
+from overland_planner.application.export.facade import (
+    FailedRunExportError,
+    RoadMapChangedError,
+    RoadShapesUnavailableError,
+    TrackDataInconsistentError,
+)
 from overland_planner.application.planning.facade import PlanRefusedError, PlanRunNotFoundError, StintsRefusedError
 from overland_planner.application.ports.event_log import EventLog
 from overland_planner.application.routing.facade import PlanJobActiveError
@@ -65,6 +71,7 @@ _NO_SUCH_OPERATION = 405  # no such operation on this path: the same answer as a
 _TOO_LARGE = 413
 _INVALID = 422
 _INTERNAL = 500
+_UNAVAILABLE = 503
 _INTERNAL_MESSAGE = "Something went wrong on the planner - nothing was changed"
 
 # Refusals answered with their own message as the reason.
@@ -88,6 +95,8 @@ _REFUSED_WITH_CODE: dict[type[Exception], tuple[int, str]] = {
     AnchorAlwaysIncludedError: (_INVALID, "anchor_always_included"),
     FieldNotForItemTypeError: (_INVALID, "field_not_for_item_type"),
     PlanJobActiveError: (_CONFLICT, "plan_job_active"),
+    RoadMapChangedError: (_CONFLICT, "road_map_changed"),
+    RoadShapesUnavailableError: (_UNAVAILABLE, "road_shapes_unavailable"),
 }
 # Unknown ids: a fixed message that never echoes the id.
 _NOT_FOUND_MESSAGES: dict[type[Exception], str] = {

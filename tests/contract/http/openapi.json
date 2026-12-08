@@ -4010,7 +4010,7 @@
     },
     "/api/plan-runs/{plan_run_id}/export.gpx": {
       "get": {
-        "description": "Changes nothing. 404 `not_found` for an unknown run; 422 `validation_error` for a Failed run or when a\ntrack's stored points are not the ones the run recorded. A sync handler, so a big track never holds up the\nevent loop. The file name is safe to quote: `run_file_name` answers only `[a-z0-9-]`, a run number and `.gpx`.",
+        "description": "Changes nothing. 404 `not_found` for an unknown run; 422 `validation_error` for a Failed run or when a\ntrack's stored points are not the ones the run recorded; 503 `road_shapes_unavailable` when the routing engine\ncannot give the road shapes; 409 `road_map_changed` when the route must be planned again (D533). A sync\nhandler, so a big track never holds up the event loop. The file name is safe to quote: `run_file_name`\nanswers only `[a-z0-9-]`, spaces, the plan's date and time and `.gpx` (D514, D530).",
         "operationId": "export_gpx_api_plan_runs__plan_run_id__export_gpx_get",
         "parameters": [
           {

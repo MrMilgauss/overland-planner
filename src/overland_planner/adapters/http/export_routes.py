@@ -20,8 +20,10 @@ def export_routes(exports: GpxExportService) -> APIRouter:
     )
     def export_gpx(plan_run_id: str) -> Response:
         """Changes nothing. 404 `not_found` for an unknown run; 422 `validation_error` for a Failed run or when a
-        track's stored points are not the ones the run recorded. A sync handler, so a big track never holds up the
-        event loop. The file name is safe to quote: `run_file_name` answers only `[a-z0-9-]`, a run number and `.gpx`.
+        track's stored points are not the ones the run recorded; 503 `road_shapes_unavailable` when the routing engine
+        cannot give the road shapes; 409 `road_map_changed` when the route must be planned again (D533). A sync
+        handler, so a big track never holds up the event loop. The file name is safe to quote: `run_file_name`
+        answers only `[a-z0-9-]`, spaces, the plan's date and time and `.gpx` (D514, D530).
         """
         file = exports.export(plan_run_id)
         return Response(

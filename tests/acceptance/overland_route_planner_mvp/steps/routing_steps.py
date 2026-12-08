@@ -72,6 +72,22 @@ E2E_LIMIT_S = 180
 OBJECTIVES = {"minimise road distance": "distance", "minimise road time": "time"}
 
 
+def encode_polyline6(points: list[tuple[float, float]]) -> str:
+    """The engine's road shape as Valhalla writes it (Google's polyline, six decimals, latitude first)."""
+    out: list[str] = []
+    last_lat = last_lon = 0
+    for lat, lon in points:
+        whole_lat, whole_lon = round(lat * 1e6), round(lon * 1e6)
+        for step in (whole_lat - last_lat, whole_lon - last_lon):
+            value = ~(step << 1) if step < 0 else step << 1
+            while value >= 0x20:
+                out.append(chr((0x20 | (value & 0x1F)) + 63))
+                value >>= 5
+            out.append(chr(value + 63))
+        last_lat, last_lon = whole_lat, whole_lon
+    return "".join(out)
+
+
 class SyntheticValhalla:
     """The routing engine's HTTP answers behind the planner's transport seam (synthetic: not recorded from a real
     engine). `/status` is the recorded 3.9.1 status; every matrix cell is the straight line x 1.3 at 50 km/h, from the
@@ -95,6 +111,9 @@ class SyntheticValhalla:
         body = json.loads(request.content)
         if request.url.path == "/locate":  # every place lies on a road where it is (the probe's look-up, D455)
             return httpx.Response(200, json=[self._on_the_road(place) for place in body["locations"]])
+        if request.url.path == "/route":  # the road shape the map and the GPX export ask for (D532): straight here
+            ends = [(float(place["lat"]), float(place["lon"])) for place in body["locations"]]
+            return httpx.Response(200, json={"trip": {"legs": [{"shape": encode_polyline6(ends)}], "summary": {}}})
         return httpx.Response(200, json={"sources_to_targets": self._rows(body["sources"], body["targets"])})
 
     @staticmethod
