@@ -2,7 +2,7 @@
   "roadmap": {
     "project_id": "overland-route-planner-mvp",
     "created_at": "2026-11-02T19:53:04Z",
-    "total_steps": 188
+    "total_steps": 195
   },
   "phases": [
     {
@@ -6463,6 +6463,262 @@
           "agent": "nw-software-crafter"
         }
       ]
+    },
+    {
+      "id": "20",
+      "name": "Slice 11: device-ready GPX with real roads, one file per stint, and deleting a trip",
+      "status": "DRAFT 2026-12-08 (roadmap author; orchestrator approval pending)",
+      "description": "US-18a, US-18b (J-04), FR-10.4 (per-stint GPX, D422), US-34 'Delete a trip I no longer need' (J-01), FR-9.1, FR-9.3, FR-6.3, FR-5.8, HC-1, HC-3, HC-5; DISCUSS D524-D531 (D528 the owner's approved sketch binds; D530 leftovers folded in), DESIGN D532-D543 with Revision 1 (D543 owner answers, D544; step plan 20-01 to 20-07 kept one to one; ADR-007 Amendment 4, ADR-010 Amendment 3, ADR-018 Amendment 4 already written), DISTILL D545-D554 (PINs in 'Wave: DISTILL / [REF] Slice 11 scenarios (2026-12-08)'). No migration, no new table, no new external dependency: every child table of a trip already cascades from `projects`. New: `RunRoadShapes` (extracted from `RunGeometryService`, map lenient, export strict), `domain/export/export_texts.py`, `Stints.span`, `PlanRunQueries.for_export`, `GET /api/plan-runs/{id}/stints/{k}/export.gpx`, `GET /api/plan-runs/{id}/exports`, `DELETE /api/projects/{id}`, `TripDeletionService`, `FileStore.remove_track_files`, web `downloadGpx`, `ExportDialog`, `DeleteTripDialog`; road shapes never persisted (closes D350); originals never removed by a delete (D544 2). Checks: pytest-bdd test_slice_11.py (29 scenarios bound at the planner, 32 tests, HTTP API in-process through the app factory; road shapes from `ShapedValhalla` behind `httpx.MockTransport`, D546; W11 damaged points, W12 folders read after a delete; 4 guards green today, D553, D554) plus the `@manual` GPX Viewer 2 scenario (bound, always skipped); Playwright tests/e2e/device-gpx.spec.ts (13 @ui, test.fixme) on chromium and webkit-iphone14 in CI; the stint totals as the skipped Vitest example of web/src/lib/stintLayout.test.ts (20-04 removes `.skip`); K1 stays `@pending` and unbound (D529). No `@property` scenario (D551): `Stints.span` and the stint totals are properties at unit level (20-03, 20-04). OUT: Google Maps / Apple Maps hand-off and trail-app research (D525), K1 first-export timing (D529), persisting road shapes (D532), a zip of stint files (D524), deleting single runs, a trash bin or undo (D526), the orphan sweep and removal of originals (D544 2). Guard at every step: tests/golden and tests/perf/test_golden_model_pin.py green and untouched; stored runs never written (export only reads; a delete removes a whole trip, never one run); known roads (`leg_cache`) never removed; any golden change STOPS the step (never blessed). RED: already made at DISTILL on the Mac, pytest only (red-classification.md 'Slice 11' and its D554 review revision: 33 collected, 28 failed AssertionError, 4 guards passed, 1 skipped, 0 errors); Playwright RED and GREEN are confirmed in CI only. Mac disk: about 0.6 GB free; no browsers locally except chromium with `--workers=1 --trace=off`; never webkit locally, no e2e-local on the Mac. ESTIMATE: 24 h over 7 steps against DESIGN's about 2.65 days (21 h). Risks: cold export time on the Pi (at most 20 s for a 40-stop trip, at most 3 s warm; measured at the gate from `served_ms`); file size with full-detail shapes (`bytes` logged); WebKit blob download on a real iPhone proven only by the optional D527 check; older plans refused with 409 after an in-app road-map change (D543); the `total_s` to `total_min` rename touches Itinerary, StintsDialog and StopRow and the D544 4 `href` checks of RouteCard.test.ts and PlanPanel.test.ts are rewritten on purpose in 20-04; CI job 2 (40 min, D340, D374) gains 32 tests. Scenario coverage (45 of 45 mapped, each to exactly one owning step, none orphaned): 13 in 20-02 (bound), 11 in 20-03 (bound; 2 outlines with 3 and 2 examples), 9 in 20-04 (8 @ui Playwright, 1 @ui Vitest), 5 in 20-05 (bound), 5 in 20-06 (@ui), 2 in 20-07 (the @manual GPX Viewer 2 check, optional at the gate, and K1 kept @pending for the backlog); 20-01 owns no scenario of its own (its reasons are proven through 20-02's refusal scenarios).",
+      "steps": [
+        {
+          "id": "20-01",
+          "name": "Road shapes extracted: RunRoadShapes with a reason per missing shape",
+          "deps": [
+            "19-07"
+          ],
+          "estimated_hours": 2.5,
+          "description": "D532, D544 1 and 8. Extract the road-shape part of `RunGeometryService` (`_legs_of`, `_routes`, `_compromise_route`, `_same_road_map`, `_road_shapes`, application/planning/run_geometry.py:178-231, 286-294) into application/planning/run_road_shapes.py: `RunRoadShapes(shapes: ShapeStore, road_map_identity)`, exported through the planning facade. `of(run, legs)` answers per road leg its row, its points, and `missing` = none, `engine_failed` (an engine error, and an identity read that raises, D544 1), `not_found` (the engine found no road, or a compromise place cannot be located again) or `road_map_changed` (identity read and different from the run's `(provider_id, profile)`). Same rules as the map today: at most 2 calls at a time through the process-wide `ShapeStore` (memory only, D350 closed: never persisted), compromise legs located again with their straight links kept straight (D462), the first `engine_failed` cancels the rest, legs between identical places dropped (no call; the builder makes them later, D544 8). `RunGeometryService` uses it and keeps its behaviour exactly: every miss drawn straight and `unavailable`, answer still 200.",
+          "criteria": [
+            "The RED run of the phase is already made: DISTILL ran `--run-pending=slice-11` on the Mac (pytest only, before the Mac fell to about 0.6 GB free) and recorded it in distill/red-classification.md under 'Slice 11' and its 'review revision (D554)': 33 collected, 28 failed with an AssertionError naming the missing piece and its DESIGN step, 4 guards passed (D553, D554), 1 skipped (@manual), 0 errors. This step does not repeat it; it checks the record is there before starting. The Playwright RED of the 13 @ui tests is seen in CI when each owning step removes its test.fixme (20-04, 20-06).",
+            "tests/unit/application/planning/test_run_geometry.py passes unchanged (not in the diff): this proves the extraction.",
+            "Unit tests of `RunRoadShapes`: every road leg answered in one pass at most 2 at a time; a shape already held asks no engine; a compromise leg keeps its straight links; legs between identical places answered nothing and no call; `engine_failed` on the 3rd of 5 legs cancels the rest and nothing is cached that was not answered; identity unreadable gives `engine_failed`, not `road_map_changed` (D544 1, the named test 'identity unreadable -> 503, not 409'); identity read and different gives `road_map_changed`; the engine finding no road gives `not_found`.",
+            "The import-linter contracts in pyproject.toml hold; nothing outside application/planning (and its tests) changes in this step.",
+            "Unit tests before production code: each rule of this step has its pytest case written and seen RED first (RED evidence in the commit body).",
+            "Guard: `uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass and nothing under tests/golden nor the pin file is in the diff; if any fails or a golden changes, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` (CI job 10; D221) and listed in HEAVY_JOB_2 when it sits in job 2's modules, with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/unit/application/planning/test_run_road_shapes.py",
+          "scenario_name": "NOT_APPLICABLE: application unit tests of the extracted road shapes (D532, D544 1); owns no acceptance scenario (its reasons turn into 503 and 409 in 20-02)",
+          "files_to_modify": [
+            "src/overland_planner/application/planning/run_road_shapes.py",
+            "src/overland_planner/application/planning/run_geometry.py",
+            "src/overland_planner/application/planning/__init__.py",
+            "tests/unit/application/planning/test_run_road_shapes.py"
+          ],
+          "implementation_notes": "Slice 11; D350, D462, D532, D544. Read first: feature-delta.md sections 'Wave: DESIGN / [REF] Slice 11 device GPX, stint files and deleting a trip (2026-12-08)' with its Revision 1 (its step plan 20-01 to 20-07 is this phase) and 'Wave: DISTILL / [REF] Slice 11 scenarios (2026-12-08)' (its PINs hold; DELIVER may change one with its code in the same commit and says so), decisions D524-D554; ADR-007 Amendment 4; tests/acceptance/overland_route_planner_mvp/slice-11-device-ready-gpx.feature, test_slice_11.py, steps/device_gpx_steps.py; distill/red-classification.md. Activate the scenarios without the pending flag only at 20-07; until then run with `--run-pending=slice-11`. One definition of 'the road the map shows': no second shape path for the export. The offline road map's `route_shape` stays the straight line, available, and its faults never touch it (mock_routing_provider.py:422-424). Disk on the Mac is tight: targeted runs only. Synthetic fixtures only (D380). File paths of tests are suggestions.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "20-02",
+          "name": "Whole-trip file: real road shapes, report, stop lines, out of date, strict refusals",
+          "deps": [
+            "20-01"
+          ],
+          "estimated_hours": 4.5,
+          "description": "D530, D532, D533, D534, D542, D543, D544 1, 8 and 9. Pure domain/export/export_texts.py: names ('<trip>, plan of 7 Dec 2026 14:32' then ' (estimate)' then ' (out of date)'; the file name gets no out-of-date mark), the `<metadata><desc>` report ('The trip changed since this plan.' first when out of date; 'What this plan considered (N):' with one line per item of `report.considered` in stored order, '<name> - Included - stop 4' or '- stops 1 and 11', '<name> - Excluded'; 'Roads to check on the ground: N' when N > 0 by `checks_of`, D497; before slice 04: 'This plan stored no list of what it considered.'; no objective, provider, profile or totals), waypoint desc 'Stop 4 - Included' and 'Stops 1 and 11 - Included' for a round-trip anchor (1-based rows, retraces counted). domain/export/gpx_document_builder.py stays pure and grows `road_shapes` by row, `stale` and the report; identical places stay two identical points; '(S/E)', leg names, retrace track, UNCONFIRMED marks, `<number>` and `<type>` kept as built. `PlanRunQueries.for_export(plan_run_id) -> ExportedRun(detail, stale) | None` in one unit of work via `uow.plan_runs.list(project_id)` (port unchanged; never stored). `GpxExportService` strict with the D533 table: 404 'Plan run not found'; 422 'This plan run failed' and 'Track data for this run is inconsistent - recalculate' (unchanged); 503 `road_shapes_unavailable` for `engine_failed` (identity unreadable included); 409 `road_map_changed` with the D543 sentence for `road_map_changed` and `not_found`; an estimate whose offline road map no longer serves is exported with straight legs and never refused for its road map. The two new codes in adapters/http/errors.py; `export.gpx` log line (stale real now, `stint` null, `bytes`, `served_ms`) and `export.gpx.refused` (`plan_run_id`, `stint`, `reason`); a trail mismatch keeps its `invariant.violation`. Docstrings of adapters/http/export_routes.py (still 'a run number', line 24) and of the service fixed to the file named by the plan's date and time (D530, D514).",
+          "criteria": [
+            "Turns green with `--run-pending=slice-11`: 'The whole-trip file is standard GPX and its roads follow the road' (XSD and the `ShapedValhalla` bent road point for point), 'The file says what the plan considered', 'Each place in the file says where it is in the route', 'A plan made before the trip changed is labelled out of date in the file', 'Roads to check and trails driven back are marked in the file' (06b compromise trip, D550), 'An earlier plan keeps the direction it was planned with after the trail is reversed', 'No file while the road shapes cannot be fetched' (503), 'A routing engine that cannot say which road map it serves means try again later, not plan again' (503, not 409, D544 1), 'A plan made on an earlier road map is refused until the route is planned again' (409, D543), 'A road the routing engine no longer finds is refused until the route is planned again' (recorded 442, 409, D544 9).",
+            "Also keeps green the three D553 guards that pass before this step and must still pass after it: 'The whole-trip file holds the trip in the order of the itinerary'; 'A trail keeps every point and the direction the plan drives it'; 'Trail points that no longer match the plan refuse the file' (W11).",
+            "Every refusal leaves nothing stored or changed (EXPORT_UNIVERSE unchanged) and logs `export.gpx.refused` with its code.",
+            "Unit tests: export_texts (each name mark and their order, report lines incl. before slice 04, stop lines, round-trip anchor, the out-of-date line); builder with shapes by row, identical places as two points, a compromise leg's straight links, leg numbers kept; `for_export` stale against the trip's revision; `GpxExportService` every row of the D533 table, the estimate with another road map gives straight legs.",
+            "export_routes.py and the service docstrings no longer speak of a run number (grep 'run number' and 'Plan run #' in both files finds nothing).",
+            "Unit tests before production code: each rule of this step has its pytest case written and seen RED first (RED evidence in the commit body).",
+            "Guard: `uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass and nothing under tests/golden nor the pin file is in the diff; no write to plan_runs is added; if any fails or a golden changes, STOP and report: no bless."
+          ],
+          "test_file": "tests/acceptance/overland_route_planner_mvp/test_slice_11.py",
+          "scenario_name": "The whole-trip file is standard GPX and its roads follow the road; The whole-trip file holds the trip in the order of the itinerary; A trail keeps every point and the direction the plan drives it; The file says what the plan considered; Each place in the file says where it is in the route; A plan made before the trip changed is labelled out of date in the file; Roads to check and trails driven back are marked in the file; An earlier plan keeps the direction it was planned with after the trail is reversed; No file while the road shapes cannot be fetched; A routing engine that cannot say which road map it serves means try again later, not plan again; A plan made on an earlier road map is refused until the route is planned again; A road the routing engine no longer finds is refused until the route is planned again; Trail points that no longer match the plan refuse the file",
+          "files_to_modify": [
+            "src/overland_planner/domain/export/export_texts.py",
+            "src/overland_planner/domain/export/gpx_document_builder.py",
+            "src/overland_planner/application/export/gpx_export_service.py",
+            "src/overland_planner/application/planning/plan_run_queries.py",
+            "src/overland_planner/adapters/http/errors.py",
+            "src/overland_planner/adapters/http/export_routes.py",
+            "src/overland_planner/bootstrap/app_factory.py",
+            "tests/unit/domain/export/test_export_texts.py",
+            "tests/unit/domain/export/test_gpx_document_builder.py",
+            "tests/unit/application/export/test_gpx_export_service.py",
+            "tests/unit/application/planning/test_plan_run_queries.py"
+          ],
+          "implementation_notes": "Slice 11; D497, D514, D530, D532-D534, D542-D544, D546, D547, D550, D553. Read first: DESIGN sections 1, 2, 3 and 9 with Revision 1; ADR-007 Amendment 4, ADR-010 Amendment 3; the DISTILL PINs (spelling of codes, sentences and desc lines as pinned). Check the DISTILL RED record before starting. The domain stays pure: no clock, no zone, no I/O in domain/export; the service converts `created_at` as 19-04 does. Export imports the planning facade only (import-linter). Every When of an export captures EXPORT_UNIVERSE; a refusal asserts no change. 'Stale' is never a word on screen or in the file: 'out of date'. Disk on the Mac is tight: targeted runs only (`-k` on this step's scenarios with `--run-pending=slice-11`).",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "20-03",
+          "name": "Stint files and the export list: Stints.span, stint route, GET /exports, OpenAPI",
+          "deps": [
+            "20-02"
+          ],
+          "estimated_hours": 3.5,
+          "description": "D524, D533, D535, D536, D542, D544 5, D551. Pure `Stints.span(k, stop_count) -> StintSpan(first, last, name)` in domain/planning/stints.py, the `StintLayout` rule (first row to the row before the next stint's first, the last stint to the End; name trimmed, else 'Stint k'). Builder row range: tracks of rows first..last (each row's road leg in, then its trail or retrace); the first waypoint is where the previous stint ended (a place at its location, a trail at its exit, a retrace row at its trail's entry), named as that stop with desc 'Start of this stint - end of <previous stint name>'; stint 1 starts at its Start (row 0); whole-trip leg numbers, `<number>`, '(S/E)' and marks kept. Name '<trip>, plan of <date time>, <stint name> (stint k of N)' then ' (estimate)' and ' (out of date)'; desc 'Stint k of N: stops a to b of M', then 'Stop 5 - <name> - Included' per row ('- check on the ground' when it has a check), the out-of-date line first when stale. `run_file_name(..., stint=k)`: '<trip> 2026-12-07 1432 stint 2.gpx', ' estimate' last. `GET /api/plan-runs/{id}/stints/{k}/export.gpx` (k 1-based; 404 'Stint not found' for k < 1, k > N or no stints; 404 'Plan run not found'; 422 failed run; only the stint's trails proven and only its road legs asked). `GET /api/plan-runs/{id}/exports` answers `{files: [{stint: null, file_name, href}, {stint: k, name, file_name, href}, ...]}` (no file built, no engine asked; 404 unknown run, 422 failed run). tests/contract/http/openapi.json regenerated; web/src/lib/api.ts types gain the list and the stint href.",
+          "criteria": [
+            "Turns green with `--run-pending=slice-11`: 'A stint file of a plan made before the trip changed is labelled out of date too', 'A failed plan has no file' (`/exports` 422 too), 'A plan that no longer exists has no file' (outline: the export list and the file of stint 1 turn green; the whole-trip example is the D554 guard and stays green), 'A route cut into two stints offers the whole trip and one file per stint', 'Each stint file is standard GPX and holds its own part of the route' (XSD), 'A stint file says which stint it is', 'A road reads the same in a stint file as in the whole-trip file', 'A stint of an earlier plan is exported as it was saved', 'A route with no stints offers only the whole-trip file', 'A stint the route does not have is refused' (outline: stint 3, stint 0), 'A route with no stints has no stint file'.",
+            "Hypothesis property (D551): for any stop count and any valid stint firsts, the spans of `Stints.span` partition the rows 0..M-1 with no gap and no overlap, and agree with `StintLayout`'s rule on the same input.",
+            "Unit tests: builder stint rows (stint 1 from the Start; a stint after a trail starts at its exit; after a retrace at the trail's entry; a stint starting at a retrace row has no road leg in), leg numbers equal to the whole trip's; `run_file_name` with `stint` and the estimate mark last.",
+            "tests/contract/http/openapi.json regenerated and its contract test green; `Content-Disposition` of a stint file as the whole trip's.",
+            "Unit tests before production code: each rule of this step has its pytest or Hypothesis case written and seen RED first (RED evidence in the commit body).",
+            "Guard: `uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass and nothing under tests/golden nor the pin file is in the diff; if any fails or a golden changes, STOP and report: no bless.",
+            "Any new or changed test that takes 3 s or more at profile ci is marked `heavy_property` and listed in HEAVY_JOB_2 when it sits in job 2's modules, with its measured seconds in the commit body."
+          ],
+          "test_file": "tests/acceptance/overland_route_planner_mvp/test_slice_11.py",
+          "scenario_name": "A stint file of a plan made before the trip changed is labelled out of date too; A failed plan has no file; A plan that no longer exists has no file; A route cut into two stints offers the whole trip and one file per stint; Each stint file is standard GPX and holds its own part of the route; A stint file says which stint it is; A road reads the same in a stint file as in the whole-trip file; A stint of an earlier plan is exported as it was saved; A route with no stints offers only the whole-trip file; A stint the route does not have is refused; A route with no stints has no stint file",
+          "files_to_modify": [
+            "src/overland_planner/domain/planning/stints.py",
+            "src/overland_planner/domain/export/gpx_document_builder.py",
+            "src/overland_planner/domain/export/export_texts.py",
+            "src/overland_planner/domain/export/run_file_name.py",
+            "src/overland_planner/application/export/gpx_export_service.py",
+            "src/overland_planner/adapters/http/export_routes.py",
+            "src/overland_planner/adapters/http/schemas.py",
+            "tests/contract/http/openapi.json",
+            "web/src/lib/api.ts",
+            "tests/unit/domain/planning/test_stints.py",
+            "tests/unit/domain/export/test_gpx_document_builder.py",
+            "tests/unit/domain/export/test_run_file_name.py",
+            "tests/unit/application/export/test_gpx_export_service.py"
+          ],
+          "implementation_notes": "Slice 11; D422-D428, D524, D533, D535, D536, D544 5, D547, D551, D554. Read first: DESIGN sections 4 and 5 with Revision 1; ADR-010 Amendment 3; the DISTILL PINs (the `/exports` shape and the stint route as pinned). Stint scenarios reuse the owner's stints trip (offline road map: names keep ' (estimate)' last, D547). The row figures of the list (stops, km, time, 'N to check') stay the web's (D424): `/exports` carries names and hrefs only. File names are formed only in Python (one accent-folding and 200-character rule). Disk on the Mac is tight: targeted runs only.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "20-04",
+          "name": "Web export: downloadGpx, Export dialog with stint rows, red lines; the one-minute gap",
+          "deps": [
+            "20-03"
+          ],
+          "estimated_hours": 4.5,
+          "description": "D524, D530, D537, D538, D542, D544 4, 6 and 7. api.ts `downloadGpx(href)`: `fetch` (same origin, Basic-auth credentials sent); non-2xx gives a `PlannerError` with the envelope's message ('The file could not be made. Please try again.' when unreachable); 2xx gives a blob, the file name from `Content-Disposition` (the listed name as fallback), an object URL on a temporary `<a download>` clicked once and revoked after 60 s. No stints: 'Export GPX' downloads the whole trip at once, reads 'Preparing the file…' disabled while waiting, a refusal is a red line (`role=alert`) under the button. With stints: 'Export GPX' opens web/src/lib/ExportDialog.svelte (the `Modal`, title 'Export GPX'): rows 'Whole trip · N stops · km · time', then '<stint name> · N stops · km · time' with 'N to check' when any, the stint bands (`bandOf`), the file name under each row from `/exports`, one Download per row, one download at a time, a refusal as a red line under its row. The same on Your route, a Previous route and an earlier plan (History); a failed plan offers no Export GPX (unchanged, D542). The one-minute gap (D538): `StintLayout` rounds at the boundaries, `minutes(row) = roundHalfEven(cumulative_s(row) / 60)` and `tenths(row)` as `legKmText` shows `cumulative_km(row)`, `minutes(-1) = tenths(-1) = 0`; stint and row totals are boundary differences; `StintGroup.total_s` and `StopFigures.total_s` become `total_min` (whole minutes), `this_stop_s` stays seconds; new `minutesText` and `tenthsText` beside `durationText` and `legKmText`; every call site moves (`headingText`, Itinerary.svelte, StintsDialog.svelte, StopRow.svelte, ExportDialog.svelte); run totals in RouteCard, HistoryDialog and ChangeBox stay seconds.",
+          "criteria": [
+            "Playwright (test.fixme removed), RED then green confirmed in CI on chromium and webkit-iphone14: 'The export list shows the whole trip and each stint with its file', 'Each row of the export list downloads its own file', 'A route without stints downloads the whole trip at once', 'A refused export shows a red line and saves no file' (W4, `page.route` answering the 503 envelope), 'A refused stint file shows its red line under its own row' (W4, 409), 'A failed plan offers no Export GPX', 'An earlier plan exports its own stint files', 'Giulia downloads a stint file on her phone' (webkit-iphone14 download event and file name).",
+            "Vitest: `.skip` removed from 'makes the stint totals add up to the route total shown, in time and in km' in web/src/lib/stintLayout.test.ts (scenario 'The stint totals add up to the route total': 4h01 + 10h00 = 14h01; 120.1 + 179.9 = 300.0 km), plus a property over random cumulative values (fast-check if present, else a table): the stints sum exactly to the route total in minutes and tenths; stint 1 counts from zero.",
+            "Vitest: `downloadGpx` (name from the header, fallback name, error envelope, unreachable, URL revoked later); ExportDialog rows, bands, 'N to check', per-row red line, one download at a time; RouteCard without stints downloads at once; `minutesText`, `tenthsText`.",
+            "Rewritten on purpose (D544 4), said in the commit body: the Export GPX `href` checks of web/src/lib/RouteCard.test.ts (about lines 61, 136, 153, 174, 192, 226, 246, 458) and the about 20 `exportLink()` `href` checks of web/src/lib/PlanPanel.test.ts (e.g. lines 313, 570, 1474) become checks of a button calling `downloadGpx` with the run's or stint's address; no other test weakened.",
+            "`svelte-check` and the TypeScript build green: no `total_s` of a stint or a row left (a missed site is a type error); run totals unchanged.",
+            "Unit tests before production code: each rule of this step has its vitest case written and seen RED first (RED evidence in the commit body).",
+            "Guard: `uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass and nothing under tests/golden nor the pin file is in the diff; if any fails or a golden changes, STOP and report: no bless."
+          ],
+          "test_file": "tests/e2e/device-gpx.spec.ts",
+          "scenario_name": "The export list shows the whole trip and each stint with its file; Each row of the export list downloads its own file; A route without stints downloads the whole trip at once; A refused export shows a red line and saves no file; A refused stint file shows its red line under its own row; A failed plan offers no Export GPX; An earlier plan exports its own stint files; Giulia downloads a stint file on her phone; The stint totals add up to the route total",
+          "files_to_modify": [
+            "web/src/lib/api.ts",
+            "web/src/lib/ExportDialog.svelte",
+            "web/src/lib/ExportDialog.test.ts",
+            "web/src/lib/RouteCard.svelte",
+            "web/src/lib/RouteCard.test.ts",
+            "web/src/lib/PlanPanel.svelte",
+            "web/src/lib/PlanPanel.test.ts",
+            "web/src/lib/stintLayout.ts",
+            "web/src/lib/stintLayout.test.ts",
+            "web/src/lib/duration.ts",
+            "web/src/lib/duration.test.ts",
+            "web/src/lib/legKm.ts",
+            "web/src/lib/legKm.test.ts",
+            "web/src/lib/Itinerary.svelte",
+            "web/src/lib/StintsDialog.svelte",
+            "web/src/lib/StopRow.svelte",
+            "tests/e2e/device-gpx.spec.ts"
+          ],
+          "implementation_notes": "Slice 11; D424, D444-D449, D524, D528, D530, D537, D538, D542, D544. Read first: DESIGN sections 6 and 7 with Revision 1; the owner-approved sketch (D528). Step 3 keeps its look (D444-D448, D495): flat one-line rows, title-row buttons, stint bands; no jargon, no run number. One figure source on screen: the row figures come from `StintLayout` and each row's `check`, never from the server. Nothing stored changes and the solver is untouched. Mac disk: Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally; RED and GREEN of the Playwright tests are confirmed in CI (a branch push), webkit-iphone14 (390 px) in CI job 7 only.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "20-05",
+          "name": "Delete a trip, planner: busy_with, TripDeletionService, DELETE route, track folders removed",
+          "deps": [
+            "20-04"
+          ],
+          "estimated_hours": 3,
+          "description": "D526, D539, D544 2 and 3, D548, D549. Catalog protocol `TripPlanning.busy_with(project_id) -> bool`; the composition root passes `PlanJobRegistry.busy_with` (new: a job of that trip active, or stopped while its work still runs). application/catalog/trip_deletion_service.py `TripDeletionService.delete(project_id)` in one catalog unit of work under the writer lock (same lock order as `PlanJobRegistry.start`): exists else 404; not busy else 409 `plan_job_active` with \"<trip> is planning a route right now. Wait until the plan ends, then delete it.\" (current name); read the trip's trail ids and counts; `uow.projects.remove(project_id)`; commit; the declared cascades remove items, tracks, pois, plan_runs, plan_run_stints, leg_cache_project, import_warnings, project_history (no migration). After the commit: `FileStore.remove_track_files(item_id)` per trail (the folder, every version; idempotent); a failure is counted and logged, never answered. Originals are not removed (D544 2). `leg_cache`, the road map, shapes in memory, `plan_job_log`, `plan_refusals`, `leg_cache_clears` stay. `DELETE /api/projects/{id}`: 204, 404 'Project not found', 409. Log `project.deleted` (`project_id`, `places`, `trails`, `plans`, `track_folders_removed`, `files_left`; no trip name). The `FileStore` probe gains 'write a temp file, remove it, it is gone'. ADR-018 Amendment 4 order and crash safety: a crash leaves at most orphan files, never a half-deleted trip.",
+          "criteria": [
+            "Turns green with `--run-pending=slice-11`: 'Marco deletes a trip he no longer needs' (W12: trail folders gone, originals folder unchanged), 'The roads the planner already knows stay when a trip is deleted' ('Giro corto' plans with no road looked up, D549), 'A trip that no longer exists cannot be deleted', 'A trip whose route is being planned cannot be deleted' (held plan, 409 with the D526 sentence), 'Once the plan has ended the trip can be deleted'.",
+            "Persistence integration on a database migrated from empty to head (D544 3): one trip with a row in every child table is deleted and none of its rows remain; a second trip's rows in each table are unchanged; `leg_cache`, `plan_job_log`, `plan_refusals`, `leg_cache_clears` untouched; `projects.remove` of an unknown id.",
+            "Unit tests of `TripDeletionService`: 404; 409 when active and when stopped-but-working; track folders removed only after the commit (a fake file store records the order); no original removed; `files_left` logged on a failed removal. `PlanJobRegistry.busy_with` unit tests. Integration: `remove_track_files` idempotent; the probe's remove check fails when removal lies.",
+            "Every delete When captures TRIPS_UNIVERSE; a refusal asserts no change. Catalog gets the job check through its own protocol, not by importing planning (import-linter green). tests/contract/http/openapi.json regenerated with the DELETE route.",
+            "Unit tests before production code: each rule of this step has its pytest case written and seen RED first (RED evidence in the commit body).",
+            "Guard: `uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass and nothing under tests/golden nor the pin file is in the diff; if any fails or a golden changes, STOP and report: no bless."
+          ],
+          "test_file": "tests/acceptance/overland_route_planner_mvp/test_slice_11.py",
+          "scenario_name": "Marco deletes a trip he no longer needs; The roads the planner already knows stay when a trip is deleted; A trip that no longer exists cannot be deleted; A trip whose route is being planned cannot be deleted; Once the plan has ended the trip can be deleted",
+          "files_to_modify": [
+            "src/overland_planner/application/catalog/trip_deletion_service.py",
+            "src/overland_planner/application/catalog/facade.py",
+            "src/overland_planner/application/planning/plan_job_registry.py",
+            "src/overland_planner/application/ports/repositories.py",
+            "src/overland_planner/application/ports/file_store.py",
+            "src/overland_planner/adapters/persistence/project_repository.py",
+            "src/overland_planner/adapters/files/local_file_store.py",
+            "src/overland_planner/adapters/http/catalog_routes.py",
+            "src/overland_planner/adapters/http/errors.py",
+            "src/overland_planner/bootstrap/app_factory.py",
+            "tests/contract/http/openapi.json",
+            "tests/unit/application/catalog/test_trip_deletion_service.py",
+            "tests/unit/application/planning/test_plan_job_registry.py",
+            "tests/integration/adapters/persistence/test_project_repository.py",
+            "tests/integration/adapters/files/test_local_file_store_writes.py",
+            "tests/integration/adapters/files/test_local_file_store_probe.py"
+          ],
+          "implementation_notes": "Slice 11; D526, D539, D544 2-3, D548, D549. Read first: DESIGN section 8 with Revision 1; ADR-018 Amendment 4; docs/architecture/atdd-infrastructure-policy.md for W11 and W12. The fakes and test doubles of `FileStore` and the project repository gain the new methods in the same commit, so no double lags its Protocol. A plan started at the same moment either registered first (409) or finds no trip (404 at its pre-check, or its snapshot read fails and the job ends without a run). No production code knows '__demo'. Disk on the Mac is tight: targeted runs only.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "20-06",
+          "name": "Delete a trip, web, and tests delete their own __demo projects",
+          "deps": [
+            "20-05"
+          ],
+          "estimated_hours": 3,
+          "description": "D526, D531, D540, D541, D543, D552, D554 3 and 4. ProjectsPage.svelte: a bin icon button at the end of each row (`aria-label` 'Delete <trip>', `title` 'Delete trip'), at least the target size; the trip grid keeps its fixed-height look. web/src/lib/DeleteTripDialog.svelte (the `Modal`, title 'Delete \"<trip>\"?'): what goes (its places and trails and its plans with counts, their History and stints named without a count, D543), what stays ('Roads the planner already knows stay: other trips use them too.'), 'This cannot be undone.'; Cancel with `data-autofocus`, then 'Delete trip' (class `danger`); counts from `listItems` and `listPlanRuns` read on open, 'Counting…' meanwhile, lines without numbers if a read fails; 204 closes and reads the list again; a 409 or any refusal shows the planner's sentence in red inside the dialog, which stays open. api.ts `deleteProject`. Tests' own projects (D541, D552): tests/e2e/demoProjects.ts (written at DISTILL) is wired: every older screenshot spec that makes a '__demo' project moves onto `createDemoProject` and deletes its project with `deleteDemoProject` in `test.afterAll` or a `finally` (slice-04, slice-05, slice-06b, slice-07-08, slice-stints, slice-10 screenshots specs; slice-11-screenshots.spec.ts already does); tests/e2e/demo-cleanup.spec.ts stays skipped unless DEMO_CLEANUP=1 and is run once on the Pi at 20-07. Also (roadmap review, D555): the Pi acceptance scenarios that create \"__demo\" projects (steps/routing_steps.py ~66 and ~446, test_slice_06a.py ~93 and ~98) delete them afterwards through the app's DELETE /api/projects/{id}, only names starting \"__demo \".",
+          "criteria": [
+            "Playwright (test.fixme removed), RED then green confirmed in CI on chromium and webkit-iphone14: 'Each trip in the list has a bin to delete it', 'The delete dialog says what goes and what stays, with Cancel first', 'Cancel keeps the trip', 'Deleting removes the trip from the list', 'A trip being planned is not deleted, and the dialog says why' (W4, 409); no test.fixme left in tests/e2e/device-gpx.spec.ts.",
+            "Vitest: DeleteTripDialog (Cancel focused, counts, 'Counting…', counts missing when a read fails, the 409 sentence in red and the dialog stays open, 204 closes); ProjectsPage bin label, title and target size.",
+            "No screenshot or gate spec under tests/e2e creates a project except through `createDemoProject`, and each deletes it in `test.afterAll` or `finally` (grep: no `__demo` name built outside demoProjects.ts); the D552 pins in tests/ci/test_ci_workflow.py extended to every screenshot spec and green; CI sets neither SLICE_11_SCREENSHOTS nor DEMO_CLEANUP.",
+            "Unit tests before production code: each rule of this step has its vitest or pytest case written and seen RED first (RED evidence in the commit body).",
+            "Guard: `uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass and nothing under tests/golden nor the pin file is in the diff; if any fails or a golden changes, STOP and report: no bless."
+          ],
+          "test_file": "tests/e2e/device-gpx.spec.ts",
+          "scenario_name": "Each trip in the list has a bin to delete it; The delete dialog says what goes and what stays, with Cancel first; Cancel keeps the trip; Deleting removes the trip from the list; A trip being planned is not deleted, and the dialog says why",
+          "files_to_modify": [
+            "web/src/lib/ProjectsPage.svelte",
+            "web/src/lib/ProjectsPage.test.ts",
+            "web/src/lib/DeleteTripDialog.svelte",
+            "web/src/lib/DeleteTripDialog.test.ts",
+            "web/src/lib/api.ts",
+            "tests/e2e/device-gpx.spec.ts",
+            "tests/e2e/demoProjects.ts",
+            "tests/e2e/slice-04-screenshots.spec.ts",
+            "tests/e2e/slice-05-screenshots.spec.ts",
+            "tests/e2e/slice-06b-screenshots.spec.ts",
+            "tests/e2e/slice-07-08-screenshots.spec.ts",
+            "tests/e2e/slice-stints-screenshots.spec.ts",
+            "tests/e2e/slice-10-screenshots.spec.ts",
+            "tests/ci/test_ci_workflow.py",
+            "tests/acceptance/overland_route_planner_mvp/steps/routing_steps.py",
+            "tests/acceptance/overland_route_planner_mvp/test_slice_06a.py"
+          ],
+          "implementation_notes": "Slice 11; D526, D531, D540, D541, D543, D552, D554. Read first: DESIGN section 8 (Web and Tests' own projects) with Revision 1; the sketch (D528, board 2); feedback on the trip grid (fixed-height rows that never grow). demoProjects.ts accepts only names starting '__demo ' (with the space), reads the name back inside the retry loop before every DELETE, retries a 409 for up to 60 s and expects 204 (D554 3). Projects whose name does not start '__' are never deleted by a test. The older screenshot specs keep their shots and names; only how they create and remove their project changes. Mac disk: Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally; RED and GREEN confirmed in CI; screenshot specs are never run in CI nor on the Mac.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "20-07",
+          "name": "Slice 11 blocking in CI; Pi gate with the one-time __demo clean-up; screenshots and docs",
+          "deps": [
+            "20-06"
+          ],
+          "estimated_hours": 3,
+          "description": "The slice 11 feature loses its feature-level @pending (`@slice-11` only; K1 keeps its own `@pending`, D529); PENDING_FLAGS in .github/workflows/ci.yml gains `--run-pending=slice-11` with the '20-07 --run-pending=slice-11' comment as 19-07 did for slice 10; tests/ci/test_ci_workflow.py pins the enable check. DISTILL restatements kept (D542, D514, D527, D528): no 'stale', no run number, GPX Viewer 2 as the one device check. Screenshots spec tests/e2e/slice-11-screenshots.spec.ts (written at DISTILL; the Export dialog, a red line, the delete dialog, at 1440, 768, 390, light and dark; opt-in by SLICE_11_SCREENSHOTS, never in CI; its project made and deleted through demoProjects.ts). Docs: feature-delta gets the slice 11 DELIVER notes; README 'Using the planner' says the GPX follows the real roads, says what it considered and whether it is out of date, that a route with stints exports one file per stint, and how a trip is deleted. Pi gate (orchestrator): deploy; household projects (names not starting '__') snapshotted and byte-identical before and after; the one-time `__demo` clean-up through `DEMO_CLEANUP=1` demo-cleanup.spec.ts (D531); export timing (warm at most 3 s, cold at most 20 s) and `bytes` on the dogfood trip from `served_ms`; `make perf-pi MODE=e2e` for the slice 06a scenario (D530); screenshots; the optional GPX Viewer 2 check of a stint file when the owner's phone is to hand (D527).",
+          "criteria": [
+            "The feature tag line becomes `@slice-11` (no `@pending`); K1 keeps its own `@pending` and stays unbound (D529); no scenario's words change; PENDING_FLAGS gains `--run-pending=slice-11`; pins in tests/ci/test_ci_workflow.py prove it; all slice 11 checks green: the 32 bound tests in CI job 2, the 13 @ui tests per project in job 7 (webkit-iphone14 390 px seen green there), the stint totals Vitest in the web job.",
+            "`uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_11.py` passes without a flag (the @manual GPX Viewer 2 scenario skipped, K1 not collected as a test).",
+            "CI job 2 budget (40 min, D340, D374): test_slice_11.py run with `--durations=20`, its total in the commit body with the projected job 2 time; anything at 3 s or more already in HEAVY_JOB_2; if the projection passes 32 min, STOP and report; timeout-minutes is not raised.",
+            "Screenshots spec and demo-cleanup spec present and skipped unless SLICE_11_SCREENSHOTS / DEMO_CLEANUP=1, no address or secret in them (pinned, D552); markdownlint green on feature-delta.md and README.md.",
+            "Unit tests before production code: each rule of this step has its pytest case written and seen RED first (RED evidence in the commit body).",
+            "Guard: `uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass and nothing under tests/golden nor the pin file is in the diff; if any fails or a golden changes, STOP and report: no bless.",
+            "The Pi gate (deploy, household snapshot byte-identical, the one-time __demo clean-up, export timing and size, `make perf-pi MODE=e2e`, screenshots, the optional GPX Viewer 2 check owning 'A stint file opens in GPX Viewer 2 on Marco's iPhone') is an orchestrator gate after this step, not part of the crafter's DoD; a timing breach is a finding for the orchestrator, not a silent pass."
+          ],
+          "test_file": "tests/acceptance/overland_route_planner_mvp/slice-11-device-ready-gpx.feature",
+          "scenario_name": "A stint file opens in GPX Viewer 2 on Marco's iPhone (@manual, optional at the Pi gate); The first export of a big trip records how long planning took (K1, kept @pending and unbound for the backlog, D529); activates the 43 other slice 11 scenarios owned by 20-02 to 20-06",
+          "files_to_modify": [
+            "tests/acceptance/overland_route_planner_mvp/slice-11-device-ready-gpx.feature",
+            ".github/workflows/ci.yml",
+            "tests/ci/test_ci_workflow.py",
+            "tests/e2e/slice-11-screenshots.spec.ts",
+            "README.md",
+            "docs/feature/overland-route-planner-mvp/feature-delta.md"
+          ],
+          "implementation_notes": "Slice 11; D341, D374, D524-D554. Read first: the DESIGN section (step plan 20-07, risks) and the DISTILL section (its DoD), distill/red-classification.md. Activate the scenarios without the pending flag only here. Precedent: step 19-07 and tests/e2e/slice-10-screenshots.spec.ts. ADR-007 Amendment 4, ADR-010 Amendment 3 and ADR-018 Amendment 4 are already written at DESIGN; change them only if the code departs from them. `.data/` is already gitignored. Disk on the Mac is tight: targeted runs only; no e2e-local on the Mac; webkit-iphone14 checked in CI job 7 only. The orchestrator runs the full suite, mutation (>= 80 % on the modified Python files) and the Pi gate (ask the owner's start time before heavy non-gate runs on the Pi); the owner's dogfood trip stays off the repository.",
+          "agent": "nw-software-crafter"
+        }
+      ]
     }
   ],
   "implementation_scope": {
@@ -6494,9 +6750,9 @@
   },
   "validation": {
     "status": "approved",
-    "scope": "phase 19",
-    "reviewer": "nw-acceptance-designer-reviewer: needs revision (3 high, 4 medium, 4 low); all 11 applied by the acceptance designer (D517, D518); 41 of 41 scenarios mapped to one owning step; JSON load and des-verify-integrity --roadmap-only exit 0",
-    "approved_on": "2026-12-07",
-    "notes": "Phase 19 reviewed by nw-acceptance-designer-reviewer; findings applied (D517, D518, D519)."
+    "scope": "phase 20",
+    "reviewer": "nw-acceptance-designer-reviewer: needs revision (2 medium, 2 low, no blockers); 45 of 45 scenarios mapped; applied by the orchestrator (D555)",
+    "approved_on": "2026-12-08",
+    "notes": "20-04 kept as one step (D555); 06a demo teardown added to 20-06; test_file of 20-05..20-07 corrected."
   }
 }
