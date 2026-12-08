@@ -23,11 +23,13 @@ from overland_planner.application.planning.run_geometry import (
     RunGeometryService,
     RunHasNoRouteError,
 )
+from overland_planner.application.planning.run_road_shapes import LegShape, RoadLeg, RunRoadShapes, road_legs
 from overland_planner.application.planning.run_stints_service import RunStintsService, StintsRefusedError
 
 __all__ = [
     "FingerprintMemo",
     "HistoryRow",
+    "LegShape",
     "LineFeature",
     "MissingAnchorError",
     "OptimizerUnavailableError",
@@ -41,10 +43,13 @@ __all__ = [
     "PlanRunNotFoundError",
     "PlanRunQueries",
     "PointFeature",
+    "RoadLeg",
     "RunGeometry",
     "RunGeometryService",
     "RunHasNoRouteError",
+    "RunRoadShapes",
     "RunStintsService",
     "StintsRefusedError",
     "StoredRun",
+    "road_legs",
 ]

@@ -1,0 +1,199 @@
+"""The road shapes of a run's legs, or why not (slice 11, D532, D544 1 and 8, ADR-007 Amendment 4): the one road the
+map draws and the GPX export writes.
+
+A road leg leads into each stop but the first and a retrace, between places that differ; a leg between identical
+places is no road leg, so it is answered nothing and asks nothing (the map and the file make its two identical points
+themselves). Shapes come from the process-wide `ShapeStore` (memory only, D350), all legs in one pass, at most two at a
+time, only while the road map's identity (read once) is the run's stored `provider_id` and `profile`. A compromise road
+(slice 06b, D462) is asked along the road it was found on: its places are located again (one legal and one permissive
+batch per call), its road part is asked at its own access between the points the sending rule picks, and a straight
+part joins each end sent more than `CONFIRMED_SNAP_M` from its place.
+
+Each leg answers its row, its points and what is `missing`: nothing; `engine_failed` when the road map raised (the
+identity read, the locating of compromise places, or the leg's shape; from the first failed shape on, the legs not yet
+asked are cancelled); `not_found` when the road map found no road, or a compromise place cannot be located again; or
+`road_map_changed` when the identity was read and is not the run's. A missing leg's points are the straight line
+between its places. Only shapes found are kept by the store.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from itertools import pairwise
+from typing import Literal
+
+from overland_planner.application.ports.plan_run_repository import PlanRunDetail
+from overland_planner.application.ports.routing_provider import RoutingProviderError
+from overland_planner.application.routing.facade import RoadMapKey, ShapeStore
+from overland_planner.domain.catalog.coordinate import Coordinate
+from overland_planner.domain.planning.compromise_words import Check, checks_of
+from overland_planner.domain.planning.plan_run import PlanStop
+from overland_planner.domain.routing.compromise import Access, NearestRoad, RoadLimits, Snap
+from overland_planner.domain.routing.road_shape import RoadShape
+
+_FETCHED_AT_ONCE = 2
+
+Missing = Literal["engine_failed", "not_found", "road_map_changed"]
+
+
+@dataclass(frozen=True)
+class RoadLeg:
+    """The road into itinerary row `row` (1-based), from where the row before is left to where `into` is reached, with
+    the '!' title of its line (D457), none for a road with nothing to check."""
+
+    row: int
+    into: PlanStop
+    origin: Coordinate
+    destination: Coordinate
+    title: str | None = None
+
+
+@dataclass(frozen=True)
+class LegShape:
+    """A road leg's shape: the road found, or the straight line between its places and why (`missing`)."""
+
+    row: int
+    points: tuple[Coordinate, ...]
+    missing: Missing | None
+
+
+@dataclass(frozen=True)
+class _Route:
+    """What to ask the road map for a leg: its road part's ends and access, and the place joined by a straight part
+    before and after it, if any."""
+
+    origin: Coordinate
+    destination: Coordinate
+    access: Access = "legal"
+    link_from: Coordinate | None = None
+    link_to: Coordinate | None = None
+
+    def drawn(self, shape: RoadShape) -> RoadShape:
+        """The road part with its straight parts; a road part not found stays as it is, not available."""
+        if not shape.available:
+            return shape
+        before = () if self.link_from is None else (self.link_from,)
+        after = () if self.link_to is None else (self.link_to,)
+        return RoadShape((*before, *shape.points, *after), available=True)
+
+
+def _placed(place: Coordinate | None, stop: PlanStop) -> Coordinate:
+    if place is None:
+        raise ValueError(f"the stored stop {stop.item_id} holds no place to draw")
+    return place
+
+
+def departure(stop: PlanStop) -> Coordinate:
+    """Where a stop is left: a place at its location, a trail at its exit, a retrace at its trail's entry."""
+    return _placed(stop.location if stop.kind == "poi" else stop.exit, stop)
+
+
+def arrival(stop: PlanStop) -> Coordinate:
+    """Where a stop is reached: a place at its location, a trail at its entry, a retrace at its trail's exit."""
+    return _placed(stop.location if stop.kind == "poi" else stop.entry, stop)
+
+
+def road_legs(stops: Sequence[PlanStop]) -> list[RoadLeg]:
+    """The road legs: into each stop but the first and a retrace, between places that differ (D544 8)."""
+    titles = checks_of(stops)
+    legs = [
+        RoadLeg(number, stop, departure(before), arrival(stop), _sentence(titles[number - 1]))
+        for number, (before, stop) in enumerate(pairwise(stops), start=2)
+        if stop.kind != "retrace"
+    ]
+    return [leg for leg in legs if leg.origin != leg.destination]
+
+
+class RunRoadShapes:
+    def __init__(self, shapes: ShapeStore, road_map_identity: Callable[[], RoadMapKey]) -> None:
+        self._shapes = shapes
+        self._road_map_identity = road_map_identity
+
+    def of(self, run: PlanRunDetail, legs: Sequence[RoadLeg]) -> tuple[LegShape, ...]:
+        """Per road leg, in the order given, its shape or the straight line and why."""
+        road_map = self._same_road_map(run)
+        if isinstance(road_map, str):
+            return tuple(_straight(leg, road_map) for leg in legs)
+        if not legs:
+            return ()
+        routes = self._routes(legs)
+        answers: list[LegShape] = []
+        failed = False
+        with ThreadPoolExecutor(max_workers=_FETCHED_AT_ONCE) as pool:
+            futures = [
+                pool.submit(self._shapes.shape, route.origin, route.destination, road_map=road_map, access=route.access)
+                if isinstance(route, _Route)
+                else None
+                for route in routes
+            ]
+            for leg, route, future in zip(legs, routes, futures, strict=True):
+                if not isinstance(route, _Route) or future is None:
+                    answers.append(_straight(leg, route if isinstance(route, str) else "not_found"))
+                    continue
+                if failed and future.cancel():
+                    answers.append(_straight(leg, "engine_failed"))
+                    continue
+                try:
+                    shape = route.drawn(future.result())
+                except RoutingProviderError:
+                    failed = True
+                    answers.append(_straight(leg, "engine_failed"))
+                    continue
+                answers.append(
+                    LegShape(leg.row, shape.points, None) if shape.available else _straight(leg, "not_found")
+                )
+        return tuple(answers)
+
+    def _routes(self, legs: Sequence[RoadLeg]) -> list[_Route | Missing]:
+        """Per leg, what to ask: a Confirmed leg between its places; a compromise leg between its road points, its
+        places located once for the call; why not when they cannot be located."""
+        compromises = [leg for leg in legs if leg.into.has_compromise]
+        if not compromises:
+            return [_Route(leg.origin, leg.destination) for leg in legs]
+        classifier = self._shapes.point_classifier()
+        try:
+            classifier.locate(end for leg in compromises for end in (leg.origin, leg.destination))
+        except RoutingProviderError:
+            return ["engine_failed" if leg.into.has_compromise else _Route(leg.origin, leg.destination) for leg in legs]
+        return [
+            _compromise_route(leg, classifier.nearest, classifier.limits)
+            if leg.into.has_compromise
+            else _Route(leg.origin, leg.destination)
+            for leg in legs
+        ]
+
+    def _same_road_map(self, run: PlanRunDetail) -> RoadMapKey | Missing:
+        """The road map's identity, read once, when it is the one the run was planned on; why not otherwise."""
+        try:
+            identity = self._road_map_identity()
+        except RoutingProviderError:
+            return "engine_failed"
+        return identity if identity == (run.provider_id, run.profile) else "road_map_changed"
+
+
+def _straight(leg: RoadLeg, missing: Missing) -> LegShape:
+    return LegShape(leg.row, RoadShape.straight_line(leg.origin, leg.destination).points, missing)
+
+
+def _sentence(check: Check | None) -> str | None:
+    return None if check is None else check.sentence
+
+
+def _compromise_route(
+    leg: RoadLeg, nearest: Callable[[Coordinate], NearestRoad], limits: RoadLimits
+) -> _Route | Missing:
+    """The road part between the points the leg was found with (the sending rule, D456): any road for a road closed
+    to traffic, else legal snapped points only; a straight part at each end sent more than `CONFIRMED_SNAP_M` away."""
+    access: Access = "permissive" if leg.into.leg_closed_road else "legal"
+    origin, destination = (nearest(place).sent_at(access, limits) for place in (leg.origin, leg.destination))
+    if origin is None or destination is None:
+        return "not_found"
+
+    def linked(snap: Snap, place: Coordinate) -> Coordinate | None:
+        return place if limits.link_m(snap) else None
+
+    return _Route(
+        origin.point, destination.point, access, linked(origin, leg.origin), linked(destination, leg.destination)
+    )
