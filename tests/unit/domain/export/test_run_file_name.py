@@ -104,3 +104,14 @@ def test_an_estimate_file_name_ends_estimate_gpx_and_still_fits_a_file_system(
 
     assert estimate == plain.removesuffix(".gpx") + " estimate.gpx"
     assert len(estimate.encode()) <= LONGEST_FILE_NAME
+
+
+@given(project_name=st.text(max_size=400), made_at=_made_at, stint=st.integers(1, 99), estimate=st.booleans())
+def test_a_stint_file_name_adds_its_stint_before_the_estimate_mark(
+    project_name: str, made_at: datetime, stint: int, estimate: bool
+) -> None:
+    whole = run_file_name(project_name, made_at).removesuffix(".gpx")
+    named = run_file_name(project_name, made_at, estimate=estimate, stint=stint)
+
+    assert named == f"{whole} stint {stint}{' estimate' if estimate else ''}.gpx"
+    assert len(named.encode()) <= LONGEST_FILE_NAME

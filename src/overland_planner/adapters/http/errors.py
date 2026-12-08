@@ -40,6 +40,7 @@ from overland_planner.application.export.facade import (
     FailedRunExportError,
     RoadMapChangedError,
     RoadShapesUnavailableError,
+    StintNotFoundError,
     TrackDataInconsistentError,
 )
 from overland_planner.application.planning.facade import PlanRefusedError, PlanRunNotFoundError, StintsRefusedError
@@ -104,6 +105,7 @@ _NOT_FOUND_MESSAGES: dict[type[Exception], str] = {
     ItemNotFoundError: "Item not found",
     WarningNotFoundError: "Warning not found",
     PlanRunNotFoundError: "Plan run not found",
+    StintNotFoundError: "Stint not found",
 }
 
 

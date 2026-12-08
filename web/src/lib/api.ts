@@ -898,6 +898,40 @@ export function planRunExportUrl(planRunId: string): string {
   return `/api/plan-runs/${encodeURIComponent(planRunId)}/export.gpx`;
 }
 
+/** The file of stint k (from 1) of a ready plan run, as the whole trip's (D535). */
+export function stintExportUrl(planRunId: string, k: number): string {
+  return `/api/plan-runs/${encodeURIComponent(planRunId)}/stints/${k}/export.gpx`;
+}
+
+/** The whole-trip file of the export list (D536). */
+export interface WholeTripFile {
+  stint: null;
+  file_name: string;
+  href: string;
+}
+
+/** One stint's file of the export list: k from 1 and its name as on screen (D535, D536). */
+export interface StintFile {
+  stint: number;
+  name: string;
+  file_name: string;
+  href: string;
+}
+
+/** The files a plan offers, the whole trip first: names and addresses only, the figures stay the web's (D424). */
+export interface ExportFiles {
+  files: (WholeTripFile | StintFile)[];
+}
+
+/** The export list of a ready run, in the planner's own words when it refuses (D536). */
+export function listExportFiles(planRunId: string): Promise<ExportFiles> {
+  return call(
+    `/api/plan-runs/${encodeURIComponent(planRunId)}/exports`,
+    {},
+    'Could not read the files of this plan.',
+  );
+}
+
 /** The banners of GET /api/health (D108), whatever its status; none when the planner cannot be asked (the page
  * then shows its own error). */
 export async function healthBanners(): Promise<string[]> {

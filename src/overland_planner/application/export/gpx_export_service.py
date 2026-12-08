@@ -15,6 +15,10 @@ one pass through `RunRoadShapes`, and is strict: any leg the engine cannot answe
 `road_map_changed` when the road map is no longer the plan's or finds no road for a leg (D543, D544 9). A plan on the
 offline road map (an estimate) writes straight legs, their definition, and is never refused for its road map.
 Each file logs one `export.gpx`; each refusal one `export.gpx.refused` with its code.
+
+Stint files (D535, D536): the run's stints as last saved; a stint it does not have (k < 1, past the last, or a run
+never cut) is not found. Only the stint's trails are proven and only its road legs asked. `files` lists the
+whole-trip file and each stint's, names and addresses only: no file is built and no engine asked.
 """
 
 from __future__ import annotations
@@ -30,6 +34,7 @@ from overland_planner.application.catalog.facade import (
     reversed_points_sha256,
 )
 from overland_planner.application.planning.facade import (
+    ExportedRun,
     LegShape,
     PlanRunNotFoundError,
     PlanRunQueries,
@@ -47,6 +52,7 @@ from overland_planner.domain.export.gpx_document import GpxDocument
 from overland_planner.domain.export.gpx_document_builder import GpxDocumentBuilder, StopWithoutPlaceError
 from overland_planner.domain.export.run_file_name import run_file_name
 from overland_planner.domain.planning.plan_run import PlanStop
+from overland_planner.domain.planning.stints import StintSpan
 from overland_planner.domain.routing.provider_label import is_estimate
 
 _INCONSISTENT_MESSAGE = "Track data for this run is inconsistent - recalculate"
@@ -87,8 +93,13 @@ class RoadMapChangedError(ValueError):
         super().__init__(_ROAD_MAP_CHANGED_MESSAGE)
 
 
+class StintNotFoundError(LookupError):
+    """The run has no such stint: k < 1, past its last stint, or a run never cut (404, D533, D535)."""
+
+
 _REFUSAL_CODES: dict[type[Exception], str] = {
     PlanRunNotFoundError: "not_found",
+    StintNotFoundError: "not_found",
     FailedRunExportError: "validation_error",
     TrackDataInconsistentError: "validation_error",
     RoadShapesUnavailableError: "road_shapes_unavailable",
@@ -110,6 +121,15 @@ class GpxFile:
     content: bytes
 
 
+@dataclass(frozen=True)
+class ExportFile:
+    """One file the export list offers: the whole trip (`stint` none) or stint k with its name (D536)."""
+
+    stint: int | None
+    name: str | None
+    file_name: str
+
+
 class GpxExportService:
     def __init__(
         self,
@@ -129,38 +149,60 @@ class GpxExportService:
         self._road_shapes = road_shapes
         self._clock = clock
 
-    def export(self, plan_run_id: str) -> GpxFile:
-        """The run's named GPX file. Raises `PlanRunNotFoundError`, `FailedRunExportError`,
-        `TrackDataInconsistentError`, `RoadShapesUnavailableError`, `RoadMapChangedError` (each logged as an
-        `export.gpx.refused`) or `RunWithoutTimeError`."""
+    def export(self, plan_run_id: str, stint: int | None = None) -> GpxFile:
+        """The run's named GPX file, or that of its stint `stint` (1-based). Raises `PlanRunNotFoundError`,
+        `StintNotFoundError`, `FailedRunExportError`, `TrackDataInconsistentError`, `RoadShapesUnavailableError`,
+        `RoadMapChangedError` (each logged as an `export.gpx.refused`) or `RunWithoutTimeError`."""
         try:
-            return self._export(plan_run_id)
+            return self._export(plan_run_id, stint)
         except tuple(_REFUSAL_CODES) as refusal:
             reason = next(code for kind, code in _REFUSAL_CODES.items() if isinstance(refusal, kind))
-            self._event_log.warning("export.gpx.refused", plan_run_id=plan_run_id, stint=None, reason=reason)
+            self._event_log.warning("export.gpx.refused", plan_run_id=plan_run_id, stint=stint, reason=reason)
             raise
 
-    def _export(self, plan_run_id: str) -> GpxFile:
-        started = self._clock.monotonic()
+    def files(self, plan_run_id: str) -> tuple[ExportFile, ...]:
+        """The whole-trip file then one per stint, by name only. Raises `PlanRunNotFoundError`,
+        `FailedRunExportError` or `RunWithoutTimeError`."""
+        exported, trip_name, made_at, estimate = self._readable(plan_run_id)
+        run = exported.detail
+        stints = run.stints.stints
+        spans = [(k, stints.span(k, len(run.stops))) for k in range(1, len(stints.items) + 1)]
+        return (
+            ExportFile(None, None, run_file_name(trip_name, made_at, estimate=estimate)),
+            *(
+                ExportFile(k, span.name, run_file_name(trip_name, made_at, estimate=estimate, stint=k))
+                for k, span in spans
+                if span is not None
+            ),
+        )
+
+    def _readable(self, plan_run_id: str) -> tuple[ExportedRun, str, datetime, bool]:
+        """The run to export, its trip's current name, the plan's local date and time and whether it is an estimate."""
         exported = self._runs.for_export(plan_run_id)
         if exported is None:
             raise PlanRunNotFoundError(plan_run_id)
         run = exported.detail
         if run.status == "failed":
             raise FailedRunExportError()
-        estimate = is_estimate(run.provider_id)
-        trip_name = self._projects.open(run.project_id).name.value
         if run.created_at is None:
             raise RunWithoutTimeError(plan_run_id)
-        made_at = run.created_at.astimezone()
-        document = self._document_of(run, trip_name, made_at, estimate=estimate, stale=exported.stale)
+        trip_name = self._projects.open(run.project_id).name.value
+        return exported, trip_name, run.created_at.astimezone(), is_estimate(run.provider_id)
+
+    def _export(self, plan_run_id: str, stint: int | None) -> GpxFile:
+        started = self._clock.monotonic()
+        exported, trip_name, made_at, estimate = self._readable(plan_run_id)
+        run = exported.detail
+        if stint is not None and run.stints.stints.span(stint, len(run.stops)) is None:
+            raise StintNotFoundError(f"plan run {plan_run_id} has no stint {stint}")
+        document = self._document_of(run, trip_name, made_at, estimate=estimate, stale=exported.stale, stint=stint)
         content = self._writer.write(document)
-        file_name = run_file_name(trip_name, made_at, estimate=estimate)
+        file_name = run_file_name(trip_name, made_at, estimate=estimate, stint=stint)
         self._event_log.info(
             "export.gpx",
             plan_run_id=run.id,
             project_id=run.project_id,
-            stint=None,
+            stint=stint,
             stale=exported.stale,
             items_included=len({stop.item_id for stop in run.stops}),
             legs=sum(track.kind == "road" for track in document.tracks),
@@ -170,25 +212,42 @@ class GpxExportService:
         return GpxFile(file_name, content)
 
     def _document_of(
-        self, run: PlanRunDetail, trip_name: str, made_at: datetime, *, estimate: bool, stale: bool
+        self, run: PlanRunDetail, trip_name: str, made_at: datetime, *, estimate: bool, stale: bool, stint: int | None
     ) -> GpxDocument:
-        trail_points = {stop.item_id: self._stored_points(run.id, stop) for stop in run.stops if stop.kind == "track"}
-        for stop in run.stops:
-            if stop.kind == "retrace":
-                self._prove_retrace(run.id, stop, trail_points.get(stop.item_id))
+        span = None if stint is None else run.stints.stints.span(stint, len(run.stops))
+        rows = _rows(span, len(run.stops))
+        shown = {run.stops[row].item_id for row in rows}
+        trail_points = {
+            stop.item_id: self._stored_points(run.id, stop)
+            for stop in run.stops
+            if stop.kind == "track" and stop.item_id in shown
+        }
+        for row in rows:
+            if run.stops[row].kind == "retrace":
+                self._prove_retrace(run.id, run.stops[row], trail_points.get(run.stops[row].item_id))
         try:
-            shapes = {} if estimate else self._road_shapes_of(run)
+            shapes = {} if estimate else self._road_shapes_of(run, rows)
             builder = GpxDocumentBuilder(
-                trip_name, made_at, run.stops, trail_points, estimate, shapes, stale, run.report
+                trip_name,
+                made_at,
+                run.stops,
+                trail_points,
+                estimate,
+                shapes,
+                stale,
+                run.report,
+                run.stints.stints,
+                stint,
             )
             return builder.build()
         except StopWithoutPlaceError as error:
             raise self._refusal(run.id, str(error)) from error
 
-    def _road_shapes_of(self, run: PlanRunDetail) -> dict[int, tuple[Coordinate, ...]]:
-        """Every road leg's shape by its row, or the refusal of the first kind of miss: the engine's failure first."""
+    def _road_shapes_of(self, run: PlanRunDetail, rows: range) -> dict[int, tuple[Coordinate, ...]]:
+        """The shape of every road leg into `rows` by its row, or the refusal of the first kind of miss: the engine's
+        failure first."""
         try:
-            legs = road_legs(run.stops)
+            legs = [leg for leg in road_legs(run.stops) if leg.row - 1 in rows]
         except ValueError as error:
             raise self._refusal(run.id, str(error)) from error
         shapes = self._road_shapes.of(run, legs)
@@ -226,6 +285,10 @@ class GpxExportService:
     def _refusal(self, plan_run_id: str, detail: str) -> TrackDataInconsistentError:
         self._event_log.warning("invariant.violation", plan_run_id=plan_run_id, check=_CHECK, detail=detail)
         return TrackDataInconsistentError()
+
+
+def _rows(span: StintSpan | None, stop_count: int) -> range:
+    return range(stop_count) if span is None else range(span.first, span.last + 1)
 
 
 def _by_row(shapes: tuple[LegShape, ...]) -> dict[int, tuple[Coordinate, ...]]:

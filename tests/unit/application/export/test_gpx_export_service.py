@@ -38,7 +38,7 @@ from overland_planner.adapters.http.export_routes import export_routes
 from overland_planner.application.catalog.facade import ProjectService, canonical_points_file
 from overland_planner.application.export.facade import GpxExportService, TrackDataInconsistentError
 from overland_planner.application.planning.facade import PlanRunNotFoundError, PlanRunQueries, RunRoadShapes
-from overland_planner.application.ports.plan_run_repository import NewPlanRun
+from overland_planner.application.ports.plan_run_repository import NewPlanRun, RunStints
 from overland_planner.application.ports.probe import ProbeResult
 from overland_planner.application.ports.project_snapshot_reader import ProjectStamp
 from overland_planner.application.ports.routing_provider import ProviderUnreachable
@@ -52,6 +52,7 @@ from overland_planner.domain.export.gpx_document import GpxDocument
 from overland_planner.domain.export.run_file_name import run_file_name
 from overland_planner.domain.planning.plan_run import PlanStop
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
+from overland_planner.domain.planning.stints import Stint, Stints
 from overland_planner.domain.routing.compromise import Access
 from overland_planner.domain.routing.road_shape import RoadShape
 from tests.common.catalog_fakes import InMemoryCatalog, InMemoryFileStore, RecordingEventLog
@@ -734,3 +735,98 @@ def test_a_plan_the_trip_moved_past_is_marked_out_of_date_inside_the_file_and_in
     assert (document.name or "").endswith(" (out of date)") and "out of date" not in answer.file_name
     assert (document.description or "").startswith("The trip changed since this plan.\n")
     assert harness.log.fields_of("export.gpx")[0]["stale"] is True
+
+
+# ------------------------------------------------------------------------------------------- stint files (D535, D536)
+def _cut_after_two_trails(harness: _Harness) -> None:
+    """Rows 0-5 (Start, Trail 0-3, End) cut at Trail 2: stint 1 rows 0-2, stint 2 "Second" rows 3-5."""
+    stints = Stints.for_itinerary([Stint(0, None), Stint(3, "Second")], 6)
+    assert isinstance(stints, Stints)
+    harness.planning.stints[RUN] = RunStints(stints, 1)
+
+
+def _client(harness: _Harness) -> TestClient:
+    app = FastAPI()
+    install_error_handlers(app, harness.log)
+    app.include_router(export_routes(harness.service))
+    return TestClient(app)
+
+
+def test_a_stint_file_holds_its_part_proves_only_its_trails_and_asks_only_its_roads() -> None:
+    # bypass: one fixed cut; the rows of a stint are Stints.span's property, its content the builder's.
+    harness = _Harness(_four_trails(), road_map=ENGINE)
+    _cut_after_two_trails(harness)
+    harness.spoil(harness.tracks[0], None)  # a trail of stint 1 only
+
+    answer = _client(harness).get(f"/api/plan-runs/{RUN}/stints/2/export.gpx")
+
+    made_at = harness.created_at.astimezone()
+    assert answer.status_code == 200, answer.text
+    assert answer.headers["content-disposition"] == f'attachment; filename="{run_file_name("Alpi", made_at, stint=2)}"'
+    document = harness.writer.documents[-1]
+    assert [track.name for track in document.tracks if track.kind == "offroad"] == ["Trail 2", "Trail 3"]
+    assert len(harness.engine.asked) == 3  # the roads into Trail 2, Trail 3 and the End
+    assert harness.log.fields_of("export.gpx")[0]["stint"] == 2
+
+
+# bypass: the three stints the route does not have, each one fixed request.
+@pytest.mark.parametrize(("cut", "k"), [(True, 3), (True, 0), (False, 1)], ids=["past the last", "zero", "never cut"])
+def test_a_stint_the_route_does_not_have_is_not_found_and_changes_nothing(cut: bool, k: int) -> None:
+    harness = _Harness(_four_trails())
+    if cut:
+        _cut_after_two_trails(harness)
+    before = harness.view()
+
+    answer = _client(harness).get(f"/api/plan-runs/{RUN}/stints/{k}/export.gpx")
+
+    assert (answer.status_code, answer.json()) == (404, {"code": "not_found", "message": "Stint not found"})
+    assert harness.log.fields_of("export.gpx.refused") == [{"plan_run_id": RUN, "stint": k, "reason": "not_found"}]
+    assert_state_delta(before, harness.view(), UNIVERSE, {"events": gained(REFUSED)}, strict=True)
+
+
+def test_the_export_list_names_the_whole_trip_and_each_stint_file_without_building_one() -> None:
+    harness = _Harness(_four_trails(), road_map=ENGINE)
+    client = _client(harness)
+    made_at = harness.created_at.astimezone()
+    whole = {"stint": None, "file_name": run_file_name("Alpi", made_at), "href": f"/api/plan-runs/{RUN}/export.gpx"}
+    before = harness.view()
+
+    uncut = client.get(f"/api/plan-runs/{RUN}/exports")
+    _cut_after_two_trails(harness)
+    cut = client.get(f"/api/plan-runs/{RUN}/exports")
+
+    assert uncut.json() == {"files": [whole]}
+    assert cut.json() == {
+        "files": [
+            whole,
+            *(
+                {
+                    "stint": k,
+                    "name": name,
+                    "file_name": run_file_name("Alpi", made_at, stint=k),
+                    "href": f"/api/plan-runs/{RUN}/stints/{k}/export.gpx",
+                }
+                for k, name in ((1, "Stint 1"), (2, "Second"))
+            ),
+        ]
+    }
+    assert harness.engine.asked == []
+    assert_state_delta(before, harness.view(), UNIVERSE, {}, strict=True)
+
+
+@pytest.mark.parametrize(
+    ("failed", "status", "body"),
+    [
+        (True, 422, {"code": "validation_error", "message": "This plan run failed"}),
+        (False, 404, {"code": "not_found", "message": "Plan run not found"}),
+    ],
+    ids=["failed run", "unknown run"],
+)
+def test_the_export_list_of_a_failed_or_unknown_run_is_refused(failed: bool, status: int, body: dict[str, str]) -> None:
+    harness = _Harness(_four_trails())
+    if failed:
+        harness.fail_the_run()
+
+    answer = _client(harness).get(f"/api/plan-runs/{RUN if failed else 'nope'}/exports")
+
+    assert (answer.status_code, answer.json()) == (status, body)

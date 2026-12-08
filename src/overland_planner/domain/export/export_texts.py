@@ -1,4 +1,5 @@
-"""The words of an exported plan (US-18b, D534, D542): the name inside the file, its report and each place's line.
+"""The words of an exported plan (US-18b, D534, D542): the name inside the file, its report and each place's line;
+a stint file's own (D535).
 
 Pure domain: the plan's local date and time is given, so no clock and no zone are read here. Positions are 1-based
 itinerary rows, retraces counted, the numbers of the itinerary's discs. "Out of date" is the word, never "stale".
@@ -17,13 +18,36 @@ _OUT_OF_DATE = " (out of date)"
 _OUT_OF_DATE_LINE = "The trip changed since this plan."
 _NO_LIST = "This plan stored no list of what it considered."
 _INCLUDED = "included"
+_CHECK = " - check on the ground"
 
 
-def document_name(trip_name: str, made_at: datetime, *, estimate: bool = False, stale: bool = False) -> str:
-    """ "<trip>, plan of 7 Dec 2026 14:32", then " (estimate)", then " (out of date)": the later fact comes last."""
+def document_name(
+    trip_name: str, made_at: datetime, *, estimate: bool = False, stale: bool = False, stint: str = ""
+) -> str:
+    """ "<trip>, plan of 7 Dec 2026 14:32", a stint file's `stint_label`, then " (estimate)", then " (out of date)":
+    the later fact comes last."""
     at = made_at
     when = f"{at.day} {_MONTHS[at.month - 1]} {at.year} {at.hour:02d}:{at.minute:02d}"
-    return f"{trip_name}, plan of {when}{_ESTIMATE if estimate else ''}{_OUT_OF_DATE if stale else ''}"
+    return f"{trip_name}, plan of {when}{stint}{_ESTIMATE if estimate else ''}{_OUT_OF_DATE if stale else ''}"
+
+
+def stint_label(name: str, k: int, count: int) -> str:
+    """ ", <stint name> (stint k of N)", what a stint file adds to the plan's name (D535)."""
+    return f", {name} (stint {k} of {count})"
+
+
+def stint_start_line(previous: str) -> str:
+    """The `<desc>` of a stint file's first waypoint, where the previous stint ended (D535, D544 5)."""
+    return f"Start of this stint - end of {previous}"
+
+
+def stint_report(k: int, count: int, rows: Sequence[tuple[int, str, bool]], stop_count: int, *, stale: bool) -> str:
+    """A stint file's `<desc>`: the out-of-date line first, "Stint k of N: stops a to b of M", then each row
+    (1-based, its name, whether it has a road to check) "Stop 5 - <name> - Included", "- check on the ground" after."""
+    lines = [_OUT_OF_DATE_LINE] if stale else []
+    lines.append(f"Stint {k} of {count}: stops {rows[0][0]} to {rows[-1][0]} of {stop_count}")
+    lines.extend(f"Stop {row} - {name} - Included{_CHECK if check else ''}" for row, name, check in rows)
+    return "\n".join(lines)
 
 
 def where_in_route(rows: Sequence[int]) -> str:

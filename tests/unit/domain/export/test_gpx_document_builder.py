@@ -25,6 +25,7 @@ from overland_planner.domain.export.gpx_document import GpxDocument
 from overland_planner.domain.export.gpx_document_builder import GpxDocumentBuilder
 from overland_planner.domain.planning.consideration import ConsideredItem
 from overland_planner.domain.planning.plan_run import PlanReport, PlanStop
+from overland_planner.domain.planning.stints import Stint, Stints
 from tests.common.state_delta import assert_state_delta, set_to
 
 UNIVERSE = {"name", "description", "waypoints", "tracks"}
@@ -471,7 +472,9 @@ def test_a_compromise_road_is_named_with_its_sentence_at_each_end() -> None:
 def _bend(leg: tuple[TrackPoint, ...], bends: int) -> tuple[Coordinate, ...]:
     """A road of `bends` points between a leg's two ends, as a routing engine could answer it."""
     first, last = leg[0].coordinate, leg[-1].coordinate
-    middle = tuple(Coordinate(first.latitude, (first.longitude + last.longitude) / 2 + i / 1000) for i in range(bends))
+    centre = (first.longitude + last.longitude) / 2
+    toward_zero = -1 if centre > 0 else 1  # never past longitude 180
+    middle = tuple(Coordinate(first.latitude, centre + toward_zero * i / 1000) for i in range(bends))
     return (first, *middle, last)
 
 
@@ -565,4 +568,85 @@ def test_an_out_of_date_plan_is_marked_last_in_its_name_and_first_in_its_descrip
         *first,
         "What this plan considered (1):",
         "Casa - Included - stops 1 and 2",
+    ]
+
+
+# ------------------------------------------------------------------------------------------- stint files (D535, D544 5)
+LAGO = Coordinate(45.25, 6.9)
+_SALE = (ENTRY, MIDDLE, EXIT)
+_STINT_TRIP = (  # rows 0-5: Start, a place, a trail, its retrace, a place, End (the round-trip anchor)
+    _poi("casa", "Casa Marco, Torino", CASA, None),
+    _poi("briancon", "Briancon", BRIANCON),
+    _trail("sale", "Via del Sale", _SALE),
+    PlanStop(
+        item_id="sale", name="Retrace Via del Sale", kind="retrace", leg_km=None, entry=EXIT.coordinate,
+        exit=ENTRY.coordinate, confidence="unconfirmed", reason=_RETRACE_REASON,
+    ),
+    _poi("lago", "Lago del Moncenisio", LAGO),
+    _poi("casa", "Casa Marco, Torino", CASA),
+)  # fmt: skip
+
+
+def _stints(*starts: int, names: tuple[str | None, ...] = ()) -> Stints:
+    rows = [Stint(start, names[i] if i < len(names) else None) for i, start in enumerate(starts)]
+    stints = Stints.for_itinerary(rows, len(_STINT_TRIP))
+    assert isinstance(stints, Stints)
+    return stints
+
+
+def _stint_file(stints: Stints, k: int, **marks: bool) -> GpxDocument:
+    return GpxDocumentBuilder(TRIP, MADE_AT, _STINT_TRIP, {"sale": _SALE}, stints=stints, stint=k, **marks).build()
+
+
+@given(later=st.lists(st.sampled_from([2, 3, 4, 5]), unique=True, min_size=1).map(sorted))
+def test_the_stint_files_hold_every_track_of_the_whole_trip_once_with_its_leg_number(later: list[int]) -> None:
+    stints = _stints(0, *later)
+    whole = GpxDocumentBuilder(TRIP, MADE_AT, _STINT_TRIP, {"sale": _SALE}).build()
+
+    parts = tuple(track for k in range(1, len(later) + 2) for track in _stint_file(stints, k).tracks)
+
+    assert_state_delta({"tracks": ()}, {"tracks": parts}, {"tracks"}, {"tracks": set_to(whole.tracks)}, strict=True)
+
+
+_START_OF_STINT_2 = "Start of this stint - end of Stint 1"
+
+
+# bypass: one row per kind of stop the previous stint can end on (D544 5), and stint 1 from its Start.
+@pytest.mark.parametrize(
+    ("cut", "k", "first_waypoint", "first_track"),
+    [
+        ((0, 3), 1, ("Casa Marco, Torino (S/E)", CASA, "Stops 1 and 6 - Included"), ("road", 1)),
+        ((0, 2), 2, ("Briancon", BRIANCON, _START_OF_STINT_2), ("road", 2)),
+        ((0, 3), 2, ("Via del Sale", EXIT.coordinate, _START_OF_STINT_2), ("retrace", 4)),
+        ((0, 4), 2, ("Retrace Via del Sale", ENTRY.coordinate, _START_OF_STINT_2), ("road", 4)),
+    ],
+    ids=["stint 1 from the Start", "after a place", "at a retrace, after its trail's exit", "after a retrace"],
+)
+def test_a_stint_file_starts_where_the_previous_stint_ended(
+    cut: tuple[int, ...], k: int, first_waypoint: tuple[str, Coordinate, str], first_track: tuple[str, int]
+) -> None:
+    document = _stint_file(_stints(*cut), k)
+
+    assert (document.waypoints[0].name, document.waypoints[0].location, document.waypoints[0].description) == (
+        first_waypoint
+    )
+    assert (document.tracks[0].kind, document.tracks[0].number) == first_track
+
+
+def test_a_stint_file_says_which_stint_it_is_and_lists_its_stops() -> None:
+    # bypass: the stint of the retrace onwards, named, on an estimate the trip moved past: every mark in its place.
+    document = _stint_file(_stints(0, 3, names=(None, "Sale")), 2, estimate=True, stale=True)
+
+    assert document.name == f"{TRIP_NAME}, Sale (stint 2 of 2) (estimate) (out of date)"
+    assert (document.description or "").split("\n") == [
+        "The trip changed since this plan.",
+        "Stint 2 of 2: stops 4 to 6 of 6",
+        "Stop 4 - Retrace Via del Sale - Included - check on the ground",
+        "Stop 5 - Lago del Moncenisio - Included",
+        "Stop 6 - Casa Marco, Torino - Included",
+    ]
+    assert [(w.name, w.description) for w in document.waypoints] == [
+        ("Via del Sale", _START_OF_STINT_2),
+        ("Lago del Moncenisio", "Stop 5 - Included"),
+        ("Casa Marco, Torino (S/E)", "Stops 1 and 6 - Included"),
     ]

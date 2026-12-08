@@ -570,6 +570,30 @@
         "title": "EstimateBody",
         "type": "object"
       },
+      "ExportFilesResource": {
+        "description": "The files a plan exports, the whole trip first, then one per stint; names and addresses only (D536).",
+        "properties": {
+          "files": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/WholeTripFileResource"
+                },
+                {
+                  "$ref": "#/components/schemas/StintFileResource"
+                }
+              ]
+            },
+            "title": "Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "title": "ExportFilesResource",
+        "type": "object"
+      },
       "FailedItemResource": {
         "description": "An item a Failed run could not reach (D459): its `off_road_m` from the nearest road, null when not known.",
         "properties": {
@@ -3448,6 +3472,35 @@
         "title": "ServedRegionBody",
         "type": "object"
       },
+      "StintFileResource": {
+        "description": "One stint's file of the export list: k from 1, its name as on screen (D535, D536).",
+        "properties": {
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "href": {
+            "title": "Href",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "stint": {
+            "title": "Stint",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stint",
+          "name",
+          "file_name",
+          "href"
+        ],
+        "title": "StintFileResource",
+        "type": "object"
+      },
       "StintResource": {
         "description": "A stint (D426): the 0-based itinerary row it starts at (0 is the Start) and its name, null for \"Stint n\".",
         "properties": {
@@ -3643,6 +3696,30 @@
           "text"
         ],
         "title": "WarningResource",
+        "type": "object"
+      },
+      "WholeTripFileResource": {
+        "description": "The whole-trip file of the export list (D536).",
+        "properties": {
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "href": {
+            "title": "Href",
+            "type": "string"
+          },
+          "stint": {
+            "title": "Stint",
+            "type": "null"
+          }
+        },
+        "required": [
+          "stint",
+          "file_name",
+          "href"
+        ],
+        "title": "WholeTripFileResource",
         "type": "object"
       }
     }
@@ -4010,7 +4087,7 @@
     },
     "/api/plan-runs/{plan_run_id}/export.gpx": {
       "get": {
-        "description": "Changes nothing. 404 `not_found` for an unknown run; 422 `validation_error` for a Failed run or when a\ntrack's stored points are not the ones the run recorded; 503 `road_shapes_unavailable` when the routing engine\ncannot give the road shapes; 409 `road_map_changed` when the route must be planned again (D533). A sync\nhandler, so a big track never holds up the event loop. The file name is safe to quote: `run_file_name`\nanswers only `[a-z0-9-]`, spaces, the plan's date and time and `.gpx` (D514, D530).",
+        "description": "Changes nothing. 404 `not_found` for an unknown run; 422 `validation_error` for a Failed run or when a\ntrack's stored points are not the ones the run recorded; 503 `road_shapes_unavailable` when the routing engine\ncannot give the road shapes; 409 `road_map_changed` when the route must be planned again (D533). A sync\nhandler, so a big track never holds up the event loop.",
         "operationId": "export_gpx_api_plan_runs__plan_run_id__export_gpx_get",
         "parameters": [
           {
@@ -4052,6 +4129,56 @@
           }
         },
         "summary": "Export Gpx"
+      }
+    },
+    "/api/plan-runs/{plan_run_id}/exports": {
+      "get": {
+        "description": "The whole-trip file, then one per stint, by name and address; no file is built and no engine asked.\n404 `not_found` for an unknown run; 422 `validation_error` for a Failed run (D536).",
+        "operationId": "export_files_api_plan_runs__plan_run_id__exports_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_run_id",
+            "required": true,
+            "schema": {
+              "title": "Plan Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportFilesResource"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Export Files"
       }
     },
     "/api/plan-runs/{plan_run_id}/geometry": {
@@ -4172,6 +4299,61 @@
           }
         },
         "summary": "Save Plan Run Stints"
+      }
+    },
+    "/api/plan-runs/{plan_run_id}/stints/{k}/export.gpx": {
+      "get": {
+        "description": "The file of stint k (from 1) as the whole trip's, its part of the route only. Changes nothing. 404\n`not_found` \"Stint not found\" for a stint the run does not have, else as the whole-trip file (D533, D535).",
+        "operationId": "export_stint_gpx_api_plan_runs__plan_run_id__stints__k__export_gpx_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_run_id",
+            "required": true,
+            "schema": {
+              "title": "Plan Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "k",
+            "required": true,
+            "schema": {
+              "title": "K",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/gpx+xml": {}
+            },
+            "description": "The GPX file"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Export Stint Gpx"
       }
     },
     "/api/projects": {

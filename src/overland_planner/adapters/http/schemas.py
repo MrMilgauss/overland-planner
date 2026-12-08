@@ -1226,3 +1226,26 @@ class RunGeometryResource(BaseModel):
         lines = [LineFeatureResource.of(line) for line in answer.lines]
         markers = [MarkerFeatureResource.of(marker) for marker in answer.markers]
         return cls(features=[*lines, *markers])
+
+
+class WholeTripFileResource(BaseModel):
+    """The whole-trip file of the export list (D536)."""
+
+    stint: None
+    file_name: str
+    href: str
+
+
+class StintFileResource(BaseModel):
+    """One stint's file of the export list: k from 1, its name as on screen (D535, D536)."""
+
+    stint: int
+    name: str
+    file_name: str
+    href: str
+
+
+class ExportFilesResource(BaseModel):
+    """The files a plan exports, the whole trip first, then one per stint; names and addresses only (D536)."""
+
+    files: list[WholeTripFileResource | StintFileResource]

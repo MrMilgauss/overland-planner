@@ -1,4 +1,4 @@
-"""Stints (D417, D424, D427): Marco's own split of a planned run's itinerary into contiguous stints.
+"""Stints (D417, D424, D427, D535): Marco's own split of a planned run's itinerary into contiguous stints.
 
 A stint is its first row (`starts_at`, the 0-based itinerary position, row 0 the Start) and an optional name; it runs
 to the row before the next stint, the last one to the End. Stints never change the order and are not a plan input:
@@ -61,6 +61,16 @@ class Stints:
             return cls.none()
         return cls(stints)
 
+    def span(self, k: int, stop_count: int) -> StintSpan | None:
+        """The rows of stint `k` (1-based, as on screen) on an itinerary of `stop_count` rows, as `StintLayout` groups
+        them (D535): from its first row to the row before the next stint's first, the last stint to the End; none for
+        a stint the run does not have."""
+        if not 1 <= k <= len(self.items):
+            return None
+        stint = self.items[k - 1]
+        last = self.items[k].starts_at - 1 if k < len(self.items) else stop_count - 1
+        return StintSpan(stint.starts_at, last, (stint.name or "").strip() or f"Stint {k}")
+
 
 def _refusal(starts: tuple[int, ...], stop_count: int) -> str | None:
     if not starts:
@@ -79,3 +89,12 @@ def _refusal(starts: tuple[int, ...], stop_count: int) -> str | None:
 def _name_refusal(stints: tuple[Stint, ...]) -> str | None:
     too_long = any(len(stint.name or "") > MAX_NAME_LENGTH for stint in stints)
     return _NAME_TOO_LONG if too_long else None
+
+
+@dataclass(frozen=True)
+class StintSpan:
+    """The rows of stint k, `first` to `last` (0-based, both included), and the name it reads."""
+
+    first: int
+    last: int
+    name: str
