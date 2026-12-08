@@ -656,3 +656,65 @@ uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_10.py --
 | 10-G1..3 | unknown trip history, unknown plan, never-planned trip | GUARD (green by design, D518) | passed: 404 `not_found` envelope; empty list |
 
 Every bound scenario fails with an AssertionError on missing functionality; the three D518 guards pass; no case is `IMPORT_ERROR`, `FIXTURE_BROKEN`, `SETUP_FAILURE` or a collection error.
+
+## Slice 11 (`slice-11-device-ready-gpx.feature`), DISTILL D545-D554, 2026-12-08
+
+On the Mac, pytest only, no browser (5.9 GB free before the run). The required run, stopped at the first failure, then
+one full run of the same file to classify every scenario (about 20 s):
+
+```
+uv run python -m pytest tests/acceptance/overland_route_planner_mvp/test_slice_11.py --run-pending=slice-11 -q -x
+  -> 26 collected, 0 errors; 1 failed (AssertionError), stopped by -x; about 1 s
+uv run python -m pytest tests/acceptance/overland_route_planner_mvp/test_slice_11.py --run-pending=slice-11 -q
+  -> 22 failed (all AssertionError), 3 passed, 1 skipped (@manual), 0 errors; about 20 s
+uv run python -m pytest tests/acceptance -q --co
+  -> 452 collected, 0 errors
+```
+
+| # | Scenario | Class | Where it fails and why |
+|---|---|---|---|
+| 11-1 | The whole-trip file is standard GPX and its roads follow the road | MISSING_FUNCTIONALITY | XSD passed; "Leg 1: Casa Marco, Torino -> Strada dell'Assietta" is a straight line of 2 points, not the road (20-01, 20-02, D532) |
+| 11-2 | The whole-trip file holds the trip in the order of the itinerary | GUARD, green today (D553) | built in slices 01b and 08 |
+| 11-3 | A trail keeps every point and the direction the plan drives it | GUARD, green today (D553) | built in slices 01b and 08 |
+| 11-4 | The file says what the plan considered | MISSING_FUNCTIONALITY | the file's description is empty, not "What this plan considered (5):" (20-02, D534) |
+| 11-5 | Each place in the file says where it is in the route | MISSING_FUNCTIONALITY | "Casa Marco, Torino (S/E)" has no description (20-02, D534) |
+| 11-6, 11-8 | out of date in the file; an earlier plan after a reverse | MISSING_FUNCTIONALITY | the trip name inside the file has no " (out of date)" (20-02, D534); 11-8's direction check passes before it |
+| 11-7 | Roads to check and trails driven back are marked in the file | MISSING_FUNCTIONALITY | the 06b marks pass; the description has no "Roads to check on the ground: 2" (20-02, D534) |
+| 11-9 | A failed plan has no file | MISSING_FUNCTIONALITY | the file is refused (built); the failed plan's export list answers 404, not 422 (20-03, D536) |
+| 11-10, 11-11 | no road shapes; road map identity unreadable | MISSING_FUNCTIONALITY | the planner answers 200 with a straight-leg file, not 503 (20-01, 20-02, D533, D544 1) |
+| 11-12 | A plan made on an earlier road map is refused | MISSING_FUNCTIONALITY | 200, not 409 `road_map_changed` (20-02, D543) |
+| 11-13 | Trail points that no longer match the plan refuse the file | GUARD, green today (D553) | W11; built in slices 01b and 08 |
+| 11-14, 11-19 | the export list; no stints offers only the whole trip | MISSING_FUNCTIONALITY | `GET /exports` answers 404 (20-03, D536) |
+| 11-15..18 | stint files: standard GPX, which stint, same roads, earlier plan | MISSING_FUNCTIONALITY | the stint file route answers 404 (20-03, D535) |
+| 11-20 | A stint the route does not have is refused | MISSING_FUNCTIONALITY | 404 with the framework's "Not Found", not "Stint not found" (20-03, D535) |
+| 11-21..23, 11-25 | delete; the roads stay; already gone; after the plan ended | MISSING_FUNCTIONALITY | `DELETE /api/projects/{id}` answers 404 "Not found" (no route yet), named "the trip was not deleted (DESIGN 20-05, D539)"; 11-23 meets it in its chained Given |
+| 11-24 | A trip whose route is being planned cannot be deleted | MISSING_FUNCTIONALITY | the held plan starts (spy); the delete answers 404, not 409 with the D526 sentence (20-05) |
+| 11-M | A stint file opens in GPX Viewer 2 on Marco's iPhone | skipped (`@manual`, D527) | |
+
+The `@ui` scenarios stay `test.fixme` in `tests/e2e/device-gpx.spec.ts` (not run here); the K1 scenario is unbound (D529).
+
+### Slice 11 review revision (D554), 2026-12-08
+
+Same two runs on the Mac (5.8 GB free), after the review findings were applied:
+
+```
+uv run python -m pytest tests/acceptance/overland_route_planner_mvp/test_slice_11.py --run-pending=slice-11 -q -x
+  -> 33 collected, 0 errors; 1 failed (AssertionError, 11-1 as above), stopped by -x; about 1 s
+uv run python -m pytest tests/acceptance/overland_route_planner_mvp/test_slice_11.py --run-pending=slice-11 -q
+  -> 28 failed (all AssertionError), 4 passed, 1 skipped (@manual), 0 errors; about 25 s
+uv run python -m pytest tests/acceptance -q --co
+  -> 459 collected, 0 errors
+```
+
+| # | Scenario | Class | Where it fails and why |
+|---|---|---|---|
+| 11-6b | A stint file of a plan made before the trip changed is labelled out of date too | MISSING_FUNCTIONALITY | the file of stint 2 answers 404 (20-03, D535) |
+| 11-12b | A road the routing engine no longer finds is refused until the route is planned again | MISSING_FUNCTIONALITY | 200 with a straight-leg file, not 409 `road_map_changed` (20-01, 20-02, D544 9) |
+| 11-U1 | A plan that no longer exists has no file [the whole-trip file] | GUARD, green today (D554) | 404 "Plan run not found" is built |
+| 11-U2, 11-U3 | ... [the export list], [the file of stint 1] | MISSING_FUNCTIONALITY | 404 with the framework's "Not Found", not "Plan run not found" (no route yet, 20-03) |
+| 11-20b | A stint the route does not have is refused [stint 0] | MISSING_FUNCTIONALITY | as 11-20 (20-03) |
+| 11-20c | A route with no stints has no stint file | MISSING_FUNCTIONALITY | as 11-20 (20-03) |
+| 11-17 | A road reads the same ... (now a Given then one When) | MISSING_FUNCTIONALITY | unchanged: the stint file route answers 404 |
+| 11-25 | Once the plan has ended the trip can be deleted (the end of the plan is now a Given) | MISSING_FUNCTIONALITY | unchanged: the chained Given meets 404 for the first delete (20-05) |
+
+The "files he imported stay" Then of 11-21 is not reached until 20-05 (the delete fails first). The stint totals Vitest example is `it.skip` (1 skipped in `stintLayout.test.ts`).

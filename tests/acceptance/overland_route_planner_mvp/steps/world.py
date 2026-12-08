@@ -37,10 +37,15 @@ PLANNING_UNIVERSE = CATALOG_UNIVERSE | {"project.plan_runs"}
 ERROR_CODES = {  # brief §5 "HTTP contract" (D130)
     401: {"unauthorized"},
     404: {"not_found"},
-    409: {"job_active", "plan_job_active"},  # plan_job_active: slice 05 (D352)
+    409: {"job_active", "plan_job_active", "road_map_changed"},  # slice 05 (D352); slice 11 (D533, D543)
     413: {"upload_too_large"},
     422: {"validation_error", "missing_anchor", "anchor_always_included", "invalid_track_file"},  # D330; D387
-    503: {"routing_engine_not_ready", "routing_engine_unreachable", "optimizer_unavailable"},
+    503: {
+        "routing_engine_not_ready",
+        "routing_engine_unreachable",
+        "optimizer_unavailable",
+        "road_shapes_unavailable",  # slice 11 (D533)
+    },
 }
 BADGE_TO_ANCHOR = {"S/E": "start_end", "Start": "start", "End": "end"}
 REFUSALS = {  # what Marco reads -> the status and code of that refusal (brief §5, §8; D183)

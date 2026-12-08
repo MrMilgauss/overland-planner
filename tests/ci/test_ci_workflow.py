@@ -1588,6 +1588,34 @@ def test_slice_10_screenshots_run_only_when_asked_and_hold_no_address_or_secret(
     assert ".gpx" not in spec and "../acceptance" not in spec, "synthetic places only, never a file"
 
 
+# bypass: three spec files and the workflow text; no input space to generate over
+def test_slice_11_demo_projects_are_made_and_deleted_only_by_name_and_the_clean_up_runs_only_when_asked() -> None:
+    """DISTILL slice 11 (D531, D541, D552, D554): tests/e2e/demoProjects.ts makes and deletes only names starting
+    "__demo " (the space included), reading the name back before every DELETE, retries included; the slice 11
+    screenshots spec makes its project through the helper, deletes it in `finally` and skips itself unless
+    SLICE_11_SCREENSHOTS is set; the one-time clean-up skips itself unless DEMO_CLEANUP=1 and compares the projects
+    not starting "__" before and after. CI sets neither variable; no file holds an address."""
+    helper = (REPO_ROOT / "tests/e2e/demoProjects.ts").read_text()
+    shots = (REPO_ROOT / "tests/e2e/slice-11-screenshots.spec.ts").read_text()
+    clean_up = (REPO_ROOT / "tests/e2e/demo-cleanup.spec.ts").read_text()
+    workflows = "".join(path.read_text() for path in (REPO_ROOT / ".github/workflows").glob("*.yml"))
+
+    assert 'export const DEMO_PREFIX = "__demo";' in helper
+    assert "name.startsWith(`${DEMO_PREFIX} `)" in helper, 'a demo name starts "__demo " (the space included)'
+    loop = helper[helper.index("for (;;) {") :]
+    assert loop.index("await demoNameNow(request, id)") < loop.index("request.delete("), "read back before every DELETE"
+    assert "test.skip(!process.env.SLICE_11_SCREENSHOTS" in shots
+    assert "await createDemoProject(" in shots and '"/api/projects"' not in shots, "made through the helper only"
+    assert "} finally {" in shots and "await deleteDemoProject(page.request, projectId);" in shots
+    assert 'test.skip(process.env.DEMO_CLEANUP !== "1"' in clean_up
+    assert "isDemoName(project.name)" in clean_up
+    assert '!project.name.startsWith("__")' in clean_up and ".toEqual(before)" in clean_up
+    assert "SLICE_11_SCREENSHOTS" not in workflows and "DEMO_CLEANUP" not in workflows
+    for spec in (helper, shots, clean_up):
+        assert not re.search(r"https?://|\b\d{1,3}(\.\d{1,3}){3}\b", spec)
+        assert ".gpx" not in spec and "../acceptance" not in spec, "synthetic places only, never a file"
+
+
 ROAD_MAP_FIXTURE_BUILDER = REPO_ROOT / ".github/scripts/build-road-map-fixture.py"
 
 

@@ -169,3 +169,31 @@ describe('clearedLine', () => {
     expect(clearedLine(count)).toBe(line);
   });
 });
+
+// Slice 11 DISTILL (D538, D554): "The stint totals add up to the route total" (@ui, US-33), the owner's words as a RED
+// placeholder; DELIVER 20-04 removes `.skip`. A route of 14h01m20s and 300.04 km cut into two stints, the first ending
+// at 4h00m40s and 120.06 km: rounded at the boundaries the stints read 4h01 and 10h00 (route 14h01) and 120.1 km and
+// 179.9 km (route 300.0 km). `total_min` is DESIGN's name (D544 7); `total_tenths` is a DISTILL pin DELIVER may rename.
+describe('StintLayout totals rounded at the stint boundaries (D538)', () => {
+  it.skip('makes the stint totals add up to the route total shown, in time and in km', () => {
+    const rows: [string, PlanStop['type'], number, number][] = [
+      ['Casa Marco, Torino', 'poi', 0, 0],
+      ['Briancon', 'poi', 3 * H + 20, 80.03],
+      ['Lago del Moncenisio', 'poi', 4 * H + 40, 120.06],
+      ['Via del Sale', 'track', 12 * H + 40, 250.02],
+      ['Casa Marco, Torino', 'poi', 14 * H + 80, 300.04],
+    ];
+    const stops = rows.map(([name, type, cumulative_s, cumulative_km]) => ({
+      ...stop(name, type, {}),
+      cumulative_s,
+      cumulative_km,
+    }));
+    const layout = new StintLayout(stops, CUT_AT_VIA);
+    const groups = layout.groups as unknown as { total_min: number; total_tenths: number }[];
+
+    expect(groups.map((group) => group.total_min)).toEqual([241, 600]);
+    expect(groups.map((group) => group.total_tenths)).toEqual([1201, 1799]);
+    expect(groups[0].total_min + groups[1].total_min).toBe(841);
+    expect(groups[0].total_tenths + groups[1].total_tenths).toBe(3000);
+  });
+});
