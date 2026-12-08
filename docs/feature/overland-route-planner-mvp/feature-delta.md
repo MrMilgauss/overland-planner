@@ -9062,10 +9062,16 @@ opened read-only and the failed plan, at 1440, 768 and 390 px, light and dark; n
 
 | Gate | Outcome |
 |---|---|
-| Refactor (L1-L6) | pending |
-| Adversarial review | pending |
-| Mutation | pending |
-| DES integrity | pending |
-| CI | pending |
-| Deploy | pending |
-| Pi gate | pending |
+| Refactor (L1-L6) | 9 commits, `84c2168`..`eaf31ff`, behaviour unchanged: `stored_instant.read_utc` shared for stored times, `storedPlanWhen`, `EarlierPlanNote`, one `roads_to_check` for the web and the back end, `not_fully_optimised` typed in `api.ts` |
+| Adversarial review | Needs revision (nw-software-crafter-reviewer): 1 high (open-run race: a late read reopened the earlier plan) and 4 medium. Fixed in `f26b57a`, `60d179b`, `3b89805`, `e4507b3`, `33345b4`, `1012177`, `4eeb957`, `724171a`: the planner's own failure line is shown under Couldn't plan; the web falls back to "This plan failed (<reason>)."; `to_check` is null before 06b; the vestigial run number is removed; `RunWithoutTimeError` gives a 500; the port stays a pure contract. Kept by decision: no change box under Couldn't plan's previous route; "0 to check" hidden; history loads the full JSON of each run |
+| Mutation | `make mutate BASE=slice-06b`: 93.2 % (1381/1482) on the domain and application files. The mutation sandbox now copies `web/src/lib` (`434d0f2`, `41a9625`), because `test_run_messages` reads `planState.ts` |
+| DES integrity | `des-verify-integrity`: all 188 steps traced |
+| CI | Green on run 47918719782 at `2aec1a1`, every job. Fixes on the way: `5849b50` (the stand-in failed run had no `created_at`; WebKit saves spaces as "_" in download names), `2abf6b2` (plan-history seeds a two-part trail, then reloads), `f20f0d3` (History last in the title row, D495/D503), `aad0a00` (tablet overlap checked scrolled to the end, D521), `cb1212d` (phone change-box line kept on one line, D522). Gate bug D523: job 10 killed three times by runner shutdown (OR-Tools model leak, about 1.8 MB per in-process solve); fixed test first in `9bfe376`; 1,000 solves 113 → 121 MB; golden unchanged |
+| Deploy | `2aec1a1` on the Pi on 2026-12-08; tag `slice-10` on it. No migration (schema stays 0014) |
+| Pi gate | `make diag` ok before (`4d1b6a1`) and after (`2aec1a1`). Household 15 projects: projects and items byte-identical across the deploy; plan-run lists differ only by the new slice 10 fields (`created_at`, `failure`, `to_check` and the rest), every old field equal; byte-identical between after-deploy and after-gate snapshots. `make contract-live` 58 passed, 9 skipped. `make acceptance-pi` 3 passed, 1 failed: the known open 06a scenario needing `make perf-pi MODE=e2e` (PERF_REPORT not set), as at 06b. 18 chromium screenshots (change box, History dialog, earlier plan at 1440/768/390, light and dark) in a `__demo` project, checked; the failed-plan shot was not taken because the Pi's road map reaches Isola del Giglio, so no plan failed. The full-page phone shots show the floating bottom bar mid-page (D521), content under it |
+| Known, not fixed | Owner question D522: may the Road / Off-road line break at " · " on narrow phones (today the off-road time can sit behind "…" at 390 px). A stint's total can differ from the route total by a minute. The 06a Pi perf scenario was not run. The `export_routes.py` docstring still says the file name holds "a run number" (stale since D514; small follow-up). Owner review of slice 10 pending |
+
+**After 19-07 (2026-12-07 to 2026-12-08).** The rows above name the commits; in short, the gates ran in this order:
+refactor, adversarial review and its revision, the CI e2e fixes, the gate bug D523, the mutation sandbox fix, then the
+deploy and the Pi gate. The fixture IP flagged in `tests/deploy` is pre-existing (`ae65058`) and synthetic, not the Pi.
+Decisions D491-D523 as listed above; the archive is `docs/evolution/2026-12-08-overland-route-planner-mvp-slice-10.md`.
