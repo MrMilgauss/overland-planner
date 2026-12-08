@@ -470,6 +470,26 @@ export function openProject(projectId: string): Promise<Project> {
   return call(`/api/projects/${encodeURIComponent(projectId)}`, {}, 'Could not open the project.');
 }
 
+/** Deletes a trip for good (204); refused (409) while one of its plans is being made, in the planner's words. */
+export async function deleteProject(projectId: string): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/projects/${encodeURIComponent(projectId)}`, {
+      method: 'DELETE',
+      headers: { Accept: 'application/json' },
+    });
+  } catch {
+    throw new PlannerError(GENERIC_WRITE_FAILURE);
+  }
+  if (response.ok) return;
+  const body: unknown = await response.json().catch(() => undefined);
+  throw new PlannerError(
+    messageFrom(body) ?? GENERIC_WRITE_FAILURE,
+    response.status,
+    codeFrom(body),
+  );
+}
+
 /** Changes the trip settings; the planner answers the project, or refuses in the rule's own words. */
 export function changeTripSettings(projectId: string, change: TripSettings): Promise<Project> {
   return call(

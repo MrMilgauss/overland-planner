@@ -13,6 +13,7 @@ import os
 import re
 import secrets
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -50,7 +51,7 @@ from tests.acceptance.overland_route_planner_mvp.steps.plan_steps import (
     press_calculate,
     wait_for_plan,
 )
-from tests.acceptance.overland_route_planner_mvp.steps.planner import RemotePlanner
+from tests.acceptance.overland_route_planner_mvp.steps.planner import PlannerSession, RemotePlanner
 from tests.acceptance.overland_route_planner_mvp.steps.world import CATALOG_UNIVERSE, PLANNING_UNIVERSE, PlannerWorld
 from tests.common.predicates import gained
 from tests.common.state_delta import assert_state_delta, unchanged
@@ -64,6 +65,7 @@ UNREACHABLE_REASON = "routing_engine_unreachable"
 NOT_READY_REASON = "routing_engine_not_ready"
 SYNTHETIC_KM_PER_H = 50.0
 DEMO_PREFIX = "__demo"  # the live scenarios' own projects: the household's projects are never read or written
+DEMO_PROJECTS_KEY = "demo_projects"  # the ids of the projects `demo_project` made, deleted afterwards (D555)
 RECORDED_TORINO_SUSA = Path(__file__).parents[4] / "tests/contract/fixtures/valhalla-3.9.1/torino_susa_fossgis.json"
 TORINO = ("Torino", 45.0703, 7.6869)
 SUSA = ("Susa", 45.1370, 7.0500)
@@ -465,11 +467,41 @@ def demo_project(world: PlannerWorld, label: str) -> None:
     """A project of the live scenarios' own, `__demo <label> <time>`, with Torino as Start and Susa as End."""
     create_project(world, f"{DEMO_PREFIX} {label} {time.strftime('%Y%m%d-%H%M%S')}")
     require_success(world, "create the demo project")
+    world.scratch.setdefault(DEMO_PROJECTS_KEY, []).append(world.project_id)
     for name, lat, lon in (TORINO, SUSA):
         add_poi(world, name, lat, lon)
         require_success(world, f"add {name!r}")
     set_anchors(world, TORINO[0], SUSA[0])
     require_success(world, "set the Start and End")
+
+
+def delete_demo_project(
+    marco: PlannerSession, project_id: str, *, retry_for_s: float = 60.0, sleep: Callable[[float], None] = time.sleep
+) -> None:
+    """Deletes a live scenario's own project through the app's DELETE /api/projects/{id} (D555), the name read back
+    before every try and refused unless it starts "__demo "; gone already is fine; a 409 (its plan still running) is
+    tried again for up to `retry_for_s`."""
+    until = time.monotonic() + retry_for_s
+    while True:
+        read = marco.project(project_id)
+        if read.status_code == 404:
+            return
+        assert read.status_code == 200, f"the project {project_id} did not open: {read.status_code}"
+        name = str(read.json()["name"])
+        assert name.startswith(f"{DEMO_PREFIX} "), f"refused: {name!r} is not a demo project"
+        answer = marco.call("DELETE", f"/api/projects/{project_id}")
+        if answer.status_code in (204, 404):
+            return
+        assert answer.status_code == 409 and time.monotonic() < until, (
+            f"{name} was not deleted: {answer.status_code} {answer.text[:200]}"
+        )
+        sleep(1.0)
+
+
+def delete_the_demo_projects(world: PlannerWorld) -> None:
+    """Every project `demo_project` made in this scenario, deleted afterwards (D555)."""
+    for project_id in world.scratch.pop(DEMO_PROJECTS_KEY, []):
+        delete_demo_project(world.marco(), str(project_id))
 
 
 def ended_plan_run(world: PlannerWorld) -> dict[str, Any]:

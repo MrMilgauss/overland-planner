@@ -1,7 +1,7 @@
 // Slice 11, device-ready GPX files and deleting a trip (US-18a, US-18b, FR-10.4, US-34): the Playwright @ui scenarios
 // of tests/acceptance/overland_route_planner_mvp/slice-11-device-ready-gpx.feature, one test per scenario, named after
-// it (DISTILL D545-D553). The Gherkin lines are kept in each body as its steps. The export tests run since 20-04; the
-// delete tests stay `test.fixme` until DELIVER builds their screens (20-06).
+// it (DISTILL D545-D553). The Gherkin lines are kept in each body as its steps. The export tests run since 20-04, the
+// delete tests since 20-06.
 // "The stint totals add up to the route total" is a Vitest example of web/src/lib/stintLayout.test.ts (20-04).
 //
 // Runs in CI job 7 on chromium (1440 x 900 set per test) and webkit-iphone14 (390 px) against the packaged planner on
@@ -466,7 +466,7 @@ test("Giulia downloads a stint file on her phone", async ({
 });
 
 // ============================================================================================ deleting a trip
-test.fixme("Each trip in the list has a bin to delete it", async ({
+test("Each trip in the list has a bin to delete it", async ({
   page,
 }, testInfo) => {
   laptopOnly(testInfo);
@@ -485,7 +485,7 @@ test.fixme("Each trip in the list has a bin to delete it", async ({
   }
 });
 
-test.fixme("The delete dialog says what goes and what stays, with Cancel first", async ({
+test("The delete dialog says what goes and what stays, with Cancel first", async ({
   page,
 }, testInfo) => {
   laptopOnly(testInfo);
@@ -512,7 +512,7 @@ test.fixme("The delete dialog says what goes and what stays, with Cancel first",
   );
 });
 
-test.fixme("Cancel keeps the trip", async ({ page }, testInfo) => {
+test("Cancel keeps the trip", async ({ page }, testInfo) => {
   laptopOnly(testInfo);
   // Given Marco has opened the delete dialog of a trip
   const trip = await seed(page, testInfo, "cancel", [PLACES[0]]);
@@ -527,9 +527,7 @@ test.fixme("Cancel keeps the trip", async ({ page }, testInfo) => {
   );
 });
 
-test.fixme("Deleting removes the trip from the list", async ({
-  page,
-}, testInfo) => {
+test("Deleting removes the trip from the list", async ({ page }, testInfo) => {
   laptopOnly(testInfo);
   // Given Marco has opened the delete dialog of a trip
   const other = await seed(page, testInfo, "kept", [PLACES[0]]);
@@ -547,7 +545,7 @@ test.fixme("Deleting removes the trip from the list", async ({
   await expect(tripRow(page, other.name)).toHaveCount(1);
 });
 
-test.fixme("A trip being planned is not deleted, and the dialog says why", async ({
+test("A trip being planned is not deleted, and the dialog says why", async ({
   page,
 }, testInfo) => {
   laptopOnly(testInfo);

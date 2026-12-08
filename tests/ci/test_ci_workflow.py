@@ -1433,8 +1433,8 @@ def test_slices_07_08_screenshots_run_only_when_asked_and_hold_no_address_or_sec
     assert "process.env.PLANNER_BASIC_AUTH_USER" in spec
     assert "process.env.PLANNER_BASIC_AUTH_PASSWORD" in spec
     assert not re.search(r"https?://|\b\d{1,3}(\.\d{1,3}){3}\b", spec)
-    assert re.search(r"const name = `__demo screenshots slices 07 08 \(", spec)
-    assert spec.count('"/api/projects"') == 1, "one project of its own, made once"
+    made = re.findall(r"createDemoProject\(\s*page\.request,\s*`screenshots slices 07 08 \(", spec)
+    assert len(made) == 1, "one project of its own, made once"
     assert '.data/e2e/slice-07-08"' in spec
     corpus = {path.name for path in (REPO_ROOT / "tests/fixtures/gpx").glob("*.gpx")}
     assert set(re.findall(r"[\w-]+\.gpx", spec)) - corpus == {"notes.gpx"}, "only the refused file is made in memory"
@@ -1479,8 +1479,8 @@ def test_slice_stints_screenshots_run_only_when_asked_and_hold_no_address_or_sec
     assert "process.env.PLANNER_BASIC_AUTH_USER" in spec
     assert "process.env.PLANNER_BASIC_AUTH_PASSWORD" in spec
     assert not re.search(r"https?://|\b\d{1,3}(\.\d{1,3}){3}\b", spec)
-    assert re.search(r"const name = `__demo screenshots slice stints \(", spec)
-    assert spec.count('"/api/projects"') == 1, "one project of its own, made once"
+    made = re.findall(r"createDemoProject\(\s*page\.request,\s*`screenshots slice stints \(", spec)
+    assert len(made) == 1, "one project of its own, made once"
     assert '.data/e2e/slice-stints"' in spec
     assert ".data/" in (REPO_ROOT / ".gitignore").read_text().splitlines()
     assert ".gpx" not in spec and "../acceptance" not in spec, "synthetic stops only, never a file"
@@ -1530,8 +1530,8 @@ def test_slice_06b_screenshots_run_only_when_asked_and_hold_no_address_or_secret
     assert "process.env.PLANNER_BASIC_AUTH_USER" in spec
     assert "process.env.PLANNER_BASIC_AUTH_PASSWORD" in spec
     assert not re.search(r"https?://|\b\d{1,3}(\.\d{1,3}){3}\b", spec)
-    assert re.search(r"const name = `__demo screenshots slice 06b \(", spec)
-    assert spec.count('"/api/projects"') == 1, "one project of its own, made once"
+    made = re.findall(r"createDemoProject\(\s*page\.request,\s*`screenshots slice 06b \(", spec)
+    assert len(made) == 1, "one project of its own, made once"
     assert '.data/e2e/slice-06b"' in spec
     assert ".data/" in (REPO_ROOT / ".gitignore").read_text().splitlines()
     assert ".gpx" not in spec and "../acceptance" not in spec, "synthetic places only, never a file"
@@ -1581,8 +1581,8 @@ def test_slice_10_screenshots_run_only_when_asked_and_hold_no_address_or_secret(
     assert "process.env.PLANNER_BASIC_AUTH_USER" in spec
     assert "process.env.PLANNER_BASIC_AUTH_PASSWORD" in spec
     assert not re.search(r"https?://|\b\d{1,3}(\.\d{1,3}){3}\b", spec)
-    assert re.search(r"const name = `__demo screenshots slice 10 \(", spec)
-    assert spec.count('"/api/projects"') == 1, "one project of its own, made once"
+    made = re.findall(r"createDemoProject\(\s*page\.request,\s*`screenshots slice 10 \(", spec)
+    assert len(made) == 1, "one project of its own, made once"
     assert '.data/e2e/slice-10"' in spec
     assert ".data/" in (REPO_ROOT / ".gitignore").read_text().splitlines()
     assert ".gpx" not in spec and "../acceptance" not in spec, "synthetic places only, never a file"
@@ -1614,6 +1614,98 @@ def test_slice_11_demo_projects_are_made_and_deleted_only_by_name_and_the_clean_
     for spec in (helper, shots, clean_up):
         assert not re.search(r"https?://|\b\d{1,3}(\.\d{1,3}){3}\b", spec)
         assert ".gpx" not in spec and "../acceptance" not in spec, "synthetic places only, never a file"
+
+
+SCREENSHOT_SPECS = sorted(path.name for path in (REPO_ROOT / "tests/e2e").glob("slice-*-screenshots.spec.ts"))
+DEMO_SPECS = (
+    "slice-04-screenshots.spec.ts",
+    "slice-05-screenshots.spec.ts",
+    "slice-06b-screenshots.spec.ts",
+    "slice-07-08-screenshots.spec.ts",
+    "slice-stints-screenshots.spec.ts",
+    "slice-10-screenshots.spec.ts",
+    "slice-11-screenshots.spec.ts",
+    "device-gpx.spec.ts",
+)
+
+
+# bypass: the e2e folder's spec files; no input space to generate over
+def test_every_spec_that_makes_a_demo_project_makes_it_through_the_helper_and_deletes_it_afterwards() -> None:
+    """Step 20-06 (D541, D552, D554): each spec with a project of its own makes it only through createDemoProject and
+    deletes it with deleteDemoProject in `test.afterAll` or a `finally`; no "__demo" name is built anywhere in
+    tests/e2e but demoProjects.ts; CI sets none of the screenshot variables nor DEMO_CLEANUP."""
+    e2e = REPO_ROOT / "tests/e2e"
+    workflows = "".join(path.read_text() for path in (REPO_ROOT / ".github/workflows").glob("*.yml"))
+    built = {
+        path.name
+        for path in e2e.glob("*.ts")
+        if path.name != "demoProjects.ts" and re.search(r"^(?!\s*(//|\*)).*[`'\"]__demo\b", path.read_text(), re.M)
+    }
+    not_through_the_helper = []
+    for name in DEMO_SPECS:
+        spec = (e2e / name).read_text()
+        cleaned = re.search(r"(test\.afterAll\(|\} finally \{)[^;]*?await deleteDemoProject\(", spec, re.S)
+        if '"/api/projects"' in spec or "await createDemoProject(" not in spec or cleaned is None:
+            not_through_the_helper.append(name)
+
+    assert set(DEMO_SPECS) >= {name for name in SCREENSHOT_SPECS if "__demo" in (e2e / name).read_text()}
+    assert built == set(), "a __demo name is built outside demoProjects.ts"
+    assert not_through_the_helper == []
+    for spec in SCREENSHOT_SPECS:
+        variable = spec.removesuffix("-screenshots.spec.ts").upper().replace("-", "_") + "_SCREENSHOTS"
+        assert variable not in workflows, variable
+    assert "DEMO_CLEANUP" not in workflows
+
+
+def _pi_planner(names: dict[str, str], answers: list[int]) -> tuple[object, list[str]]:
+    """The Pi's planner over HTTP: GET /api/projects/{id} answers the name (404 once deleted), each DELETE the next of
+    `answers`; returns a session on it and the DELETEs it saw."""
+    import httpx
+
+    from tests.acceptance.overland_route_planner_mvp.steps.planner import PlannerSession
+
+    deletes: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        project_id = request.url.path.rsplit("/", 1)[-1]
+        if request.method == "DELETE":
+            deletes.append(project_id)
+            status = answers.pop(0)
+            if status == 204:
+                names.pop(project_id)
+            return httpx.Response(
+                status, json={"code": "plan_job_active", "message": "busy"} if status == 409 else None
+            )
+        if project_id not in names:
+            return httpx.Response(404, json={"code": "not_found", "message": "Project not found"})
+        return httpx.Response(200, json={"id": project_id, "name": names[project_id]})
+
+    client = httpx.Client(transport=httpx.MockTransport(answer), base_url="http://planner")
+    return PlannerSession(client), deletes
+
+
+# bypass: three named cases of one small helper; no input space worth generating over
+def test_the_live_06a_scenarios_delete_their_own_demo_projects_and_never_any_other() -> None:
+    """Step 20-06 (D555): the live scenarios' projects ("__demo <label> <time>") are deleted afterwards through the
+    app's DELETE /api/projects/{id}, the name read back before each try and a 409 tried again; a name not starting
+    "__demo " is never deleted; the two live 06a scenarios ask for it."""
+    from tests.acceptance.overland_route_planner_mvp.steps.routing_steps import delete_demo_project
+
+    session, deletes = _pi_planner({"d1": "__demo trail entry 20261209-101500"}, [409, 204])
+    delete_demo_project(session, "d1", sleep=lambda _s: None)  # type: ignore[arg-type]
+    assert deletes == ["d1", "d1"]
+
+    session, deletes = _pi_planner({"h1": "__demonstration Alpi"}, [204])
+    with pytest.raises(AssertionError, match="not a demo project"):
+        delete_demo_project(session, "h1", sleep=lambda _s: None)  # type: ignore[arg-type]
+    assert deletes == []
+
+    module = (REPO_ROOT / "tests/acceptance/overland_route_planner_mvp/test_slice_06a.py").read_text()
+    for live in (
+        "test_marco_plans_with_valhalla_on_his_pi(",
+        "test_a_trail_entry_reached_by_a_forest_track_is_confirmed(",
+    ):
+        assert f"{live}the_demo_projects_are_deleted_afterwards: None)" in module, live
 
 
 ROAD_MAP_FIXTURE_BUILDER = REPO_ROOT / ".github/scripts/build-road-map-fixture.py"

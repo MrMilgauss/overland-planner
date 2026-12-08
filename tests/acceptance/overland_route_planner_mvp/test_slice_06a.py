@@ -8,10 +8,15 @@ make acceptance-pi (the 3-minute one reads the report of make perf-pi MODE=e2e n
 first plan is a real solve in the solver child, so pre-push leaves it to CI job 2.
 """
 
+from collections.abc import Iterator
+
 import pytest
 from pytest_bdd import scenario
 
-from tests.acceptance.overland_route_planner_mvp.steps.routing_steps import route_on_synthetic_valhalla
+from tests.acceptance.overland_route_planner_mvp.steps.routing_steps import (
+    delete_the_demo_projects,
+    route_on_synthetic_valhalla,
+)
 from tests.acceptance.overland_route_planner_mvp.steps.world import PlannerWorld
 
 FEATURE = "slice-06a-valhalla-on-the-pi.feature"
@@ -88,13 +93,20 @@ def test_marcos_password_is_never_shown(the_planner_log_is_listened_to: None) ->
     """Plan run #4 is computed and exported with the household password set: it is in no answer, log line or file."""
 
 
+@pytest.fixture
+def the_demo_projects_are_deleted_afterwards(world: PlannerWorld) -> Iterator[None]:
+    """The live scenarios' own "__demo" projects, deleted through the app once the scenario ends (D555)."""
+    yield
+    delete_the_demo_projects(world)
+
+
 @scenario(FEATURE, "Marco plans with Valhalla on his Pi")
-def test_marco_plans_with_valhalla_on_his_pi() -> None:
+def test_marco_plans_with_valhalla_on_his_pi(the_demo_projects_are_deleted_afterwards: None) -> None:
     """Live: Torino to Susa on the Pi's engine, in a `__demo` project of its own."""
 
 
 @scenario(FEATURE, "A trail entry reached by a forest track is Confirmed")
-def test_a_trail_entry_reached_by_a_forest_track_is_confirmed() -> None:
+def test_a_trail_entry_reached_by_a_forest_track_is_confirmed(the_demo_projects_are_deleted_afterwards: None) -> None:
     """Live: a track entered on the Strada dei Cannoni, in a `__demo` project of its own."""
 
 

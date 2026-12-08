@@ -7,17 +7,25 @@
 // Any planner: the address is PLANNER_URL (playwright.config.ts); a household password, if the planner has one, comes
 // from PLANNER_BASIC_AUTH_USER and PLANNER_BASIC_AUTH_PASSWORD, read from the environment and held in memory only.
 // It makes one project of its own ("__demo screenshots slice 04 ...", the 12-item trip of the feature) and plans it for
-// real; the planner has no way to delete a project, so it stays. The screenshots follow the real planner's answer
+// real; the project is deleted afterwards (test.afterAll,
+// ./demoProjects.ts). The screenshots follow the real planner's answer
 // (D341): when the first plan fails `unreachable`, Couldn't plan is shot from that real run, its failed items are
 // excluded and the trip is planned again (at most 3 more times) until a run is ready. Only when the first plan is
 // ready is the failed run this browser's rewrite of the planner's answer (waiver W4, as consideration-list.spec.ts).
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { createDemoProject, deleteDemoProject } from "./demoProjects";
 
 const username = process.env.PLANNER_BASIC_AUTH_USER;
 const password = process.env.PLANNER_BASIC_AUTH_PASSWORD;
 if (username && password) test.use({ httpCredentials: { username, password } });
+
+// The project this spec makes, deleted afterwards through the app (./demoProjects.ts, D541).
+const made: string[] = [];
+test.afterAll(async ({ request }) => {
+  for (const id of made.splice(0)) await deleteDemoProject(request, id);
+});
 
 const HOME = "Casa Marco, Torino";
 const ISLAND = "Isola del Giglio";
@@ -236,10 +244,11 @@ async function shootBoth(
 
 // The 12-item trip of the feature in a project of its own: five trails, seven places, HOME Start and End.
 async function seed(page: Page, testInfo: TestInfo): Promise<Seeded> {
-  const name = `__demo screenshots slice 04 (${testInfo.project.name} ${Date.now()})`;
-  const project = (await (
-    await page.request.post("/api/projects", { data: { name } })
-  ).json()) as { id: string };
+  const project = await createDemoProject(
+    page.request,
+    `screenshots slice 04 (${testInfo.project.name} ${Date.now()})`,
+  );
+  made.push(project.id);
   const ids: Record<string, string> = {};
   for (const file of TRAIL_FILES) {
     const answer = await page.request.post(

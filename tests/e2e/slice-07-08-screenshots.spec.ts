@@ -7,8 +7,8 @@
 //
 // Any planner: the address is PLANNER_URL (playwright.config.ts); a household password, if the planner has one, comes
 // from PLANNER_BASIC_AUTH_USER and PLANNER_BASIC_AUTH_PASSWORD, read from the environment and held in memory only.
-// It makes one project of its own ("__demo screenshots slices 07 08 ...") and plans it for real; the planner has no
-// way to delete a project, so it stays. It changes nothing outside that project. The files are the synthetic corpus
+// It makes one project of its own ("__demo screenshots slices 07 08 ...") and plans it for real; the project is deleted afterwards (test.afterAll,
+// ./demoProjects.ts). It changes nothing outside that project. The files are the synthetic corpus
 // of slices 07/08 (tests/fixtures/gpx, D403) and a refused "notes.gpx" made in memory, never the owner's files.
 //
 // The screenshots follow the real planner's answer (D341): the synthetic trails may be away from real roads, so when
@@ -23,10 +23,17 @@ import {
   type Page,
   type TestInfo,
 } from "@playwright/test";
+import { createDemoProject, deleteDemoProject } from "./demoProjects";
 
 const username = process.env.PLANNER_BASIC_AUTH_USER;
 const password = process.env.PLANNER_BASIC_AUTH_PASSWORD;
 if (username && password) test.use({ httpCredentials: { username, password } });
+
+// The project this spec makes, deleted afterwards through the app (./demoProjects.ts, D541).
+const made: string[] = [];
+test.afterAll(async ({ request }) => {
+  for (const id of made.splice(0)) await deleteDemoProject(request, id);
+});
 
 const HOME = "Casa Marco, Torino";
 const VISITED = "Briancon";
@@ -343,10 +350,11 @@ async function shootBoth(
 
 // A project of its own holding the two places, HOME Start and End; the trails come through the Add dialog.
 async function seed(page: Page, testInfo: TestInfo): Promise<Trip> {
-  const name = `__demo screenshots slices 07 08 (${testInfo.project.name} ${Date.now()})`;
-  const project = (await (
-    await page.request.post("/api/projects", { data: { name } })
-  ).json()) as { id: string };
+  const project = await createDemoProject(
+    page.request,
+    `screenshots slices 07 08 (${testInfo.project.name} ${Date.now()})`,
+  );
+  made.push(project.id);
   const ids: Record<string, string> = {};
   for (const [place, lat, lon] of PLACES) {
     const item = (await (

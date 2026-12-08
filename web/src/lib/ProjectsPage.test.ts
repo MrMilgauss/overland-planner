@@ -1,5 +1,7 @@
 import '@testing-library/jest-dom/vitest';
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ProjectsPage from './ProjectsPage.svelte';
 
@@ -240,5 +242,60 @@ describe('K2 banner on the home page', () => {
     } finally {
       if (original) Object.defineProperty(window, 'localStorage', original);
     }
+  });
+});
+
+// Delete a trip (slice 11, D540): each row ends with a bin button "Delete <trip>" (tooltip "Delete trip"), at least the
+// target size, the trip name staying the link; a delete closes the dialog and reads the list again.
+describe('the bin of each trip', () => {
+  it('names the trip it deletes and carries the tooltip "Delete trip"', async () => {
+    stubProjectsEndpoint(200, [
+      { id: 'p1', name: 'Sardinia loop' },
+      { id: 'p2', name: 'Alpine passes' },
+    ]);
+    render(ProjectsPage);
+
+    for (const name of ['Sardinia loop', 'Alpine passes']) {
+      const link = await screen.findByRole('link', { name });
+      const bin = screen.getByRole('button', { name: `Delete ${name}` });
+      expect(bin).toHaveAttribute('title', 'Delete trip');
+      expect(link.closest('li')).toBe(bin.closest('li'));
+      expect(link).not.toContainElement(bin);
+    }
+  });
+
+  it('is at least the target size', () => {
+    const source = readFileSync(path.join(__dirname, 'ProjectsPage.svelte'), 'utf8');
+    const rule = source.match(/\.bin\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(rule).toMatch(/(^|\s)width:\s*var\(--target-min\)/);
+    expect(rule).toMatch(/(^|\s)height:\s*var\(--target-min\)/);
+  });
+
+  it('deletes the trip through its dialog and reads the list again', async () => {
+    let listed = [
+      { id: 'p1', name: 'Sardinia loop' },
+      { id: 'p2', name: 'Alpine passes' },
+    ];
+    const fetchStub = vi.fn(async (url: string, init: RequestInit = {}) => {
+      if (url === '/api/health') return new Response(JSON.stringify(HEALTHY), { status: 200 });
+      if (url === '/api/diagnostics') return new Response('oops', { status: 503 });
+      if (url === '/api/projects/p1' && init.method === 'DELETE') {
+        listed = listed.filter((p) => p.id !== 'p1');
+        return new Response(null, { status: 204 });
+      }
+      if (url === '/api/projects') return new Response(JSON.stringify(listed), { status: 200 });
+      return new Response('[]', { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchStub);
+    render(ProjectsPage);
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'Delete Sardinia loop' }));
+    const dialog = screen.getByRole('dialog', { name: 'Delete "Sardinia loop"?' });
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Delete trip' }));
+
+    expect(await screen.findByRole('link', { name: 'Alpine passes' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Sardinia loop' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(fetchStub.mock.calls.filter(([url]) => url === '/api/projects')).toHaveLength(2);
   });
 });
