@@ -618,7 +618,7 @@ test("A plan that stopped without a new route offers to plan again", async ({
     card(page).getByRole("button", { name: "Plan the route" }),
   ).toHaveClass(/primary/);
   await expect(
-    card(page).getByRole("link", { name: "Export GPX" }),
+    card(page).getByRole("button", { name: "Export GPX" }),
   ).not.toHaveClass(/primary/);
   await expect(
     page.getByRole("button", { name: "Build the trip" }),
@@ -643,7 +643,7 @@ test("A plan that stopped without a new route over an up-to-date route keeps the
   );
   // Then it reads as an up-to-date route with "Export GPX" as its main action
   await expect(
-    card(page).getByRole("link", { name: "Export GPX" }),
+    card(page).getByRole("button", { name: "Export GPX" }),
   ).toHaveClass(/primary/);
   await expect(
     card(page).getByRole("button", { name: "Plan the route" }),

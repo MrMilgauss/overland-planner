@@ -149,7 +149,7 @@ test("Screenshots of real GPX import and input data hygiene", async ({
 
     // Your route: the itinerary with the visit and the own duration, the Check dialog open when the run has something to check (D441)
     await openPage(page, address);
-    await expect(page.getByRole("link", { name: "Export GPX" })).toBeVisible({
+    await expect(page.getByRole("button", { name: "Export GPX" })).toBeVisible({
       timeout: 60_000,
     });
     const check = page.getByRole("button", {

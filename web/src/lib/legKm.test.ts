@@ -2,7 +2,7 @@
 // it that way). An exact tie rounds to even, where toFixed alone would round it up.
 // bypass: no Hypothesis in the web stack (EXEMPT FROM PARADIGM, step 04-10); the table holds every class of value.
 import { describe, expect, it } from 'vitest';
-import { legKmText } from './legKm';
+import { kmTenths, legKmText, tenthsText } from './legKm';
 
 describe('Road leg text', () => {
   it.each([
@@ -23,5 +23,30 @@ describe('Road leg text', () => {
     [0, '0.0 km'],
   ])('shows %d as %s', (km, text) => {
     expect(legKmText(km)).toBe(text);
+  });
+});
+
+// D538: a stint's km is whole tenths, a difference of the tenths legKmText shows at its boundaries.
+describe('Tenths of a km', () => {
+  it.each([
+    [0, '0.0 km'],
+    [1201, '120.1 km'],
+    [1799, '179.9 km'],
+    [3000, '300.0 km'],
+    [7, '0.7 km'],
+  ])('shows %i tenths as %s', (tenths, text) => {
+    expect(tenthsText(tenths)).toBe(text);
+  });
+
+  it('counts the tenths legKmText shows, ties and ordinary values alike (random km)', () => {
+    let seed = 20261209;
+    const random = (): number => {
+      seed = (seed * 1103515245 + 12345) % 2 ** 31;
+      return seed / 2 ** 31;
+    };
+    const values = [12.25, 12.75, 0.25, 1.15, 8.05, 300.04, 120.06];
+    for (let draw = 0; draw < 500; draw += 1)
+      values.push(random() * 2000, Math.round(random() * 8000) / 4);
+    for (const km of values) expect(tenthsText(kmTenths(km))).toBe(legKmText(km));
   });
 });

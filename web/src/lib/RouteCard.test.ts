@@ -4,15 +4,34 @@
 // secondary under it). The older route under Couldn't plan says 'Previous route' and keeps its export (D208).
 // bypass: no Hypothesis in the web stack (EXEMPT FROM PARADIGM); one example per card variant.
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import RouteCard from './RouteCard.svelte';
 import { planState } from './planState';
 import { planWhen } from './planWhen';
-import type { PlanRunDetail } from './api';
+import { PlannerError, type PlanRunDetail } from './api';
+
+// Export GPX is a button (D524, D537): it calls downloadGpx with the run's address, the api module being the port.
+const api = vi.hoisted(() => ({
+  downloadGpx: vi.fn<(href: string, fallbackName?: string) => Promise<void>>(),
+  listExportFiles: vi.fn(),
+}));
+vi.mock('./api', async (actual) => ({ ...(await actual<typeof import('./api')>()), ...api }));
 
 afterEach(cleanup);
+beforeEach(() => {
+  api.downloadGpx.mockReset().mockResolvedValue(undefined);
+  api.listExportFiles.mockReset().mockResolvedValue({ files: [] });
+});
+
+/** Presses Export GPX and checks it downloads the file at `href` (D544 4: was the link's href). */
+async function expectDownloadOf(button: HTMLElement, href: string): Promise<void> {
+  api.downloadGpx.mockClear();
+  await fireEvent.click(button);
+  expect(api.downloadGpx).toHaveBeenCalledOnce();
+  expect(api.downloadGpx.mock.calls[0][0]).toBe(href);
+}
 
 const outOfDate = planState({
   loading: false,
@@ -50,7 +69,7 @@ function run(estimate: boolean, fields: Record<string, unknown> = {}): PlanRunDe
 }
 
 describe('RouteCard', () => {
-  it('is headed "Your route", shows the status and the export of its run, and offers no Edit trip (D444)', () => {
+  it('is headed "Your route", shows the status and the export of its run, and offers no Edit trip (D444)', async () => {
     render(RouteCard, {
       props: { run: run(false), look: ready, exportUrl: '/api/plan-runs/r7/export.gpx' },
     });
@@ -58,8 +77,8 @@ describe('RouteCard', () => {
     expect(screen.getByRole('heading', { name: 'Your route' })).toBeInTheDocument();
     expect(screen.getByText('Route ready')).toBeInTheDocument();
     expect(screen.queryByText('Real roads')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Export GPX' })).toHaveAttribute(
-      'href',
+    await expectDownloadOf(
+      screen.getByRole('button', { name: 'Export GPX' }),
       '/api/plan-runs/r7/export.gpx',
     );
     expect(screen.queryByRole('button', { name: 'Edit trip' })).not.toBeInTheDocument();
@@ -123,17 +142,17 @@ describe('RouteCard', () => {
       props: { run: run(false), look: ready, exportUrl: undefined },
     });
 
-    expect(screen.queryByRole('link', { name: 'Export GPX' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Export GPX' })).not.toBeInTheDocument();
   });
 
-  it("is headed Previous route, with its export, under Couldn't plan", () => {
+  it("is headed Previous route, with its export, under Couldn't plan", async () => {
     render(RouteCard, {
       props: { run: run(false), look: ready, previous: true, exportUrl: '/old' },
     });
 
     expect(screen.getByText('Previous route')).toBeInTheDocument();
     expect(screen.queryByText('Route ready')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Export GPX' })).toHaveAttribute('href', '/old');
+    await expectDownloadOf(screen.getByRole('button', { name: 'Export GPX' }), '/old');
   });
 
   it('makes Plan the route the main action of an out-of-date route, Export GPX staying a secondary one', async () => {
@@ -149,9 +168,9 @@ describe('RouteCard', () => {
 
     const main = screen.getByRole('button', { name: 'Plan the route' });
     expect(main).toHaveClass('primary');
-    const link = screen.getByRole('link', { name: 'Export GPX' });
-    expect(link).toHaveAttribute('href', '/api/plan-runs/r7/export.gpx');
+    const link = screen.getByRole('button', { name: 'Export GPX' });
     expect(link).not.toHaveClass('primary');
+    await expectDownloadOf(link, '/api/plan-runs/r7/export.gpx');
     await fireEvent.click(main);
     expect(plan).toHaveBeenCalledOnce();
   });
@@ -171,9 +190,9 @@ describe('RouteCard', () => {
     expect(screen.getByText('Previous route')).toBeInTheDocument();
     const main = screen.getByRole('button', { name: 'Plan the route' });
     expect(main).toHaveClass('primary');
-    const link = screen.getByRole('link', { name: 'Export GPX' });
-    expect(link).toHaveAttribute('href', '/old');
+    const link = screen.getByRole('button', { name: 'Export GPX' });
     expect(link).not.toHaveClass('primary');
+    await expectDownloadOf(link, '/old');
     await fireEvent.click(main);
     expect(plan).toHaveBeenCalledOnce();
   });
@@ -189,7 +208,7 @@ describe('RouteCard', () => {
       });
 
       expect(screen.queryByRole('button', { name: 'Plan the route' })).not.toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'Export GPX' })).toHaveClass('primary');
+      expect(screen.getByRole('button', { name: 'Export GPX' })).toHaveClass('primary');
     },
   );
 
@@ -223,7 +242,7 @@ describe('RouteCard', () => {
 
     expect(screen.queryByLabelText('Totals')).not.toBeInTheDocument();
     expect(screen.queryByText(/\d km/)).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Export GPX' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Export GPX' })).toBeInTheDocument();
   });
 
   it('says the plan stopped before a new route, with Plan the route first, when it stopped over an out-of-date route (D359)', () => {
@@ -243,7 +262,7 @@ describe('RouteCard', () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Plan the route' })).toHaveClass('primary');
-    expect(screen.getByRole('link', { name: 'Export GPX' })).not.toHaveClass('primary');
+    expect(screen.getByRole('button', { name: 'Export GPX' })).not.toHaveClass('primary');
   });
 
   it('says nothing of a stopped plan over an up-to-date route', () => {
@@ -455,12 +474,66 @@ describe('RouteCard of an earlier plan (D503, D504)', () => {
     expect(screen.queryByRole('group', { name: 'What changed' })).not.toBeInTheDocument();
     const back = screen.getByRole('button', { name: 'Back to your route' });
     expect(back).toHaveClass('primary');
-    const gpx = screen.getByRole('link', { name: 'Export GPX' });
+    const gpx = screen.getByRole('button', { name: 'Export GPX' });
     expect(gpx).not.toHaveClass('primary');
     expect(back.compareDocumentPosition(gpx)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await expectDownloadOf(gpx, '/api/plan-runs/r7/export.gpx');
     await fireEvent.click(back);
     expect(onback).toHaveBeenCalledOnce();
     await fireEvent.click(screen.getByRole('button', { name: /^Check before you go/ }));
     expect(screen.queryByRole('button', { name: 'Search again' })).not.toBeInTheDocument();
+  });
+
+  it('downloads the whole trip at once without stints, reading "Preparing the file…" while it waits', async () => {
+    let finish = (): void => {};
+    api.downloadGpx.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    render(RouteCard, {
+      props: { run: run(false), look: ready, exportUrl: '/api/plan-runs/r7/export.gpx' },
+    });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Export GPX' }));
+
+    const waiting = screen.getByRole('button', { name: 'Preparing the file…' });
+    expect(waiting).toBeDisabled();
+    expect(api.downloadGpx.mock.calls[0][0]).toBe('/api/plan-runs/r7/export.gpx');
+    expect(screen.queryByRole('dialog', { name: 'Export GPX' })).not.toBeInTheDocument();
+    finish();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Export GPX' })).toBeEnabled());
+  });
+
+  it('shows a refused export as a red line under Export GPX', async () => {
+    api.downloadGpx.mockRejectedValue(new PlannerError('Road shapes could not be fetched.', 503));
+    render(RouteCard, { props: { run: run(false), look: ready, exportUrl: '/x' } });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Export GPX' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('Road shapes could not be fetched.'),
+    );
+  });
+
+  it.each([
+    { case: 'Your route', old: undefined },
+    { case: 'an earlier plan', old: { back: 'Back to your route', onback: () => {} } },
+  ])('opens the export list on $case with stints, downloading nothing at once', async ({ old }) => {
+    const stints = [
+      { starts_at: 0, name: null },
+      { starts_at: 1, name: null },
+    ];
+    render(RouteCard, {
+      props: {
+        run: run(false, { stops: [{ name: 'A' }, { name: 'B' }] }),
+        look: ready,
+        exportUrl: '/x',
+        stints,
+        old,
+      },
+    });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Export GPX' }));
+
+    expect(screen.getByRole('dialog', { name: 'Export GPX' })).toBeInTheDocument();
+    expect(api.downloadGpx).not.toHaveBeenCalled();
+    expect(api.listExportFiles).toHaveBeenCalledWith('r7');
   });
 });

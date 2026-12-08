@@ -255,14 +255,14 @@ describe('Itinerary', () => {
     const headings = screen.getAllByRole('heading');
     expect(headings.map((heading) => heading.getAttribute('aria-label'))).toEqual([
       'Alps run · 2 stops · stint total 2h17',
-      'Stint 2 · 2 stops · stint total 2h02',
+      'Stint 2 · 2 stops · stint total 2h01',
     ]);
     expect(
       [...headings[0].children].map((part) => part.textContent),
       'the name and stops on the left, the stint total on the right',
     ).toEqual(['Alps run · 2 stops', 'stint total 2h17']);
     expect(rows()[2]).toMatch(/^3\s*Briancon/);
-    expect(steps()[3].querySelector('.total')).toHaveTextContent('total 2h02');
+    expect(steps()[3].querySelector('.total')).toHaveTextContent('total 2h01');
   });
 
   it('bands the stints alternately, each heading and its stops on one band, as banded rows in a table (D448)', () => {

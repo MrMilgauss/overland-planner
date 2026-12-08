@@ -619,7 +619,7 @@ test("A failed plan's report names what was not reached", async ({
       .getByRole("listitem"),
   ).toHaveCount(12);
   await expect(page.getByRole("list", { name: "Itinerary" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /Export GPX/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Export GPX/ })).toHaveCount(0);
 });
 
 test("An item the last plan could not reach is tagged and excluded with one click", async ({

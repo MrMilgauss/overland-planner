@@ -1,7 +1,7 @@
 // Slice 11, device-ready GPX files and deleting a trip (US-18a, US-18b, FR-10.4, US-34): the Playwright @ui scenarios
 // of tests/acceptance/overland_route_planner_mvp/slice-11-device-ready-gpx.feature, one test per scenario, named after
-// it (DISTILL D545-D553). The Gherkin lines are kept in each body as its steps. Every test is `test.fixme` until
-// DELIVER builds the screens (roadmap 20-04 and 20-06); step 20-07 removes the fixme, as slices 06b and 10 did.
+// it (DISTILL D545-D553). The Gherkin lines are kept in each body as its steps. The export tests run since 20-04; the
+// delete tests stay `test.fixme` until DELIVER builds their screens (20-06).
 // "The stint totals add up to the route total" is a Vitest example of web/src/lib/stintLayout.test.ts (20-04).
 //
 // Runs in CI job 7 on chromium (1440 x 900 set per test) and webkit-iphone14 (390 px) against the packaged planner on
@@ -207,7 +207,7 @@ function laptopOnly(testInfo: TestInfo): void {
 }
 
 // ============================================================================================ the export list
-test.fixme("The export list shows the whole trip and each stint with its file", async ({
+test("The export list shows the whole trip and each stint with its file", async ({
   page,
 }, testInfo) => {
   laptopOnly(testInfo);
@@ -240,12 +240,12 @@ test.fixme("The export list shows the whole trip and each stint with its file", 
       (e) => getComputedStyle(e).backgroundColor,
     );
     await page.keyboard.press("Escape");
+    // the k-th stint of Your route: the band is the stint's own list item (Itinerary.svelte), whose stops are
+    // nested list items too, so it is found by its class rather than as the k-th list item
     const onRoute = await page
       .getByRole("list", { name: "Itinerary" })
-      .getByRole("listitem")
+      .locator(":scope > li.band")
       .nth(k - 1)
-      .locator(".band")
-      .first()
       .evaluate((e) => getComputedStyle(e).backgroundColor);
     expect(inList).toBe(onRoute);
     await exportButton(page).click();
@@ -257,7 +257,7 @@ test.fixme("The export list shows the whole trip and each stint with its file", 
     ).toHaveCount(1);
 });
 
-test.fixme("Each row of the export list downloads its own file", async ({
+test("Each row of the export list downloads its own file", async ({
   page,
 }, testInfo) => {
   laptopOnly(testInfo);
@@ -282,7 +282,7 @@ test.fixme("Each row of the export list downloads its own file", async ({
   ).toBeEnabled();
 });
 
-test.fixme("A route without stints downloads the whole trip at once", async ({
+test("A route without stints downloads the whole trip at once", async ({
   page,
 }, testInfo) => {
   laptopOnly(testInfo);
@@ -309,7 +309,7 @@ test.fixme("A route without stints downloads the whole trip at once", async ({
   await expect(page.getByText("Preparing the file…")).toHaveCount(0);
 });
 
-test.fixme("A refused export shows a red line and saves no file", async ({
+test("A refused export shows a red line and saves no file", async ({
   page,
 }, testInfo) => {
   laptopOnly(testInfo);
@@ -335,7 +335,7 @@ test.fixme("A refused export shows a red line and saves no file", async ({
   // And no file is saved (checked by noDownloadDuring)
 });
 
-test.fixme("A refused stint file shows its red line under its own row", async ({
+test("A refused stint file shows its red line under its own row", async ({
   page,
 }, testInfo) => {
   laptopOnly(testInfo);
@@ -372,7 +372,7 @@ test.fixme("A refused stint file shows its red line under its own row", async ({
   expect(download.suggestedFilename()).toMatch(/stint 1/);
 });
 
-test.fixme("A failed plan offers no Export GPX", async ({ page }, testInfo) => {
+test("A failed plan offers no Export GPX", async ({ page }, testInfo) => {
   laptopOnly(testInfo);
   await page.setViewportSize(AT_LAPTOP);
   // Given the latest plan of Marco's trip failed and the trip has no earlier route
@@ -395,7 +395,7 @@ test.fixme("A failed plan offers no Export GPX", async ({ page }, testInfo) => {
   await expect(page.getByRole("link", { name: "Export GPX" })).toHaveCount(0);
 });
 
-test.fixme("An earlier plan exports its own stint files", async ({
+test("An earlier plan exports its own stint files", async ({
   page,
 }, testInfo) => {
   laptopOnly(testInfo);
@@ -436,7 +436,7 @@ test.fixme("An earlier plan exports its own stint files", async ({
   await expect(dialog.getByRole("listitem")).toHaveCount(3);
 });
 
-test.fixme("Giulia downloads a stint file on her phone", async ({
+test("Giulia downloads a stint file on her phone", async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "webkit-iphone14", "phone width only");

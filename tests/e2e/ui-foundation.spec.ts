@@ -90,7 +90,7 @@ async function makeAPlannedProject(
   ).toHaveCount(2);
   await setStartAndEnd(page, HOME);
   await page.getByRole("button", { name: "Plan the route" }).click();
-  await expect(page.getByRole("link", { name: "Export GPX" })).toBeVisible({
+  await expect(page.getByRole("button", { name: "Export GPX" })).toBeVisible({
     timeout: 120_000,
   });
   return page.url();
@@ -126,7 +126,7 @@ async function makeRuns(
     await page.getByRole("button", { name: "Build the trip" }).click();
     await page.getByRole("button", { name: "Plan the route" }).click();
     await expect.poll(readyRuns, { timeout: 120_000 }).toBe(ready + 1);
-    await expect(page.getByRole("link", { name: "Export GPX" })).toBeVisible({
+    await expect(page.getByRole("button", { name: "Export GPX" })).toBeVisible({
       timeout: 30_000,
     });
   }
@@ -185,7 +185,7 @@ test("On a laptop the map is the main surface", async ({ page }, testInfo) => {
 
   const projectUrl = await makeRunFour(page, testInfo);
   await page.goto(projectUrl);
-  await expect(page.getByRole("link", { name: "Export GPX" })).toBeVisible({
+  await expect(page.getByRole("button", { name: "Export GPX" })).toBeVisible({
     timeout: 30_000,
   });
 
@@ -241,7 +241,7 @@ test("On a phone nothing scrolls sideways and every target is touch-sized", asyn
   ] as const) {
     await page.goto(address);
     if (where === "project")
-      await expect(page.getByRole("link", { name: "Export GPX" })).toBeVisible({
+      await expect(page.getByRole("button", { name: "Export GPX" })).toBeVisible({
         timeout: 30_000,
       });
     else await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -279,7 +279,7 @@ test("At tablet width nothing overlaps", async ({ page }, testInfo) => {
 
   const projectUrl = await makeRunFour(page, testInfo);
   await page.goto(projectUrl);
-  await expect(page.getByRole("link", { name: "Export GPX" })).toBeVisible({
+  await expect(page.getByRole("button", { name: "Export GPX" })).toBeVisible({
     timeout: 30_000,
   });
   await expect(
@@ -425,7 +425,7 @@ test("The theme follows the system and text stays readable outdoors", async ({
 
   const projectUrl = await makeAPlannedProject(page, testInfo);
   await page.goto(projectUrl);
-  await expect(page.getByRole("link", { name: "Export GPX" })).toBeVisible({
+  await expect(page.getByRole("button", { name: "Export GPX" })).toBeVisible({
     timeout: 30_000,
   });
 
@@ -469,7 +469,7 @@ test("Keyboard focus is always visible", async ({ page }, testInfo) => {
 
   const projectUrl = await makeAPlannedProject(page, testInfo);
   await page.goto(projectUrl);
-  const exportGpx = page.getByRole("link", { name: "Export GPX" });
+  const exportGpx = page.getByRole("button", { name: "Export GPX" });
   await expect(exportGpx).toBeVisible({ timeout: 30_000 });
 
   // The last control of Your route: its main action Export GPX, under the itinerary (D444; no Details since D442).
@@ -825,7 +825,7 @@ test("A failed plan shows Couldn't plan and the planner's own words", async ({
   // the route of plan run #4 stays under "Previous route" with its own export; plan run #5 offers none (D208, D276)
   await expect(page.getByText("Previous route")).toBeVisible();
   await expect(page.getByText("Plan run #4", { exact: true })).toHaveCount(0); // no run number since D442
-  await expect(page.getByRole("link", { name: "Export GPX" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Export GPX" })).toHaveCount(1);
   // the failed plan carries no estimate marker; run #4 is the real offline-road-map run, so its own Check shows below
   await expect(
     page
@@ -900,7 +900,7 @@ test("A plan on real roads shows no estimate marker", async ({
 
   await expect(stateBadge(page)).toContainText("Route ready");
   await expect(planPanel(page).getByText("Real roads")).toHaveCount(0); // gone since D441
-  await expect(page.getByRole("link", { name: "Export GPX" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Export GPX" })).toBeVisible();
   await expect(page.getByRole("note", { name: ESTIMATE })).toHaveCount(0);
   await expect(page.getByTitle(/^estimate:/)).toHaveCount(0);
   await expect(mapArea(page).getByText("Estimate")).toHaveCount(0);
@@ -1091,7 +1091,7 @@ test("Screenshots of the three pages are saved for the orchestrator", async ({
   ] as const) {
     await page.goto(address);
     if (where === "project") {
-      await expect(page.getByRole("link", { name: "Export GPX" })).toBeVisible({
+      await expect(page.getByRole("button", { name: "Export GPX" })).toBeVisible({
         timeout: 30_000,
       });
       await expectLinesDrawn(page);

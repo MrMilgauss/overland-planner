@@ -12,6 +12,12 @@ import PlanPanel from './PlanPanel.svelte';
 import { planWhen } from './planWhen';
 import type { Item } from './api';
 
+// Export GPX is a button calling downloadGpx (D524, D537); every other call goes through the fetch stub.
+const api = vi.hoisted(() => ({
+  downloadGpx: vi.fn<(href: string, fallbackName?: string) => Promise<void>>(async () => {}),
+}));
+vi.mock('./api', async (actual) => ({ ...(await actual<typeof import('./api')>()), ...api }));
+
 type Reply = { status: number; body: unknown } | 'network down';
 type Routes = Record<string, Reply | Reply[]>;
 type PlannerStub = (url: string, init?: RequestInit) => Promise<Response>;
@@ -143,7 +149,17 @@ async function tick(ms = 500): Promise<void> {
 }
 
 function exportLink(): HTMLElement | null {
-  return screen.queryByRole('link', { name: 'Export GPX' });
+  return screen.queryByRole('button', { name: 'Export GPX' });
+}
+
+/** Presses Export GPX and checks it downloads the file at `href` (D544 4: Export GPX was a link with this href). */
+async function expectDownloadOf(href: string): Promise<void> {
+  const button = exportLink();
+  expect(button).toBeInTheDocument();
+  api.downloadGpx.mockClear();
+  await fireEvent.click(button as HTMLElement);
+  expect(api.downloadGpx).toHaveBeenCalledOnce();
+  expect(api.downloadGpx.mock.calls[0][0]).toBe(href);
 }
 
 beforeEach(() => {
@@ -309,9 +325,7 @@ describe('Plan panel: calculating', () => {
     const itinerary = screen.getByRole('list', { name: 'Itinerary' });
     expect(within(itinerary).getAllByRole('listitem')).toHaveLength(2);
     expect(itinerary).toHaveTextContent('Briancon');
-    const link = exportLink();
-    expect(link).toHaveAttribute('href', '/api/plan-runs/r1/export.gpx');
-    expect(link).not.toHaveAttribute('download');
+    await expectDownloadOf('/api/plan-runs/r1/export.gpx');
     expect(screen.getByRole('button', { name: 'Build the trip' })).toBeEnabled();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     const asked = count(calls, `GET ${JOB}`);
@@ -567,7 +581,7 @@ describe('Plan panel: Export GPX during a recalculation', () => {
     });
     render(PlanPanel, { props: { projectId: 'p1' } });
     await settled();
-    expect(exportLink()).toHaveAttribute('href', '/api/plan-runs/r1/export.gpx');
+    await expectDownloadOf('/api/plan-runs/r1/export.gpx');
 
     await pressCalculate();
     showsTheOldRunWithoutExport('Queued');
@@ -578,7 +592,7 @@ describe('Plan panel: Export GPX during a recalculation', () => {
     await tick();
 
     expect(screen.getByRole('list', { name: 'Itinerary' })).toHaveTextContent('Aosta');
-    expect(exportLink()).toHaveAttribute('href', '/api/plan-runs/r2/export.gpx');
+    await expectDownloadOf('/api/plan-runs/r2/export.gpx');
   });
 
   it('does not offer the old run while the new one is being read', async () => {
@@ -598,7 +612,7 @@ describe('Plan panel: Export GPX during a recalculation', () => {
 
     arrive();
     await settled();
-    expect(exportLink()).toHaveAttribute('href', '/api/plan-runs/r2/export.gpx');
+    await expectDownloadOf('/api/plan-runs/r2/export.gpx');
   });
 
   it.each<[string, Reply | Reply[], Routes]>([
@@ -634,7 +648,7 @@ describe('Plan panel: Export GPX during a recalculation', () => {
     await tick();
 
     expect(screen.getByRole('list', { name: 'Itinerary' })).toBeInTheDocument();
-    expect(exportLink()).toHaveAttribute('href', '/api/plan-runs/r1/export.gpx');
+    await expectDownloadOf('/api/plan-runs/r1/export.gpx');
   });
 
   it('offers no export through a lost connection: the job may well still run', async () => {
@@ -693,7 +707,7 @@ describe('Plan panel: reopening a project', () => {
 
     const itinerary = screen.getByRole('list', { name: 'Itinerary' });
     expect(within(itinerary).getByText('Aosta')).toBeInTheDocument();
-    expect(exportLink()).toHaveAttribute('href', '/api/plan-runs/r3/export.gpx');
+    await expectDownloadOf('/api/plan-runs/r3/export.gpx');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -710,7 +724,7 @@ describe('Plan panel: reopening a project', () => {
     expect(screen.getByRole('list', { name: 'Itinerary' })).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('This plan failed (optimizer_failed).');
     expect(screen.getByText('Previous route')).toBeInTheDocument();
-    expect(exportLink()).toHaveAttribute('href', '/api/plan-runs/r1/export.gpx'); // the older run keeps its export (D208)
+    await expectDownloadOf('/api/plan-runs/r1/export.gpx'); // the older run keeps its export (D208)
   });
 
   it('shows the message when the runs cannot be read, and Plan the route stays usable', async () => {
@@ -764,7 +778,7 @@ describe('Plan panel: Stop and use best so far', () => {
     await tick();
     expect(screen.getByRole('button', { name: 'Check before you go, 1' })).toBeInTheDocument(); // Not fully optimised (D441)
     expect(stopButton()).not.toBeInTheDocument();
-    expect(exportLink()).toHaveAttribute('href', '/api/plan-runs/r1/export.gpx');
+    await expectDownloadOf('/api/plan-runs/r1/export.gpx');
   });
 
   it('does not offer Stop once the job is no longer stoppable', async () => {
@@ -1143,7 +1157,7 @@ describe('Plan panel: one plan state at a time', () => {
     expect(badge().querySelector('[aria-hidden="true"]')).toHaveTextContent('\u2715');
     expect(screen.getByRole('alert')).toHaveTextContent(words);
     expect(screen.getByText('Previous route')).toBeInTheDocument();
-    expect(exportLink()).toHaveAttribute('href', '/api/plan-runs/r1/export.gpx');
+    await expectDownloadOf('/api/plan-runs/r1/export.gpx');
   });
 
   describe('a failed run no road reaches (D360)', () => {
@@ -1301,7 +1315,7 @@ describe('Plan panel: one plan state at a time', () => {
     expect(badge()).toHaveTextContent('Out of date, plan again');
     expect(screen.getByRole('button', { name: 'Plan the route' })).toHaveClass('primary');
     expect(exportLink()).not.toHaveClass('primary');
-    expect(exportLink()).toHaveAttribute('href', '/api/plan-runs/r1/export.gpx');
+    await expectDownloadOf('/api/plan-runs/r1/export.gpx');
   });
 
   it('plans again from the card of an out-of-date route', async () => {
@@ -1467,12 +1481,12 @@ describe('Plan panel: the straight-line estimate (D267, D441)', () => {
       'GET /api/plan-runs/r4': readyRun('r4', 4, ...ESTIMATED),
       'GET /api/plan-runs/r5': failedRun('r5', 5, 'timeout', null, ['Run 5 failed']),
     });
-    const { container } = render(PlanPanel, { props: { projectId: 'p1' } });
+    render(PlanPanel, { props: { projectId: 'p1' } });
     await settled();
 
     expect(badge()).toHaveTextContent("Couldn't plan");
-    expect(exportLink()).toHaveAttribute('href', '/api/plan-runs/r4/export.gpx');
-    expect(container.querySelectorAll('a')).toHaveLength(1);
+    await expectDownloadOf('/api/plan-runs/r4/export.gpx');
+    expect(screen.getAllByRole('button', { name: 'Export GPX' })).toHaveLength(1);
     expect(screen.getAllByRole('button', { name: /^Check before you go, \d+$/ })).toHaveLength(1);
     expect(await checkBoxes()).toEqual(['Straight-line estimate']);
   });
@@ -1508,7 +1522,7 @@ describe('Plan panel: one phase at a time (D283)', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Build the trip' }));
 
     expect(screen.getByRole('region', { name: 'Build the trip' })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Export GPX' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Export GPX' })).not.toBeInTheDocument();
     await fireEvent.click(screen.getByRole('button', { name: 'Your route' }));
     expect(screen.getByRole('region', { name: 'Your route' })).toBeInTheDocument();
   });
@@ -1528,7 +1542,7 @@ describe('Plan panel: one phase at a time (D283)', () => {
     expect(within(panel).getAllByRole('button')).toHaveLength(1);
     expect(within(panel).getByRole('button')).toHaveTextContent('Stop and use best so far');
     expect(screen.queryByRole('button', { name: 'Your route' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Export GPX/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Export GPX/ })).not.toBeInTheDocument();
   });
 
   it("returns to Build the trip with the planner's words when a plan ends without any ready route", async () => {
@@ -1688,7 +1702,7 @@ describe('Plan panel: what the plan considered', () => {
     expect(state()).toHaveAttribute('data-plan-state', 'stale');
     expect(screen.getByText('Previous route')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Plan the route' })).toHaveClass('primary');
-    expect(exportLink()).toHaveAttribute('href', '/api/plan-runs/r1/export.gpx');
+    await expectDownloadOf('/api/plan-runs/r1/export.gpx');
     expect(exportLink()).not.toHaveClass('primary');
   });
 
@@ -1893,7 +1907,7 @@ describe('Plan panel: the plan history and an earlier plan', () => {
     expect(screen.getByRole('heading', { name: `Plan of ${planWhen(MADE[0])}` })).toBeVisible();
     expect(screen.getByText(READ_ONLY)).toBeVisible();
     expect(screen.getByRole('list', { name: 'Itinerary' })).toHaveTextContent('Via del Sale');
-    expect(exportLink()).toHaveAttribute('href', '/api/plan-runs/r1/export.gpx');
+    await expectDownloadOf('/api/plan-runs/r1/export.gpx');
     expect(shown).toHaveBeenLastCalledWith('r1', false);
     expect(phase).toHaveBeenLastCalledWith('route');
     expect(screen.getByRole('button', { name: 'History' })).toBeVisible();

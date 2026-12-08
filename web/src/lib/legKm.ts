@@ -13,3 +13,13 @@ function roundedLeg(km: number): string {
   if (!isExactTie) return km.toFixed(1);
   return (roundHalfEven(km * 10) / 10).toFixed(1); // an exact odd quarter times 10 is an exact half: no rounding
 }
+
+/** The whole tenths of a km that legKmText shows for `km` (D538): 300.04 is 3000. */
+export function kmTenths(km: number): number {
+  return Math.round(Number(roundedLeg(km)) * 10);
+}
+
+/** Whole tenths of a km as `N.N km`: a stint's distance, a difference of tenths rounded at its boundaries (D538). */
+export function tenthsText(tenths: number): string {
+  return `${Math.floor(tenths / 10)}.${tenths % 10} km`;
+}

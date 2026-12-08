@@ -932,6 +932,56 @@ export function listExportFiles(planRunId: string): Promise<ExportFiles> {
   );
 }
 
+const EXPORT_FAILURE = 'The file could not be made. Please try again.';
+
+/** The name a `Content-Disposition` header gives the file (`filename*` first), if any. */
+function fileNameFrom(header: string | null): string | undefined {
+  if (!header) return undefined;
+  const encoded = /filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)/.exec(header);
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded[1].trim());
+    } catch {
+      // not percent-encoded as it says: the plain name below, or the fallback
+    }
+  }
+  const plain = /filename\s*=\s*(?:"([^"]*)"|([^;]+))/.exec(header);
+  const name = (plain?.[1] ?? plain?.[2])?.trim();
+  return name ? name : undefined;
+}
+
+/** Saves the GPX file at `href` (D537): fetched (same origin, so the browser's credentials go with it), so a refusal
+ * is a PlannerError in the planner's words, shown in the app, and no file is saved; else the blob is saved under the
+ * name the planner gives it (`fallbackName` when none) through a temporary `<a download>`, its object URL revoked
+ * after 60 s (WebKit needs it alive until the save starts). */
+export async function downloadGpx(href: string, fallbackName = 'route.gpx'): Promise<void> {
+  let response: Response;
+  let blob: Blob;
+  try {
+    response = await fetch(href);
+  } catch {
+    throw new PlannerError(EXPORT_FAILURE);
+  }
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => undefined);
+    throw new PlannerError(messageFrom(body) ?? EXPORT_FAILURE, response.status, codeFrom(body));
+  }
+  try {
+    blob = await response.blob();
+  } catch {
+    throw new PlannerError(EXPORT_FAILURE);
+  }
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileNameFrom(response.headers.get('Content-Disposition')) ?? fallbackName;
+  link.hidden = true;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 /** The banners of GET /api/health (D108), whatever its status; none when the planner cannot be asked (the page
  * then shows its own error). */
 export async function healthBanners(): Promise<string[]> {

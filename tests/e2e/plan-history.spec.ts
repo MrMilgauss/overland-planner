@@ -197,6 +197,22 @@ async function expectRemoved(page: Page, name: string): Promise<void> {
   await expect(row.locator(".what")).toHaveText("removed");
 }
 
+/** Export GPX of the run `id` (D544 4: Export GPX was a link whose href was the run's file; it is a button since slice
+ * 11 that fetches that file, or opens the run's export list when it has stints, closed again here). */
+async function expectExportOf(
+  page: Page,
+  button: Locator,
+  id: string,
+): Promise<void> {
+  const asked = page.waitForRequest((request) =>
+    new URL(request.url()).pathname.startsWith(`/api/plan-runs/${id}/export`),
+  );
+  await button.click();
+  await asked;
+  const list = page.getByRole("dialog", { name: "Export GPX" });
+  if (await list.isVisible()) await page.keyboard.press("Escape");
+}
+
 test("The change box sits between the summary and the itinerary", async ({
   page,
 }, testInfo) => {
@@ -754,12 +770,9 @@ test("An earlier plan opens read-only with its map", async ({
   // And "Back to your route" is the main action and "Export GPX" the second
   const back = backButton(page, "Back to your route");
   await expect(back).toHaveClass(/primary/);
-  const gpx = page.getByRole("link", { name: "Export GPX" });
+  const gpx = page.getByRole("button", { name: "Export GPX" });
   await expect(gpx).not.toHaveClass(/primary/);
-  await expect(gpx).toHaveAttribute(
-    "href",
-    `/api/plan-runs/${first.id}/export.gpx`,
-  );
+  await expectExportOf(page, gpx, first.id);
   expect((await back.boundingBox())!.y).toBeLessThan(
     (await gpx.boundingBox())!.y,
   );
@@ -790,9 +803,10 @@ test("An earlier plan is left by going back, by building the trip, by a new plan
     page.getByRole("heading", { name: "Your route", exact: true }),
   ).toBeVisible();
   await expect(page.getByText(READ_ONLY)).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Export GPX" })).toHaveAttribute(
-    "href",
-    `/api/plan-runs/${latest.id}/export.gpx`,
+  await expectExportOf(
+    page,
+    page.getByRole("button", { name: "Export GPX" }),
+    latest.id,
   );
   await drawn;
   // And opening "Build the trip", planning the route or reloading the page also leaves the earlier plan
@@ -838,9 +852,10 @@ test("An earlier plan stays open when a plan being made finishes", async ({
   await expect(
     page.getByRole("heading", { name: "Your route", exact: true }),
   ).toBeVisible();
-  await expect(page.getByRole("link", { name: "Export GPX" })).toHaveAttribute(
-    "href",
-    `/api/plan-runs/${newest.id}/export.gpx`,
+  await expectExportOf(
+    page,
+    page.getByRole("button", { name: "Export GPX" }),
+    newest.id,
   );
 });
 

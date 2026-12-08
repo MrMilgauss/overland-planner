@@ -93,7 +93,7 @@ async function makeAPlan(
   ).toHaveCount(2);
   await setStartAndEnd(page, HOME);
   await page.getByRole("button", { name: "Plan the route" }).click();
-  await expect(page.getByRole("link", { name: "Export GPX" })).toBeVisible({
+  await expect(page.getByRole("button", { name: "Export GPX" })).toBeVisible({
     timeout: 120_000,
   });
 }

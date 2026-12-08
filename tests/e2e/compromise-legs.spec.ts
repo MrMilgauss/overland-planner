@@ -643,7 +643,7 @@ test("Marco reviews the route with its warnings on the map and exports it", asyn
   // When he presses "Export GPX"
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("link", { name: /Export GPX/ }).click(),
+    page.getByRole("button", { name: /Export GPX/ }).click(),
   ]);
   // Then the browser shows the numbered route with arrows on every trail
   await expect(

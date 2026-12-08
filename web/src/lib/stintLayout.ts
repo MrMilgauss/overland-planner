@@ -1,9 +1,14 @@
 // The stint figures (D424, D428), computed by the web from the stored per-stop seconds; the planner only checks the
 // stints' structure. A row's "this stop" is leg_s + offroad_s + visit_s (null read as 0); its "total" is its
 // cumulative_s minus the cumulative_s of the last row before its stint (0 for the first stint), so with no stints it is
-// the stored cumulative_s and the End's total is the route total. Seconds stay unrounded: durationText rounds them.
+// the stored cumulative_s and the End's total is the route total. Totals are rounded at the boundaries (D538):
+// minutes(row) = roundHalfEven(cumulative_s / 60) and tenths(row) as legKmText shows cumulative_km, both 0 before the
+// Start, and a total is a difference of them, so the stints add up exactly to the route total shown. "This stop" stays
+// seconds: durationText rounds it.
 import type { PlanRunDetail, PlanStop, RunStints, Stint } from './api';
-import { durationText } from './duration';
+import { minutesText } from './duration';
+import { kmTenths } from './legKm';
+import { roundHalfEven } from './rounding';
 
 export type { RunStints, Stint } from './api';
 
@@ -30,23 +35,30 @@ export interface StintGroup {
   last: number;
   /** Every row counts: the Start, the End and 'Back the same way' included (D427). */
   stops: number;
-  /** The total of its last row; null for a run stored before the per-stop times. */
-  total_s: number | null;
+  /** Its time in whole minutes; null for a run stored before the per-stop times. */
+  total_min: number | null;
+  /** Its distance in whole tenths of a km; null for a run stored before the cumulative km. */
+  total_tenths: number | null;
+  /** Its stops with a road to check on the ground (D460). */
+  to_check: number;
 }
 
 export interface StopFigures {
   this_stop_s: number;
-  total_s: number;
+  /** Whole minutes from the start of its stint. */
+  total_min: number;
 }
 
 export class StintLayout {
   readonly groups: StintGroup[];
   readonly #stops: PlanStop[];
   readonly #timed: boolean;
+  readonly #measured: boolean;
 
   constructor(stops: PlanStop[], stints: Stint[]) {
     this.#stops = stops;
     this.#timed = stops.length > 1 && stops.slice(1).every((stop) => stop.cumulative_s != null);
+    this.#measured = stops.length > 1 && stops.slice(1).every((stop) => stop.cumulative_km != null);
     const starts = stints.length > 0 ? stints : WHOLE_ROUTE;
     this.groups = starts.map((stint, index) => {
       const first = stint.starts_at;
@@ -58,7 +70,9 @@ export class StintLayout {
         first,
         last,
         stops: last - first + 1,
-        total_s: this.#timed ? this.#cumulative(last) - this.#cumulative(first - 1) : null,
+        total_min: this.#timed ? this.#minutes(last) - this.#minutes(first - 1) : null,
+        total_tenths: this.#measured ? this.#tenths(last) - this.#tenths(first - 1) : null,
+        to_check: stops.slice(first, last + 1).filter((stop) => stop.check).length,
       };
     });
   }
@@ -71,7 +85,7 @@ export class StintLayout {
     if (stop === undefined || group === undefined) return undefined;
     return {
       this_stop_s: (stop.leg_s ?? 0) + (stop.offroad_s ?? 0) + (stop.visit_s ?? 0),
-      total_s: this.#cumulative(row) - this.#cumulative(group.first - 1),
+      total_min: this.#minutes(row) - this.#minutes(group.first - 1),
     };
   }
 
@@ -80,15 +94,19 @@ export class StintLayout {
     return this.groups.find((group) => group.first === row);
   }
 
-  #cumulative(row: number): number {
-    return row < 0 ? 0 : (this.#stops[row]?.cumulative_s ?? 0);
+  #minutes(row: number): number {
+    return row < 0 ? 0 : roundHalfEven((this.#stops[row]?.cumulative_s ?? 0) / 60);
+  }
+
+  #tenths(row: number): number {
+    return row < 0 ? 0 : kmTenths(this.#stops[row]?.cumulative_km ?? 0);
   }
 }
 
 /** "{name} · N stops · stint total Xh"; without per-stop times no total. */
 export function headingText(group: StintGroup): string {
   const stops = stopsText(group.stops);
-  const total = group.total_s === null ? '' : ` · stint total ${durationText(group.total_s)}`;
+  const total = group.total_min === null ? '' : ` · stint total ${minutesText(group.total_min)}`;
   return `${group.name} · ${stops}${total}`;
 }
 

@@ -4,7 +4,9 @@
 // The property test draws its cases from a seeded generator: no Hypothesis or fast-check in the web stack.
 import { describe, expect, it } from 'vitest';
 import type { PlanStop } from './api';
-import { durationText } from './duration';
+import { durationText, minutesText } from './duration';
+import { kmTenths } from './legKm';
+import { roundHalfEven } from './rounding';
 import { StintLayout, clearedLine, headingText, type Stint } from './stintLayout';
 
 const H = 3600;
@@ -51,7 +53,7 @@ function owners(visit = 0): PlanStop[] {
 
 function shown(layout: StintLayout, row: number): [string, string] | undefined {
   const figures = layout.figures(row);
-  return figures && [durationText(figures.this_stop_s), durationText(figures.total_s)];
+  return figures && [durationText(figures.this_stop_s), minutesText(figures.total_min)];
 }
 
 const CUT_AT_VIA: Stint[] = [
@@ -107,7 +109,16 @@ describe('StintLayout', () => {
     const layout = new StintLayout(owners(), []);
 
     expect(layout.groups).toEqual([
-      { number: 1, name: 'Stint 1', first: 0, last: 4, stops: 5, total_s: 14 * H },
+      {
+        number: 1,
+        name: 'Stint 1',
+        first: 0,
+        last: 4,
+        stops: 5,
+        total_min: 840,
+        total_tenths: null,
+        to_check: 0,
+      },
     ]);
   });
 
@@ -154,8 +165,8 @@ describe('StintLayout', () => {
       expect(layout.groups.map((group) => group.stops)).toEqual(
         layout.groups.map((group) => group.last - group.first + 1),
       );
-      const sum = layout.groups.reduce((total, group) => total + (group.total_s ?? NaN), 0);
-      expect(Math.abs(sum - stops[count - 1].cumulative_s!)).toBeLessThan(1);
+      const sum = layout.groups.reduce((total, group) => total + (group.total_min ?? NaN), 0);
+      expect(sum).toBe(roundHalfEven(stops[count - 1].cumulative_s! / 60));
     }
   });
 });
@@ -175,7 +186,7 @@ describe('clearedLine', () => {
 // at 4h00m40s and 120.06 km: rounded at the boundaries the stints read 4h01 and 10h00 (route 14h01) and 120.1 km and
 // 179.9 km (route 300.0 km). `total_min` is DESIGN's name (D544 7); `total_tenths` is a DISTILL pin DELIVER may rename.
 describe('StintLayout totals rounded at the stint boundaries (D538)', () => {
-  it.skip('makes the stint totals add up to the route total shown, in time and in km', () => {
+  it('makes the stint totals add up to the route total shown, in time and in km', () => {
     const rows: [string, PlanStop['type'], number, number][] = [
       ['Casa Marco, Torino', 'poi', 0, 0],
       ['Briancon', 'poi', 3 * H + 20, 80.03],
@@ -195,5 +206,57 @@ describe('StintLayout totals rounded at the stint boundaries (D538)', () => {
     expect(groups.map((group) => group.total_tenths)).toEqual([1201, 1799]);
     expect(groups[0].total_min + groups[1].total_min).toBe(841);
     expect(groups[0].total_tenths + groups[1].total_tenths).toBe(3000);
+  });
+});
+
+describe('StintLayout totals over random cumulative values (D538, D544 6)', () => {
+  it('sums the stints exactly to the route total in minutes and tenths, stint 1 counting from zero', () => {
+    let seed = 20261209;
+    const random = (): number => {
+      seed = (seed * 1103515245 + 12345) % 2 ** 31;
+      return seed / 2 ** 31;
+    };
+    for (let draw = 0; draw < 300; draw += 1) {
+      const count = 2 + Math.floor(random() * 12);
+      let seconds = 0;
+      let km = 0;
+      const stops = Array.from({ length: count }, (_, row) => {
+        if (row > 0) {
+          seconds += random() < 0.1 ? 30 : random() * 5 * H; // an exact half minute now and then
+          km += random() < 0.1 ? 0.25 : random() * 150; // an exact tie of tenths now and then
+        }
+        return { ...stop(`r${row}`, 'poi', {}), cumulative_s: seconds, cumulative_km: km };
+      });
+      const starts = [0, ...Array.from({ length: count - 1 }, (_, i) => i + 1)].filter(
+        (row) => row === 0 || random() < 0.4,
+      );
+      const layout = new StintLayout(
+        stops,
+        starts.map((row) => ({ starts_at: row, name: null })),
+      );
+
+      const minutes = layout.groups.map((group) => group.total_min!);
+      const tenths = layout.groups.map((group) => group.total_tenths!);
+      expect(minutes.reduce((a, b) => a + b, 0)).toBe(roundHalfEven(seconds / 60));
+      expect(tenths.reduce((a, b) => a + b, 0)).toBe(kmTenths(km));
+      const first = layout.groups[0];
+      expect(first.total_min).toBe(roundHalfEven(stops[first.last].cumulative_s / 60));
+      expect(first.total_tenths).toBe(kmTenths(stops[first.last].cumulative_km));
+      for (const group of layout.groups)
+        if (group.last > 0) expect(layout.figures(group.last)?.total_min).toBe(group.total_min);
+    }
+  });
+});
+
+describe('StintLayout roads to check (D528)', () => {
+  it('counts the stops of each stint with a road to check', () => {
+    const checked = (row: PlanStop): PlanStop => ({
+      ...row,
+      check: { tag: 'Check', sentence: 'Check it.' },
+    });
+    const [s, b, l, v, e] = owners();
+    const layout = new StintLayout([s, checked(b), checked(l), checked(v), e], CUT_AT_VIA);
+
+    expect(layout.groups.map((group) => group.to_check)).toEqual([2, 1]);
   });
 });

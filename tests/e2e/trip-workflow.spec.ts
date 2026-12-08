@@ -31,6 +31,7 @@ import {
   expect,
   test,
   type Locator,
+  type Request,
   type Page,
   type TestInfo,
 } from "@playwright/test";
@@ -186,7 +187,7 @@ test("A project without a route opens on Build the trip", async ({
     panel.getByText(/^(Roads loaded for: |Map coverage unknown)/),
   ).toBeVisible();
   await expect(page.getByRole("list", { name: "Itinerary" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Export GPX" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Export GPX" })).toHaveCount(0);
   await expect(page.getByText("Route ready")).toHaveCount(0);
   await expect(page.getByText("Details", { exact: true })).toHaveCount(0);
 });
@@ -433,7 +434,7 @@ test("While planning, the trip is read-only and nothing is exported", async ({
     onRealRoads,
   );
   await page.reload();
-  await expect(page.getByRole("link", { name: "Export GPX" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Export GPX" })).toBeVisible();
   await page.getByRole("button", { name: "Build the trip" }).click();
   await addPlaceOnTheForm(page, "Lago del Moncenisio", "45.2280", "6.9420");
   await holdPlanning(page);
@@ -453,7 +454,7 @@ test("While planning, the trip is read-only and nothing is exported", async ({
   await expect(
     page.getByRole("button", { name: "Add", exact: true }),
   ).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /Export GPX/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Export GPX/ })).toHaveCount(0);
 });
 
 // The planner's own file name for a run's export, from its Content-Disposition header (D268).
@@ -468,6 +469,10 @@ function expectSavedAs(
   const onWebkit = testInfo.project.name.startsWith("webkit");
   expect(saved).toBe(onWebkit ? served.replaceAll(" ", "_") : served);
 }
+
+/** The whole-trip file of a run, as Export GPX asks for it (a button since slice 11, D537; it was a link). */
+const exportOfARun = (request: Request): boolean =>
+  /^\/api\/plan-runs\/[^/]+\/export\.gpx$/.test(new URL(request.url()).pathname);
 
 async function exportName(page: Page, href: string): Promise<string> {
   const response = await page.request.get(href);
@@ -856,7 +861,7 @@ test("On a laptop the summary card and the first steps are in view", async ({
       map.x + map.width - 1,
     );
   }
-  const main = region.getByRole("link", { name: "Export GPX" });
+  const main = region.getByRole("button", { name: "Export GPX" });
   await expect(main).toBeVisible();
   await expect(main).toHaveClass(/primary/);
   // D444: the title row "Your route" holds the stints button on the right (44 px), no Edit trip; Export GPX is the
@@ -904,7 +909,7 @@ test("An estimate route says so in the Check dialog and on the map", async ({
   expect(planners).toMatch(/ \d{4}-\d{2}-\d{2} \d{4} estimate\.gpx$/);
   expect(planners).not.toMatch(/-run\d/);
 
-  const link = page.getByRole("link", { name: "Export GPX" });
+  const link = page.getByRole("button", { name: "Export GPX" });
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     link.click(),
@@ -1224,7 +1229,7 @@ for (const status of Object.keys(STATE_LOOKS)) {
       await addPlaceOnTheForm(page, "Rifugio Selleries", "45.0123", "7.0456");
       await page.reload();
       await expect(
-        page.getByRole("link", { name: "Export GPX" }),
+        page.getByRole("button", { name: "Export GPX" }),
       ).toBeVisible();
     }
     await expectStatus(page, status);
@@ -1346,13 +1351,14 @@ test("Couldn't plan keeps the previous route and its export", async ({
     "This plan was made before the planner listed what it considered.",
   );
   await expectNoDetails(page);
-  const link = page.getByRole("link", { name: "Export GPX" });
+  const link = page.getByRole("button", { name: "Export GPX" });
   await expect(link).toHaveCount(1);
-  const own = await exportName(page, (await link.getAttribute("href"))!);
+  const asked = page.waitForRequest(exportOfARun);
   const download = page.waitForEvent("download");
   await link.click();
+  const own = await exportName(page, new URL((await asked).url()).pathname);
   expectSavedAs((await download).suggestedFilename(), own, testInfo);
-  // D514: the link is the previous run's own (its href names the run); the file is named by its date and time
+  // D514: the file is the previous run's own (the address asked names the run); it is named by its date and time
   expect(own).toMatch(/ \d{4}-\d{2}-\d{2} \d{4}( estimate)?\.gpx$/);
   expect(own).not.toMatch(/-run\d/);
 });
@@ -1398,7 +1404,7 @@ test("Couldn't plan without an earlier route keeps Marco on Build the trip", asy
   await expect(
     page.getByRole("button", { name: "Plan the route" }),
   ).toBeEnabled();
-  await expect(page.getByRole("link", { name: /Export GPX/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Export GPX/ })).toHaveCount(0);
 });
 
 test("An out-of-date route asks to be planned again and can still be exported", async ({
@@ -1424,13 +1430,14 @@ test("An out-of-date route asks to be planned again and can still be exported", 
   await expect(
     route.getByRole("button", { name: "Plan the route" }),
   ).toHaveClass(/primary/);
-  const link = route.getByRole("link", { name: "Export GPX" });
+  const link = route.getByRole("button", { name: "Export GPX" });
   await expect(link).toBeVisible();
   await expect(link).not.toHaveClass(/primary/);
-  const own = await exportName(page, (await link.getAttribute("href"))!);
-  expect(own).toMatch(/ \d{4}-\d{2}-\d{2} \d{4} estimate\.gpx$/); // D514, D517
+  const asked = page.waitForRequest(exportOfARun);
   const download = page.waitForEvent("download");
   await link.click();
+  const own = await exportName(page, new URL((await asked).url()).pathname);
+  expect(own).toMatch(/ \d{4}-\d{2}-\d{2} \d{4} estimate\.gpx$/); // D514, D517
   expectSavedAs((await download).suggestedFilename(), own, testInfo);
 });
 
@@ -1644,7 +1651,7 @@ async function planOnTheOfflineMap(
     })
     .toBe(1);
   await page.goto(`/#/projects/${id}`);
-  await expect(page.getByRole("link", { name: "Export GPX" })).toBeVisible({
+  await expect(page.getByRole("button", { name: "Export GPX" })).toBeVisible({
     timeout: 30_000,
   });
   return page.url();
@@ -2063,7 +2070,7 @@ test("The route still shows when the base map does not load", async ({
   );
   const shown = async (): Promise<void> => {
     await expect(map.locator(".run-marker.numbered").first()).toBeVisible();
-    await expect(page.getByRole("link", { name: "Export GPX" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Export GPX" })).toBeVisible();
     await expect
       .poll(
         () =>

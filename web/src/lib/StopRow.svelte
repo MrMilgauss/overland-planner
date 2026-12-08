@@ -21,7 +21,7 @@
   // sentence in its title; D460), and on the right the figures, "total" in bold over "this stop", on every width (the
   // name never wraps, so nothing has to). No detail line under the name: the road, trail and visit figures are in the
   // route's totals and the GPX.
-  import { durationText } from './duration';
+  import { durationText, minutesText } from './duration';
   import type { StopFigures } from './stintLayout';
 
   let {
@@ -48,7 +48,7 @@
   </span>
   {#if figures}
     <span class="figures">
-      <strong class="total">total {durationText(figures.total_s)}</strong>
+      <strong class="total">total {minutesText(figures.total_min)}</strong>
       <span class="this-stop">this stop {durationText(figures.this_stop_s)}</span>
     </span>
   {/if}

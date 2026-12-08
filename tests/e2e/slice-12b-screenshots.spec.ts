@@ -85,7 +85,7 @@ for (const [project, width] of WIDTHS) {
 
     const planUrl = await planARun(page, testInfo);
     await page.goto(planUrl.replace("/#/", "/?e2e=1#/"));
-    await expect(page.getByRole("link", { name: "Export GPX" })).toBeVisible({
+    await expect(page.getByRole("button", { name: "Export GPX" })).toBeVisible({
       timeout: 60_000,
     });
     await shootAll(page, testInfo, "your-route", width);

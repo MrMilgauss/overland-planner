@@ -10,14 +10,17 @@
   // An earlier plan (`old`, D503, D504 2) is the same card read-only: "Plan of {when}", the dashed line that it is an
   // earlier plan, no status and no change box, its own '⚠ N' without Search again, the Back action as the main action
   // and Export GPX as a secondary. 'History' sits in the title row whenever the panel offers it.
+  // Export GPX is a button (D524, D537): without stints it downloads the whole trip at once, reading "Preparing the
+  // file…" while it waits; with stints it opens the export list (ExportDialog). A refusal is a red line under it.
   import type { Snippet } from 'svelte';
   import ChangeBox from './ChangeBox.svelte';
   import CheckDialog from './CheckDialog.svelte';
   import EarlierPlanNote from './EarlierPlanNote.svelte';
+  import ExportDialog from './ExportDialog.svelte';
   import StatusBadge from './StatusBadge.svelte';
   import type { PlanLook } from './planState';
   import { storedPlanWhen } from './planWhen';
-  import type { PlanRunDetail, Stint } from './api';
+  import { downloadGpx, failureText, type PlanRunDetail, type Stint } from './api';
   import { durationText } from './duration';
   import { legKmText } from './legKm';
   import { clearedLine, stintsText } from './stintLayout';
@@ -76,7 +79,40 @@
     if (stints.length > 0) line.push(stintsText(stints.length));
     return line.join(' · ');
   });
+
+  let preparing = $state(false);
+  let refusal = $state('');
+  /** The address of the whole trip while the export list is open (outside the sticky main action, D521). */
+  let listing = $state<string | undefined>();
+
+  async function exportGpx(href: string): Promise<void> {
+    refusal = '';
+    if (stints.length > 0) {
+      listing = href;
+      return;
+    }
+    preparing = true;
+    try {
+      await downloadGpx(href);
+    } catch (error) {
+      refusal = failureText(error);
+    } finally {
+      preparing = false;
+    }
+  }
 </script>
+
+{#snippet exportAction(href: string, primary: boolean)}
+  <button
+    type="button"
+    class={primary ? 'primary' : undefined}
+    disabled={preparing}
+    onclick={() => exportGpx(href)}>{preparing ? 'Preparing the file…' : 'Export GPX'}</button
+  >
+  {#if refusal}
+    <p role="alert">{refusal}</p>
+  {/if}
+{/snippet}
 
 {#snippet status()}
   {#if old}{:else if previous}
@@ -131,7 +167,7 @@
     <div class="main-action">
       <button type="button" class="primary" onclick={old.onback}>{old.back}</button>
       {#if exportUrl}
-        <a class="button" href={exportUrl}>Export GPX</a>
+        {@render exportAction(exportUrl, false)}
       {/if}
     </div>
   {:else if planOffered || exportUrl}
@@ -143,9 +179,12 @@
         {/if}
       {/if}
       {#if exportUrl}
-        <a class={planOffered ? 'button' : 'button primary'} href={exportUrl}>Export GPX</a>
+        {@render exportAction(exportUrl, !planOffered)}
       {/if}
     </div>
+  {/if}
+  {#if listing}
+    <ExportDialog {run} {stints} wholeTrip={listing} onclose={() => (listing = undefined)} />
   {/if}
 </div>
 

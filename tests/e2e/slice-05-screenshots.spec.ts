@@ -125,7 +125,7 @@ test("Screenshots of planning again with the roads the planner knows", async ({
 
     // Your route read afresh after the plan made again (no Details since D442)
     await openTrip(page, address);
-    await expect(page.getByRole("link", { name: "Export GPX" })).toBeVisible({
+    await expect(page.getByRole("button", { name: "Export GPX" })).toBeVisible({
       timeout: 60_000,
     });
     await shootBoth(page, testInfo, "route-card", width);

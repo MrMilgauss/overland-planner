@@ -12,7 +12,7 @@
   import Modal from './Modal.svelte';
   import StopRow, { discText } from './StopRow.svelte';
   import { StintLayout, WHOLE_ROUTE, bandOf, stintsOf, type StintGroup } from './stintLayout';
-  import { durationText } from './duration';
+  import { minutesText } from './duration';
   import {
     failureText,
     PlannerError,
@@ -146,8 +146,9 @@
               placeholder={`Stint ${group.number}`}
               bind:value={draft[index].name}
             />
-            {#if group.total_s !== null}
-              <span class="total" aria-live="polite">stint total {durationText(group.total_s)}</span
+            {#if group.total_min !== null}
+              <span class="total" aria-live="polite"
+                >stint total {minutesText(group.total_min)}</span
               >
             {/if}
           </div>

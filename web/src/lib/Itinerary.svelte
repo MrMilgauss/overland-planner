@@ -8,7 +8,7 @@
   // N stops" on the left and "stint total X" on the right, and its stops as a nested list; two or more stints alternate
   // between two backgrounds, band A and band B, as banded rows in a table (D448). The figures are StintLayout's.
   import type { PlanStop, Point, Stint } from './api';
-  import { durationText } from './duration';
+  import { durationText, minutesText } from './duration';
   import { legKmText } from './legKm';
   import StopRow, { discText } from './StopRow.svelte';
   import { StintLayout, bandOf, headingText, stopsText, type StintGroup } from './stintLayout';
@@ -85,8 +85,8 @@
       <li class="band" data-band={bandOf(index, layout.groups.length)}>
         <h3 class="stint" aria-label={headingText(group)}>
           <span class="stint-name">{group.name} · {stopsText(group.stops)}</span>
-          {#if group.total_s !== null}
-            <span>stint total {durationText(group.total_s)}</span>
+          {#if group.total_min !== null}
+            <span>stint total {minutesText(group.total_min)}</span>
           {/if}
         </h3>
         <ol aria-label={group.name}>
