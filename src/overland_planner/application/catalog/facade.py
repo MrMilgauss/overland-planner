@@ -33,6 +33,11 @@ from overland_planner.application.catalog.track_reverse_service import (
     TrackReverseService,
 )
 from overland_planner.application.catalog.track_stats_backfill import TrackStatsBackfill
+from overland_planner.application.catalog.trip_deletion_service import (
+    TripBeingPlannedError,
+    TripDeletionService,
+    TripPlanning,
+)
 
 __all__ = [
     "MIB",
@@ -61,6 +66,9 @@ __all__ = [
     "TrackMergeService",
     "TrackReverseService",
     "TrackStatsBackfill",
+    "TripBeingPlannedError",
+    "TripDeletionService",
+    "TripPlanning",
     "WarningNotFoundError",
     "canonical_file_sha256",
     "canonical_points_file",

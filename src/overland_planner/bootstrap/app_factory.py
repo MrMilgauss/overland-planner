@@ -81,6 +81,7 @@ from overland_planner.application.catalog.facade import (
     TrackMergeService,
     TrackReverseService,
     TrackStatsBackfill,
+    TripDeletionService,
 )
 from overland_planner.application.export.facade import GpxExportService
 from overland_planner.application.planning.facade import (
@@ -242,6 +243,9 @@ class _Wiring:
             warnings=ImportWarningService(self._catalog_unit_of_work, self._event_log, self._clock),
             reverses=TrackReverseService(self._catalog_unit_of_work, self._file_store, self._event_log, self._clock),
             merges=TrackMergeService(self._catalog_unit_of_work, self._file_store, self._event_log, self._clock),
+            deletions=TripDeletionService(
+                self._catalog_unit_of_work, self._plan_jobs(), self._file_store, self._event_log
+            ),
         )
         return catalog_routes(use_cases, self._upload_limits)
 

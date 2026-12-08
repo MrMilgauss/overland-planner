@@ -1,7 +1,7 @@
 """`FileStore` adapter: the planner's files under `DATA_DIR` (brief §4 and §6, ADR-011).
 
 Start-up probe: write `DATA_DIR/tmp/probe-<uuid>.part`, fsync it, rename it to `probe-<uuid>`, fsync the folder,
-read it back and delete it. Any failure is fatal; the reason names the step that failed.
+read it back, remove it and find it gone. Any failure is fatal; the reason names the step that failed.
 
 Writes (ADR-018): every file is written and fsynced as `DATA_DIR/tmp/<uuid>.part` (the same filesystem as
 `DATA_DIR/files`), renamed into place with `os.replace` and its folder fsynced, so a reader never sees half a file.
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import shutil
 import uuid
 from pathlib import Path
 
@@ -37,6 +38,11 @@ class LocalFileStore:
         except FileNotFoundError:
             return CanonicalPointsMissing()
 
+    def remove_track_files(self, track_id: str) -> None:
+        """Idempotent: a folder already gone is not an error (ADR-018 Amendment 4)."""
+        with contextlib.suppress(FileNotFoundError):
+            shutil.rmtree(self._files / "tracks" / track_id)
+
     def read_original(self, sha256: str) -> bytes | OriginalMissing:
         """Not probed at start-up (D401): only the backfill reads originals, and handles a missing one."""
         try:
@@ -61,6 +67,7 @@ class LocalFileStore:
             ProbeCheck("file_store_not_writable", lambda: self._write_synced(written, content)),
             ProbeCheck("file_store_rename_failed", lambda: self._rename_synced(written, final)),
             ProbeCheck("file_store_read_back_failed", lambda: final.read_bytes() == content),
+            ProbeCheck("file_store_remove_failed", lambda: _removed(final)),
         )
         try:
             return first_failure(steps, failing_errors=(OSError,))
@@ -83,6 +90,11 @@ class LocalFileStore:
         os.replace(source, target)
         _fsync_folder(target.parent)
         return True
+
+
+def _removed(file: Path) -> bool:
+    file.unlink()
+    return not file.exists()
 
 
 def _fsync_folder(path: Path) -> None:

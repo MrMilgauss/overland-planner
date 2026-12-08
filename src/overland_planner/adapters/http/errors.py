@@ -13,9 +13,10 @@ owner's sentence (D395, D396): 409 `direction_changed` or `track_file_changed`, 
 merged"), `merge_repeated_segment` ("These include the same part of the file twice"), `merge_source_unknown` or
 `validation_error` (more than 50 trails). A refused save of stints answers its own status and code with its sentence
 (D426, D427): 422 `run_has_no_route`, 409 `stints_not_latest` or `stints_changed`, or 422 `validation_error` with the
-rule's sentence. A forget of the known roads while a
-plan job is active answers 409 `plan_job_active` (D352). A refused GPX file answers 503 `road_shapes_unavailable` when
-the routing engine cannot give its road shapes, or 409 `road_map_changed` when the plan must be made again (D533, D543).
+rule's sentence. A forget of the known roads while a plan job is active answers 409 `plan_job_active` (D352), and
+so does a trip delete while a plan of that trip is being made, with the owner's sentence naming the trip (D526, D539).
+A refused GPX file answers 503 `road_shapes_unavailable` when the routing engine cannot give its road shapes, or 409
+`road_map_changed` when the plan must be made again (D533, D543).
 Paths outside /api (/healthz, the web page) keep their bodies.
 """
 
@@ -34,6 +35,7 @@ from overland_planner.application.catalog.facade import (
     ProjectNotFoundError,
     TrackChangeRefusedError,
     TrackFilesRefusedError,
+    TripBeingPlannedError,
     WarningNotFoundError,
 )
 from overland_planner.application.export.facade import (
@@ -96,6 +98,7 @@ _REFUSED_WITH_CODE: dict[type[Exception], tuple[int, str]] = {
     AnchorAlwaysIncludedError: (_INVALID, "anchor_always_included"),
     FieldNotForItemTypeError: (_INVALID, "field_not_for_item_type"),
     PlanJobActiveError: (_CONFLICT, "plan_job_active"),
+    TripBeingPlannedError: (_CONFLICT, "plan_job_active"),
     RoadMapChangedError: (_CONFLICT, "road_map_changed"),
     RoadShapesUnavailableError: (_UNAVAILABLE, "road_shapes_unavailable"),
 }

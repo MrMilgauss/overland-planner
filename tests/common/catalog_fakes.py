@@ -28,6 +28,7 @@ class InMemoryCatalog:
     warnings: list[StoredWarning] = field(default_factory=list)
     dismissed: dict[int, datetime] = field(default_factory=dict)
     history: list[tuple[str, StoredHistory]] = field(default_factory=list)  # (item id, row), in the order written
+    plans: dict[str, int] = field(default_factory=dict)  # plan runs per trip (they live outside the catalog)
     commits: int = 0
 
     def unit_of_work(self) -> InMemoryCatalogUnitOfWork:
@@ -35,8 +36,10 @@ class InMemoryCatalog:
 
 
 class _Projects:
-    def __init__(self, rows: dict[str, Project]) -> None:
+    def __init__(self, rows: dict[str, Project], plans: dict[str, int], items: list[CatalogItem]) -> None:
         self._rows = rows
+        self._plans = plans
+        self._items = items
 
     def add(self, project: Project) -> None:
         self._rows[project.id] = project
@@ -49,6 +52,15 @@ class _Projects:
 
     def update(self, project: Project) -> None:
         self._rows[project.id] = project
+
+    def plan_count(self, project_id: str) -> int:
+        return self._plans.get(project_id, 0)
+
+    def remove(self, project_id: str) -> None:
+        """The trip and, like the declared cascades, its items and plans."""
+        self._rows.pop(project_id, None)
+        self._plans.pop(project_id, None)
+        self._items[:] = [item for item in self._items if item.project_id != project_id]
 
 
 class _Items:
@@ -140,7 +152,8 @@ class InMemoryCatalogUnitOfWork:
         self._warnings: list[StoredWarning] = []
         self._dismissed: dict[int, datetime] = {}
         self._history: list[tuple[str, StoredHistory]] = []
-        self.projects = _Projects(self._projects)
+        self._plans: dict[str, int] = {}
+        self.projects = _Projects(self._projects, self._plans, self._items)
         self.items = _Items(self._items, self._warnings, self._dismissed, self._history)
 
     def __enter__(self) -> Self:
@@ -149,6 +162,7 @@ class InMemoryCatalogUnitOfWork:
         self._warnings.extend(self._catalog.warnings)
         self._dismissed.update(self._catalog.dismissed)
         self._history.extend(self._catalog.history)
+        self._plans.update(self._catalog.plans)
         return self
 
     def __exit__(
@@ -159,6 +173,7 @@ class InMemoryCatalogUnitOfWork:
         self._warnings.clear()
         self._dismissed.clear()
         self._history.clear()
+        self._plans.clear()
 
     def commit(self) -> None:
         self._catalog.projects = dict(self._projects)
@@ -166,6 +181,7 @@ class InMemoryCatalogUnitOfWork:
         self._catalog.warnings = list(self._warnings)
         self._catalog.dismissed = dict(self._dismissed)
         self._catalog.history = list(self._history)
+        self._catalog.plans = dict(self._plans)
         self._catalog.commits += 1
 
 
@@ -193,6 +209,12 @@ class InMemoryFileStore:
     def read_original(self, sha256: str) -> bytes | OriginalMissing:
         content = self.files.get(f"originals/{sha256}.gpx")
         return OriginalMissing() if content is None else content
+
+    def remove_track_files(self, track_id: str) -> None:
+        """Every version of the track's points; a folder already gone is not an error."""
+        self.files = {
+            path: content for path, content in self.files.items() if not path.startswith(f"tracks/{track_id}/")
+        }
 
     def lose_canonical_points(self, track_id: str, direction_version: int) -> None:
         """The file vanishes behind the planner's back."""

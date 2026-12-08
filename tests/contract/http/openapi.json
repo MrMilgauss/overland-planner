@@ -4445,6 +4445,57 @@
       }
     },
     "/api/projects/{project_id}": {
+      "delete": {
+        "description": "Deletes the trip for good with its places, trails, plans and their stints (D526, D539); the known roads\nstay. 404 for an unknown trip; 409 `plan_job_active` while a plan of it is being made; nothing changes then.",
+        "operationId": "delete_project_api_projects__project_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "plan_job_active"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Delete Project"
+      },
       "get": {
         "operationId": "open_project_api_projects__project_id__get",
         "parameters": [

@@ -443,6 +443,15 @@ class PlanJobRegistry:
         with self._lock:
             return any(job.is_active() or job.is_working() for job in self._jobs.values())
 
+    def busy_with(self, project_id: str) -> bool:
+        """A job of this trip not ended yet, or ended while its work still runs (a stopped job's road-map call may
+        still keep legs, and a stopped solve still writes its run): a trip delete is refused meanwhile (D526, D539).
+        Takes only the registry lock, so a caller may hold the writer lock (the lock order of `start`)."""
+        with self._lock:
+            return any(
+                job.project_id == project_id and (job.is_active() or job.is_working()) for job in self._jobs.values()
+            )
+
     def start(self, project_id: str, *, ignore_memo: bool = False) -> str | None:
         """Start the job on its own thread and answer at once with its id; `None` if the project has an active job."""
         started = (self._clock.monotonic(), self._clock.now())

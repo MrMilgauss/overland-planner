@@ -60,6 +60,15 @@ class ProjectRepository(Protocol):
         """Store the project's new revision, anchors and settings (speed, objective and import rules)."""
         ...
 
+    def plan_count(self, project_id: str) -> int:
+        """How many plan runs the project has (0 for an unknown one)."""
+        ...
+
+    def remove(self, project_id: str) -> None:
+        """Delete the project; its items, tracks, places, plan runs and their stints, known-road usage, import
+        warnings and history go with it (the declared cascades). An unknown id removes nothing."""
+        ...
+
 
 class ItemRepository(Protocol):
     def add(self, item: CatalogItem) -> None: ...

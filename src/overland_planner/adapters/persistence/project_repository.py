@@ -7,9 +7,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from sqlalchemy import Connection, select
+from sqlalchemy import Connection, delete, func, select
 
-from overland_planner.adapters.persistence.tables import projects
+from overland_planner.adapters.persistence.tables import plan_runs, projects
 from overland_planner.application.ports.event_log import EventLog
 from overland_planner.domain.catalog.anchors import Anchors
 from overland_planner.domain.catalog.project import (
@@ -72,6 +72,14 @@ class SqlAlchemyProjectRepository:
                 end_item_id=project.anchors.end_item_id,
             )
         )
+
+    def plan_count(self, project_id: str) -> int:
+        counted = select(func.count()).select_from(plan_runs).where(plan_runs.c.project_id == project_id)
+        return int(self._connection.execute(counted).scalar_one())
+
+    def remove(self, project_id: str) -> None:
+        """The `ON DELETE CASCADE` foreign keys remove the trip's rows (proven per table by an integration test)."""
+        self._connection.execute(delete(projects).where(projects.c.id == project_id))
 
     def _project(self, row: Any) -> Project:
         project_id, settings = row["id"], row["settings"]

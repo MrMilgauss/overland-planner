@@ -1,6 +1,6 @@
 """Catalog HTTP routes (brief §5): projects (with their settings and import rules), track file imports, POIs by
 coordinates, anchors, a project's items (listed, read in detail, edited, included or excluded, reversed, merged,
-removed) and the dismissal of an import warning."""
+removed), the dismissal of an import warning and the delete of a whole trip."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from overland_planner.adapters.http.schemas import (
     MERGE_ERROR_RESPONSES,
     REVERSE_ERROR_RESPONSES,
     AnchorsChoice,
+    ErrorEnvelope,
     ImportResource,
     ItemDetailsChange,
     ItemDetailsResource,
@@ -39,6 +40,7 @@ from overland_planner.application.catalog.facade import (
     TrackImportService,
     TrackMergeService,
     TrackReverseService,
+    TripDeletionService,
     WarningNotFoundError,
 )
 from overland_planner.domain.catalog.item import ItemType
@@ -65,6 +67,11 @@ _TRACK_UPLOAD_BODY: dict[str, Any] = {
     }
 }
 
+_DELETE_TRIP_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **ERROR_RESPONSES,
+    409: {"model": ErrorEnvelope, "description": "plan_job_active"},
+}
+
 
 @dataclass(frozen=True)
 class CatalogUseCases:
@@ -78,6 +85,7 @@ class CatalogUseCases:
     warnings: ImportWarningService
     reverses: TrackReverseService
     merges: TrackMergeService
+    deletions: TripDeletionService
 
 
 def catalog_routes(use_cases: CatalogUseCases, limits: UploadLimits) -> APIRouter:
@@ -110,6 +118,13 @@ def catalog_routes(use_cases: CatalogUseCases, limits: UploadLimits) -> APIRoute
             jump_threshold_km=body.jump_threshold_km,
         )
         return ProjectResource.of(project)
+
+    @router.delete("/{project_id}", status_code=204, responses=_DELETE_TRIP_ERROR_RESPONSES)
+    def delete_project(project_id: str) -> Response:
+        """Deletes the trip for good with its places, trails, plans and their stints (D526, D539); the known roads
+        stay. 404 for an unknown trip; 409 `plan_job_active` while a plan of it is being made; nothing changes then."""
+        use_cases.deletions.delete(project_id)
+        return Response(status_code=204)
 
     @router.post("/{project_id}/tracks", status_code=201, openapi_extra=_TRACK_UPLOAD_BODY)
     async def import_tracks(project_id: str, request: Request) -> ImportResource:

@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from sqlalchemy import insert
+from sqlalchemy import Table, insert, select
 
 from overland_planner.adapters.files.local_file_store import LocalFileStore
 from overland_planner.adapters.gpx.gpxpy_parser import GpxpyParser
@@ -20,7 +20,21 @@ from overland_planner.adapters.persistence.catalog_unit_of_work import SqlAlchem
 from overland_planner.adapters.persistence.database import SqliteDatabase
 from overland_planner.adapters.persistence.migrator import AlembicMigrator, DatabaseStartup
 from overland_planner.adapters.persistence.project_repository import SqlAlchemyProjectRepository
-from overland_planner.adapters.persistence.tables import projects
+from overland_planner.adapters.persistence.tables import (
+    import_warnings,
+    items,
+    leg_cache,
+    leg_cache_clears,
+    leg_cache_project,
+    plan_job_log,
+    plan_refusals,
+    plan_run_stints,
+    plan_runs,
+    pois,
+    project_history,
+    projects,
+    tracks,
+)
 from overland_planner.application.catalog.facade import PoiService, ProjectService, TrackFile, TrackImportService
 from overland_planner.application.ports.probe import ProbeResult
 from overland_planner.domain.catalog.project import Objective
@@ -138,3 +152,133 @@ def test_an_invalid_stored_import_rule_reads_the_default_with_one_warning_each(
         {"project_id": "p1", "field": "jump_threshold_km"},
     ]
     assert log.levels_of("catalog.settings.invalid") == ["warning", "warning"]
+
+
+TRIP_TABLES = (
+    projects,
+    items,
+    tracks,
+    pois,
+    plan_runs,
+    plan_run_stints,
+    leg_cache_project,
+    import_warnings,
+    project_history,
+)
+KEPT_TABLES = (leg_cache, plan_job_log, plan_refusals, leg_cache_clears)
+ROAD = {
+    "provider_id": "valhalla",
+    "profile": "auto",
+    "from_lat_e5": 1,
+    "from_lon_e5": 2,
+    "to_lat_e5": 3,
+    "to_lon_e5": 4,
+}
+
+
+def _trip_rows(trip: str, number: int) -> list[tuple[Table, dict[str, object]]]:
+    """A row of the trip in every table that cascades from it (D544 3), and its diagnostics rows that do not."""
+    track, poi, run = f"{trip}-track", f"{trip}-poi", f"{trip}-run"
+    item = {"project_id": trip, "included": True, "position": 0}
+    return [
+        (
+            projects,
+            {"id": trip, "name": trip, "objective": "time", "settings": {}, "revision": 1, "created_at": CREATED},
+        ),
+        (items, {**item, "id": track, "type": "track", "name": "Assietta"}),
+        (items, {**item, "id": poi, "type": "poi", "name": "Briancon", "position": 1}),
+        (
+            tracks,
+            {
+                "item_id": track,
+                "original_sha256": "o",
+                "direction_version": 1,
+                "canonical_sha256": "c",
+                "point_count": 2,
+                "entry_lat": 45.0,
+                "entry_lon": 7.0,
+                "exit_lat": 45.1,
+                "exit_lon": 7.0,
+                "length_m": 1.0,
+            },
+        ),
+        (pois, {"item_id": poi, "lat": 44.9, "lon": 6.6}),
+        (
+            plan_runs,
+            {
+                "id": run,
+                "project_id": trip,
+                "number": 1,
+                "status": "ready",
+                "created_at": CREATED,
+                "revision": 1,
+                "provider_id": "valhalla",
+                "objective": "time",
+                "inputs": {},
+            },
+        ),
+        (plan_run_stints, {"plan_run_id": run, "stints": [], "version": 1, "updated_at": CREATED}),
+        (leg_cache_project, {**ROAD, "project_id": trip, "first_used_at": CREATED}),
+        (
+            import_warnings,
+            {"project_id": trip, "item_id": poi, "kind": "near_poi", "detail": {}, "created_at": CREATED},
+        ),
+        (
+            project_history,
+            {
+                "project_id": trip,
+                "item_id": track,
+                "item_name": "Assietta",
+                "kind": "reversed",
+                "detail": {},
+                "at": CREATED,
+            },
+        ),
+        (
+            plan_job_log,
+            {
+                "job_id": f"{trip}-job",
+                "project_id": trip,
+                "started_at": CREATED,
+                "ended_at": CREATED,
+                "terminal_state": "done",
+                "memo_hit": False,
+                "ignore_memo": False,
+                "app_version": "t",
+                "elapsed_ms": number,
+            },
+        ),
+        (plan_refusals, {"created_at": CREATED, "project_id": trip, "reason": "job_active", "http_status": 409}),
+        (leg_cache_clears, {"project_id": trip, "cleared_at": CREATED, "legs_forgotten": number}),
+    ]
+
+
+def _tables(database: SqliteDatabase) -> dict[str, list[tuple[object, ...]]]:
+    with database.engine.connect() as connection:
+        return {
+            table.name: sorted(map(tuple, connection.execute(select(table))), key=repr)
+            for table in (*TRIP_TABLES, *KEPT_TABLES)
+        }
+
+
+def test_removing_a_trip_cascades_to_every_child_table_and_leaves_the_other_trip_and_the_logs(
+    database: SqliteDatabase,
+) -> None:
+    with database.engine.begin() as connection:
+        for table, row in [*_trip_rows("alpi", 1), *_trip_rows("giro", 2)]:
+            connection.execute(insert(table).values(**row))
+        connection.execute(insert(leg_cache).values(**ROAD, no_road=False, distance_m=1, fetched_at=CREATED))
+    before = _tables(database)
+    assert all(any("alpi" in repr(row) for row in before[table.name]) for table in TRIP_TABLES)
+
+    with SqlAlchemyCatalogUnitOfWork(database, RecordingEventLog()) as uow:
+        assert (uow.projects.plan_count("alpi"), uow.projects.plan_count("giro")) == (1, 1)
+        uow.projects.remove("alpi")
+        uow.projects.remove("no-such-trip")  # an unknown id removes nothing and raises nothing
+        uow.commit()
+
+    after = _tables(database)
+    for table in TRIP_TABLES:
+        assert after[table.name] == [row for row in before[table.name] if "alpi" not in repr(row)], table.name
+    for table in KEPT_TABLES:
+        assert after[table.name] == before[table.name], table.name

@@ -1713,3 +1713,28 @@ def test_a_forget_is_refused_until_the_look_up_of_a_stopped_job_has_ended_and_no
     road_map.gate.release()
     _until(lambda: _forgets(service), "a forget accepted once the look-up ended")
     assert store.remembered().roads == 0 and store.usage == set(), "roads were kept after the forget"
+
+
+@settings(deadline=None, max_examples=5)
+@given(trip=trips(), ending=st.sampled_from(sorted(LOOK_UP_ENDINGS)))
+def test_a_trip_is_busy_while_its_job_is_active_and_after_it_ended_until_its_work_stops_and_no_other_trip_is(
+    trip: Trip, ending: str
+) -> None:
+    """D526, D539: a trip delete is refused while the trip's job runs, and after a Stop until its work has returned."""
+    assume(_calls_of(trip))
+    road_map = RecordingRoadMap(trip.leg_m, gate=_HeldAtCall(0))
+    desk = _look_up_desk(trip, road_map, SolveLimits(60, 60))
+    assert not desk.registry.busy_with(PROJECT)
+
+    job_id = desk.start(PROJECT)
+    assert road_map.gate.reached.wait(MAX_WAIT_S), "the look-up never reached the road-map call"
+    assert (desk.registry.busy_with(PROJECT), desk.registry.busy_with("project-2")) == (True, False)
+    if ending == "stop":
+        desk.registry.stop(job_id)
+    else:
+        desk.clock.advance(60)
+    assert job_when_ended(desk.registry, job_id).state in TERMINAL_STATES
+    assert desk.registry.busy_with(PROJECT), "the trip was free while its stopped job still asked the road map"
+
+    road_map.gate.release()
+    _until(lambda: not desk.registry.busy_with(PROJECT), "the trip free once its job's work returned")
