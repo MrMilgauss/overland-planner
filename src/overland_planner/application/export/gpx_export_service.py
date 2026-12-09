@@ -52,7 +52,6 @@ from overland_planner.domain.export.gpx_document import GpxDocument
 from overland_planner.domain.export.gpx_document_builder import GpxDocumentBuilder, StopWithoutPlaceError
 from overland_planner.domain.export.run_file_name import run_file_name
 from overland_planner.domain.planning.plan_run import PlanStop
-from overland_planner.domain.planning.stints import StintSpan
 from overland_planner.domain.routing.provider_label import is_estimate
 
 _INCONSISTENT_MESSAGE = "Track data for this run is inconsistent - recalculate"
@@ -193,9 +192,10 @@ class GpxExportService:
         started = self._clock.monotonic()
         exported, trip_name, made_at, estimate = self._readable(plan_run_id)
         run = exported.detail
-        if stint is not None and run.stints.stints.span(stint, len(run.stops)) is None:
-            raise StintNotFoundError(f"plan run {plan_run_id} has no stint {stint}")
-        document = self._document_of(run, trip_name, made_at, estimate=estimate, stale=exported.stale, stint=stint)
+        rows = _rows_of(run, stint)
+        document = self._document_of(
+            run, trip_name, made_at, estimate=estimate, stale=exported.stale, stint=stint, rows=rows
+        )
         content = self._writer.write(document)
         file_name = run_file_name(trip_name, made_at, estimate=estimate, stint=stint)
         self._event_log.info(
@@ -212,10 +212,16 @@ class GpxExportService:
         return GpxFile(file_name, content)
 
     def _document_of(
-        self, run: PlanRunDetail, trip_name: str, made_at: datetime, *, estimate: bool, stale: bool, stint: int | None
+        self,
+        run: PlanRunDetail,
+        trip_name: str,
+        made_at: datetime,
+        *,
+        estimate: bool,
+        stale: bool,
+        stint: int | None,
+        rows: range,
     ) -> GpxDocument:
-        span = None if stint is None else run.stints.stints.span(stint, len(run.stops))
-        rows = _rows(span, len(run.stops))
         shown = {run.stops[row].item_id for row in rows}
         trail_points = {
             stop.item_id: self._stored_points(run.id, stop)
@@ -287,8 +293,14 @@ class GpxExportService:
         return TrackDataInconsistentError()
 
 
-def _rows(span: StintSpan | None, stop_count: int) -> range:
-    return range(stop_count) if span is None else range(span.first, span.last + 1)
+def _rows_of(run: PlanRunDetail, stint: int | None) -> range:
+    """The itinerary rows of the file: every row, or those of stint `stint`, which the run must have."""
+    if stint is None:
+        return range(len(run.stops))
+    span = run.stints.stints.span(stint, len(run.stops))
+    if span is None:
+        raise StintNotFoundError(f"plan run {run.id} has no stint {stint}")
+    return range(span.first, span.last + 1)
 
 
 def _by_row(shapes: tuple[LegShape, ...]) -> dict[int, tuple[Coordinate, ...]]:
