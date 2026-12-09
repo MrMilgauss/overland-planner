@@ -588,7 +588,8 @@ test("The button under the itinerary says whether the route has stints", async (
   await expect(
     page.getByRole("button", { name: "Split into stints" }),
   ).toHaveCount(0);
-  await expect(page.locator("button.primary")).toHaveCount(0);
+  // the stints button is never the primary one: since slice 11 the only primary button is "Export GPX" (D537)
+  await expect(page.locator("button.primary")).toHaveText(["Export GPX"]);
 });
 
 test("Marco is told before planning again that his stints will be cleared", async ({

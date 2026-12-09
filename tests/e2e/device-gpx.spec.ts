@@ -165,6 +165,69 @@ async function refuse(
   );
 }
 
+/** W4, as consideration-list.spec.ts and compromise-legs.spec.ts: the offline road map of job 7 reaches the island
+ * (CI run 48191635370 planned it "ready"), so the trip's only run is answered Failed `unreachable`, naming it. The trip
+ * is never planned for real: it has no earlier route. */
+async function failedOnTheIsland(page: Page, trip: Seeded): Promise<void> {
+  const items = (await (
+    await page.request.get(`/api/projects/${trip.id}/items`)
+  ).json()) as { id: string; name: string; type: string }[];
+  const failed = {
+    id: "failed-run",
+    number: 1,
+    status: "failed",
+    created_at: "2026-12-09T08:15:00+00:00",
+    stale: false,
+  };
+  const island = ISLAND[0];
+  await page.route(/\/api\/projects\/[^/]+\/plan-runs$/, (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ json: [failed] })
+      : route.continue(),
+  );
+  await page.route(/\/api\/plan-runs\/failed-run$/, (route) =>
+    route.fulfill({
+      json: {
+        ...failed,
+        project_id: trip.id,
+        failure_reason: "unreachable",
+        stops: [],
+        totals: null,
+        estimate: true,
+        messages: [`'${island}' cannot be connected to any other stop.`],
+        report: {
+          reason: "unreachable",
+          items: [island],
+          unconfirmed_legs: null,
+          considered: items.map((item) => ({
+            item_id: item.id,
+            name: item.name,
+            type: item.type,
+            status: item.name === island ? "failed" : "included",
+            positions: [],
+            reason: item.name === island ? "unreachable" : null,
+          })),
+        },
+      },
+    }),
+  );
+}
+
+/** The browser saves the file under the planner's name; Playwright's WebKit on Linux turns its spaces into "_" in
+ * `suggestedFilename` (CI run 48191635370), so on webkit only the name is compared with that rule, as
+ * `expectSavedAs` of trip-workflow.spec.ts. */
+function expectSavedAs(
+  download: Download,
+  served: string | undefined,
+  testInfo: TestInfo,
+): void {
+  expect(served, "the file name the planner lists").toBeDefined();
+  const onWebkit = testInfo.project.name.startsWith("webkit");
+  expect(download.suggestedFilename()).toBe(
+    onWebkit ? served!.replaceAll(" ", "_") : served,
+  );
+}
+
 /** Fails the test if a download starts while `act` runs. */
 async function noDownloadDuring(
   page: Page,
@@ -274,7 +337,7 @@ test("Each row of the export list downloads its own file", async ({
   ]);
   // Then the browser saves the file named as listed under "Stint 2"
   const listed = (await listedFiles(page, run)).find((f) => f.stint === 2);
-  expect(download.suggestedFilename()).toBe(listed?.file_name);
+  expectSavedAs(download, listed?.file_name, testInfo);
   // And the list stays open for the next file
   await expect(dialog).toBeVisible();
   await expect(
@@ -303,8 +366,12 @@ test("A route without stints downloads the whole trip at once", async ({
   await expect(page.getByText("Preparing the file…")).toBeVisible();
   // And the browser saves the whole-trip file, with no list in between
   const download = await downloading;
-  expect(download.suggestedFilename()).toMatch(/\.gpx$/);
-  expect(download.suggestedFilename()).not.toMatch(/stint/);
+  const whole = (await listedFiles(page, await latestRun(page, trip))).find(
+    (f) => f.stint === null,
+  );
+  expectSavedAs(download, whole?.file_name, testInfo);
+  // the trip's own name holds "no stints": only a stint suffix would mean a stint file
+  expect(download.suggestedFilename()).not.toMatch(/[ _]stint[ _]\d+/);
   await expect(exportDialog(page)).toHaveCount(0);
   await expect(page.getByText("Preparing the file…")).toHaveCount(0);
 });
@@ -378,18 +445,10 @@ test("A failed plan offers no Export GPX", async ({ page }, testInfo) => {
   // Given the latest plan of Marco's trip failed and the trip has no earlier route
   await serveTheBaseMap(page, testInfo);
   const trip = await seed(page, testInfo, "failed", [PLACES[0], ISLAND]);
-  const accepted = await page.request.post(
-    `/api/projects/${trip.id}/plan-runs`,
-  );
-  expect(accepted.status()).toBe(202);
-  await expect
-    .poll(async () => (await latestRun(page, trip).catch(() => null))?.status, {
-      timeout: 120_000,
-    })
-    .toBe("failed");
+  await failedOnTheIsland(page, trip);
   // When Marco looks at Couldn't plan
   await page.goto(`/#/projects/${trip.id}`);
-  await expect(page.getByText("Couldn't plan")).toBeVisible();
+  await expect(page.locator("[data-plan-state]")).toHaveText(/Couldn't plan/);
   // Then no "Export GPX" is offered there
   await expect(page.getByRole("button", { name: "Export GPX" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Export GPX" })).toHaveCount(0);
@@ -453,7 +512,7 @@ test("Giulia downloads a stint file on her phone", async ({
   ]);
   // Then her phone saves the stint file under its listed name
   const listed = (await listedFiles(page, run)).find((f) => f.stint === 2);
-  expect(download.suggestedFilename()).toBe(listed?.file_name);
+  expectSavedAs(download, listed?.file_name, testInfo);
   // And nothing on the export list is wider than her screen
   const widest = await dialog.evaluate((root) =>
     Math.max(
