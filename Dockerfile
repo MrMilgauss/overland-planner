@@ -16,7 +16,7 @@ COPY web/src ./src
 RUN npx vite build
 
 # --- Stage 2: Python dependencies and the planner from uv.lock (no dev group), bytecode precompiled ---
-FROM python:3.12-slim-bookworm@sha256:e697c81897302a4c4333bade000d98038fbb21eb064f8ee1fd42d02ebcd9d337 AS builder
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS builder
 COPY --from=ghcr.io/astral-sh/uv:0.11.16@sha256:440fd6477af86a2f1b38080c539f1672cd22acb1b1a47e321dba5158ab08864d /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -31,7 +31,7 @@ COPY src ./src
 RUN uv sync --frozen --no-dev --no-editable
 
 # --- Stage 3: slim runtime; /app read-only (root-owned), only /data and /road-map-changes writable by uid 10001 ---
-FROM python:3.12-slim-bookworm@sha256:e697c81897302a4c4333bade000d98038fbb21eb064f8ee1fd42d02ebcd9d337 AS runtime
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS runtime
 ARG GIT_SHA=unknown
 ARG COMMIT_TS=1970-01-01T00:00:00Z
 ARG ALEMBIC_HEAD=none
