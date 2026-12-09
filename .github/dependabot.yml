@@ -1,4 +1,9 @@
 # Weekly grouped updates (slice 00a): one PR per ecosystem per week keeps CI minutes in budget (D169).
+#
+# Each group takes minor and patch updates only, so one breaking major no longer holds back every other bump in the
+# ecosystem; a major arrives as its own PR, to be taken on purpose (2026-12-09). The runtimes are pinned on purpose and
+# never proposed: Python 3.12 (pyproject requires-python <3.13) and Node 22 (web/.nvmrc, @types/node follows it).
+# Security updates are not affected by groups and still arrive as soon as an advisory is published.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -8,6 +13,7 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+        update-types: [minor, patch]
   - package-ecosystem: uv
     directory: /
     schedule:
@@ -15,6 +21,7 @@ updates:
     groups:
       uv:
         patterns: ["*"]
+        update-types: [minor, patch]
   - package-ecosystem: npm
     directory: /web
     schedule:
@@ -22,6 +29,10 @@ updates:
     groups:
       npm:
         patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
   - package-ecosystem: docker
     directory: /
     schedule:
@@ -29,3 +40,10 @@ updates:
     groups:
       docker:
         patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # The image tags carry the runtime version (python:3.12-..., node:22-...): only digest and patch refreshes.
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: node
+        update-types: [version-update:semver-major, version-update:semver-minor]
