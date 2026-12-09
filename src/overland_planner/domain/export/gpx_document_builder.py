@@ -118,8 +118,7 @@ class GpxDocumentBuilder:
     def _start_of(self, row: int, previous: str) -> GpxWaypoint:
         """Where the previous stint ended: its last stop, where it is left (D544 5)."""
         stop = self.stops[row]
-        left = stop.location if stop.kind == _POI else stop.exit
-        return GpxWaypoint(self._waypoint_name(stop), _placed(stop, left), stint_start_line(previous))
+        return GpxWaypoint(self._waypoint_name(stop), _left_at(stop), stint_start_line(previous))
 
     def _waypoints(self, shown: range) -> tuple[GpxWaypoint, ...]:
         places: dict[str, PlanStop] = {}
@@ -173,10 +172,9 @@ def _road_leg(
     check: Check | None,
     shape: tuple[Coordinate, ...] | None,
 ) -> GpxTrack:
-    left = origin.location if origin.kind == _POI else origin.exit
     reached = destination.entry if destination.kind == _TRACK else destination.location
     name = f"Leg {leg}: {origin.name} -> {destination.name}"
-    straight = (_placed(origin, left), _placed(destination, reached))
+    straight = (_left_at(origin), _placed(destination, reached))
     return GpxTrack(
         _marked(name, destination.leg_confidence, check),
         tuple(TrackPoint(point) for point in (shape or straight)),
@@ -189,6 +187,11 @@ def _marked(name: str, confidence: str | None, check: Check | None) -> str:
     if confidence != _UNCONFIRMED:
         return name
     return f"{name} [UNCONFIRMED - {check.sentence}]" if check else f"{name} [UNCONFIRMED]"
+
+
+def _left_at(stop: PlanStop) -> Coordinate:
+    """Where a stop is left: a place at its location, a trail or a retrace at its exit."""
+    return _placed(stop, stop.location if stop.kind == _POI else stop.exit)
 
 
 def _placed(stop: PlanStop, place: Coordinate | None) -> Coordinate:

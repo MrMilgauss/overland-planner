@@ -26,8 +26,7 @@ def document_name(
 ) -> str:
     """ "<trip>, plan of 7 Dec 2026 14:32", a stint file's `stint_label`, then " (estimate)", then " (out of date)":
     the later fact comes last."""
-    at = made_at
-    when = f"{at.day} {_MONTHS[at.month - 1]} {at.year} {at.hour:02d}:{at.minute:02d}"
+    when = f"{made_at.day} {_MONTHS[made_at.month - 1]} {made_at.year} {made_at.hour:02d}:{made_at.minute:02d}"
     return f"{trip_name}, plan of {when}{stint}{_ESTIMATE if estimate else ''}{_OUT_OF_DATE if stale else ''}"
 
 
