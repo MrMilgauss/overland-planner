@@ -830,3 +830,20 @@ def test_the_export_list_of_a_failed_or_unknown_run_is_refused(failed: bool, sta
     answer = _client(harness).get(f"/api/plan-runs/{RUN if failed else 'nope'}/exports")
 
     assert (answer.status_code, answer.json()) == (status, body)
+
+
+def test_a_stint_that_starts_at_a_retrace_writes_the_retrace_from_its_trail_in_the_stint_before() -> None:
+    # characterisation, no RED: behaviour already correct (review D3). The trail's points are read from every row of
+    # the run, so a stint that holds only the retrace still proves and writes it.
+    trail, other = _four_trails()[:2]
+    harness = _Harness((replace(trail, retraced=True), other))
+    stints = Stints.for_itinerary([Stint(0, None), Stint(2, "Back")], 5)  # Start, Trail 0 | Retrace, Trail 1, End
+    assert isinstance(stints, Stints)
+    harness.planning.stints[RUN] = RunStints(stints, 1)
+
+    answer = _client(harness).get(f"/api/plan-runs/{RUN}/stints/2/export.gpx")
+
+    assert answer.status_code == 200, answer.text
+    retraces = [track.points for track in harness.writer.documents[-1].tracks if track.kind == "retrace"]
+    assert retraces == [trail.points[::-1]]
+    assert _tracks_of(harness.writer.documents[-1])[-1] == (other.name, other.points)

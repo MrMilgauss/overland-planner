@@ -23,10 +23,12 @@ export async function listProjects(
   }));
 }
 
-/** True for a demo project's name: "__demo " then a label (the space included, so "__demonstration" is not one). */
+/** True for a demo project's name: "__demo " then a label that is not only blanks (the space included, so
+ * "__demonstration" is not one). */
 export function isDemoName(name: string): boolean {
   return (
-    name.startsWith(`${DEMO_PREFIX} `) && name.length > DEMO_PREFIX.length + 1
+    name.startsWith(`${DEMO_PREFIX} `) &&
+    name.slice(DEMO_PREFIX.length + 1).trim() !== ""
   );
 }
 
@@ -36,7 +38,7 @@ export async function createDemoProject(
   label: string,
 ): Promise<Project> {
   const name = `${DEMO_PREFIX} ${label}`;
-  if (!isDemoName(name) || label.trim() === "")
+  if (!isDemoName(name))
     throw new Error(`not a demo project name: ${JSON.stringify(name)}`);
   const answer = await request.post("/api/projects", { data: { name } });
   expect(answer.status(), `the project ${name} is made`).toBe(201);
