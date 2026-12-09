@@ -127,14 +127,14 @@
         onchange={() => ontick?.()}
       />
     {:else}
-      <span class="tag" class:trail={isTrail} role="img" aria-label={isTrail ? 'Trail' : 'Place'}
-        ><TripIcons name={isTrail ? 'trail' : 'place'} /></span
-      >
+      <span class="tag" class:trail={isTrail} role="img" aria-label={isTrail ? 'Trail' : 'Place'}>
+        <TripIcons name={isTrail ? 'trail' : 'place'} />
+      </span>
     {/if}
   </span>
-  <span class="cell name" data-cell="name"
-    ><CutName name={item.name} excluded={!item.included} {onopen} /></span
-  >
+  <span class="cell name" data-cell="name">
+    <CutName name={item.name} excluded={!item.included} {onopen} />
+  </span>
   <span class="cell status" data-cell="status" bind:this={statusCell}>
     {#if shown}
       <!-- An icon, not a control: focusable only so a keyboard can read its tooltip; a tap toggles it (as CutName). -->
@@ -149,15 +149,19 @@
         onpointerdown={statusTip.press}
         onfocus={statusTip.focus}
         onblur={statusTip.blur}
-        onclick={statusTip.tap}><TripIcons name={shown.icon} /></span
+        onclick={statusTip.tap}
       >
+        <TripIcons name={shown.icon} />
+      </span>
       {#if statusTip.open}
         <span
           class="tip open"
           class:wide={shown.kind === 'warning'}
           role="tooltip"
-          aria-hidden="true">{shown.label}</span
+          aria-hidden="true"
         >
+          {shown.label}
+        </span>
       {/if}
     {/if}
   </span>
@@ -170,8 +174,10 @@
           aria-disabled="true"
           aria-label={`${item.name}: always in the plan`}
           aria-describedby={`${uid}-inout`}
-          onclick={(event) => event.currentTarget.focus()}><TripIcons name="lock" /></button
+          onclick={(event) => event.currentTarget.focus()}
         >
+          <TripIcons name="lock" />
+        </button>
         <span class="tip wide" role="tooltip" id={`${uid}-inout`}>{ANCHOR_LINE}</span>
       {:else}
         <button
@@ -180,11 +186,13 @@
           aria-pressed={item.included}
           aria-label={`In plan: ${item.name}`}
           aria-describedby={`${uid}-inout`}
-          onclick={() => ontoggle?.()}><TripIcons name={item.included ? 'in' : 'out'} /></button
+          onclick={() => ontoggle?.()}
         >
-        <span class="tip" role="tooltip" id={`${uid}-inout`}
-          >{item.included ? 'Exclude from the plan' : 'Include in the plan'}</span
-        >
+          <TripIcons name={item.included ? 'in' : 'out'} />
+        </button>
+        <span class="tip" role="tooltip" id={`${uid}-inout`}>
+          {item.included ? 'Exclude from the plan' : 'Include in the plan'}
+        </span>
       {/if}
     {/if}
   </span>
@@ -202,8 +210,10 @@
           onclick={(event) => {
             event.currentTarget.focus(); // kept on the disc when the circle turns into the lock
             if (!isTrail && disc.state === null) onrole?.(disc.role);
-          }}><span class="disc" aria-hidden="true">{disc.letter}</span></button
+          }}
         >
+          <span class="disc" aria-hidden="true">{disc.letter}</span>
+        </button>
         <span class="tip" role="tooltip" id={`${uid}-${disc.role}`}>{disc.tip}</span>
       {/if}
     </span>
@@ -217,8 +227,10 @@
         data-bin
         aria-label={`Remove ${item.name}`}
         aria-describedby={`${uid}-bin`}
-        onclick={ask}><TripIcons name="bin" /></button
+        onclick={ask}
       >
+        <TripIcons name="bin" />
+      </button>
       <span class="tip" role="tooltip" id={`${uid}-bin`}>Remove from the trip</span>
       {#if asking}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -234,16 +246,20 @@
             class="icon-button yes"
             disabled={removing}
             aria-label={`Remove ${item.name}: yes`}
-            onclick={confirm}><TripIcons name="yes" /></button
+            onclick={confirm}
           >
+            <TripIcons name="yes" />
+          </button>
           <button
             type="button"
             class="icon-button"
             bind:this={keep}
             disabled={removing}
             aria-label={`Keep ${item.name}`}
-            onclick={keepIt}><TripIcons name="keep" /></button
+            onclick={keepIt}
           >
+            <TripIcons name="keep" />
+          </button>
         </span>
       {/if}
     {/if}

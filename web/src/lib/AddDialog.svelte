@@ -117,8 +117,10 @@
   bind:this={opener}
   aria-haspopup="dialog"
   {disabled}
-  onclick={() => go('choose')}>Add</button
+  onclick={() => go('choose')}
 >
+  Add
+</button>
 
 {#if step}
   <div class="backdrop">
@@ -131,13 +133,14 @@
     >
       <header>
         {#if step !== 'choose' && step !== 'result'}
-          <button type="button" class="back" onclick={() => go('choose')} disabled={busy}
-            >Back</button
-          >
+          <button type="button" class="back" onclick={() => go('choose')} disabled={busy}>
+            Back
+          </button>
         {/if}
         <h2 id="add-dialog-title">{title}</h2>
-        <button type="button" class="x" aria-label="Close" onclick={close} disabled={busy}>×</button
-        >
+        <button type="button" class="x" aria-label="Close" onclick={close} disabled={busy}>
+          ×
+        </button>
       </header>
 
       <div class="body">
@@ -146,9 +149,9 @@
             <li>
               <button type="button" disabled={!placeSearch} onclick={() => go('search')}>
                 <span class="way">Search for a place</span>
-                <span class="hint"
-                  >{placeSearch ? 'By its name' : 'Place search is off in the map settings'}</span
-                >
+                <span class="hint">
+                  {placeSearch ? 'By its name' : 'Place search is off in the map settings'}
+                </span>
               </button>
             </li>
             <li>
@@ -191,9 +194,9 @@
               <p role="alert">{problem}</p>
             {/if}
             <div class="buttons">
-              <button type="submit" disabled={busy || files.length === 0}
-                >{files.length > 1 ? `Add ${files.length} files` : 'Add'}</button
-              >
+              <button type="submit" disabled={busy || files.length === 0}>
+                {files.length > 1 ? `Add ${files.length} files` : 'Add'}
+              </button>
               <button type="button" onclick={close} disabled={busy}>Cancel</button>
             </div>
           </form>

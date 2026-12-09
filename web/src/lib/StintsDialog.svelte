@@ -118,9 +118,9 @@
   }
 </script>
 
-<button type="button" class="opener" aria-haspopup="dialog" onclick={show}
-  >{stints.items.length > 0 ? 'Edit stints' : 'Split into stints'}</button
->
+<button type="button" class="opener" aria-haspopup="dialog" onclick={show}>
+  {stints.items.length > 0 ? 'Edit stints' : 'Split into stints'}
+</button>
 
 {#if open}
   <Modal title="Split into stints" onclose={close}>
@@ -134,8 +134,10 @@
                 type="button"
                 class="join"
                 aria-label={`Join back stint ${group.number}`}
-                onclick={() => joinBack(index)}>✕</button
-              > join back
+                onclick={() => joinBack(index)}
+              >
+                ✕
+              </button> join back
             </p>
           {/if}
           <div class="stint">
@@ -147,18 +149,18 @@
               bind:value={draft[index].name}
             />
             {#if group.total_min !== null}
-              <span class="total" aria-live="polite"
-                >stint total {minutesText(group.total_min)}</span
-              >
+              <span class="total" aria-live="polite">
+                stint total {minutesText(group.total_min)}
+              </span>
             {/if}
           </div>
           <ol aria-label={group.name}>
             {#each rowsOf(group) as row (row)}
               <li>
                 {#if row > group.first && row >= 2}
-                  <button type="button" class="add-cut" onclick={() => cutAt(row)}
-                    >+ Start new stint here</button
-                  >
+                  <button type="button" class="add-cut" onclick={() => cutAt(row)}>
+                    + Start new stint here
+                  </button>
                 {/if}
                 <div class="row">
                   <StopRow

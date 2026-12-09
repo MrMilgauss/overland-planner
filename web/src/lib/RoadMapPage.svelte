@@ -242,8 +242,10 @@
               <button
                 type="button"
                 aria-label={`${going ? 'Keep' : 'Remove'} ${region.name}`}
-                onclick={() => toggleRemoval(region.key)}>{going ? 'Keep' : 'Remove'}</button
+                onclick={() => toggleRemoval(region.key)}
               >
+                {going ? 'Keep' : 'Remove'}
+              </button>
             {/if}
           </li>
         {/each}
@@ -314,8 +316,10 @@
               <button
                 type="button"
                 aria-label={`Don't add ${region.name}`}
-                onclick={() => dropAddition(region.key)}>Don't add</button
+                onclick={() => dropAddition(region.key)}
               >
+                Don't add
+              </button>
             </li>
           {/each}
         </ul>

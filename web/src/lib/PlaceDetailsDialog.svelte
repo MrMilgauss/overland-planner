@@ -115,8 +115,8 @@
     {/if}
     <form onsubmit={submit} aria-label={`Details of ${item.name}`}>
       <label>Name <input type="text" bind:value={name} /></label>
-      <label
-        >Category
+      <label>
+        Category
         <select bind:value={category}>
           <option value="">Not set</option>
           {#each CATEGORIES as [value, label] (value)}
@@ -139,9 +139,9 @@
       <label>Notes <textarea rows="3" bind:value={notes}></textarea></label>
       {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
       <div class="buttons">
-        <button type="button" class="remove" disabled={busy} onclick={() => act(remove)}
-          >Remove this place</button
-        >
+        <button type="button" class="remove" disabled={busy} onclick={() => act(remove)}>
+          Remove this place
+        </button>
         <button type="button" onclick={onclose}>Cancel</button>
         <button type="submit" class="primary" disabled={busy}>Save</button>
       </div>

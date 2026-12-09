@@ -579,8 +579,10 @@
           class="primary"
           disabled={notReady !== ''}
           aria-describedby={notReady ? 'plan-not-ready' : undefined}
-          onclick={() => calculate()}>Plan the route</button
+          onclick={() => calculate()}
         >
+          Plan the route
+        </button>
         {#if notReady}
           <p id="plan-not-ready" class="not-ready">{notReady}</p>
         {/if}
@@ -592,9 +594,9 @@
       {@render trip?.()}
       {#if watchedJobId && stoppable}
         <div class="main-action">
-          <button type="button" class="danger" disabled={stopPressed} onclick={stop}
-            >Stop and use best so far</button
-          >
+          <button type="button" class="danger" disabled={stopPressed} onclick={stop}>
+            Stop and use best so far
+          </button>
         </div>
       {/if}
     {:else if phase === 'route' && readyRun}

@@ -73,8 +73,11 @@
     class="check"
     aria-haspopup="dialog"
     aria-label={`Check before you go, ${count}`}
-    onclick={() => (open = true)}><span aria-hidden="true">⚠</span> {count}</button
+    onclick={() => (open = true)}
   >
+    <span aria-hidden="true">⚠</span>
+    {count}
+  </button>
 {/if}
 
 {#if open}

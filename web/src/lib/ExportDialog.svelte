@@ -127,9 +127,9 @@
                 <span class="check">{row.toCheck} to check</span>
               {/if}
             </span>
-            <button type="button" disabled={busy} onclick={() => download(row.stint)}
-              >Download</button
-            >
+            <button type="button" disabled={busy} onclick={() => download(row.stint)}>
+              Download
+            </button>
           </div>
           {#if file}
             <p class="file">{file.file_name}</p>

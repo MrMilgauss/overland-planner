@@ -330,9 +330,12 @@
   {#each warnings as warning (warning.id)}
     <div class="warning" role="alert">
       <span>{warning.text}</span>
-      <button type="button" onclick={() => (warnings = warnings.filter((w) => w.id !== warning.id))}
-        >Dismiss</button
+      <button
+        type="button"
+        onclick={() => (warnings = warnings.filter((w) => w.id !== warning.id))}
       >
+        Dismiss
+      </button>
     </div>
   {/each}
   {#if coverageRead}
@@ -360,8 +363,10 @@
         class="settings"
         aria-label="Trip settings"
         title="Trip settings"
-        onclick={() => (settingsOpen = true)}><TripIcons name="settings" /></button
+        onclick={() => (settingsOpen = true)}
       >
+        <TripIcons name="settings" />
+      </button>
       <AddDialog onupload={upload} onplace={typedPlace} {placeSearch} />
     </span>
   </TripList>
@@ -403,8 +408,10 @@
       <button
         type="button"
         aria-pressed={objective === value}
-        onclick={() => chooseObjective(value)}>{label}</button
+        onclick={() => chooseObjective(value)}
       >
+        {label}
+      </button>
     {/each}
   </div>
 {/snippet}
