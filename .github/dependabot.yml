@@ -33,6 +33,9 @@ updates:
     ignore:
       - dependency-name: "@types/node"
         update-types: [version-update:semver-major]
+      # svelte-check 4.7.x does not accept TypeScript 7 as a peer (PR #26, 2026-12-09); lift once it does.
+      - dependency-name: typescript
+        versions: [">=7"]
   - package-ecosystem: docker
     directory: /
     schedule:
