@@ -456,6 +456,23 @@ async function call<T>(url: string, init: RequestInit, failure: string): Promise
   return body as T;
 }
 
+/** The planner's refusal in its own words and with its code, `failure` when its body has none. */
+async function refusalOf(response: Response, failure: string): Promise<PlannerError> {
+  const body: unknown = await response.json().catch(() => undefined);
+  return new PlannerError(messageFrom(body) ?? failure, response.status, codeFrom(body));
+}
+
+/** A write the planner answers with no content (204), or refuses in its own words and with its code. */
+async function send(url: string, init: RequestInit, failure: string): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(url, { headers: { Accept: 'application/json' }, ...init });
+  } catch {
+    throw new PlannerError(failure);
+  }
+  if (!response.ok) throw await refusalOf(response, failure);
+}
+
 export async function listProjects(): Promise<Project[]> {
   const body = await call<unknown>('/api/projects', {}, GENERIC_FAILURE);
   if (!Array.isArray(body)) throw new PlannerError(GENERIC_FAILURE);
@@ -471,22 +488,11 @@ export function openProject(projectId: string): Promise<Project> {
 }
 
 /** Deletes a trip for good (204); refused (409) while one of its plans is being made, in the planner's words. */
-export async function deleteProject(projectId: string): Promise<void> {
-  let response: Response;
-  try {
-    response = await fetch(`/api/projects/${encodeURIComponent(projectId)}`, {
-      method: 'DELETE',
-      headers: { Accept: 'application/json' },
-    });
-  } catch {
-    throw new PlannerError(GENERIC_WRITE_FAILURE);
-  }
-  if (response.ok) return;
-  const body: unknown = await response.json().catch(() => undefined);
-  throw new PlannerError(
-    messageFrom(body) ?? GENERIC_WRITE_FAILURE,
-    response.status,
-    codeFrom(body),
+export function deleteProject(projectId: string): Promise<void> {
+  return send(
+    `/api/projects/${encodeURIComponent(projectId)}`,
+    { method: 'DELETE' },
+    GENERIC_WRITE_FAILURE,
   );
 }
 
@@ -627,22 +633,11 @@ export function reverseTrack(
 }
 
 /** Dismisses one import warning (204; a second dismissal is no error). */
-export async function dismissWarning(projectId: string, warningId: number): Promise<void> {
-  let response: Response;
-  try {
-    response = await fetch(
-      `/api/projects/${encodeURIComponent(projectId)}/warnings/${encodeURIComponent(String(warningId))}/dismiss`,
-      { method: 'POST', headers: { Accept: 'application/json' } },
-    );
-  } catch {
-    throw new PlannerError(GENERIC_WRITE_FAILURE);
-  }
-  if (response.ok) return;
-  const body: unknown = await response.json().catch(() => undefined);
-  throw new PlannerError(
-    messageFrom(body) ?? GENERIC_WRITE_FAILURE,
-    response.status,
-    codeFrom(body),
+export function dismissWarning(projectId: string, warningId: number): Promise<void> {
+  return send(
+    `/api/projects/${encodeURIComponent(projectId)}/warnings/${encodeURIComponent(String(warningId))}/dismiss`,
+    { method: 'POST' },
+    GENERIC_WRITE_FAILURE,
   );
 }
 
@@ -982,10 +977,7 @@ export async function downloadGpx(href: string, fallbackName = 'route.gpx'): Pro
   } catch {
     throw new PlannerError(EXPORT_FAILURE);
   }
-  if (!response.ok) {
-    const body: unknown = await response.json().catch(() => undefined);
-    throw new PlannerError(messageFrom(body) ?? EXPORT_FAILURE, response.status, codeFrom(body));
-  }
+  if (!response.ok) throw await refusalOf(response, EXPORT_FAILURE);
   try {
     blob = await response.blob();
   } catch {
