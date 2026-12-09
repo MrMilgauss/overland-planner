@@ -8,6 +8,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import DiagnosticsPage from './DiagnosticsPage.svelte';
 
 const RED = 'var(--color-danger-fg)';
+// The colour as the page sets it (inline style:color). jsdom 31 resolves var() in computed style, and the theme's
+// variables are not loaded in tests, so a computed colour would read black whatever the page asked for.
+const ink = (element: HTMLElement): string => element.style.color;
 const AMBER = 'var(--color-warning-fg)';
 const GREEN = 'var(--color-success-fg)';
 
@@ -91,13 +94,13 @@ describe('Diagnostics page', () => {
     render(DiagnosticsPage);
 
     const k2 = await section('K2 invariant violations');
-    expect(within(k2).getByText('all time: 1')).toHaveStyle({ color: RED });
+    expect(ink(within(k2).getByText('all time: 1'))).toBe(RED);
     expect(within(k2).getByText('all time: 1')).toHaveAttribute('data-role', 'danger'); // the danger badge
     expect(within(k2).getByText('last 30 days: 0')).not.toHaveAttribute('data-role');
-    expect(within(k2).getByText('last 30 days: 0')).not.toHaveStyle({ color: RED });
+    expect(ink(within(k2).getByText('last 30 days: 0'))).not.toBe(RED);
     const k3 = await section('K3 report omissions');
-    expect(within(k3).getByText('all time: 0')).not.toHaveStyle({ color: RED });
-    expect(within(k3).getByText('last 30 days: 0')).not.toHaveStyle({ color: RED });
+    expect(ink(within(k3).getByText('all time: 0'))).not.toBe(RED);
+    expect(ink(within(k3).getByText('last 30 days: 0'))).not.toBe(RED);
   });
 
   it.each([
@@ -109,7 +112,7 @@ describe('Diagnostics page', () => {
     render(DiagnosticsPage);
 
     const g4 = await section('G4 routing engine refusals');
-    expect(within(g4).getByText(`last 30 days: ${count}`)).toHaveStyle({ color: colour });
+    expect(ink(within(g4).getByText(`last 30 days: ${count}`))).toBe(colour);
   });
 
   it('shows none for variants per project and day without a job', async () => {
