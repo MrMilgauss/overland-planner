@@ -11,6 +11,7 @@
     failureText,
     listExportFiles,
     stintExportUrl,
+    type ExportFiles,
     type PlanRunDetail,
     type Stint,
   } from './api';
@@ -39,11 +40,7 @@
     band: 'a' | 'b' | undefined;
   }
 
-  interface Listed {
-    stint: number | null;
-    file_name: string;
-    href: string;
-  }
+  type Listed = ExportFiles['files'][number];
 
   const layout = $derived(new StintLayout(run.stops, stints));
 
