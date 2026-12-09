@@ -67,9 +67,9 @@
         >
           <span class="text">
             <span class="when">{row.when}</span>
-            <span class="sub" class:cut={row.cut} title={row.cut ? row.sub : undefined}
-              >{row.sub}</span
-            >
+            <span class="sub" class:cut={row.cut} title={row.cut ? row.sub : undefined}>
+              {row.sub}
+            </span>
           </span>
           <span class="marks">
             {#each row.marks as [kind, text] (text)}

@@ -100,9 +100,9 @@
       </ul>
     {/if}
     {#if hidden > 0}
-      <button type="button" class="more" onclick={() => (unfolded = true)}
-        >Show {hidden} more</button
-      >
+      <button type="button" class="more" onclick={() => (unfolded = true)}>
+        Show {hidden} more
+      </button>
     {/if}
     {#if roads}
       <p class="muted one-line" title={roads}>{roads}</p>

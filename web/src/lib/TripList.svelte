@@ -210,8 +210,10 @@
         <button
           type="button"
           disabled={sending || tickedTrails.length < 2}
-          onclick={() => (merging = tickedTrails)}>Merge</button
+          onclick={() => (merging = tickedTrails)}
         >
+          Merge
+        </button>
       {/if}
       <button type="button" disabled={barIdle} onclick={() => sendTicked(false)}>Exclude</button>
       <button type="button" disabled={barIdle} onclick={() => sendTicked(true)}>Include</button>

@@ -61,9 +61,9 @@
           {:else if chosen.includes(region.key)}
             <span class="tag">To be added</span>
           {:else}
-            <button type="button" aria-label={`Add ${region.name}`} onclick={() => add(region)}
-              >Add</button
-            >
+            <button type="button" aria-label={`Add ${region.name}`} onclick={() => add(region)}>
+              Add
+            </button>
           {/if}
         </li>
       {/each}

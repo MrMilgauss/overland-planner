@@ -41,12 +41,14 @@
 <ul class="result">
   {#each outcome.added as item (item.id)}
     <li>
-      <span class="head"
-        ><span class="name">{item.name}</span>{#if badge(item)}<span
+      <span class="head">
+        <span class="name">{item.name}</span>{#if badge(item)}<span
             class="badge"
-            class:warn={(item.warnings?.length ?? 0) > 0}>{badge(item)}</span
-          >{/if}</span
-      >
+            class:warn={(item.warnings?.length ?? 0) > 0}
+          >
+            {badge(item)}
+          </span>{/if}
+      </span>
       <span class="stats">{stats(item)}</span>
       {#each item.warnings ?? [] as warning (warning.id)}
         <span class="warning">⚠ {fileOf(item)}: {warning.text}</span>
@@ -58,9 +60,9 @@
   {/each}
   {#each outcome.refused as refused (refused.file)}
     <li class="refused">
-      <span class="head"
-        ><span class="name">{refused.file}</span><span class="badge bad">Not added</span></span
-      >
+      <span class="head">
+        <span class="name">{refused.file}</span><span class="badge bad">Not added</span>
+      </span>
       <span class="stats">{refused.reason}</span>
     </li>
   {/each}

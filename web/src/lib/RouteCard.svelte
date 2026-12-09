@@ -107,8 +107,10 @@
     type="button"
     class={primary ? 'primary' : undefined}
     disabled={preparing}
-    onclick={() => exportGpx(href)}>{preparing ? 'Preparing the file…' : 'Export GPX'}</button
+    onclick={() => exportGpx(href)}
   >
+    {preparing ? 'Preparing the file…' : 'Export GPX'}
+  </button>
   {#if refusal}
     <p role="alert">{refusal}</p>
   {/if}

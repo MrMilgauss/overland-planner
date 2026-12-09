@@ -312,14 +312,14 @@
     <div class="map" bind:this={container}></div>
     <div class="overlay">
       {#if marker}
-        <span class="chip" role="note" title={marker.note} aria-label={marker.note}
-          ><span aria-hidden="true">{marker.glyph}</span>{marker.label}</span
-        >
+        <span class="chip" role="note" title={marker.note} aria-label={marker.note}>
+          <span aria-hidden="true">{marker.glyph}</span>{marker.label}
+        </span>
       {/if}
       {#if selectedStop !== undefined}
-        <button type="button" class="whole-route" onclick={() => onselectstop?.(undefined)}
-          >Show whole route</button
-        >
+        <button type="button" class="whole-route" onclick={() => onselectstop?.(undefined)}>
+          Show whole route
+        </button>
       {/if}
     </div>
   </div>

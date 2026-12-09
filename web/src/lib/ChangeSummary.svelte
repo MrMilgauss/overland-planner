@@ -82,8 +82,10 @@
       type="button"
       class="primary"
       disabled={!canRebuild || (later && startAt === null)}
-      onclick={rebuild}>Rebuild road map</button
+      onclick={rebuild}
     >
+      Rebuild road map
+    </button>
   {/if}
 </section>
 

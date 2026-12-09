@@ -164,8 +164,10 @@
           id={`${uid}-${value}`}
           aria-selected={tab === value}
           aria-controls={`${uid}-panel`}
-          onclick={() => (tab = value)}>{label}</button
+          onclick={() => (tab = value)}
         >
+          {label}
+        </button>
       {/each}
     </div>
     <form onsubmit={submit} aria-label={`Details of ${item.name}`}>
@@ -191,8 +193,8 @@
           </dl>
           <div class="fields">
             <label>Name <input type="text" bind:value={name} /></label>
-            <label
-              >Difficulty
+            <label>
+              Difficulty
               <select bind:value={difficulty}>
                 <option value="">Not set</option>
                 {#each DIFFICULTIES as word, index (word)}
@@ -231,9 +233,9 @@
       </div>
       {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
       <div class="buttons">
-        <button type="button" class="reverse" onclick={() => (reversing = true)}
-          >Reverse direction…</button
-        >
+        <button type="button" class="reverse" onclick={() => (reversing = true)}>
+          Reverse direction…
+        </button>
         <span class="keep">
           <button type="button" onclick={onclose}>Cancel</button>
           <button type="submit" class="primary" disabled={busy}>Save</button>

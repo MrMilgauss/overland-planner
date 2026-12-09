@@ -80,15 +80,19 @@
                   class="icon danger"
                   aria-label={`Yes, forget the roads of ${trip.name}`}
                   disabled={busy}
-                  onclick={() => forget(trip)}>✓</button
+                  onclick={() => forget(trip)}
                 >
+                  ✓
+                </button>
                 <button
                   type="button"
                   class="icon"
                   aria-label="Keep them"
                   disabled={busy}
-                  onclick={() => (asking = undefined)}>✕</button
+                  onclick={() => (asking = undefined)}
                 >
+                  ✕
+                </button>
               </span>
             {:else}
               <span class="count">{roadsText(trip.roads)}</span>
@@ -119,12 +123,12 @@
     {#if known.roads > 0}
       <div class="all">
         {#if askingAll}
-          <span
-            >{known.roads === 1 ? 'Forget 1 road?' : `Forget all ${roadsText(known.roads)}?`}</span
-          >
-          <button type="button" class="danger" disabled={busy} onclick={() => forget(undefined)}
-            >Yes</button
-          >
+          <span>
+            {known.roads === 1 ? 'Forget 1 road?' : `Forget all ${roadsText(known.roads)}?`}
+          </span>
+          <button type="button" class="danger" disabled={busy} onclick={() => forget(undefined)}>
+            Yes
+          </button>
           <button type="button" disabled={busy} onclick={() => (askingAll = false)}>No</button>
         {:else}
           <button
@@ -134,8 +138,10 @@
             onclick={() => {
               stopAsking();
               askingAll = true;
-            }}>Forget all</button
+            }}
           >
+            Forget all
+          </button>
         {/if}
       </div>
     {/if}

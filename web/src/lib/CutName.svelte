@@ -46,8 +46,10 @@
       onpointerleave={tip.leave}
       onfocus={tip.focus}
       onblur={tip.blur}
-      onclick={onopen}>{name}</button
+      onclick={onopen}
     >
+      {name}
+    </button>
   {:else}
     <!-- The name is text, not a control: focusable only so a keyboard can read its tooltip; a tap toggles it. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -61,8 +63,10 @@
       onpointerdown={tip.press}
       onfocus={tip.focus}
       onblur={tip.blur}
-      onclick={tip.tap}>{name}</span
+      onclick={tip.tap}
     >
+      {name}
+    </span>
   {/if}
   {#if cut && tip.open}
     <span class="tooltip" role="tooltip" aria-hidden="true">{name}</span>
