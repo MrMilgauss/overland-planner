@@ -56,6 +56,9 @@ def test_a_run_stored_without_a_profile_shows_the_provider_part_only(version: st
     assert all(" / profile" not in header and header.startswith("Provider: ") for header in shown)
 
 
+@example(provider_id="mock:straight_line_xnan", profile=None)  # weekly deep profile 2026-12-07: float() reads nan
+@example(provider_id="mock:straight_line_xinf", profile="4x4.v1")
+@example(provider_id="mock:straight_line_xinfinity", profile=None)
 @given(provider_id=UNKNOWN_IDS, profile=st.one_of(st.none(), st.just("4x4.v1")))
 def test_a_road_map_the_planner_does_not_know_is_shown_as_stored(provider_id: str, profile: str | None) -> None:
     header = provider_header(provider_id, profile)

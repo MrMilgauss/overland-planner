@@ -9,6 +9,7 @@ road map this planner does not know is shown as stored.
 
 from __future__ import annotations
 
+import math
 import re
 from datetime import UTC, datetime
 
@@ -46,11 +47,11 @@ def _utc_date(epoch: int) -> str:
 
 
 def _is_number(text: str) -> bool:
+    """A finite number: `float` also reads `nan`, `inf` and `infinity`, which no road map stores as its factor."""
     try:
-        float(text)
+        return math.isfinite(float(text))
     except ValueError:
         return False
-    return True
 
 
 def _profile_words(profile: str) -> str:

@@ -23,7 +23,7 @@ from itertools import permutations
 from typing import Any
 
 import pytest
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from overland_planner.application.catalog.facade import (
@@ -506,6 +506,7 @@ def test_a_retraced_plan_is_stored_with_the_reversed_points_hash_and_a_damaged_r
         assert_state_delta(before, _retraced_rows(harness), RETRACE_UNIVERSE, expected, strict=True)
 
 
+@example(points=[TrackPoint.at(0.0, 0.0, None), TrackPoint.at(-0.0, 0.0, None)])
 @given(points=st.lists(coordinates, max_size=50))
 def test_the_retrace_hash_is_the_reversed_list_serialised_afresh(points: list[TrackPoint]) -> None:
     afresh = hashlib.sha256(canonical_points_file(points[::-1])).hexdigest()
@@ -513,8 +514,10 @@ def test_the_retrace_hash_is_the_reversed_list_serialised_afresh(points: list[Tr
 
     retrace = reversed_points_sha256(points)
 
+    # Palindrome judged on the values as written: -0.0 == 0.0, yet the file writes them apart (weekly 2026-12-07).
+    written = [tuple(map(repr, (p.coordinate.latitude, p.coordinate.longitude, p.elevation_m))) for p in points]
     assert retrace == afresh
-    assert (retrace == forward) == (points == points[::-1]), "only a palindrome hashes the same both ways"
+    assert (retrace == forward) == (written == written[::-1]), "only a palindrome hashes the same both ways"
 
 
 def test_a_solver_order_with_a_pair_no_road_or_retrace_joins_ends_as_a_failed_run_with_no_crash_and_one_solve() -> None:
