@@ -1,8 +1,8 @@
 """pytest-bdd binding: the slice 11 scenarios checked at the planner (US-18a, US-18b, FR-10.4, US-34; D545-D554).
 
-The feature is `@slice-11 @pending`: `uv run pytest` skips these scenarios, `--run-pending=slice-11` runs them RED
-until DELIVER builds roadmap phase 20; step 20-07 adds `--run-pending=slice-11` to PENDING_FLAGS
-(.github/workflows/ci.yml) and removes `@pending`, as slices 06b and 10 did. The `@ui` scenarios (the Export GPX list,
+The feature is `@slice-11` since step 20-07, which removed `@pending` and added `--run-pending=slice-11` to
+PENDING_FLAGS (.github/workflows/ci.yml), as slices 06b and 10 did; the two scenarios of 3 s or more are
+`heavy_property` and run in job 10 (D340, D370). The `@ui` scenarios (the Export GPX list,
 its downloads and red lines, the bin and the delete dialog) are what the browser composes: they are checked by
 tests/e2e/device-gpx.spec.ts (Playwright, CI job 7) and, for the stint totals, by web/src/lib/stintLayout.test.ts
 (Vitest, 20-04), not bound here. The K1 scenario stays @pending and unbound (D529).
@@ -85,12 +85,14 @@ def test_a_failed_plan_has_no_file() -> None:
 
 
 @solver_child
+@pytest.mark.heavy_property  # about 8.6 s at profile ci on the Mac (D370): job 10
 @scenario(FEATURE, "No file while the road shapes cannot be fetched")
 def test_no_file_while_the_road_shapes_cannot_be_fetched() -> None:
     """D533: 503 `road_shapes_unavailable`; nothing changes."""
 
 
 @solver_child
+@pytest.mark.heavy_property  # about 4.5 s at profile ci on the Mac (D370): job 10
 @scenario(FEATURE, "A routing engine that cannot say which road map it serves means try again later, not plan again")
 def test_an_unreadable_road_map_identity_is_try_again_later() -> None:
     """D544 (1): identity unreadable -> 503, not 409."""

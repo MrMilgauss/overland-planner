@@ -544,6 +544,7 @@ def given_the_planner_remembered_no_road(world: PlannerWorld, first: str, second
     parsers.re(rf"a trip of his includes the place {NAME.format('name')} at (?P<lat>-?\d+\.\d+), (?P<lon>-?\d+\.\d+)")
 )
 def given_a_trip_of_his_includes_the_place(world: PlannerWorld, name: str, lat: str, lon: str) -> None:
+    """The Pi scenario's own `__demo far summit` project; test_slice_06b.py deletes it afterwards (D531, D555)."""
     demo_project(world, "far summit")
     add_poi(world, name, float(lat), float(lon))
     require_success(world, f"add {name!r}")

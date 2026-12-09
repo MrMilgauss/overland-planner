@@ -11,8 +11,13 @@ Markers (D199 precedent): every scenario but the Pi one plans in the solver chil
 only through make acceptance-pi (slice 06a).
 """
 
+from collections.abc import Iterator
+
 import pytest
 from pytest_bdd import scenario
+
+from tests.acceptance.overland_route_planner_mvp.steps.routing_steps import delete_the_demo_projects
+from tests.acceptance.overland_route_planner_mvp.steps.world import PlannerWorld
 
 FEATURE = "slice-06b-compromise-legs.feature"
 
@@ -141,6 +146,13 @@ def test_after_the_update_a_place_the_planner_had_found_no_road_to_is_looked_at_
     """D458: migration 0014 forgets the no-road answers found with legal costing only (waiver W8)."""
 
 
+@pytest.fixture
+def the_demo_projects_are_deleted_afterwards(world: PlannerWorld) -> Iterator[None]:
+    """The Pi scenario's own "__demo far summit" project, deleted through the app when the scenario ends (D555)."""
+    yield
+    delete_the_demo_projects(world)
+
+
 @scenario(FEATURE, "A summit far from any road cannot be connected")
-def test_a_summit_far_from_any_road_cannot_be_connected() -> None:
-    """D459 on the real road map: make acceptance-pi only."""
+def test_a_summit_far_from_any_road_cannot_be_connected(the_demo_projects_are_deleted_afterwards: None) -> None:
+    """D459 on the real road map: make acceptance-pi only, in a `__demo` project of its own."""

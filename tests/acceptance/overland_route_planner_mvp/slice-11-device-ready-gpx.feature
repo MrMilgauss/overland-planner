@@ -10,10 +10,10 @@
 # GPX 1.1 XSD and read back: waypoint order, track order, trail direction and point count, the UNCONFIRMED marks (D527).
 #
 # Bound at the planner: test_slice_11.py with steps/device_gpx_steps.py and the shared steps of slices 06b, 07, 10 and
-# stints. @ui scenarios: tests/e2e/device-gpx.spec.ts (Playwright, test.fixme until DELIVER), the stint totals as
+# stints. @ui scenarios: tests/e2e/device-gpx.spec.ts (Playwright, CI job 7), the stint totals as
 # Vitest examples of web/src/lib/stintLayout.test.ts (20-04). The K1 scenario stays @pending (D529).
 
-@slice-11 @pending
+@slice-11
 Feature: Device-ready GPX files that say what to trust, and deleting a trip
   As Marco, I want one standard GPX file of the whole trip and one for each stint, with the real roads and every mark,
   so that Giulia and I can load them on the phone and know what to check on the ground;

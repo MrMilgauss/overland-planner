@@ -131,13 +131,13 @@ def test_test_python_builds_web_before_pytest_and_passes_pending_flags() -> None
     # slice 03 (step 06-13), slice 03b (step 07-13), slice 06a (step 09-11), slice 09 (step 10-06),
     # slice 12 (step 11-08), slice 12b (step 12-07), slice 12c (step 13-30), slice 04 (step 14-07),
     # slice 05 (step 15-07), slices 07 and 08 (step 16-09), slice stints (step 17-05), slice 06b (step 18-09),
-    # slice 10 (step 19-07).
+    # slice 10 (step 19-07), slice 11 (step 20-07).
     assert workflow["env"]["PENDING_FLAGS"] == (
         "--run-pending=slice-00b --run-pending=slice-01a --run-pending=slice-01b --run-pending=slice-02"
         " --run-pending=slice-03 --run-pending=slice-03b --run-pending=slice-06a --run-pending=slice-09"
         " --run-pending=slice-12 --run-pending=slice-12b --run-pending=slice-12c --run-pending=slice-04"
         " --run-pending=slice-05 --run-pending=slice-07 --run-pending=slice-08 --run-pending=slice-stints"
-        " --run-pending=slice-06b --run-pending=slice-10"
+        " --run-pending=slice-06b --run-pending=slice-10 --run-pending=slice-11"
     )
     assert _index(job, "vite build") < _index(job, "df -T") < job["steps"].index(pytest_step)
     assert _index(job, "npm ci") <= _index(job, "vite build")
@@ -1140,6 +1140,7 @@ HEAVY_SLICE_04 = (  # >= 3 s each at profile ci on the Mac when job 2 hit its ti
     f"{MODULE_04}::test_the_report_states_why_a_run_failed",  # waits out the 3 s feasibility limit, about 3.4 s
 )
 MODULE_10 = "tests/acceptance/overland_route_planner_mvp/test_slice_10.py"
+MODULE_11 = "tests/acceptance/overland_route_planner_mvp/test_slice_11.py"
 HEAVY_SLICE_10 = (  # the two slice-10 properties, two plans a case at profile ci; enabled at 19-07 (D505, D340)
     f"{MODULE_10}::test_planning_any_trip_again_with_nothing_changed_shows_no_changes",
     f"{MODULE_10}::test_every_stop_of_either_route_is_added_removed_moved_or_kept_in_its_order",
@@ -1181,6 +1182,8 @@ HEAVY_JOB_2 = (  # >= 3 s each at profile ci on the Mac when job 2 hit its 25-mi
     "test_a_request_is_taken_at_its_time_and_the_rebuild_runs_on_the_regions_it_names",
     "tests/acceptance/overland_route_planner_mvp/test_slice_09.py::"
     "test_the_map_still_shows_the_plan_when_road_shapes_are_unavailable",  # 8.1 s, job 2 near its limit (D484)
+    f"{MODULE_11}::test_no_file_while_the_road_shapes_cannot_be_fetched",  # 8.6 s, enabled at 20-07 (D340)
+    f"{MODULE_11}::test_an_unreadable_road_map_identity_is_try_again_later",  # 4.5 s, enabled at 20-07 (D340)
 )
 HEAVY_SLICE_03 = tuple(node_id.split("::", 1)[1] for node_id in HEAVY_JOB_2 if node_id.startswith(f"{MODULE_03}::"))
 
@@ -1614,6 +1617,67 @@ def test_slice_11_demo_projects_are_made_and_deleted_only_by_name_and_the_clean_
     for spec in (helper, shots, clean_up):
         assert not re.search(r"https?://|\b\d{1,3}(\.\d{1,3}){3}\b", spec)
         assert ".gpx" not in spec and "../acceptance" not in spec, "synthetic places only, never a file"
+
+
+FEATURE_11 = "tests/acceptance/overland_route_planner_mvp/slice-11-device-ready-gpx.feature"
+DEVICE_GPX_SPEC = "tests/e2e/device-gpx.spec.ts"
+
+
+# bypass: tag lines, a flag list and two spec files; no input space to generate over
+def test_slice_11_is_enabled_in_ci_and_only_its_k1_scenario_stays_pending() -> None:
+    """Step 20-07 (D529, D545): the feature's tag line loses `@pending`; only the K1 scenario keeps its own and stays
+    unbound; the scenarios keep the owner's words (no "stale", no run number, GPX Viewer 2 the one device check, D542);
+    the pending-slices module does not bind the slice (test_slice_11.py does); PENDING_FLAGS enables it with a 20-07
+    comment and every test of device-gpx.spec.ts runs (job 7 runs the whole e2e folder)."""
+    pending_slices = (REPO_ROOT / "tests/acceptance/overland_route_planner_mvp/test_pending_slices.py").read_text()
+    workflow_text = (REPO_ROOT / ".github/workflows/ci.yml").read_text()
+    module = (REPO_ROOT / MODULE_11).read_text()
+    lines = [line.strip() for line in (REPO_ROOT / FEATURE_11).read_text().splitlines()]
+    tagged = [line for line in lines if line.startswith("@")]
+    pending = [line for line in tagged if "@pending" in line.split()]
+    words = "\n".join(line for line in lines if line and not line.startswith(("#", "@"))).lower()
+
+    assert tagged[0] == "@slice-11"
+    assert len(pending) == 1 and "@K1" in pending[0].split(), "K1 keeps its own @pending (D529)"
+    assert "The first export of a big trip records how long planning took" not in module
+    assert '@scenario(FEATURE, "A stint file opens in GPX Viewer 2 on Marco\'s iPhone")' in module
+    assert "stale" not in words and not re.search(r"\brun (number|\d)", words)
+    assert not re.search(r"osmand|locus|garmin", words)
+    assert 'scenarios("slice-11-device-ready-gpx.feature")' not in pending_slices
+    assert "--run-pending=slice-11" in _workflow()["env"]["PENDING_FLAGS"].split()
+    assert "20-07 --run-pending=slice-11" in workflow_text
+    assert "test.fixme" not in (REPO_ROOT / DEVICE_GPX_SPEC).read_text()
+    assert any(
+        "playwright test --project=chromium --project=webkit-iphone14" in run and "--grep " not in run
+        for run in _runs(_job(_workflow(), "e2e"))
+    )
+
+
+# bypass: one spec file; no input space to generate over
+def test_slice_11_screenshots_shoot_the_export_list_a_red_line_and_the_delete_dialog() -> None:
+    """Step 20-07: the Pi-gate shots are the Export GPX list, a refused stint file's red line under its row (the
+    planner's answer rewritten inside Playwright for that one file, W4, as device-gpx.spec.ts) and the delete dialog,
+    cancelled, at 1440, 768 and 390 px, light and dark, under .data/e2e/slice-11 (gitignored)."""
+    spec = (REPO_ROOT / "tests/e2e/slice-11-screenshots.spec.ts").read_text()
+
+    for shot in ("export-list", "red-line", "delete-dialog"):
+        assert f'shootBoth(page, testInfo, "{shot}", width)' in spec, shot
+    assert 'getByRole("alert")' in spec and "await page.unroute(" in spec
+    assert "chromium: [1440, 768, 390]" in spec and 'for (const scheme of ["light", "dark"] as const)' in spec
+    assert '.data/e2e/slice-11"' in spec
+    assert ".data/" in (REPO_ROOT / ".gitignore").read_text().splitlines()
+
+
+# bypass: one binding module; the helper's behaviour is pinned by the 06a test above
+def test_the_far_summit_pi_scenario_deletes_its_own_demo_project() -> None:
+    """Step 20-07 (D531, D555): the slice 06b Pi scenario "A summit far from any road cannot be connected" makes a
+    `__demo far summit` project (compromise_steps.py) and deletes it afterwards through the app, as the 06a ones."""
+    module = (REPO_ROOT / "tests/acceptance/overland_route_planner_mvp/test_slice_06b.py").read_text()
+
+    assert (
+        "test_a_summit_far_from_any_road_cannot_be_connected(the_demo_projects_are_deleted_afterwards: None)" in module
+    )
+    assert "delete_the_demo_projects(world)" in module
 
 
 SCREENSHOT_SPECS = sorted(path.name for path in (REPO_ROOT / "tests/e2e").glob("slice-*-screenshots.spec.ts"))

@@ -83,6 +83,22 @@ shows what it considered. **Back to your route** returns to today's route. A GPX
 plan's date and time ("alpi-occidentali-giugno-2027 2026-12-07 1432.gpx", with " estimate" before ".gpx" on the
 offline road map), and the trip inside it reads "Alpi Occidentali giugno 2027, plan of 7 Dec 2026 14:32".
 
+**Device-ready GPX and deleting a trip** (slice 11). The GPX file is standard GPX 1.1 that a phone app opens: its roads
+follow the real roads the routing engine drove (not straight lines), every trail keeps all its points in the direction
+the plan drives it, and waypoints and tracks come in the order of the itinerary. The file says what the plan
+considered ("What this plan considered (N):", each place or trail Included with its stop number, or Excluded), how
+many roads to check on the ground, and each place's stop ("Stop 3 - Included"). A plan made before the trip changed
+says so first: "The trip changed since this plan." A route without stints downloads the whole trip at once from
+**Export GPX**; a route cut into stints opens the **Export GPX** list instead: the whole trip, then one row per stint
+with its stops, km and time, its file name and its own **Download**, so each stint is a file of its own
+("alpi-occidentali-giugno-2027 2026-12-07 1432 stint 2.gpx"), its first waypoint saying where the stint starts. An earlier plan exports the stints it was saved with. When a
+file cannot be given, a red line says why under the button or the row, and no file is saved: road shapes that cannot be
+fetched now mean try again later; a road map changed since the plan means plan the route again. A plan that could not
+plan has no Export GPX. To delete a trip, press the bin at the end of its row on **Projects** ("Delete trip"): the
+dialog says how many places, trails and plans go with it (their History and stints too), that the roads the planner
+already knows stay because other trips use them, and that this cannot be undone; **Cancel** has the focus, **Delete
+trip** deletes it. A trip whose route is being planned is not deleted: the dialog says to wait until the plan ends.
+
 ## CI
 
 `.github/workflows/ci.yml`: lint, test-python and test-web on every push and pull request; on main pushes the

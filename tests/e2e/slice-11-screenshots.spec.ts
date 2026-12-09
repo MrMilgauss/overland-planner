@@ -1,7 +1,10 @@
 // Evidence for the orchestrator's Pi gate (slice 11, US-18a, US-34): full-page screenshots of the "Export GPX" list of a
-// route cut into two stints, and of the delete dialog of that trip, at 1440, 768 and 390 px (chromium; 390 px also on
-// webkit-iphone14), light and dark, saved under .data/e2e/slice-11/ (gitignored). Unlike the CI tests the real base
-// map loads. Never compared, never run by CI: it skips itself unless SLICE_11_SCREENSHOTS is set.
+// route cut into two stints, of a red line under a refused stint file, and of the delete dialog of that trip, at 1440,
+// 768 and 390 px (chromium; 390 px also on webkit-iphone14), light and dark, saved under .data/e2e/slice-11/
+// (gitignored). Unlike the CI tests the real base map loads. Never compared, never run by CI: it skips itself unless
+// SLICE_11_SCREENSHOTS is set.
+// The red line: a healthy planner gives the file, so the answer for the file of stint 2 alone is rewritten inside
+// Playwright to the "road map changed" refusal (waiver W4, as device-gpx.spec.ts), then the rewrite is removed.
 //
 // Any planner: the address is PLANNER_URL (playwright.config.ts); a household password, if the planner has one, comes
 // from PLANNER_BASIC_AUTH_USER and PLANNER_BASIC_AUTH_PASSWORD, read from the environment and held in memory only.
@@ -25,6 +28,9 @@ const PLACES: [string, number, number][] = [
   ["Lago del Moncenisio", 45.2333, 6.9333],
   ["Forte di Fenestrelle", 45.0353, 7.0506],
 ];
+
+const MAP_CHANGED =
+  "The road map changed since this plan. Plan the route again to export it.";
 
 const WIDTHS: Record<string, number[]> = {
   chromium: [1440, 768, 390],
@@ -89,6 +95,27 @@ test("Screenshots of the export list of a route in two stints and of the delete 
         page.getByRole("dialog", { name: "Export GPX" }),
       ).toBeVisible();
       await shootBoth(page, testInfo, "export-list", width);
+
+      // A red line under the row of the refused stint file (W4)
+      const stint2 = new RegExp(
+        `/api/plan-runs/${run.id}/stints/2/export[.]gpx$`,
+      );
+      await page.route(stint2, (route) =>
+        route.request().method() === "GET"
+          ? route.fulfill({
+              status: 409,
+              json: { code: "road_map_changed", message: MAP_CHANGED },
+            })
+          : route.continue(),
+      );
+      const row = page
+        .getByRole("dialog", { name: "Export GPX" })
+        .getByRole("listitem")
+        .filter({ hasText: "Stint 2" });
+      await row.getByRole("button", { name: "Download" }).click();
+      await expect(row.getByRole("alert")).toHaveText(MAP_CHANGED);
+      await shootBoth(page, testInfo, "red-line", width);
+      await page.unroute(stint2);
       await page.keyboard.press("Escape");
 
       // The delete dialog, cancelled

@@ -9350,3 +9350,46 @@ opened read-only and the failed plan, at 1440, 768 and 390 px, light and dark; n
 refactor, adversarial review and its revision, the CI e2e fixes, the gate bug D523, the mutation sandbox fix, then the
 deploy and the Pi gate. The fixture IP flagged in `tests/deploy` is pre-existing (`ae65058`) and synthetic, not the Pi.
 Decisions D491-D523 as listed above; the archive is `docs/evolution/2026-12-08-overland-route-planner-mvp-slice-10.md`.
+
+## Wave: DELIVER / [REF] Slice 11 (2026-12-09)
+
+Steps 20-01 to 20-07, one commit each (hash after the step name; follow-up commits in brackets). The gates (refactor,
+review, mutation, CI, deploy, Pi gate) are left to the orchestrator, after 20-07.
+
+| Step | What | Commit |
+|---|---|---|
+| 20-01 | Road shapes extracted, with a reason per missing shape | `1e2f89f` |
+| 20-02 | Whole-trip GPX on the real road shapes: report, stop lines, out of date, strict refusals | `defe508` (+`4988d3e` marks scenario) |
+| 20-03 | Stint files and the export list | `34efa86` (+`3c5c9b2` log, `858bf82` markdownlint) |
+| 20-04 | Web export: Export GPX list with stint rows, red lines; the one-minute gap | `07b6aaf` (+`d3c9388` log) |
+| 20-05 | Delete a trip at the planner | `5268a18` (+`3a2d318` log) |
+| 20-06 | Delete a trip on the web; tests delete their own `__demo` projects | `2de5452` (+`129af4b` e2e fixes) |
+| 20-07 | Slice 11 blocking in CI, screenshots spec, docs as built | this step |
+
+**Deviations.**
+
+| Where | What |
+|---|---|
+| 20-02 | Outside its files: the facades (exports), the OpenAPI snapshot (a route docstring) and the slice 06a steps. |
+| 20-03 | The whole-trip entry of `/exports` carries no `name` key (the PIN's shape otherwise kept). |
+| 20-04 | Committed after 20-05. `StintLayout` rounds at the stint boundaries so the stint totals add up (D538). |
+| 20-06 | Follow-up `129af4b`: four e2e checks fixed after CI (WebKit saves spaces as "_", the failed plan faked in the browser with W4). |
+| 20-07 | `test_slice_11.py` and `test_slice_06b.py` touched outside the step's files: two scenarios of 3 s or more marked `heavy_property` (job 10, D340, D370), and the far-summit Pi scenario's own `__demo far summit` project deleted afterwards through the app, as the 06a ones (D555). The screenshots spec gained the red-line shot. |
+
+**20-07.** `@pending` removed from the feature's tag line; only the K1 scenario keeps its own and stays unbound (D529);
+no scenario words changed. `--run-pending=slice-11` in PENDING_FLAGS with a 20-07 comment; pins in
+`tests/ci/test_ci_workflow.py` prove the tag line, K1, the owner's words (no "stale", no run number, GPX Viewer 2 the
+one device check), the flag and its comment, the binding in `test_slice_11.py`, no fixme in `device-gpx.spec.ts` and
+that job 7 runs the whole folder (RED before the edit, GREEN after). The bound scenarios block in job 2, but "No file
+while the road shapes cannot be fetched" (8.6 s) and "A routing engine that cannot say which road map it serves..."
+(4.5 s), which run in job 10 (`HEAVY_JOB_2`); the `@ui` tests in job 7; the stint totals in the web job (Vitest). The
+screenshots spec `tests/e2e/slice-11-screenshots.spec.ts` skips itself unless `SLICE_11_SCREENSHOTS` is set, makes and
+deletes its own `__demo screenshots slice 11 ...` project through `demoProjects.ts`, plans it for real and cuts it into
+two stints, and shoots the Export GPX list, a red line under the row of stint 2 (its file answered "road map changed"
+inside Playwright, W4, then the rewrite removed) and the delete dialog (cancelled), at 1440, 768 and 390 px, light and
+dark, under `.data/e2e/slice-11/`. The one-time clean-up `tests/e2e/demo-cleanup.spec.ts` skips itself unless
+`DEMO_CLEANUP=1` (D531). Neither variable is set by any workflow (pinned, D552).
+
+**Gates.** Pending for the orchestrator: refactor, adversarial review, mutation, CI, deploy, and the Pi gate (household
+projects byte-identical, the one-time `__demo` clean-up, export timing and size on the dogfood trip, `make perf-pi
+MODE=e2e` for the 06a scenario, screenshots, the optional GPX Viewer 2 check).
