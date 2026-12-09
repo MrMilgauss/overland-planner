@@ -131,19 +131,14 @@ class RunRoadShapes:
             for leg, route, future in zip(legs, routes, futures, strict=True):
                 if not isinstance(route, _Route) or future is None:
                     answers.append(_straight(leg, route if isinstance(route, str) else "not_found"))
-                    continue
-                if failed and future.cancel():
+                elif failed and future.cancel():
                     answers.append(_straight(leg, "engine_failed"))
-                    continue
-                try:
-                    shape = route.drawn(future.result())
-                except RoutingProviderError:
-                    failed = True
-                    answers.append(_straight(leg, "engine_failed"))
-                    continue
-                answers.append(
-                    LegShape(leg.row, shape.points, None) if shape.available else _straight(leg, "not_found")
-                )
+                else:
+                    try:
+                        answers.append(_drawn(leg, route, future.result()))
+                    except RoutingProviderError:
+                        failed = True
+                        answers.append(_straight(leg, "engine_failed"))
         return tuple(answers)
 
     def _routes(self, legs: Sequence[RoadLeg]) -> list[_Route | Missing]:
@@ -171,6 +166,12 @@ class RunRoadShapes:
         except RoutingProviderError:
             return "engine_failed"
         return identity if identity == (run.provider_id, run.profile) else "road_map_changed"
+
+
+def _drawn(leg: RoadLeg, route: _Route, road: RoadShape) -> LegShape:
+    """The leg's road with its straight parts, or the straight line when the road map found no road."""
+    shape = route.drawn(road)
+    return LegShape(leg.row, shape.points, None) if shape.available else _straight(leg, "not_found")
 
 
 def _straight(leg: RoadLeg, missing: Missing) -> LegShape:
