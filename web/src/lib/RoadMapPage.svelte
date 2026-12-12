@@ -11,7 +11,7 @@
   // changes" close the ended change on the planner, "Try again" plans the kept change's regions once more, "Edit
   // changes" opens them as the draft. The served list is never touched until a rebuild ends well.
   import {
-    cancelChange,
+    endChange,
     failureText,
     planChange,
     previewChange,
@@ -147,7 +147,7 @@
 
   // "See road map" and "Discard changes": the planner closes the ended change (204); the map and the last change stay.
   async function close(): Promise<void> {
-    await cancelChange();
+    await endChange();
     clearChoice();
     await read();
   }
@@ -243,7 +243,7 @@
   // Cancel on Applying: the planner's answer (or its refusal) is the panel's to say; the road map is read again either way.
   async function cancel(): Promise<'stopping' | 'ended'> {
     try {
-      return await cancelChange();
+      return await endChange();
     } finally {
       await read();
     }

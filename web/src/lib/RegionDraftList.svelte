@@ -35,11 +35,10 @@
     changing(() => draft.add({ ...region, bytes: region.bytes ?? 0 }));
   }
 
-  const MARK_WORDS: Record<Mark['kind'], string> = {
+  const MARK_WORDS: Record<Exclude<Mark['kind'], 'replaced'>, string> = {
     kept: 'Kept',
     removing: 'Removing',
     adding: 'Adding',
-    replaced: 'Replaced by',
   };
   const markText = (mark: Mark): string =>
     mark.kind === 'replaced' ? `Replaced by ${mark.by}` : MARK_WORDS[mark.kind];

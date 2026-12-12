@@ -896,7 +896,7 @@ export function planChange(regionKeys?: string[], startAt?: string): Promise<Cha
 /** Ends the change shown (DELETE /api/road-map/change): a waiting one is cancelled and an ended one closed (204,
  * 'ended'); a running one is asked to stop (202, 'stopping': being stopped, not stopped yet). Refused in the planner's
  * words, e.g. while the new map is being switched in (409 too_late_to_stop). */
-export async function cancelChange(): Promise<'stopping' | 'ended'> {
+export async function endChange(): Promise<'stopping' | 'ended'> {
   const failure = 'Could not cancel this change.';
   let response: Response;
   try {
