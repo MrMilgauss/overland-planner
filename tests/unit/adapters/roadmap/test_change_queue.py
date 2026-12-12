@@ -220,6 +220,30 @@ def test_a_rebuild_taken_by_the_helper_is_read_with_its_regions_and_step(tmp_pat
     assert progress is not None and (progress.step, progress.step_at) == ("building", NOW)
 
 
+@pytest.mark.parametrize("name", ["request.txt", "running.txt"])
+@pytest.mark.parametrize("kind", ["no requested_at", "requested_at too large", "symlink", "over 64 KB", "directory"])
+def test_a_request_that_is_not_a_plain_strict_request_reads_as_none_and_never_fails(
+    tmp_path: Path, name: str, kind: str
+) -> None:
+    queue = ChangeQueueDir(tmp_path)
+    queue.queue(request(ITALY), added=[], removed=[])
+    good = (tmp_path / "request.txt").read_text()
+    (tmp_path / "request.txt").unlink()
+    target = tmp_path / name
+    if kind == "no requested_at":
+        target.write_text("".join(line + "\n" for line in good.splitlines() if not line.startswith("requested_at=")))
+    elif kind == "requested_at too large":
+        target.write_text(good.replace(f"requested_at={int(NOW.timestamp())}", "requested_at=" + "9" * 30))
+    elif kind == "symlink":
+        (tmp_path / "elsewhere.txt").write_text(good)
+        target.symlink_to(tmp_path / "elsewhere.txt")
+    elif kind == "over 64 KB":
+        target.write_text(good + "added=" + "x" * 70_000 + "\n")
+    else:
+        target.mkdir()
+    assert (queue.pending(), queue.running_request()) == (None, None)
+
+
 def test_the_start_of_the_build_is_read_from_the_note_and_a_note_without_it_gives_none(tmp_path: Path) -> None:
     queue = ChangeQueueDir(tmp_path)
     at = int(NOW.timestamp())

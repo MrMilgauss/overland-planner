@@ -42,7 +42,7 @@ LAST_DONE = "last-done.txt"
 STOP = "stop.txt"
 RESULT_SEEN = "result-seen.txt"
 UNAVAILABLE = ProbeResult(outcome="degraded-healthy", reason="road_map_changes_unavailable")
-_MAX_BYTES = 1_000_000
+_MAX_REQUEST_BYTES = 65_536  # what the helper reads of a request (road-map-runner.sh)
 _MAX_NOTE_BYTES = 4096  # the helper's notes are a few short lines
 _STEP_TIMES = tuple(f"{step}_at" for step in STEPS)  # when each step began (21-01, D562)
 _DOWNLOAD_KEYS = ("download_done_bytes", "download_total_bytes")
@@ -203,12 +203,13 @@ class ChangeQueueDir:
         return datetime.fromtimestamp(found.st_mtime, UTC) if stat.S_ISREG(found.st_mode) else None
 
     def _request_in(self, name: str) -> ChangeRequest | None:
+        """The request in `name` when it is a plain file of at most 64 KB holding a strict request, else None."""
+        text = _read_note(self._directory / name, _MAX_REQUEST_BYTES)
+        if text is None:
+            return None
         try:
-            path = self._directory / name
-            if path.stat().st_size > _MAX_BYTES:
-                return None
-            return _request_of(path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, ValueError):
+            return _request_of(text)
+        except (KeyError, ValueError, OverflowError, OSError):
             return None
 
     def probe(self) -> ProbeResult:
@@ -237,14 +238,14 @@ class ChangeQueueDir:
                     os.unlink(leftover)
 
 
-def _read_note(path: Path) -> str | None:
-    """The text of a helper's note: a plain file of at most 4 KB, else None."""
+def _read_note(path: Path, cap: int = _MAX_NOTE_BYTES) -> str | None:
+    """The text of a file of the folder: a plain file (never followed when a link) of at most `cap` bytes, else None."""
     try:
         if not stat.S_ISREG(path.lstat().st_mode):
             return None
         with path.open("rb") as note:
-            raw = note.read(_MAX_NOTE_BYTES + 1)
-        return None if len(raw) > _MAX_NOTE_BYTES else raw.decode("utf-8")
+            raw = note.read(cap + 1)
+        return None if len(raw) > cap else raw.decode("utf-8")
     except (OSError, UnicodeDecodeError):
         return None
 
