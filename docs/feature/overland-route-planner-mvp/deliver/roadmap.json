@@ -2,7 +2,7 @@
   "roadmap": {
     "project_id": "overland-route-planner-mvp",
     "created_at": "2026-11-02T19:53:04Z",
-    "total_steps": 195
+    "total_steps": 206
   },
   "phases": [
     {
@@ -6719,6 +6719,366 @@
           "agent": "nw-software-crafter"
         }
       ]
+    },
+    {
+      "id": "21",
+      "name": "Slice 12d: change the road map as one clear workflow",
+      "status": "DRAFT 2026-12-12 (roadmap author; orchestrator approval pending)",
+      "description": "US-27, US-30, US-31 reworked (J-06); owner request and approved sketch D559 ('Road map workflow - proposal'), slice document slices/slice-12d-road-map-workflow.md; DISTILL D560-D569 (PINs in 'Wave: DISTILL / [REF] Slice 12d scenarios (2026-12-12)'), owner answers D570 (Cancel really stops a running rebuild at any step; the D565 scenarios stand) and D571 (the planner's download limit is raised from 8 to 10 GB; the disk check before a rebuild still refuses). No DISCUSS or DESIGN wave was run for 12d: the component decisions below are this roadmap's (D572) and extend the slice 12c components (brief section 16, ADR-020); no migration, no new table, no new port, no new external dependency. DESIGN NOTE, planner: the port `RoadMapChanges` and its adapter `ChangeQueueDir` grow, no new port: `RebuildProgress` gains the time each step began and the download figures, `RebuildResult` gains `started_at`; new methods `last_done()` (the last result that ended well), `stop()` (writes `stop.txt` only while a request runs) and `close(finished_at)` (writes `result-seen.txt`). The last success survives failed tries because `queue` copies a `state=done` result to the planner-owned `last-done.txt` before moving it aside (D563; previous-result.txt alone keeps only one). `RoadMapService` grows `last_change()`, the running change's `started_at`, `ready_about`, `steps` and `download`, `search_catalogue(words, draft)` and one `end_change()` for DELETE (waiting: cancel as 12c; running: stop, 202; ended: close, 204). Containment beside the draft is a pure `RegionChoice.offer(key)` in domain/roadmap/region_choice.py, the one authority (D561), so the screen never sends a set the planner refuses. No new application module; if service.py passes about 700 lines, the running and ended telling may move to application/roadmap/change_status.py in a REFACTOR commit (said in the body). DESIGN NOTE, Pi: lib.sh `progress` carries `checking_at`..`switching_at` forward and gains a `download DONE TOTAL` kind; tiles-refresh.sh sums the list's bytes, samples what has arrived while the fetch runs, and checks `stop.txt` at each step and in the sampler, leaving through its existing exit path with `code=cancelled` (old map served, D565, D570); road-map-runner.sh writes `started_at` and removes `stop.txt` at take and at finish. ADR-020 gets Amendment 1 (the folder's new files and their one writer each). DESIGN NOTE, web: `roadMapDraft.ts` (DISTILL scaffold) becomes the draft model; `roadMapView.ts` gains a pure `phaseOf` (Your map, Choose changes, Review, Applying, Done, Not applied); RoadMapPage.svelte becomes the phase controller showing the step bar and one phase; `RegionSearch.svelte` is reused as 'Add a region' (draft-aware), `ChangeSummary.svelte` is extended into the Review region, `KnownRoadsBox.svelte` moves into a closed details panel. Four new components, one per phase that has no existing home, because RoadMapPage.svelte is already 396 lines and five phases inline would double it: `RoadMapStepBar.svelte`, `RegionDraftList.svelte` (Choose changes with the sticky change bar), `ApplyingPanel.svelte`, `ChangeEndedPanel.svelte` (Done / Not applied). D571: the default limit becomes 10 GB (settings and `DEFAULT_MAX_GB`); CI job 7's packaged planner sets ROAD_MAP_MAX_GB=8 so the @ui refusal keeps the sketch's figures; the bound 8 GB guard says its limit in a Given. 12c scenarios (table 'Slice 12c scenarios after 12d', D568): each is retired or rewritten by the step that builds its phase, in the 12c feature, tests/e2e/road-map.spec.ts and RoadMapPage.test.ts, in the same commit. Checks: pytest-bdd test_slice_12d.py (30 scenarios, 31 tests, HTTP API in-process from the composition root and the real scripts under the 12c seams; 4 guards green today, D569); Playwright tests/e2e/road-map-workflow.spec.ts (28 scenarios, 29 tests, test.fixme, bodies written by DELIVER from the Gherkin plan in each) on chromium and webkit-iphone14 in CI job 7; Vitest web/src/lib/roadMapDraft.test.ts (3 outlines, 17 examples, it.skip); 1 @manual sketch check. No `@property` scenario (D567): properties live at unit level (21-03 containment, 21-04 the download clamp). OUT (slice document): a history of past rebuilds, per-region dates, any change to how tiles are built. Guard at every step: tests/golden and tests/perf/test_golden_model_pin.py green and untouched; the served map never changed by the planner; any golden change STOPS the step (never blessed). RED: already made at DISTILL on the Mac (red-classification.md 'Slice 12d': 27 failed AssertionError, 4 guards passed, 0 errors; Vitest 17 skipped); Playwright RED and GREEN are confirmed in CI only. Mac disk: about 0.6 GB free; Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally, no e2e-local. ESTIMATE: 36 h over 11 steps. Risks: the download sampler and stop checks cost a container run each (sampled every 15 s or more, never per byte); a stop during the build waits for the step's next check; the Pi's own .env may still set ROAD_MAP_MAX_GB=8 (checked at the gate); RoadMapPage.test.ts (608 lines) is largely rewritten across 21-06 to 21-10, each rewrite said in its commit body. Scenario coverage (62 of 62 mapped, each to exactly one owning step, none orphaned): 5 in 21-01 (@script), 6 in 21-02, 9 in 21-03 (3 of them D569 guards), 6 in 21-04 (an outline of 2), 4 in 21-05 (1 D569 guard), 5 in 21-06 (2 @ui, 3 Vitest outlines), 8 in 21-07, 7 in 21-08, 6 in 21-09 (an outline of 2), 5 in 21-10, 1 in 21-11 (@manual).",
+      "steps": [
+        {
+          "id": "21-01",
+          "name": "Pi side: step times, download bytes, start time, stop",
+          "deps": [
+            "20-07"
+          ],
+          "estimated_hours": 4,
+          "description": "D562, D563, D565, D570. deploy/scripts/lib.sh `progress`: each step writes its `<step>_at` (UTC epoch seconds) and carries the earlier ones unchanged (`checking_at`, `downloading_at`, `building_at`, `switching_at`; `step` and `step_at` kept for the 12c reader); a new kind `progress download DONE TOTAL` writes `download_total_bytes` and `download_done_bytes` (numbers only, refused otherwise, a failed write one warning). tiles-refresh.sh: the total is the sum of the list's byte column (REGIONS_FILE); while the fetch container runs, a sampler measures what has arrived in the download folder at most every 15 s and notes it (done never above what was measured; the planner clamps). Stop (D565, D570): `stop.txt` in the changes volume is checked before each step and by the sampler; when present the refresh sets FAIL_CODE=cancelled and leaves through its existing exit path, which starts valhalla on the old tileset (served map unchanged). road-map-runner.sh: `started_at` (when the request was taken) written in result.txt for every ending, done or failed; `stop.txt` removed at take and at finish so an old stop never stops the next rebuild; a run that starts with `stop.txt` present ends `state=failed code=cancelled` and serves the old map. ADR-020 Amendment 1: the changes folder's files and their one writer each (planner: request.txt, cancelled.txt, stop.txt, result-seen.txt, last-done.txt; helper and refresh: the rest).",
+          "criteria": [
+            "Turns green with `--run-pending=slice-12d`: 'The rebuild notes when each step began', 'The rebuild notes the download's expected size from its list and how much has arrived', 'A finished rebuild records when the helper took it', 'A rebuild that failed records when it began too', 'The rebuild stops when the owner asks and the served map is unchanged'.",
+            "tests/deploy script tests: step times carried forward in order; a non-number download figure writes nothing; a stop seen during the download and before the build both end `code=cancelled` with the old tileset served; `stop.txt` removed at take and finish; `started_at` no later than `finished_at`.",
+            "Every 12c `@script` scenario of test_slice_12c.py and every existing tests/deploy test stay green (the 12c reader of progress.txt and result.txt keeps working); shellcheck green on the three scripts.",
+            "Unit tests before production code: each rule of this step has its pytest case written and seen RED first (RED evidence in the commit body).",
+            "Guard: `uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass and nothing under tests/golden nor the pin file is in the diff; if any fails or a golden changes, STOP and report: no bless."
+          ],
+          "test_file": "tests/acceptance/overland_route_planner_mvp/test_slice_12d.py",
+          "scenario_name": "The rebuild notes when each step began; The rebuild notes the download's expected size from its list and how much has arrived; A finished rebuild records when the helper took it; A rebuild that failed records when it began too; The rebuild stops when the owner asks and the served map is unchanged",
+          "files_to_modify": [
+            "deploy/scripts/lib.sh",
+            "deploy/scripts/tiles-refresh.sh",
+            "deploy/scripts/road-map-runner.sh",
+            "tests/deploy/test_tiles_refresh_script.py",
+            "tests/deploy/test_road_map_runner_script.py",
+            "docs/product/architecture/adr-020-road-map-regions-chosen-in-the-app.md"
+          ],
+          "implementation_notes": "Slice 12d; D559, D562, D563, D565, D570, D572. Read first: roadmap phase 21 description (its DESIGN NOTES are the design of this slice), feature-delta.md 'Wave: DISTILL / [REF] Slice 12d scenarios (2026-12-12)' (its PINs hold; DELIVER may change one with its code in the same commit and says so) and decisions D559-D572; tests/acceptance/overland_route_planner_mvp/slice-12d-road-map-workflow.feature, test_slice_12d.py, steps/road_map_workflow_steps.py (PINs in its docstring), distill/red-classification.md 'Slice 12d' (check the RED record before starting; this step does not repeat it). Activate the scenarios without the pending flag only at 21-11; until then run with `--run-pending=slice-12d`. Every write into the changes volume goes through `changes_run` (the one wrapper: no network, uid 10001, read-only root). The sampler never touches the download itself and stops with the fetch. Earned Trust: the script tests exercise the stop at the two places it is checked, not only at the start. Disk on the Mac is tight: targeted runs only. Synthetic fixtures only (D380). File paths of tests are suggestions.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "21-02",
+          "name": "The last change: kept through failed tries, with its duration",
+          "deps": [
+            "21-01"
+          ],
+          "estimated_hours": 3,
+          "description": "D563. Port application/ports/road_map_changes.py: `RebuildResult.started_at: datetime | None`; `last_done() -> RebuildResult | None`. Adapter adapters/roadmap/change_queue.py: `started_at` read strictly (a result from before has none); `queue` copies a `state=done` result to `last-done.txt` (atomic write, planner-owned) before moving the result aside; `last_done()` answers result.txt when it ended well, else last-done.txt, else None. `RoadMapService.last_change() -> LastChange | None`: kind 'refresh' when the result added and removed nothing, else 'regions' with `added` and `removed` as `{key, name}`; `started_at` (None for an old result) and `finished_at`. `GET /api/road-map` gains `last_change` (PIN); OpenAPI regenerated; web/src/lib/api.ts types gain it. A failed try never replaces it; closing an ended change (21-05) never touches it.",
+          "criteria": [
+            "Turns green with `--run-pending=slice-12d`: 'The planner names the last change that ended well, when it ended and how long it took', 'A change of regions that ended well is the last change, with what it added', 'A rebuild recorded before the planner kept start times is named without how long it took', 'A map never changed from the app has no last change', 'A change that was not applied does not replace the last change', 'Two tries that were not applied in a row still leave the last change that ended well'.",
+            "Unit tests: change_queue `started_at` present, absent and malformed; `last-done.txt` written only for a done result; `last_done` order of sources; service `last_change` kinds, names and the None case. The test fakes of `RoadMapChanges` gain the new method in the same commit.",
+            "tests/contract/http/openapi.json regenerated and its contract test green; every 12c `@driving_port` scenario stays green (the answer only gains a field).",
+            "Unit tests before production code: each rule of this step has its pytest case written and seen RED first (RED evidence in the commit body).",
+            "Guard: `uv run pytest -q tests/perf/test_golden_model_pin.py` and `uv run pytest -q -m golden_order` pass and nothing under tests/golden nor the pin file is in the diff; if any fails or a golden changes, STOP and report: no bless."
+          ],
+          "test_file": "tests/acceptance/overland_route_planner_mvp/test_slice_12d.py",
+          "scenario_name": "The planner names the last change that ended well, when it ended and how long it took; A change of regions that ended well is the last change, with what it added; A rebuild recorded before the planner kept start times is named without how long it took; A map never changed from the app has no last change; A change that was not applied does not replace the last change; Two tries that were not applied in a row still leave the last change that ended well",
+          "files_to_modify": [
+            "src/overland_planner/application/ports/road_map_changes.py",
+            "src/overland_planner/adapters/roadmap/change_queue.py",
+            "src/overland_planner/application/roadmap/service.py",
+            "src/overland_planner/adapters/http/schemas.py",
+            "src/overland_planner/adapters/http/road_map_routes.py",
+            "tests/contract/http/openapi.json",
+            "web/src/lib/api.ts",
+            "tests/unit/adapters/roadmap/test_change_queue.py",
+            "tests/unit/application/roadmap/test_road_map_service.py"
+          ],
+          "implementation_notes": "Slice 12d; D563, D564, D572. Read first: phase 21 DESIGN NOTES; the DISTILL PINs (`last_change` shape). TEST PARADIGM (mandatory): unit tests as property-based tests (Hypothesis @given) with state-delta matchers where the contract supports it (e.g. any sequence of done and failed results leaves `last_done` the last done one); single examples are fallback with a `# bypass:` reason. Integration and acceptance stay single-example. The planner still never evaluates, runs or deletes the helper's files; last-done.txt is the planner's own. Disk on the Mac is tight: targeted runs only.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "21-03",
+          "name": "Containment beside the draft; download limit raised to 10 GB",
+          "deps": [
+            "21-02"
+          ],
+          "estimated_hours": 3.5,
+          "description": "D561, D566, D571. Pure `RegionChoice.offer(key) -> Offer(inside, replaces, can_add)` in domain/roadmap/region_choice.py over a chosen set: `inside` the region of the set holding the key (nearest ancestor), `replaces` the regions of the set inside it at any depth (sorted), `can_add` when it is neither in the set nor inside one. `RoadMapService.search_catalogue(words, draft=None)`: the draft keys (else the served regions) form the set; a draft key the list does not hold raises a `Refusal` named for it. `GET /api/road-map/catalogue?q=&draft=k1,...` answers each result with `inside` (null or `{key, name}`), `replaces` (`[{key, name}]`) and `can_add`; the unknown draft key is a 422 `validation_error` naming it; `in_map` kept for the 12c screen until 21-07. Preview and plan unchanged and still refuse an overlap (12c outline). D571: the default limit becomes 10 GB (bootstrap/settings.py `road_map_max_gb` default and docstring, `DEFAULT_MAX_GB`, .env.example comment); CI job 7's env sets `ROAD_MAP_MAX_GB: \"8\"` for the packaged planner (pinned in tests/ci/test_ci_workflow.py) so the @ui refusal keeps 'limit is 8 GB'; the bound guard gains 'And the download limit is 8 GB' and is renamed 'With a download limit of 8 GB, France in place of the four French regions is refused for its size' (feature, its header line on the default and the test_slice_12d.py binding, said in the commit body).",
+          "criteria": [
+            "Turns green with `--run-pending=slice-12d`: 'A region that contains regions of the changes is offered in place of them', 'A region two levels above the regions of the changes replaces them all', 'A region inside a region the changes add is part of it and cannot be added', 'A region inside a loaded region is part of it and cannot be added', 'A region inside a loaded region the changes remove can be added', 'A search beside changes that name a region the list does not hold is refused'.",
+            "The three D569 guards stay green: 'Replacing the four French regions with France costs France's download', 'The change kept for the helper holds France and not the four French regions', and the 8 GB guard as renamed with its Given.",
+            "Hypothesis property: for any region tree and any set with no region beside one it contains, an offer with `can_add` minus its `replaces` is a set `RegionChoice.add` accepts and that again has no region beside its ancestor; an offer with `inside` is never `can_add`.",
+            "Settings default 10 GB (tests/unit/bootstrap/test_settings.py and the `max_gb` checks of tests/integration/http/test_road_map_routes.py rewritten on purpose, said in the commit body); OpenAPI regenerated; the job 7 pin green.",
+            "Unit tests before production code: each rule seen RED first (RED evidence in the commit body). Guard: golden pin and `-m golden_order` pass, nothing under tests/golden in the diff; a golden change STOPS the step."
+          ],
+          "test_file": "tests/acceptance/overland_route_planner_mvp/test_slice_12d.py",
+          "scenario_name": "A region that contains regions of the changes is offered in place of them; A region two levels above the regions of the changes replaces them all; A region inside a region the changes add is part of it and cannot be added; A region inside a loaded region is part of it and cannot be added; A region inside a loaded region the changes remove can be added; A search beside changes that name a region the list does not hold is refused; Replacing the four French regions with France costs France's download; The change kept for the helper holds France and not the four French regions; With the usual limit of 8 GB, France in place of the four French regions is refused for its size",
+          "files_to_modify": [
+            "src/overland_planner/domain/roadmap/region_choice.py",
+            "src/overland_planner/application/roadmap/service.py",
+            "src/overland_planner/adapters/http/road_map_routes.py",
+            "src/overland_planner/adapters/http/schemas.py",
+            "src/overland_planner/bootstrap/settings.py",
+            ".env.example",
+            ".github/workflows/ci.yml",
+            "tests/ci/test_ci_workflow.py",
+            "tests/contract/http/openapi.json",
+            "web/src/lib/api.ts",
+            "tests/acceptance/overland_route_planner_mvp/slice-12d-road-map-workflow.feature",
+            "tests/acceptance/overland_route_planner_mvp/test_slice_12d.py",
+            "tests/unit/domain/roadmap/test_region_choice.py",
+            "tests/unit/application/roadmap/test_road_map_service.py",
+            "tests/unit/bootstrap/test_settings.py",
+            "tests/integration/http/test_road_map_catalogue_route.py",
+            "tests/integration/http/test_road_map_routes.py"
+          ],
+          "implementation_notes": "Slice 12d; D561, D566, D569, D571, D572. Read first: phase 21 DESIGN NOTES; the DISTILL PINs (catalogue fields, the 422). Nine scenarios on purpose: three are D569 guards already green that belong with the containment authority and the limit they protect; six turn green. region_choice stays pure (no I/O) and mutation-tested; the service builds the set from the catalogue entries it already reads (no new call to the region service). TEST PARADIGM (mandatory): unit tests as Hypothesis properties with state-delta matchers; single examples fallback with a `# bypass:` reason; integration and acceptance stay single-example. The scenario's old name in scenario_name is the DISTILL name; after this step it is the renamed one. Disk on the Mac is tight: targeted runs only.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "21-04",
+          "name": "Running change: step end times, ready about, download figures",
+          "deps": [
+            "21-03"
+          ],
+          "estimated_hours": 3,
+          "description": "D562. `RebuildProgress` gains `began: Mapping[step, datetime]` and `download: (done_bytes, total_bytes) | None`; change_queue.py reads the new lines strictly: a garbled download line gives no figures but keeps the step; a note from before 12d gives the step without times. `RoadMapService` running change: `started_at` = when checking began; `ready_about` = `started_at` + the estimate's total minutes for the request's bytes; `steps` = four `{step, ended_at}` in STEPS order, a step's end being the next step's beginning (None when not ended or not known); `download` only while the step is downloading and both figures were read, done clamped to total, else null. Schemas, OpenAPI and api.ts types gain them (PINs). The 12c `step`, `steps_done`, `planning_paused` and `planning_back_at` unchanged.",
+          "criteria": [
+            "Turns green with `--run-pending=slice-12d`: 'A running download says how much has arrived of how much is expected', 'A download past its expected size never counts more than all of it', 'A download note that cannot be read shows the step without its figures', 'Outside the download no download figures are given' (checking, building), 'Each step that has ended says when, and the change says when it should be ready', 'A note from before the step times gives the step without its times'.",
+            "Hypothesis property: for any done and total byte counts the answered download has 0 <= done <= total, and none outside the downloading step; for any increasing step times the ended steps are a prefix of STEPS.",
+            "Unit tests: change_queue reads each new line, rejects non-numbers and a key twice; service `ready_about` from the estimate; OpenAPI regenerated; every 12c progress scenario stays green.",
+            "Unit tests before production code: each rule seen RED first (RED evidence in the commit body).",
+            "Guard: golden pin and `-m golden_order` pass and nothing under tests/golden in the diff; a golden change STOPS the step (no bless)."
+          ],
+          "test_file": "tests/acceptance/overland_route_planner_mvp/test_slice_12d.py",
+          "scenario_name": "A running download says how much has arrived of how much is expected; A download past its expected size never counts more than all of it; A download note that cannot be read shows the step without its figures; Outside the download no download figures are given; Each step that has ended says when, and the change says when it should be ready; A note from before the step times gives the step without its times",
+          "files_to_modify": [
+            "src/overland_planner/application/ports/road_map_changes.py",
+            "src/overland_planner/adapters/roadmap/change_queue.py",
+            "src/overland_planner/application/roadmap/service.py",
+            "src/overland_planner/adapters/http/schemas.py",
+            "src/overland_planner/adapters/http/road_map_routes.py",
+            "tests/contract/http/openapi.json",
+            "web/src/lib/api.ts",
+            "tests/unit/adapters/roadmap/test_change_queue.py",
+            "tests/unit/application/roadmap/test_road_map_service.py"
+          ],
+          "implementation_notes": "Slice 12d; D562, D572. Read first: phase 21 DESIGN NOTES; the DISTILL PINs (`started_at`, `ready_about`, `steps`, `download`). Earned Trust: the note is the helper's word; every figure is read as untrusted (strict keys, numbers only, at most 4 KB as 12c) and the planner never answers more arrived than expected. TEST PARADIGM (mandatory): unit tests as Hypothesis properties with state-delta matchers; integration and acceptance single-example. Disk on the Mac is tight: targeted runs only.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "21-05",
+          "name": "Ending a change: stop a running one, close an ended one",
+          "deps": [
+            "21-04"
+          ],
+          "estimated_hours": 3,
+          "description": "D564, D565, D570. Port and adapter: `stop() -> bool` writes `stop.txt` only while running.txt exists; `close(finished_at) -> bool` writes `result-seen.txt` with the result's `finished_at`; `result()` callers see an ended change as closed when result-seen.txt holds its `finished_at`. `RoadMapService.end_change() -> 'cancelled' | 'stopping' | 'closed' | None` replaces `cancel_change` at the route: a waiting change is cancelled as 12c; a running one is asked to stop; an ended one (done or failed) is closed and the change answered `none`; nothing to end keeps the 12c answer. `DELETE /api/road-map/change`: 204 cancelled, 202 stopping, 204 closed (PIN). messages.py gains the code `cancelled` (words without a code name: the rebuild was stopped and the current map is kept). Closing never touches the served map, the last change or last-done.txt. Retires the 12c `@driving_port` 'A planned change cannot be cancelled once the helper has taken it' (feature and its test_slice_12c.py binding, D565, D568).",
+          "criteria": [
+            "Turns green with `--run-pending=slice-12d`: 'A running rebuild can be stopped, and the current map stays', 'Discarding a change that was not applied leaves the map as it is', 'Once Marco has seen that a rebuild ended well the screen is back to his map'; the D569 guard 'Try again plans the change that was not applied once more' stays green.",
+            "The retired 12c scenario is gone from slice-12c-the-planner-knows-its-map.feature and test_slice_12c.py; every other 12c `@driving_port` and `@real-io` scenario stays green; the 12c @ui 'A rebuild cannot be cancelled once it has started' is left for 21-09.",
+            "Unit tests: `stop` writes nothing without running.txt; `close` idempotent; an ended change closed then a new result is shown again; `end_change` each outcome; the failure words of `cancelled` hold no code name. OpenAPI regenerated with 202.",
+            "Unit tests before production code: each rule seen RED first (RED evidence in the commit body).",
+            "Guard: golden pin and `-m golden_order` pass and nothing under tests/golden in the diff; a golden change STOPS the step (no bless)."
+          ],
+          "test_file": "tests/acceptance/overland_route_planner_mvp/test_slice_12d.py",
+          "scenario_name": "A running rebuild can be stopped, and the current map stays; Try again plans the change that was not applied once more; Discarding a change that was not applied leaves the map as it is; Once Marco has seen that a rebuild ended well the screen is back to his map",
+          "files_to_modify": [
+            "src/overland_planner/application/ports/road_map_changes.py",
+            "src/overland_planner/adapters/roadmap/change_queue.py",
+            "src/overland_planner/application/roadmap/service.py",
+            "src/overland_planner/application/roadmap/messages.py",
+            "src/overland_planner/adapters/http/road_map_routes.py",
+            "tests/contract/http/openapi.json",
+            "web/src/lib/api.ts",
+            "tests/acceptance/overland_route_planner_mvp/slice-12c-the-planner-knows-its-map.feature",
+            "tests/acceptance/overland_route_planner_mvp/test_slice_12c.py",
+            "tests/unit/adapters/roadmap/test_change_queue.py",
+            "tests/unit/application/roadmap/test_road_map_service.py",
+            "tests/integration/http/test_road_map_routes.py"
+          ],
+          "implementation_notes": "Slice 12d; D564, D565, D568, D570, D572. Read first: phase 21 DESIGN NOTES; the DISTILL PINs (DELETE outcomes, stop.txt, result-seen.txt). The planner only asks: the helper's refresh does the stopping (21-01), so a stop answered 202 is 'being stopped', never 'stopped'. A stop racing the end of the rebuild is harmless: the runner removes stop.txt at finish. TEST PARADIGM (mandatory): unit tests as Hypothesis properties with state-delta matchers where the contract supports it (e.g. for any folder state, `end_change` changes at most the one file its outcome names); single examples fallback with `# bypass:`. Disk on the Mac is tight: targeted runs only.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "21-06",
+          "name": "Web: draft model, step bar and Your map phase",
+          "deps": [
+            "21-05"
+          ],
+          "estimated_hours": 3.5,
+          "description": "D559, D562, D563. web/src/lib/roadMapDraft.ts built (scaffold marker gone): `RegionDraft` (rows Kept / Removing / Adding / 'Replaced by <region>', remove, add with the planner's `replaces`, undo restoring the replaced, the last region never removable, `keys`, `barText`, `replacedLine`, `hasChanges`), `downloadText`, `ageText` (whole UTC days), `lastChangeText`. roadMapView.ts: pure `phaseOf(roadMap, local)` -> map | choose | review | applying | done | failed, and the step bar's items. New web/src/lib/RoadMapStepBar.svelte (`navigation 'Road map steps'`, five items, `aria-current='step'`; 'Not applied' in place of 'Done' after a failure). RoadMapPage.svelte becomes the phase controller: Your map shows '<N> regions · <size>', 'Map data: <date> · <age>', the last change line, the loaded regions read-only (no Remove), 'Change regions' (main) and 'Refresh map data', and KnownRoadsBox inside a closed details 'Roads the planner remembers · N' below. Until 21-07, 'Change regions' opens the existing 12c editing area unchanged.",
+          "criteria": [
+            "Playwright (test.fixme removed), RED then green confirmed in CI on chromium and webkit-iphone14: 'Your map shows what is loaded, how old it is and the last change', 'The roads the planner remembers are in their own closed panel below the regions'.",
+            "Vitest: `it.skip` removed from the three outlines of roadMapDraft.test.ts ('The change bar counts the changes and the size before and after', 'The download reads what has arrived of what is expected', 'The age of the map and the last change are said in days and minutes'; 17 examples green), plus examples of undo restoring replaced rows and the last region never removable; `phaseOf` and RoadMapStepBar tests.",
+            "12c per the D568 table: 'The Road map screen shows what is loaded' retired (feature, road-map.spec.ts, RoadMapPage.test.ts); 'Before the first rebuild from the app the screen says the regions are unknown' kept green; a 12c test whose phase comes later may gain the 'Change regions' click, said in the commit body; none skipped or weakened.",
+            "`svelte-check` and the TypeScript build green; unit tests before production code, each seen RED first (RED evidence in the commit body).",
+            "Guard: golden pin and `-m golden_order` pass and nothing under tests/golden in the diff; a golden change STOPS the step (no bless)."
+          ],
+          "test_file": "tests/e2e/road-map-workflow.spec.ts",
+          "scenario_name": "Your map shows what is loaded, how old it is and the last change; The roads the planner remembers are in their own closed panel below the regions; The change bar counts the changes and the size before and after; The download reads what has arrived of what is expected; The age of the map and the last change are said in days and minutes",
+          "files_to_modify": [
+            "web/src/lib/roadMapDraft.ts",
+            "web/src/lib/roadMapDraft.test.ts",
+            "web/src/lib/roadMapView.ts",
+            "web/src/lib/roadMapView.test.ts",
+            "web/src/lib/RoadMapStepBar.svelte",
+            "web/src/lib/RoadMapStepBar.test.ts",
+            "web/src/lib/RoadMapPage.svelte",
+            "web/src/lib/RoadMapPage.test.ts",
+            "web/src/lib/KnownRoadsBox.svelte",
+            "tests/e2e/road-map-workflow.spec.ts",
+            "tests/e2e/road-map.spec.ts",
+            "tests/acceptance/overland_route_planner_mvp/slice-12c-the-planner-knows-its-map.feature"
+          ],
+          "implementation_notes": "Slice 12d; D559, D562, D563, D567, D568, D572. Read first: phase 21 DESIGN NOTES (web); the owner's sketch (D559) and the DISTILL PINs (roles and names of the step bar, lists and regions); feedback on the UI: phase-based, no jargon, one primary action per phase. Nothing in roadMapDraft.ts talks to the planner. No property library in the web stack (D567): the draft's rules are Vitest examples, single-example by design. EXEMPT FROM PARADIGM: single-shot UI flow and Vitest examples; compensated by the Hypothesis containment property of 21-03 on the same rule. The Playwright bodies are written from the Gherkin plan kept in each test; W4 `answerWith` only for states the packaged planner cannot reach (the clock of '15 days old', a last change). Mac disk: Playwright on chromium only with `--workers=1 --trace=off`, never webkit locally; RED and GREEN of the Playwright tests are confirmed in CI (a branch push), webkit-iphone14 in CI job 7 only.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "21-07",
+          "name": "Web: Choose changes, change bar, containment handled for Marco",
+          "deps": [
+            "21-06"
+          ],
+          "estimated_hours": 4,
+          "description": "D559, D561. New web/src/lib/RegionDraftList.svelte: `list 'Regions after the change'`, each row its mark and 'Remove <region>' or 'Undo <region>'; 'Add a region' beside it (RegionSearch.svelte reused, now sending `draft=` the draft's keys and showing 'In <region>' with no Add button when `can_add` is false); the one 'replaced' line; the sticky `region 'Change bar'` with `barText`, 'Discard' and 'Review changes' (disabled with no change), in view on a 390 px phone, nothing scrolling sideways, buttons at least 44 px. Adding a region marks its `replaces` 'Replaced by <region>'; undoing it brings them back. Nothing is sent to the Pi (no plan, no preview) until Review. api.ts `searchRegions(words, draft)`. The 12c editing area and its Remove buttons are removed from the page.",
+          "criteria": [
+            "Playwright (test.fixme removed), RED then green confirmed in CI on chromium and webkit-iphone14: 'Choose changes lists the regions after the change, with nothing changed yet', 'Removing a region marks it and the change bar counts it', 'The last region cannot be removed', 'Discard drops the changes and the map is as it was', 'On a phone the change bar stays in view', 'Adding France replaces the four French regions and says why', 'Undoing France brings the four French regions back', 'A region inside a region of the changes shows where it is and cannot be added'.",
+            "Vitest: RegionDraftList rows, marks, buttons, change bar states; RegionSearch with `draft` ('In France', no Add button, `in_map` no longer read).",
+            "12c per the D568 table: 'A region is removed as a pending change' retired (feature, road-map.spec.ts, RoadMapPage.test.ts); no 12c test skipped or weakened; `svelte-check` green.",
+            "Unit tests before production code: each rule seen RED first (RED evidence in the commit body).",
+            "Guard: golden pin and `-m golden_order` pass and nothing under tests/golden in the diff; a golden change STOPS the step (no bless)."
+          ],
+          "test_file": "tests/e2e/road-map-workflow.spec.ts",
+          "scenario_name": "Choose changes lists the regions after the change, with nothing changed yet; Removing a region marks it and the change bar counts it; The last region cannot be removed; Discard drops the changes and the map is as it was; On a phone the change bar stays in view; Adding France replaces the four French regions and says why; Undoing France brings the four French regions back; A region inside a region of the changes shows where it is and cannot be added",
+          "files_to_modify": [
+            "web/src/lib/RegionDraftList.svelte",
+            "web/src/lib/RegionDraftList.test.ts",
+            "web/src/lib/RegionSearch.svelte",
+            "web/src/lib/RegionSearch.test.ts",
+            "web/src/lib/RoadMapPage.svelte",
+            "web/src/lib/RoadMapPage.test.ts",
+            "web/src/lib/roadMapDraft.ts",
+            "web/src/lib/api.ts",
+            "tests/e2e/road-map-workflow.spec.ts",
+            "tests/e2e/road-map.spec.ts",
+            "tests/acceptance/overland_route_planner_mvp/slice-12c-the-planner-knows-its-map.feature"
+          ],
+          "implementation_notes": "Slice 12d; D559, D561, D568, D572. Read first: phase 21 DESIGN NOTES (web); the sketch's Choose changes screen; the DISTILL PINs. The screen never decides containment itself: it marks what the planner's `replaces` and `inside` say (D561). The figures of the change bar come from the loaded regions' and the offers' bytes only. EXEMPT FROM PARADIGM: single-shot UI flow; compensated by the containment property of 21-03. Mac disk: Playwright on chromium only with `--workers=1 --trace=off`; RED and GREEN confirmed in CI, webkit-iphone14 in job 7 only.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "21-08",
+          "name": "Web: Review with cost, When, refusals and Refresh",
+          "deps": [
+            "21-07"
+          ],
+          "estimated_hours": 3.5,
+          "description": "D559, D566, D571. ChangeSummary.svelte extended into `region 'Review'`: '+ <region>' and '− <region>' lines (replaced ones '(inside <region>)'), the result line ('9 regions, 6.8 GB'), the download size, 'Takes about N minutes', the planning pause 'near the end only', the sentence that the current map keeps working until the switch, the 12c 'not linked by land' line, When radios 'Now' / 'Tonight' at a time, main 'Apply now' or 'Schedule for HH:MM', 'Back to changes' keeping the draft. Figures are the planner's preview for exactly `draft.keys()`. Refusals are a `role=alert` on Review with 'Apply now' not offered: above the limit ('The download would be 8.3 GB and the limit is 8 GB.'), one rebuild a day with the next time, rebuilds not set up. 'Refresh map data' goes straight to Review ('Same N regions, fresh map data', size and time, 'Cancel' back to Your map). Scheduling shows the planned change in the Applying phase with its start time and Cancel; Cancel returns to Your map with nothing planned.",
+          "criteria": [
+            "Playwright (test.fixme removed), RED then green confirmed in CI on chromium and webkit-iphone14: 'The cost of France asked of the planner holds France and not the four French regions' (preview body via `waitForRequest`), 'Review shows the planner's size and time for exactly the changes', 'A change above the download limit is refused on Review with the size' (job 7 limit 8 GB, 21-03), 'Back to changes keeps the changes', 'Refresh map data goes straight to Review', 'Scheduling for tonight shows the planned change with its start time and Cancel', 'Cancelling a planned change returns to Your map with nothing changed'.",
+            "Vitest: Review lines, result line, refusals with 'Apply now' absent, When and the main button's words, Back keeping the draft.",
+            "12c per the D568 table, in the feature, road-map.spec.ts and RoadMapPage.test.ts: retired 'Size and time are shown before applying', 'Too big is refused with the size', 'Marco picks now or a start time', 'Marco picks a start time', 'A planned rebuild can be cancelled until it starts', 'Refresh map data is the same workflow'; rewritten 'A region is added by searching the free list of regions by name' (Adding, Utah line on Review), 'One rebuild a day, counted by the kept map, with the next time shown' and 'Without the helper the screen says rebuilds are not set up' (on Review).",
+            "Unit tests before production code: each rule seen RED first (RED evidence in the commit body); `svelte-check` green.",
+            "Guard: golden pin and `-m golden_order` pass and nothing under tests/golden in the diff; a golden change STOPS the step (no bless)."
+          ],
+          "test_file": "tests/e2e/road-map-workflow.spec.ts",
+          "scenario_name": "The cost of France asked of the planner holds France and not the four French regions; Review shows the planner's size and time for exactly the changes; A change above the download limit is refused on Review with the size; Back to changes keeps the changes; Refresh map data goes straight to Review; Scheduling for tonight shows the planned change with its start time and Cancel; Cancelling a planned change returns to Your map with nothing changed",
+          "files_to_modify": [
+            "web/src/lib/ChangeSummary.svelte",
+            "web/src/lib/ChangeSummary.test.ts",
+            "web/src/lib/RoadMapPage.svelte",
+            "web/src/lib/RoadMapPage.test.ts",
+            "web/src/lib/roadMapView.ts",
+            "web/src/lib/roadMapView.test.ts",
+            "tests/e2e/road-map-workflow.spec.ts",
+            "tests/e2e/road-map.spec.ts",
+            "tests/acceptance/overland_route_planner_mvp/slice-12c-the-planner-knows-its-map.feature"
+          ],
+          "implementation_notes": "Slice 12d; D559, D566, D568, D571, D572. Read first: phase 21 DESIGN NOTES (web); the sketch's Review screen. Tests that write a real change into the shared changes folder run on chromium only and leave the folder as found (as road-map.spec.ts). The refusal words are the planner's limit (`limits.max_gb`), never a constant on the screen. EXEMPT FROM PARADIGM: single-shot UI flow; compensated by the service's preview unit tests. Mac disk: Playwright on chromium only with `--workers=1 --trace=off`; RED and GREEN confirmed in CI.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "21-09",
+          "name": "Web: Applying panel, locked screen, download bar, Cancel",
+          "deps": [
+            "21-08"
+          ],
+          "estimated_hours": 3.5,
+          "description": "D559, D562, D565, D570. New web/src/lib/ApplyingPanel.svelte (`region 'Applying'`): 'Started HH:MM · ready about HH:MM' from `started_at` and `ready_about`, what is applied, 'You can close this page; the Pi carries on', `list 'Rebuild steps'` (check room, download <size>, build with planning paused, switch), each with its end time, the current step's progress (download `downloadText` with a `progressbar`, build 'about N minutes left' by the 12c `remainingText`), 'Region changes are locked until this finishes.', 'Cancel' with 'Cancelling keeps your current map'. Cancel calls DELETE: 202 shows that the rebuild is being stopped and the current map is kept; a planned change shows the same panel with its start time. While planned or running no edit control is on the screen. The page keeps polling (12c `POLL_MS`) so closing and reopening, on any device, shows the same panel.",
+          "criteria": [
+            "Playwright (test.fixme removed), RED then green confirmed in CI on chromium and webkit-iphone14: 'Apply now locks the screen and shows the applying panel', 'A running download shows how much has arrived of how much is expected', 'During the build the current step shows the minutes left', 'Closing the page and coming back shows the same applying panel', 'Nothing can be edited while a change is <state>' (planned for tonight, running), 'Cancelling while applying keeps the current map'.",
+            "Vitest: ApplyingPanel steps with end times, progressbar value, minutes left, Cancel and its 202 words; no edit control rendered while planned or running.",
+            "12c per the D568 table, in the feature, road-map.spec.ts and RoadMapPage.test.ts: rewritten 'Progress shows the step the rebuild is in' (four steps with end times and bytes); retired 'While a change is pending or running a second change is refused' and 'A rebuild cannot be cancelled once it has started' (D565, D570); kept green 'During the download the old map keeps planning' and 'During the build planning is disabled and the page says until when'.",
+            "Unit tests before production code: each rule seen RED first (RED evidence in the commit body); `svelte-check` green.",
+            "Guard: golden pin and `-m golden_order` pass and nothing under tests/golden in the diff; a golden change STOPS the step (no bless)."
+          ],
+          "test_file": "tests/e2e/road-map-workflow.spec.ts",
+          "scenario_name": "Apply now locks the screen and shows the applying panel; A running download shows how much has arrived of how much is expected; During the build the current step shows the minutes left; Closing the page and coming back shows the same applying panel; Nothing can be edited while a change is <state>; Cancelling while applying keeps the current map",
+          "files_to_modify": [
+            "web/src/lib/ApplyingPanel.svelte",
+            "web/src/lib/ApplyingPanel.test.ts",
+            "web/src/lib/RoadMapPage.svelte",
+            "web/src/lib/RoadMapPage.test.ts",
+            "web/src/lib/roadMapView.ts",
+            "web/src/lib/api.ts",
+            "tests/e2e/road-map-workflow.spec.ts",
+            "tests/e2e/road-map.spec.ts",
+            "tests/acceptance/overland_route_planner_mvp/slice-12c-the-planner-knows-its-map.feature"
+          ],
+          "implementation_notes": "Slice 12d; D559, D562, D565, D568, D570, D572. Read first: phase 21 DESIGN NOTES (web); the sketch's Applying panel; the DISTILL PINs. The helper's notes are written into the changes folder by the test (`helperIsRunning`), as the acceptance steps write them; W4 only for the phone and the stop. Every figure on the panel is the planner's answer (21-04), none computed from the clock except minutes left (12c rule). EXEMPT FROM PARADIGM: single-shot UI flow; compensated by the download clamp property of 21-04. Mac disk: Playwright on chromium only with `--workers=1 --trace=off`; RED and GREEN confirmed in CI.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "21-10",
+          "name": "Web: Done and Not applied, Try again, Edit, Discard",
+          "deps": [
+            "21-09"
+          ],
+          "estimated_hours": 3,
+          "description": "D559, D563, D564. New web/src/lib/ChangeEndedPanel.svelte. Done: 'Road map updated', the regions, the size, the new map date, 'took N min' (from the last change), 'See road map' closing the ended change (DELETE, 204) and opening Your map. Not applied: 'Changes not applied', the reason in words with its figures (12c `resultOf`), 'Your current map is untouched', the kept change, 'Try again' (plans the kept change's regions once more and shows Applying), 'Edit changes' (opens the kept change as the draft in Choose changes), 'Discard changes' (closes it, 204, back to Your map with the last change as before; reopening does not show the failure). Done and Not applied stay until Marco acts, on every device (D564).",
+          "criteria": [
+            "Playwright (test.fixme removed), RED then green confirmed in CI on chromium and webkit-iphone14: 'Done says the road map is updated', 'A failed rebuild says the change was not applied, why, and keeps it', 'Try again plans the same change again', 'Edit changes opens the kept change for choosing', 'Discard changes returns to Your map with the map untouched'; no test.fixme left in tests/e2e/road-map-workflow.spec.ts.",
+            "Vitest: ChangeEndedPanel both states, the three buttons' calls, Edit seeding the draft, Done's figures.",
+            "12c per the D568 table, in the feature, road-map.spec.ts and RoadMapPage.test.ts: rewritten 'A successful rebuild shows the new regions and date everywhere' (Done until 'See road map'), 'A failed rebuild brings the old map back and says why' (Not applied), 'A planned rebuild starts at its time and the result is there next morning' and 'A rebuild interrupted by a power cut ends with the old map served' (Done or Not applied); after this step every row of the table is done.",
+            "Unit tests before production code: each rule seen RED first (RED evidence in the commit body); `svelte-check` green.",
+            "Guard: golden pin and `-m golden_order` pass and nothing under tests/golden in the diff; a golden change STOPS the step (no bless)."
+          ],
+          "test_file": "tests/e2e/road-map-workflow.spec.ts",
+          "scenario_name": "Done says the road map is updated; A failed rebuild says the change was not applied, why, and keeps it; Try again plans the same change again; Edit changes opens the kept change for choosing; Discard changes returns to Your map with the map untouched",
+          "files_to_modify": [
+            "web/src/lib/ChangeEndedPanel.svelte",
+            "web/src/lib/ChangeEndedPanel.test.ts",
+            "web/src/lib/RoadMapPage.svelte",
+            "web/src/lib/RoadMapPage.test.ts",
+            "web/src/lib/roadMapView.ts",
+            "web/src/lib/api.ts",
+            "tests/e2e/road-map-workflow.spec.ts",
+            "tests/e2e/road-map.spec.ts",
+            "tests/acceptance/overland_route_planner_mvp/slice-12c-the-planner-knows-its-map.feature"
+          ],
+          "implementation_notes": "Slice 12d; D559, D563, D564, D568, D572. Read first: phase 21 DESIGN NOTES (web); the sketch's Done and Not applied screens. Closing is the planner's (21-05), so the phone and the laptop agree; the screen keeps no 'seen' flag of its own. W4 `answerWith` for a rebuild ended well on a map the packaged planner does not serve. EXEMPT FROM PARADIGM: single-shot UI flow; compensated by the close and last-change properties of 21-02 and 21-05. Mac disk: Playwright on chromium only with `--workers=1 --trace=off`; RED and GREEN confirmed in CI.",
+          "agent": "nw-software-crafter"
+        },
+        {
+          "id": "21-11",
+          "name": "Slice 12d blocking in CI; screenshots, docs, Pi gate",
+          "deps": [
+            "21-10"
+          ],
+          "estimated_hours": 2.5,
+          "description": "The slice 12d feature loses its feature-level @pending (`@slice-12d` only); PENDING_FLAGS in .github/workflows/ci.yml gains `--run-pending=slice-12d` with the '21-11 --run-pending=slice-12d' comment as 20-07 did for slice 11; tests/ci/test_ci_workflow.py pins the enable check. Screenshots spec tests/e2e/slice-12d-screenshots.spec.ts (written at DISTILL; each phase at 1440, 768 and 390, light and dark; opt-in by SLICE_12D_SCREENSHOTS, never in CI, never changing the map) completed with the phases as built. Docs: feature-delta gets the slice 12d DELIVER notes; brief section 16 says the limit is 10 GB and names the 12d additions; README 'Using the planner' describes the five phases, Cancel while applying, and the last change line. Pi gate (orchestrator): deploy; the Pi's ROAD_MAP_MAX_GB checked (empty or 10, D571); the runner and refresh scripts installed; screenshots compared with the sketch; the owner's dogfood (France for the four French regions) only when the owner names the start time.",
+          "criteria": [
+            "The feature tag line becomes `@slice-12d` (no `@pending`); PENDING_FLAGS gains `--run-pending=slice-12d`; pins in tests/ci/test_ci_workflow.py prove it; all slice 12d checks green: the 31 bound tests in CI job 2, the 29 @ui tests per project in job 7, the 17 Vitest examples in the web job.",
+            "`uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_12d.py` passes without a flag; CI job 2 budget (40 min, D340, D374): its total with `--durations=20` in the commit body; anything at 3 s or more in HEAVY_JOB_2; a projection over 32 min STOPS the step; timeout-minutes not raised.",
+            "Screenshots spec skipped unless SLICE_12D_SCREENSHOTS, no address or secret in it (pinned, D560); markdownlint green on feature-delta.md, brief.md and README.md.",
+            "Guard: golden pin and `-m golden_order` pass and nothing under tests/golden in the diff; a golden change STOPS the step (no bless).",
+            "The Pi gate (deploy, the limit, the screenshots against the sketch owning 'Each phase matches the approved sketch at three widths, light and dark', the optional dogfood swap) is an orchestrator gate after this step, not part of the crafter's DoD."
+          ],
+          "test_file": "tests/acceptance/overland_route_planner_mvp/slice-12d-road-map-workflow.feature",
+          "scenario_name": "Each phase matches the approved sketch at three widths, light and dark (@manual, at the Pi gate); activates the 61 other slice 12d scenarios owned by 21-01 to 21-10",
+          "files_to_modify": [
+            "tests/acceptance/overland_route_planner_mvp/slice-12d-road-map-workflow.feature",
+            ".github/workflows/ci.yml",
+            "tests/ci/test_ci_workflow.py",
+            "tests/e2e/slice-12d-screenshots.spec.ts",
+            "README.md",
+            "docs/product/architecture/brief.md",
+            "docs/feature/overland-route-planner-mvp/feature-delta.md"
+          ],
+          "implementation_notes": "Slice 12d; D341, D374, D559-D572. Read first: phase 21 description and the DISTILL DoD (feature-delta 'Slice 12d scenarios', last paragraph), distill/red-classification.md. Activate the scenarios without the pending flag only here. Precedent: step 20-07 and tests/e2e/slice-11-screenshots.spec.ts. ADR-020 Amendment 1 is written at 21-01; change it only if the code departed from it. Disk on the Mac is tight: targeted runs only; no e2e-local on the Mac; webkit-iphone14 checked in CI job 7 only. The orchestrator runs the full suite, mutation (>= 80 % on the modified Python files: region_choice.py, service.py, change_queue.py, messages.py, settings.py) and the Pi gate (ask the owner's start time before heavy non-gate runs on the Pi; a real rebuild is the owner's call).",
+          "agent": "nw-software-crafter"
+        }
+      ]
     }
   ],
   "implementation_scope": {
@@ -6749,10 +7109,9 @@
     ]
   },
   "validation": {
-    "status": "approved",
-    "scope": "phase 20",
-    "reviewer": "nw-acceptance-designer-reviewer: needs revision (2 medium, 2 low, no blockers); 45 of 45 scenarios mapped; applied by the orchestrator (D555)",
-    "approved_on": "2026-12-08",
-    "notes": "20-04 kept as one step (D555); 06a demo teardown added to 20-06; test_file of 20-05..20-07 corrected."
+    "status": "pending",
+    "scope": "phase 21",
+    "reviewer": "pending: nw-acceptance-designer-reviewer",
+    "notes": "Phase 21 (slice 12d, D572) drafted 2026-12-12; 62 of 62 scenarios mapped; phases 01-20 approved and unchanged."
   }
 }
