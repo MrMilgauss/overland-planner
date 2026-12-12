@@ -777,6 +777,39 @@ describe('Road map page', () => {
       expect(asked(calls).map((c) => c.method)).toEqual(['DELETE']);
     });
 
+    it('reads the road map again when another device closed the change first', async () => {
+      const world: World = { change: FAILED };
+      plan(SERVED, undefined, world);
+      render(RoadMapPage);
+      await result_of();
+      world.change = NO_CHANGE; // closed on the phone a moment ago
+      world.cancelled = {
+        status: 409,
+        body: { code: 'change_not_pending', message: 'There is no change to end' },
+      };
+
+      await press('Discard changes');
+
+      expect(await loaded()).toBeVisible();
+      expect(screen.queryByRole('region', { name: 'Rebuild result' })).not.toBeInTheDocument();
+    });
+
+    it('reads the road map again when Try again is refused because another device planned a change', async () => {
+      const world: World = { change: FAILED };
+      plan(SERVED, undefined, world);
+      render(RoadMapPage);
+      await result_of();
+      world.change = PLANNED; // planned on the phone a moment ago
+      world.posted = {
+        status: 409,
+        body: { code: 'change_pending', message: 'A change is already planned' },
+      };
+
+      await press('Try again');
+
+      expect(await screen.findByRole('region', { name: 'Applying' })).toBeVisible();
+    });
+
     it('shows nothing of a cancelled change', async () => {
       plan(SERVED, undefined, {
         change: {

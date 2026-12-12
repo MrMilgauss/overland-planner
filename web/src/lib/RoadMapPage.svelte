@@ -138,14 +138,18 @@
       : { ...region, bytes: 0, inside: null, replaces: [], can_add: true };
   }
 
-  // "Try again": the kept change's regions planned once more, now (a refresh plans the refresh again).
+  // "Try again": the kept change's regions planned once more, now (a refresh plans the refresh again). The road map is
+  // read again either way: another device may have planned or closed a change meanwhile.
   async function tryAgain(): Promise<void> {
     if (!shownChange) return;
     const refresh = shownChange.added.length === 0 && shownChange.removed.length === 0;
-    await planChange(refresh ? undefined : (await keptDraft(shownChange)).keys());
-    appliedBytes = null;
-    clearChoice();
-    await read();
+    try {
+      await planChange(refresh ? undefined : (await keptDraft(shownChange)).keys());
+      appliedBytes = null;
+      clearChoice();
+    } finally {
+      await read();
+    }
   }
 
   // "Edit changes": the kept change opens as the draft in Choose changes; the ended change stays until it is replaced.
@@ -156,10 +160,14 @@
   }
 
   // "See road map" and "Discard changes": the planner closes the ended change (204); the map and the last change stay.
+  // The road map is read again either way: another device may have closed it first (409).
   async function close(): Promise<void> {
-    await endChange();
-    clearChoice();
-    await read();
+    try {
+      await endChange();
+      clearChoice();
+    } finally {
+      await read();
+    }
   }
 
   function clearChoice(): void {
