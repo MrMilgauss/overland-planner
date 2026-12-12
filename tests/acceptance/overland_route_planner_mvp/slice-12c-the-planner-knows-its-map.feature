@@ -545,12 +545,14 @@ Feature: The planner knows its map
 
   # ===================== US-30 Rebuild progress, result, and the old map back =====================
 
+  # Rewritten by slice 12d (D568, step 21-09): the Applying panel's four steps with their end times and the download's
+  # bytes; "Waiting" is the planned panel (slice-12d-road-map-workflow.feature).
   @US-30 @ui
   Scenario: Progress shows the step the rebuild is in
-    Given a rebuild adding Portugal has started
+    Given a rebuild adding Portugal has started and is downloading, 2.1 GB of 5.1 GB arrived
     When Marco opens "Road map"
-    Then he sees which step it is in (Waiting, "Checking the Pi's disk and memory", Downloading, Building or "Switching to the new map")
-    And the loaded regions and map date are still those of the served map
+    Then he sees the four steps (check room, download, build with planning paused, switch), the check done with the time it ended, and the download reading "2.1 of 5.1 GB · 41 %" with its bar
+    And at the build he sees the time the download ended and the minutes left
 
   @US-30 @ui @edge
   Scenario: During the download the old map keeps planning
@@ -672,11 +674,9 @@ Feature: The planner knows its map
   # shows the planned change with its start time and Cancel" and "Cancelling a planned change returns to Your map with
   # nothing changed" (slice-12d-road-map-workflow.feature).
 
-  @US-31 @ui @edge @error
-  Scenario: A rebuild cannot be cancelled once it has started
-    Given a rebuild has just started at 02:00
-    When Marco presses "Cancel" at 02:01
-    Then the screen says it has already started and the rebuild goes on
+  # "A rebuild cannot be cancelled once it has started" retired by slice 12d (D568, D565, D570, step 21-09): a running
+  # rebuild can be stopped; "Cancelling while applying keeps the current map" (slice-12d-road-map-workflow.feature)
+  # replaces it.
 
   # "Refresh map data is the same workflow" retired by slice 12d (D568, step 21-08): replaced by "Refresh map data goes
   # straight to Review". "While a change is pending or running a second change is refused" retired with it (D568): no

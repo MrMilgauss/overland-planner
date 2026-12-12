@@ -127,25 +127,44 @@ export const keepsPolling = (state: string): boolean => state === 'planned' || s
 
 export type StepMark = 'done' | 'current' | 'next';
 
-const STEP_LABELS = [
-  'Waiting',
-  "Checking the Pi's disk and memory",
-  'Downloading',
-  'Building',
-  'Switching to the new map',
-];
+/** The four steps of a rebuild, in order (D562). */
+const REBUILD_STEPS = ['checking', 'downloading', 'building', 'switching'] as const;
+export type RebuildStep = (typeof REBUILD_STEPS)[number];
 
-/** The steps of a rebuild with where it is: Waiting while the helper has reported none, otherwise the step after the
- * `stepsDone` ones done (the planner counts from checking). */
-export function stepMarks(
-  step: string | null,
-  stepsDone: number,
-): { label: string; mark: StepMark }[] {
-  const on = step === null ? 0 : Math.min(stepsDone + 1, STEP_LABELS.length - 1);
-  return STEP_LABELS.map((label, index) => ({
-    label,
-    mark: index < on ? 'done' : index === on ? 'current' : 'next',
-  }));
+/** The Applying panel's four steps (D562): the one the Pi is in is current, those before it done, each said with the
+ * time it ended in Marco's time ("done 22:01"), or "done" when the Pi did not say; a planned change has none begun. */
+export function applyingSteps(
+  change: {
+    state: string;
+    step?: string | null;
+    steps?: { step: string; ended_at: string | null }[];
+  },
+  timeZone?: string,
+): { step: RebuildStep; mark: StepMark; done: string }[] {
+  const on =
+    change.state === 'running' ? REBUILD_STEPS.indexOf((change.step ?? '') as RebuildStep) : -1;
+  return REBUILD_STEPS.map((step, index) => {
+    const mark: StepMark = index < on ? 'done' : index === on ? 'current' : 'next';
+    const ended = change.steps?.find((entry) => entry.step === step)?.ended_at ?? null;
+    const done =
+      mark !== 'done'
+        ? ''
+        : ended === null
+          ? 'done'
+          : `done ${clockTime(new Date(ended), timeZone)}`;
+    return { step, mark, done };
+  });
+}
+
+/** "Started 21:00 · ready about 21:58", in Marco's time; without a ready time only when it started. */
+export function startedLine(
+  startedAt: string,
+  readyAbout: string | null,
+  timeZone?: string,
+): string {
+  const started = `Started ${clockTime(new Date(startedAt), timeZone)}`;
+  if (readyAbout === null) return started;
+  return `${started} · ready about ${clockTime(new Date(readyAbout), timeZone)}`;
 }
 
 /** From the building step: "about 31 minutes left", counted to the planner's time of planning back (never under a

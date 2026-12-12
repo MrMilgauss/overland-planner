@@ -306,13 +306,13 @@ describe('Road map page', () => {
       { ...PLANNED, start_at: '2030-12-02T01:00:00Z' },
       ['Rebuild planned for', 'Cancel'],
     ],
-    ['running', { ...PLANNED, state: 'running' }, ['The rebuild has started']],
+    ['running', { ...PLANNED, state: 'running' }, ['The rebuild has started', '+ Utah', 'Cancel']],
   ])('tells a %s change', async (_state, change, words) => {
     plan(SERVED, undefined, { change });
     render(RoadMapPage);
-    await loaded();
+    await screen.findByRole('navigation', { name: 'Road map steps' });
 
-    const section = screen.queryByRole('region', { name: 'Planned rebuild' });
+    const section = screen.queryByRole('region', { name: 'Applying' });
 
     if (words.length === 0) expect(section).not.toBeInTheDocument();
     for (const word of words) expect(section).toHaveTextContent(word);
@@ -352,30 +352,46 @@ describe('Road map page', () => {
   it('cancels a planned change and shows the served map as before', async () => {
     const calls = plan(SERVED, undefined, { change: PLANNED });
     render(RoadMapPage);
-    await loaded();
+    await screen.findByRole('region', { name: 'Applying' });
 
     await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
     await vi.waitFor(() =>
-      expect(screen.queryByRole('region', { name: 'Planned rebuild' })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('region', { name: 'Applying' })).not.toBeInTheDocument(),
     );
     expect(calls.some((c) => c.method === 'DELETE')).toBe(true);
     expect(screen.getByText('2 regions · 2.9 GB')).toBeVisible();
   });
 
-  it('says in the planner’s words that a started change cannot be cancelled, and keeps it', async () => {
-    plan(SERVED, undefined, {
-      change: PLANNED,
-      cancelled: { status: 409, body: { message: 'The rebuild has already started' } },
-    });
-    render(RoadMapPage);
-    await loaded();
+  it.each([
+    [{ status: 202 }, 'The rebuild is being stopped. Your current map is kept.'],
+    [
+      {
+        status: 409,
+        body: {
+          code: 'too_late_to_stop',
+          message: 'Too late to stop: the new map is being switched in',
+        },
+      },
+      'Too late to cancel: the new map is ready in a moment.',
+    ],
+  ])(
+    'asks the planner to stop a running rebuild and says its answer (%#)',
+    async (cancelled, words) => {
+      const calls = plan(SERVED, undefined, {
+        change: RUNNING_AT('downloading', 1, null),
+        cancelled,
+      });
+      render(RoadMapPage);
+      const panel = await screen.findByRole('region', { name: 'Applying' });
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await fireEvent.click(within(panel).getByRole('button', { name: 'Cancel' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('The rebuild has already started');
-    expect(screen.getByRole('region', { name: 'Planned rebuild' })).toBeVisible();
-  });
+      expect(await within(panel).findByText(words)).toBeVisible();
+      expect(calls.some((c) => c.method === 'DELETE')).toBe(true);
+      expect(within(panel).queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+    },
+  );
 
   it('schedules the changes for tonight, sending the start time as UTC, then shows the planned change in Applying', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -400,7 +416,7 @@ describe('Road map page', () => {
       region_keys: ['italy'],
       start_at: new Date('2030-12-02T02:00').toISOString(),
     });
-    expect(await screen.findByRole('region', { name: 'Planned rebuild' })).toBeVisible();
+    expect(await screen.findByRole('region', { name: 'Applying' })).toBeVisible();
     expect(currentStep()).toHaveTextContent('Applying');
   });
 
@@ -454,19 +470,25 @@ describe('Road map page', () => {
     expect(
       JSON.parse(calls.find((c) => c.url === '/api/road-map/change' && c.method === 'POST')!.body!),
     ).toEqual({});
+    // Applying says the download Review gave
+    const steps = await screen.findByRole('list', { name: 'Rebuild steps' });
+    expect(within(steps).getByText('Download 2.9 GB')).toBeVisible();
   });
 
-  it('offers no way to change the regions while a change is planned', async () => {
-    plan(SERVED, undefined, { change: { ...PLANNED, start_at: '2030-12-02T01:00:00Z' } });
+  it.each([
+    ['planned', { ...PLANNED, start_at: '2030-12-02T01:00:00Z' }, null],
+    ['running', RUNNING_AT('building', 2, null), new Date(Date.now() + 31 * 60_000).toISOString()],
+  ])('offers no way to change the regions while a change is %s', async (_state, change, back) => {
+    plan(SERVED, undefined, { change, back });
     render(RoadMapPage);
-    await screen.findByRole('region', { name: 'Planned rebuild' });
+    const panel = await screen.findByRole('region', { name: 'Applying' });
 
     expect(currentStep()).toHaveTextContent('Applying');
     expect(
       screen.queryByRole('button', { name: /Change regions|Refresh map data|^Remove / }),
     ).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Region name')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeVisible();
+    expect(within(panel).getByRole('button', { name: 'Cancel' })).toBeVisible();
   });
 
   it('shows the step a running rebuild is in, with the time left from the building step', async () => {
@@ -475,20 +497,11 @@ describe('Road map page', () => {
       back: new Date(Date.now() + 31 * 60_000).toISOString(),
     });
     render(RoadMapPage);
-    await loaded();
 
-    const steps = screen.getByRole('region', { name: 'Rebuild progress' });
-    expect(within(steps).getByRole('listitem', { current: 'step' })).toHaveTextContent('Building');
-    expect(steps).toHaveTextContent(/about 3[01] minutes left/);
-    expect(screen.getByText('The rebuild has started')).toBeVisible();
-  });
-
-  it('shows no progress for a change that is only planned', async () => {
-    plan(SERVED, undefined, { change: PLANNED });
-    render(RoadMapPage);
-    await loaded();
-
-    expect(screen.queryByRole('region', { name: 'Rebuild progress' })).not.toBeInTheDocument();
+    const steps = await screen.findByRole('list', { name: 'Rebuild steps' });
+    const current = within(steps).getByRole('listitem', { current: 'step' });
+    expect(current).toHaveTextContent('Build the new map');
+    expect(current).toHaveTextContent(/about 3[01] minutes left/);
   });
 
   describe('asking the planner again', () => {
@@ -512,10 +525,10 @@ describe('Road map page', () => {
       expect(readsOf(calls)).toBe(2);
       await vi.advanceTimersByTimeAsync(0);
       expect(
-        within(screen.getByRole('region', { name: 'Rebuild progress' })).getByRole('listitem', {
+        within(screen.getByRole('list', { name: 'Rebuild steps' })).getByRole('listitem', {
           current: 'step',
         }),
-      ).toHaveTextContent('Building');
+      ).toHaveTextContent('Build the new map');
       await vi.advanceTimersByTimeAsync(10_000);
       expect(readsOf(calls)).toBe(3);
     });
@@ -585,7 +598,7 @@ describe('Road map page', () => {
     render(RoadMapPage);
     await loaded();
 
-    expect(screen.queryByRole('region', { name: 'Planned rebuild' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Applying' })).not.toBeInTheDocument();
   });
 
   describe('the result of a rebuild', () => {
@@ -623,7 +636,7 @@ describe('Road map page', () => {
       expect(await result_of()).toHaveTextContent(message);
       expect(within(await loaded()).getByText('Utah, Europe, 1.1 GB')).toBeVisible();
       expect(screen.getByText('Map data: 28 November 2026')).toBeVisible();
-      expect(screen.queryByRole('region', { name: 'Planned rebuild' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Applying' })).not.toBeInTheDocument();
     });
 
     it('says why a rebuild failed word for word, keeps the old map, and offers to rebuild the kept change again', async () => {

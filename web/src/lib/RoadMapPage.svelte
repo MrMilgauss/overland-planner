@@ -5,8 +5,10 @@
   // the planner remembers in their own closed panel. Choose changes (RegionDraftList) holds the changes in a draft and asks
   // the planner nothing until "Review changes". Review (ChangeSummary) shows the planner's size and time for exactly the
   // draft's regions, or for "Refresh map data" the same regions, and plans it now or tonight; "Back to changes" keeps the
-  // draft. Applying, Done and Not applied still show the slice 12c area until their own steps build them; the served list
-  // is never touched until a rebuild ends well.
+  // draft. Applying (ApplyingPanel) shows a planned or running change with its steps and Cancel, and nothing that edits
+  // the regions; the page asks the planner again every 10 seconds, so any device opened later shows the same panel. Done
+  // and Not applied still show the slice 12c area until their own step builds them; the served list is never touched
+  // until a rebuild ends well.
   import {
     cancelChange,
     failureText,
@@ -19,22 +21,14 @@
     type RoadMapLimits,
     type ServedRoadMap,
   } from './api';
+  import ApplyingPanel from './ApplyingPanel.svelte';
   import ChangeSummary from './ChangeSummary.svelte';
   import KnownRoadsBox from './KnownRoadsBox.svelte';
-  import RebuildProgress from './RebuildProgress.svelte';
   import RegionDraftList from './RegionDraftList.svelte';
   import RoadMapStepBar from './RoadMapStepBar.svelte';
   import { ageText, lastChangeText, RegionDraft } from './roadMapDraft';
   import { onDestroy } from 'svelte';
-  import {
-    keepsPolling,
-    mapDateText,
-    phaseOf,
-    plannedText,
-    POLL_MS,
-    resultOf,
-    sizeText,
-  } from './roadMapView';
+  import { keepsPolling, mapDateText, phaseOf, POLL_MS, resultOf, sizeText } from './roadMapView';
 
   let served = $state<ServedRoadMap['served'] | undefined>();
   let failure = $state('');
@@ -45,7 +39,8 @@
   let planned = $state<RoadMapChange | undefined>();
   let backAt = $state<string | null>(null);
   let now = $state(Date.now());
-  let cancelRefusal = $state('');
+  // The download Review gave for the change just applied (the planner gives its size again only while downloading).
+  let appliedBytes = $state<number | null>(null);
   let refreshing = $state(false);
   let ended = $state<ReturnType<typeof resultOf>>(null);
   let change_ = $state<RoadMapChange | undefined>();
@@ -200,19 +195,18 @@
       refusal = failureText(error);
       return;
     }
+    appliedBytes = summary?.total_bytes ?? null;
     clearChoice();
-    cancelRefusal = '';
     await read();
   }
 
-  async function cancel(): Promise<void> {
-    cancelRefusal = '';
+  // Cancel on Applying: the planner's answer (or its refusal) is the panel's to say; the road map is read again either way.
+  async function cancel(): Promise<'stopping' | 'ended'> {
     try {
-      await cancelChange();
-    } catch (error) {
-      cancelRefusal = failureText(error);
+      return await cancelChange();
+    } finally {
+      await read();
     }
-    await read();
   }
 
   /** "8 regions · 6.4 GB". */
@@ -285,8 +279,17 @@
     <RegionDraftList {draft} discard={clearChoice} review={reviewChanges} />
   {:else if phase === 'review'}
     {@render reviewPhase()}
+  {:else if phase === 'applying' && planned}
+    <ApplyingPanel
+      change={planned}
+      downloadBytes={appliedBytes}
+      {backAt}
+      {now}
+      {piOffset}
+      {cancel}
+    />
   {:else}
-    <!-- Applying, Done and Not applied: the slice 12c area until their own steps (21-09, 21-10) build them. -->
+    <!-- Done and Not applied: the slice 12c area until their own step (21-10) builds them. -->
     <section aria-label="What is loaded">
       {#if served.known}
         <h2>Regions with roads</h2>
@@ -307,25 +310,6 @@
     {/if}
     {#if unavailable}
       <p role="status">{unavailable}</p>
-    {/if}
-    {#if planned}
-      <section aria-label="Planned rebuild">
-        {#if planned.state === 'running'}
-          <p>The rebuild has started</p>
-          <RebuildProgress
-            step={planned.step ?? null}
-            stepsDone={planned.steps_done ?? 0}
-            {backAt}
-            {now}
-          />
-        {:else}
-          <p>{plannedText(planned.start_at, piOffset)}</p>
-          <button type="button" onclick={cancel}>Cancel</button>
-        {/if}
-        {#if cancelRefusal}
-          <p role="alert">{cancelRefusal}</p>
-        {/if}
-      </section>
     {/if}
     {#if phase === 'failed' && reviewing && !unavailable}
       {@render reviewPhase()}
@@ -381,7 +365,6 @@
   section[aria-label='Rebuild result'].failed {
     border-color: var(--color-warning-fg);
   }
-  section[aria-label='Planned rebuild'],
   section[aria-label='Rebuild result'] {
     margin: var(--space-4) 0;
     padding: var(--space-3);

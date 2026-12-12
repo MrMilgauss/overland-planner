@@ -170,8 +170,9 @@ test.afterEach(({}, testInfo) => {
   if (testInfo.project.name !== "chromium") return;
   for (const note of WRITTEN) rmSync(join(CHANGES_DIR, note), { force: true });
 });
+// A change planned or running is shown on the Applying panel (slice 12d, D559).
 const planned = (page: Page): Locator =>
-  page.getByRole("region", { name: "Planned rebuild" });
+  page.getByRole("region", { name: "Applying" });
 
 interface Real {
   served: { regions: { key: string }[] };
@@ -833,26 +834,44 @@ test("On a phone the Add dialog fits the screen", async ({
   }
 });
 
-// A rebuild adding Portugal is at `step` (the planner's own answer otherwise, W4: read once, only fulfilled). From the
-// build until the switch ends the planner says planning is paused and when it is back; `backAt` is that instant.
+// A rebuild adding Portugal is at `step` (the planner's own answer otherwise, W4: read once, only fulfilled). It began
+// at 21:00 UTC, checked until 21:01 and downloaded until 21:40 (each step before `step` has its end time); while
+// downloading, 2.1 GB of 5.1 GB have arrived. From the build until the switch ends the planner says planning is paused
+// and when it is back; `backAt` is that instant.
 type RebuildStep = "checking" | "downloading" | "building" | "switching";
-const STEP_NUMBER: Record<RebuildStep, number> = {
-  checking: 0,
-  downloading: 1,
-  building: 2,
-  switching: 3,
-};
+const STEPS: RebuildStep[] = [
+  "checking",
+  "downloading",
+  "building",
+  "switching",
+];
+const ENDED_AT = [
+  "2026-11-27T21:01:00Z",
+  "2026-11-27T21:40:00Z",
+  "2026-11-27T21:57:00Z",
+];
 async function rebuildIsAt(
   page: Page,
   step: RebuildStep,
   backAt: number | null,
 ): Promise<void> {
+  const on = STEPS.indexOf(step);
   await answerWith<Real>(page, /\/api\/road-map$/, "/api/road-map", (real) => ({
     ...real,
     change: {
       state: "running",
       step,
-      steps_done: STEP_NUMBER[step],
+      steps_done: on,
+      started_at: "2026-11-27T21:00:00Z",
+      ready_about: "2026-11-27T21:58:00Z",
+      steps: STEPS.map((name, index) => ({
+        step: name,
+        ended_at: index < on ? ENDED_AT[index] : null,
+      })),
+      download:
+        step === "downloading"
+          ? { done_bytes: 2_100_000_000, total_bytes: 5_100_000_000 }
+          : null,
       start_at: null,
       added: [{ key: "portugal", name: "Portugal" }],
       removed: [],
@@ -885,27 +904,40 @@ async function planATrip(page: Page, testInfo: TestInfo): Promise<void> {
 // @US-30 @ui
 test("Progress shows the step the rebuild is in", async ({ page }) => {
   await page.setViewportSize(AT_LAPTOP);
-  // Given a rebuild adding Portugal has started and is building, 31 minutes from the end of the pause
-  const now = Date.parse("2026-11-27T20:17:00Z");
-  await page.clock.setFixedTime(now);
-  await rebuildIsAt(page, "building", now + 31 * 60_000);
+  const steps = planned(page).getByRole("list", { name: "Rebuild steps" });
+  // Given a rebuild adding Portugal has started and is downloading, 2.1 GB of 5.1 GB arrived
+  await rebuildIsAt(page, "downloading", null);
   // When Marco opens "Road map"
   await openTheRoadMap(page);
-  // Then he sees which step it is in (the earlier steps ticked, the building one marked, the switch still to come)
-  const steps = page.getByRole("region", { name: "Rebuild progress" });
+  // Then he sees the four steps, the check done with its end time and the download with its bytes and bar
+  await expect(planned(page)).toContainText(
+    "Started 22:00 · ready about 22:58",
+  );
   await expect(steps.getByRole("listitem")).toHaveText([
-    "Waiting done",
-    "Checking the Pi's disk and memory done",
-    "Downloading done",
-    "Building",
-    "Switching to the new map",
+    "Check room on the Pi done 22:01",
+    /^Download 5\.1 GB\s+2\.1 of 5\.1 GB · 41 %/,
+    "Build the new map, planning paused",
+    "Switch to the new map",
   ]);
-  await expect(steps.locator('[aria-current="step"]')).toHaveText("Building");
-  // and the time left comes from the building step's own start
-  await expect(steps).toContainText("about 31 minutes left");
-  // And the loaded regions and map date are still those of the served map
-  await expect(loaded(page).getByRole("listitem")).toHaveCount(8);
-  await expect(page.getByText("Map data: 27 November 2026")).toBeVisible();
+  await expect(steps.locator('[aria-current="step"]')).toContainText(
+    "Download",
+  );
+  await expect(steps.getByRole("progressbar")).toHaveAttribute(
+    "aria-valuenow",
+    "41",
+  );
+  // And at the build, the download's end time and the minutes left, counted to the end of the pause
+  const now = Date.parse("2026-11-27T21:45:00Z");
+  await page.clock.setFixedTime(now);
+  await rebuildIsAt(page, "building", now + 31 * 60_000);
+  await openTheRoadMap(page);
+  await expect(steps.getByRole("listitem")).toHaveText([
+    "Check room on the Pi done 22:01",
+    "Download the map data done 22:40",
+    "Build the new map, planning paused about 31 minutes left",
+    "Switch to the new map",
+  ]);
+  await expect(steps.locator('[aria-current="step"]')).toContainText("Build");
 });
 
 // @US-30 @ui @edge
@@ -1172,27 +1204,8 @@ test("A rebuild interrupted by a power cut ends with the old map served", async 
 // the planned change with its start time and Cancel" and "Cancelling a planned change returns to Your map with nothing
 // changed" in road-map-workflow.spec.ts.
 
-// @US-31 @ui @edge @error
-test("A rebuild cannot be cancelled once it has started", async ({ page }) => {
-  await page.setViewportSize(AT_LAPTOP);
-  // Given a rebuild has just started at 02:00 (the page still shows it as planned; the planner has no change waiting,
-  // as after the helper took it, and refuses the cancel)
-  await answerWith<Real>(page, /\/api\/road-map$/, "/api/road-map", (real) => ({
-    ...real,
-    change: {
-      state: "planned",
-      start_at: "2030-12-02T01:00:00Z",
-      added: [],
-      removed: [],
-    },
-  }));
-  await openTheRoadMap(page);
-  // When Marco presses "Cancel" at 02:01
-  await planned(page).getByRole("button", { name: "Cancel" }).click();
-  // Then the screen says it has already started and the rebuild goes on
-  await expect(page.getByRole("alert")).toContainText("already started");
-  await expect(planned(page)).toContainText("Rebuild planned for");
-});
+// "A rebuild cannot be cancelled once it has started" retired by slice 12d (D568, D565, D570, step 21-09): a running
+// rebuild can be stopped; "Cancelling while applying keeps the current map" in road-map-workflow.spec.ts replaces it.
 
 // "Refresh map data is the same workflow" retired by slice 12d (D568, step 21-08): replaced by "Refresh map data goes
 // straight to Review" in road-map-workflow.spec.ts. "While a change is pending or running a second change is refused"

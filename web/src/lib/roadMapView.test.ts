@@ -3,6 +3,7 @@
 // bypass: no Hypothesis in the web stack (EXEMPT FROM PARADIGM, step 03-10); one table per behaviour.
 import { describe, expect, it } from 'vitest';
 import {
+  applyingSteps,
   mapDateText,
   keepsPolling,
   pausedLine,
@@ -13,7 +14,7 @@ import {
   resultOf,
   reviewLines,
   sizeText,
-  stepMarks,
+  startedLine,
   tonightAt,
   whenText,
 } from './roadMapView';
@@ -121,22 +122,51 @@ describe('road map view words', () => {
     expect(plannedText(startAt, piOffset, Date.parse(seen), 'Europe/Rome')).toBe(words);
   });
 
+  // The Applying panel's four steps (D562): the one the Pi is in is current, those before it done with the time they
+  // ended in Marco's time ("done 22:01"), or "done" when the Pi did not say; a planned change has none begun.
+  const ENDED = [
+    { step: 'checking', ended_at: '2026-11-27T21:01:00Z' },
+    { step: 'downloading', ended_at: '2026-11-27T21:40:00Z' },
+    { step: 'building', ended_at: null },
+    { step: 'switching', ended_at: null },
+  ];
   it.each([
-    [null, 0, ['current', 'next', 'next', 'next', 'next']],
-    ['checking', 0, ['done', 'current', 'next', 'next', 'next']],
-    ['downloading', 1, ['done', 'done', 'current', 'next', 'next']],
-    ['building', 2, ['done', 'done', 'done', 'current', 'next']],
-    ['switching', 3, ['done', 'done', 'done', 'done', 'current']],
-  ])('ticks the steps of a rebuild at %s (%s done)', (step, stepsDone, marks) => {
-    const shown = stepMarks(step, stepsDone);
-    expect(shown.map((entry) => entry.label)).toEqual([
-      'Waiting',
-      "Checking the Pi's disk and memory",
-      'Downloading',
-      'Building',
-      'Switching to the new map',
+    ['planned', null, [], ['next', 'next', 'next', 'next'], ['', '', '', '']],
+    ['running', null, [], ['next', 'next', 'next', 'next'], ['', '', '', '']],
+    ['running', 'checking', [], ['current', 'next', 'next', 'next'], ['', '', '', '']],
+    ['running', 'downloading', [], ['done', 'current', 'next', 'next'], ['done', '', '', '']],
+    [
+      'running',
+      'building',
+      ENDED,
+      ['done', 'done', 'current', 'next'],
+      ['done 22:01', 'done 22:40', '', ''],
+    ],
+    [
+      'running',
+      'switching',
+      ENDED,
+      ['done', 'done', 'done', 'current'],
+      ['done 22:01', 'done 22:40', 'done', ''],
+    ],
+  ])('marks the steps of a %s change at %s', (state, step, steps, marks, done) => {
+    const shown = applyingSteps({ state, step, steps }, 'Europe/Rome');
+    expect(shown.map((entry) => entry.step)).toEqual([
+      'checking',
+      'downloading',
+      'building',
+      'switching',
     ]);
     expect(shown.map((entry) => entry.mark)).toEqual(marks);
+    expect(shown.map((entry) => entry.done)).toEqual(done);
+  });
+
+  it.each([
+    ['2026-11-27T21:00:00Z', '2026-11-27T21:58:00Z', 'Started 22:00 · ready about 22:58'],
+    ['2026-11-27T23:30:00Z', '2026-11-28T00:28:00Z', 'Started 00:30 · ready about 01:28'],
+    ['2026-11-27T21:00:00Z', null, 'Started 22:00'],
+  ])('says a rebuild started at %s, ready about %s, as: %s', (started, ready, words) => {
+    expect(startedLine(started, ready, 'Europe/Rome')).toBe(words);
   });
 
   it.each([

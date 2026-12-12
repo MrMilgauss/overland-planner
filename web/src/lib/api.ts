@@ -906,7 +906,7 @@ export async function cancelChange(): Promise<'stopping' | 'ended'> {
   }
   if (response.ok) return response.status === 202 ? 'stopping' : 'ended';
   const body: unknown = await response.json().catch(() => undefined);
-  throw new PlannerError(messageFrom(body) ?? failure, response.status);
+  throw new PlannerError(messageFrom(body) ?? failure, response.status, codeFrom(body));
 }
 
 /** A trip judged against the served map (GET /api/projects/{id}/coverage): `outside_item_ids` lie outside the loaded

@@ -35,7 +35,7 @@ import {
   type Page,
   type TestInfo,
 } from "@playwright/test";
-import { rmSync, writeFileSync } from "node:fs";
+import { renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { serveTheBaseMap } from "./blankTile";
 
@@ -169,7 +169,6 @@ async function planOneTrip(page: Page, testInfo: TestInfo): Promise<string> {
 // Referenced by the bodies DELIVER writes; kept so the widths and figures are decided once.
 void AT_LAPTOP;
 void GB;
-void helperIsRunning;
 
 // ============================================================================================ Your map
 // @US-27 @ui @D559 @D563
@@ -711,86 +710,301 @@ test("Cancelling a planned change returns to Your map with nothing changed", asy
 });
 
 // ============================================================================================ Applying
+const applying = (page: Page): Locator =>
+  page.getByRole("region", { name: "Applying" });
+const rebuildSteps = (page: Page): Locator =>
+  applying(page).getByRole("list", { name: "Rebuild steps" });
+const stepRow = (page: Page, words: RegExp): Locator =>
+  rebuildSteps(page).getByRole("listitem").filter({ hasText: words });
+
+// The time as Marco's browser says it (Milan): "21:48".
+const inMilan = (epochSeconds: number): string =>
+  new Date(epochSeconds * 1000).toLocaleTimeString("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: "Europe/Rome",
+  });
+
+// The helper takes the change the planner kept for it (request.txt becomes running.txt, as the helper renames it) and
+// notes its step; returns when checking began and when it ended (epoch seconds).
+function helperTakesIt(note: Record<string, string | number>): {
+  began: number;
+  checked: number;
+} {
+  renameSync(
+    join(CHANGES_DIR, "request.txt"),
+    join(CHANGES_DIR, "running.txt"),
+  );
+  const now = Math.floor(Date.now() / 1000);
+  const times = { began: now - 180, checked: now - 120 };
+  helperIsRunning({ checking_at: times.began, ...note });
+  return times;
+}
+
+// A real change adding Portugal kept by the planner through its own API (now), taken by the helper, which is at `step`.
+async function piIsAt(
+  page: Page,
+  note: Record<string, string | number>,
+): Promise<{ began: number; checked: number }> {
+  const { served } = (await (
+    await page.request.get("/api/road-map")
+  ).json()) as {
+    served: { regions: { key: string }[] };
+  };
+  const found = (await (
+    await page.request.get("/api/road-map/catalogue?q=Portugal")
+  ).json()) as { results: { key: string; name: string }[] };
+  const portugal = found.results.find((r) => r.name === "Portugal")!.key;
+  const planned = await page.request.post("/api/road-map/change", {
+    data: { region_keys: [...served.regions.map((r) => r.key), portugal] },
+  });
+  expect(planned.status()).toBe(201);
+  return helperTakesIt(note);
+}
+
+// 2.1 GB of 5.1 GB have arrived (D562 PINs).
+const DOWNLOADING = {
+  step: "downloading",
+  download_done_bytes: 2_100_000_000,
+  download_total_bytes: 5_100_000_000,
+};
+async function piIsDownloading(
+  page: Page,
+): Promise<{ began: number; checked: number }> {
+  const now = Math.floor(Date.now() / 1000);
+  return piIsAt(page, {
+    ...DOWNLOADING,
+    step_at: now - 120,
+    downloading_at: now - 120,
+  });
+}
+
+// W4: the planner's answer with a change adding Portugal that is downloading (2.1 of 5.1 GB), read once, fulfilled.
+const DOWNLOADING_CHANGE = {
+  state: "running",
+  step: "downloading",
+  steps_done: 1,
+  started_at: "2026-12-12T20:00:00Z",
+  ready_about: "2026-12-12T21:00:00Z",
+  steps: [
+    { step: "checking", ended_at: "2026-12-12T20:01:00Z" },
+    { step: "downloading", ended_at: null },
+    { step: "building", ended_at: null },
+    { step: "switching", ended_at: null },
+  ],
+  download: { done_bytes: 2_100_000_000, total_bytes: 5_100_000_000 },
+  start_at: null,
+  added: [{ key: "portugal", name: "Portugal" }],
+  removed: [],
+};
+const answerDownloading = (page: Page): Promise<void> =>
+  answerWith<RoadMapAnswer>(page, (real) => ({
+    ...real,
+    change: DOWNLOADING_CHANGE,
+  }));
+
+// The download step reads what has arrived of what is expected, with its bar.
+async function expectTheDownload(page: Page): Promise<void> {
+  const download = stepRow(page, /^Download/);
+  await expect(download).toHaveAttribute("aria-current", "step");
+  await expect(download).toContainText("2.1 of 5.1 GB · 41 %");
+  await expect(download.getByRole("progressbar")).toHaveAttribute(
+    "aria-valuenow",
+    "41",
+  );
+}
+
 // @US-30 @ui @D559 @D562
-test.fixme("Apply now locks the screen and shows the applying panel", async ({
+test("Apply now locks the screen and shows the applying panel", async ({
   page,
 }, testInfo) => {
   test.skip(
     testInfo.project.name !== "chromium",
     "writes a real change into the folder both projects share",
   );
+  await page.setViewportSize(AT_LAPTOP);
   // Given Marco is on Review with Portugal added
-  // When he presses "Apply now"  (the fixture map's day refuses "now": dayHasNoMap as road-map.spec.ts)
+  await reviewPortugal(page);
+  // When he presses "Apply now"
+  await review(page).getByRole("button", { name: "Apply now" }).click();
   // Then the step bar marks "Applying"
+  await expectPhase(page, "Applying");
+  await expect(applying(page)).toContainText(
+    "Waiting to start within a minute",
+  );
+  // (the helper takes it; the page asks the planner again by itself)
+  const { began } = helperTakesIt({
+    step: "checking",
+    step_at: Math.floor(Date.now() / 1000),
+  });
   // And the panel says when it started and when it should be ready, what is being applied, and
   //     "You can close this page; the Pi carries on"
+  await expect(applying(page)).toContainText(
+    new RegExp(`Started ${inMilan(began)} · ready about \\d\\d:\\d\\d`),
+    { timeout: 15_000 },
+  );
+  await expect(
+    applying(page).getByText("+ Portugal", { exact: true }),
+  ).toBeVisible();
+  await expect(applying(page)).toContainText(
+    "You can close this page; the Pi carries on",
+  );
   // And it lists four steps: check room, download 6.8 GB, build with planning paused, and switch
+  await expect(rebuildSteps(page).getByRole("listitem")).toHaveText([
+    /^Check room on the Pi/,
+    /^Download 6\.8 GB/,
+    /^Build the new map, planning paused/,
+    /^Switch to the new map/,
+  ]);
+  await expect(stepRow(page, /^Check room/)).toHaveAttribute(
+    "aria-current",
+    "step",
+  );
   // And it says "Region changes are locked until this finishes." with "Cancel" and "Cancelling keeps your current map"
-  void page;
+  await expect(applying(page)).toContainText(
+    "Region changes are locked until this finishes.",
+  );
+  await expect(
+    applying(page).getByRole("button", { name: "Cancel" }),
+  ).toBeVisible();
+  await expect(applying(page)).toContainText(
+    "Cancelling keeps your current map",
+  );
+  await expectNoEditing(page);
 });
 
 // @US-30 @ui @D559 @D562
-test.fixme("A running download shows how much has arrived of how much is expected", async ({
+test("A running download shows how much has arrived of how much is expected", async ({
   page,
 }, testInfo) => {
   test.skip(
     testInfo.project.name !== "chromium",
     "writes the helper's notes into the folder both projects share",
   );
+  await page.setViewportSize(AT_LAPTOP);
   // Given the Pi is downloading the change adding Portugal and 2.1 GB of 5.1 GB have arrived
-  //       (running.txt from a real POST renamed, progress.txt: step=downloading, checking_at, downloading_at,
-  //        download_done_bytes=2100000000, download_total_bytes=5100000000)
+  const { checked } = await piIsDownloading(page);
   // When Marco opens "Road map"
-  // Then the download step reads "2.1 of 5.1 GB · 41 %" with a bar at 41 %  (progressbar aria-valuenow 41)
+  await openTheRoadMap(page);
+  // Then the download step reads "2.1 of 5.1 GB · 41 %" with a bar at 41 %
+  await expectPhase(page, "Applying");
+  await expectTheDownload(page);
+  await expect(stepRow(page, /^Download/)).toContainText("Download 5.1 GB");
   // And the check step shows the time it ended
-  void page;
+  await expect(stepRow(page, /^Check room/)).toContainText(
+    `done ${inMilan(checked)}`,
+  );
 });
 
 // @US-30 @ui @edge @D562
-test.fixme("During the build the current step shows the minutes left", async ({
+test("During the build the current step shows the minutes left", async ({
   page,
 }, testInfo) => {
   test.skip(
     testInfo.project.name !== "chromium",
     "writes the helper's notes into the folder both projects share",
   );
+  await page.setViewportSize(AT_LAPTOP);
   // Given the Pi is building the change adding Portugal and planning is back in about 31 minutes
+  //       (planning is paused 41 minutes for it, as Review says: the build began 10 minutes ago)
+  const now = Math.floor(Date.now() / 1000);
+  const built = now - 10 * 60;
+  const { checked } = await piIsAt(page, {
+    step: "building",
+    step_at: built,
+    downloading_at: now - 120,
+    building_at: built,
+    build_started_at: built,
+  });
   // When Marco opens "Road map"
+  await openTheRoadMap(page);
   // Then the build step reads "about 31 minutes left"
+  const build = stepRow(page, /^Build/);
+  await expect(build).toHaveAttribute("aria-current", "step");
+  await expect(build).toContainText(/about 3[01] minutes left/);
   // And the check and download steps show the times they ended
-  void page;
+  await expect(stepRow(page, /^Check room/)).toContainText(
+    `done ${inMilan(checked)}`,
+  );
+  await expect(stepRow(page, /^Download/)).toContainText(
+    `done ${inMilan(built)}`,
+  );
+  await expect(
+    applying(page).getByRole("button", { name: "Cancel" }),
+  ).toBeVisible();
 });
 
 // @US-30 @ui @edge @D562
-test.fixme("Closing the page and coming back shows the same applying panel", async ({
+test("Closing the page and coming back shows the same applying panel", async ({
   page,
 }) => {
+  await page.setViewportSize(AT_PHONE);
   // Given the Pi is downloading the change adding Portugal and 2.1 GB of 5.1 GB have arrived  (W4 on the phone)
+  await answerDownloading(page);
+  await openTheRoadMap(page);
+  await expectTheDownload(page);
   // And Marco has closed the page
+  await page.goto("about:blank");
   // When he opens "Road map" again on his phone
+  await openTheRoadMap(page);
   // Then the applying panel shows the download's progress
-  void page;
+  await expectPhase(page, "Applying");
+  await expectTheDownload(page);
+  await expect(applying(page)).toContainText("+ Portugal");
 });
 
 // @US-30 @US-31 @ui @error @D559
-for (const state of ["planned for tonight", "running"])
-  test.fixme(`Nothing can be edited while a change is ${state}`, async ({
-    page,
-  }) => {
+const EDIT_STATES: [string, Record<string, unknown>][] = [
+  [
+    "planned for tonight",
+    {
+      state: "planned",
+      start_at: "2030-12-02T01:00:00Z",
+      added: [{ key: "portugal", name: "Portugal" }],
+      removed: [],
+    },
+  ],
+  ["running", DOWNLOADING_CHANGE],
+];
+for (const [state, change] of EDIT_STATES)
+  test(`Nothing can be edited while a change is ${state}`, async ({ page }) => {
+    await page.setViewportSize(AT_LAPTOP);
     // Given a change adding Portugal is <state>  (W4: the road map's `change`)
+    await answerWith<RoadMapAnswer>(page, (real) => ({ ...real, change }));
     // When Marco opens "Road map"
+    await openTheRoadMap(page);
+    await expectPhase(page, "Applying");
+    await expect(applying(page)).toContainText("+ Portugal");
     // Then there is no "Change regions", "Refresh map data", Remove or "Add a region" on the screen
-    void page;
+    await expectNoEditing(page);
+    await expect(page.getByRole("form", { name: "Add a region" })).toHaveCount(
+      0,
+    );
+    await expect(applying(page).getByRole("button")).toHaveText(["Cancel"]);
   });
 
 // @US-30 @ui @edge @D565
-test.fixme("Cancelling while applying keeps the current map", async ({
-  page,
-}) => {
+test("Cancelling while applying keeps the current map", async ({ page }) => {
+  await page.setViewportSize(AT_LAPTOP);
   // Given the Pi is downloading the change adding Portugal and 2.1 GB of 5.1 GB have arrived  (W4)
+  await answerDownloading(page);
+  await openTheRoadMap(page);
+  await expectTheDownload(page);
   // When Marco presses "Cancel"  (the DELETE answered 202 by the rewrite)
+  await page.route(/\/api\/road-map\/change$/, (route) =>
+    route.request().method() === "DELETE"
+      ? route.fulfill({ status: 202, body: "" })
+      : route.continue(),
+  );
+  await applying(page).getByRole("button", { name: "Cancel" }).click();
   // Then the panel says the rebuild is being stopped and the current map is kept
-  void page;
+  await expect(applying(page)).toContainText(
+    "The rebuild is being stopped. Your current map is kept.",
+  );
+  await expect(
+    applying(page).getByRole("button", { name: "Cancel" }),
+  ).toHaveCount(0);
 });
 
 // ============================================================================================ Done / Not applied
