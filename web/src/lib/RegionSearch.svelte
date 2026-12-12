@@ -1,11 +1,13 @@
 <script lang="ts">
-  // "Search for a region" of the Road map screen (US-27): the typed words go to the planner's list of regions only when
-  // Marco presses Search or Enter, never while typing. Each result shows its parent and size; a region the map has
-  // already is marked and a chosen one is not offered twice; Add hands the region to the page, and the form stays.
+  // "Search for a region" of the Road map screen (US-27; "Add a region" of slice 12d): the typed words go to the planner's
+  // list of regions only when Marco presses Search or Enter, never while typing, with the regions of the changes
+  // (`draft`). Each result shows its parent and size; the planner says where it stands beside the changes (D561): one
+  // inside a region of them reads "In <region>", one already in them is marked, and neither can be added; Add hands the
+  // region to the page, and the form stays.
   import { failureText, searchRegions, type CatalogueRegion } from './api';
   import { sizeText } from './roadMapView';
 
-  let { chosen, add }: { chosen: string[]; add: (region: CatalogueRegion) => void } = $props();
+  let { draft, add }: { draft: string[]; add: (region: CatalogueRegion) => void } = $props();
 
   const FINE_PRINT =
     "Searching asks Geofabrik's public list of regions, from your home connection: the region list, the size of the regions shown and the outline of a chosen one. Only the words you type are used; no trip data leaves.";
@@ -28,7 +30,7 @@
     busy = true;
     problem = '';
     try {
-      results = await searchRegions(asked);
+      results = await searchRegions(asked, draft);
       searched = asked;
     } catch (error) {
       results = undefined;
@@ -56,10 +58,10 @@
       {#each results as region (region.key)}
         <li>
           <span class="where">{label(region)}</span>
-          {#if region.in_map}
-            <span class="tag">Already in the road map</span>
-          {:else if chosen.includes(region.key)}
-            <span class="tag">To be added</span>
+          {#if region.inside}
+            <span class="tag">In {region.inside.name}</span>
+          {:else if !region.can_add}
+            <span class="tag">Already in the list</span>
           {:else}
             <button type="button" aria-label={`Add ${region.name}`} onclick={() => add(region)}>
               Add

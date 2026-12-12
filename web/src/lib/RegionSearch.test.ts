@@ -1,9 +1,10 @@
-// The region search of the Road map screen (slice 12c, US-27): nothing is sent while typing, only on Search or Enter; it
-// says what it fetches from Geofabrik; results show parent and size, mark the regions already covered, and Add hands the
-// region to the page; the planner's refusals are shown. The fetch stub stands in for GET /api/road-map/catalogue.
+// The region search of the Road map screen (slice 12c, US-27; "Add a region" of slice 12d, D561): nothing is sent while
+// typing, only on Search or Enter, with the regions of the changes (`draft`); it says what it fetches from Geofabrik;
+// results show parent and size, "In <region>" for one inside the changes, no Add for one the changes cannot take, and Add
+// hands the region to the page; the planner's refusals are shown. The fetch stub stands in for GET /api/road-map/catalogue.
 // bypass: no Hypothesis in the web stack (EXEMPT FROM PARADIGM, step 03-10); one test per behaviour.
 import '@testing-library/jest-dom/vitest';
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import RegionSearch from './RegionSearch.svelte';
 
@@ -12,7 +13,11 @@ const UTAH = {
   name: 'Utah',
   parent_name: 'United States of America',
   bytes: 1_100_000_000,
-  in_map: false,
+  // `in_map` is no longer read (slice 12d): the planner's answer beside the changes is
+  in_map: true,
+  inside: null,
+  replaces: [],
+  can_add: true,
 };
 const ITALY = {
   key: 'italy',
@@ -20,6 +25,20 @@ const ITALY = {
   parent_name: 'Europe',
   bytes: 2_200_000_000,
   in_map: true,
+  inside: null,
+  replaces: [],
+  can_add: false,
+};
+// Beside changes that add France (D561): inside France, so it cannot be added.
+const RHONE = {
+  key: 'rhone-alpes',
+  name: 'Rhone-Alpes',
+  parent_name: 'France',
+  bytes: 500_000_000,
+  in_map: true,
+  inside: { key: 'france', name: 'France' },
+  replaces: [],
+  can_add: false,
 };
 
 function stub(reply: { status: number; body: unknown } | 'down') {
@@ -35,9 +54,9 @@ function stub(reply: { status: number; body: unknown } | 'down') {
   return urls;
 }
 
-function open(chosen: string[] = []) {
+function open(draft: string[] = ['italy']) {
   const add = vi.fn();
-  render(RegionSearch, { chosen, add });
+  render(RegionSearch, { draft, add });
   return add;
 }
 
@@ -71,20 +90,24 @@ describe('Region search', () => {
     expect(await screen.findByText('Utah, United States of America, 1.1 GB')).toBeVisible();
     await fireEvent.submit(screen.getByRole('form', { name: 'Search for a region' }));
 
-    expect(urls[0]).toBe('/api/road-map/catalogue?q=Utah');
+    expect(urls[0]).toBe('/api/road-map/catalogue?q=Utah&draft=italy');
   });
 
-  it('adds a result, and marks as covered a region the map has or the choice holds', async () => {
-    stub({ status: 200, body: { results: [UTAH, ITALY] } });
-    const add = open(['us/georgia']);
+  it('adds a result, shows where a region inside the changes is, and offers none the changes cannot take', async () => {
+    const urls = stub({ status: 200, body: { results: [UTAH, ITALY, RHONE] } });
+    const add = open(['italy', 'france']);
     await type('it');
     await search();
 
     await fireEvent.click(await screen.findByRole('button', { name: 'Add Utah' }));
 
+    expect(urls[0]).toBe('/api/road-map/catalogue?q=it&draft=italy,france');
     expect(add).toHaveBeenCalledWith(UTAH);
+    const rhone = screen.getByText(/^Rhone-Alpes/).closest('li')!;
+    expect(rhone).toHaveTextContent('In France');
+    expect(within(rhone).queryByRole('button')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add Italy' })).not.toBeInTheDocument();
-    expect(screen.getByText('Already in the road map')).toBeVisible();
+    expect(screen.getByText('Already in the list')).toBeVisible();
   });
 
   it('says so when nothing is found, and shows the planner’s refusal and a list that is down', async () => {

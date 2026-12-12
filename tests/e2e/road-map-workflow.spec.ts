@@ -90,8 +90,11 @@ async function expectPhase(page: Page, phase: string): Promise<void> {
   );
 }
 
+// The row of a region by its own name (a row marked "Replaced by France" is not the row of France).
 function rowOf(page: Page, name: string): Locator {
-  return draftList(page).getByRole("listitem").filter({ hasText: name });
+  return draftList(page)
+    .getByRole("listitem")
+    .filter({ has: page.getByText(name, { exact: true }) });
 }
 
 // The helper's notes as the helper writes them (D562, D563 PINs), for the phases the packaged planner cannot reach.
@@ -165,10 +168,7 @@ async function planOneTrip(page: Page, testInfo: TestInfo): Promise<string> {
 
 // Referenced by the bodies DELIVER writes; kept so the widths and figures are decided once.
 void AT_LAPTOP;
-void AT_PHONE;
 void GB;
-void changeBar;
-void rowOf;
 void helperIsRunning;
 
 // ============================================================================================ Your map
@@ -265,94 +265,242 @@ test("The roads the planner remembers are in their own closed panel below the re
 });
 
 // ============================================================================================ Choose changes
+const FRENCH = [
+  "Rhone-Alpes",
+  "Provence Alpes-Cote-d'Azur",
+  "Languedoc-Roussillon",
+  "Midi-Pyrenees",
+];
+
+// Marco on "Your map" presses "Change regions".
+async function chooseChanges(page: Page): Promise<void> {
+  await openTheRoadMap(page);
+  await page.getByRole("button", { name: "Change regions" }).click();
+  await expectPhase(page, "Choose changes");
+}
+
+// Every request that would reach the Pi or ask the planner about a change (plan, preview, cancel).
+function sentToThePi(page: Page): string[] {
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.url().includes("/api/road-map/change") &&
+      request.method() !== "GET"
+    )
+      sent.push(`${request.method()} ${request.url()}`);
+  });
+  return sent;
+}
+
+async function searchFor(page: Page, words: string): Promise<Locator> {
+  const form = page.getByRole("form", { name: "Search for a region" });
+  await form.getByLabel("Region name").fill(words);
+  await form.getByRole("button", { name: "Search", exact: true }).click();
+  return form.getByRole("list", { name: "Search results" });
+}
+
+async function addFromSearch(page: Page, name: string): Promise<void> {
+  await (
+    await searchFor(page, name)
+  )
+    .getByRole("button", { name: `Add ${name}`, exact: true })
+    .click();
+}
+
+async function servedNames(page: Page): Promise<string[]> {
+  const { served } = (await (
+    await page.request.get("/api/road-map")
+  ).json()) as {
+    served: { regions: { name: string }[] };
+  };
+  return served.regions.map((region) => region.name);
+}
+
 // @US-27 @ui @D559
-test.fixme("Choose changes lists the regions after the change, with nothing changed yet", async ({
+test("Choose changes lists the regions after the change, with nothing changed yet", async ({
   page,
 }) => {
+  await page.setViewportSize(AT_LAPTOP);
   // Given Marco is on "Your map" with the eight regions loaded
   // When he presses "Change regions"
+  await chooseChanges(page);
   // Then the step bar marks "Choose changes"
   // And each of the eight regions is marked "Kept" with a Remove button
+  const rows = draftList(page).getByRole("listitem");
+  await expect(rows).toHaveCount(8);
+  for (const name of await servedNames(page)) {
+    await expect(rowOf(page, name)).toContainText("Kept");
+    await expect(
+      rowOf(page, name).getByRole("button", { name: `Remove ${name}` }),
+    ).toBeVisible();
+  }
   // And "Add a region" is beside the list
+  const add = page.getByRole("region", { name: "Add a region" });
+  await expect(
+    add.getByRole("form", { name: "Search for a region" }),
+  ).toBeVisible();
   // And the change bar reads "No changes · 6.4 GB" and "Review changes" cannot be pressed
-  void page;
+  await expect(changeBar(page)).toContainText("No changes · 6.4 GB");
+  await expect(
+    changeBar(page).getByRole("button", { name: "Review changes" }),
+  ).toBeDisabled();
 });
 
 // @US-27 @ui @D559
-test.fixme("Removing a region marks it and the change bar counts it", async ({
+test("Removing a region marks it and the change bar counts it", async ({
   page,
 }) => {
+  await page.setViewportSize(AT_LAPTOP);
+  const sent = sentToThePi(page);
   // Given Marco is choosing changes to the eight regions
+  await chooseChanges(page);
   // When he removes Austria
+  await rowOf(page, "Austria")
+    .getByRole("button", { name: "Remove Austria" })
+    .click();
   // Then Austria is marked "Removing" with an Undo button
+  await expect(rowOf(page, "Austria")).toContainText("Removing");
+  await expect(
+    rowOf(page, "Austria").getByRole("button", { name: "Undo Austria" }),
+  ).toBeVisible();
   // And the change bar reads "1 change · 6.4 GB → 5.7 GB" and "Review changes" can be pressed
-  // And nothing has been sent to the Pi  (no POST or DELETE to /api/road-map/change seen by page.on("request"))
-  void page;
-});
-
-// @US-27 @ui @edge @D559
-test.fixme("The last region cannot be removed", async ({ page }) => {
-  // Given Marco is choosing changes and has removed every region but Italy
-  // When he looks at the row of Italy
-  // Then Italy has no Remove button
-  void page;
-});
-
-// @US-27 @ui @edge @D559
-test.fixme("Discard drops the changes and the map is as it was", async ({
-  page,
-}) => {
-  // Given Marco has removed Austria from the changes
-  // When he presses "Discard"
-  // Then the step bar marks "Your map" with the eight regions loaded
+  await expect(changeBar(page)).toContainText("1 change · 6.4 GB → 5.7 GB");
+  await expect(
+    changeBar(page).getByRole("button", { name: "Review changes" }),
+  ).toBeEnabled();
   // And nothing has been sent to the Pi
-  void page;
+  expect(sent).toEqual([]);
+});
+
+// @US-27 @ui @edge @D559
+test("The last region cannot be removed", async ({ page }) => {
+  await page.setViewportSize(AT_LAPTOP);
+  // Given Marco is choosing changes and has removed every region but Italy
+  await chooseChanges(page);
+  for (const name of await servedNames(page)) {
+    if (name === "Italy") continue;
+    await rowOf(page, name)
+      .getByRole("button", { name: `Remove ${name}` })
+      .click();
+  }
+  // When he looks at the row of Italy
+  const italy = rowOf(page, "Italy");
+  await expect(italy).toContainText("Kept");
+  // Then Italy has no Remove button
+  await expect(italy.getByRole("button")).toHaveCount(0);
+  await expect(changeBar(page)).toContainText("7 changes · 6.4 GB → 2.2 GB");
+});
+
+// @US-27 @ui @edge @D559
+test("Discard drops the changes and the map is as it was", async ({ page }) => {
+  await page.setViewportSize(AT_LAPTOP);
+  const sent = sentToThePi(page);
+  // Given Marco has removed Austria from the changes
+  await chooseChanges(page);
+  await rowOf(page, "Austria")
+    .getByRole("button", { name: "Remove Austria" })
+    .click();
+  // When he presses "Discard"
+  await changeBar(page).getByRole("button", { name: "Discard" }).click();
+  // Then the step bar marks "Your map" with the eight regions loaded
+  await expectPhase(page, "Your map");
+  await expect(
+    page.getByRole("list", { name: "Loaded regions" }).getByRole("listitem"),
+  ).toHaveCount(8);
+  // And nothing has been sent to the Pi
+  expect(sent).toEqual([]);
+  // and choosing again starts from nothing changed
+  await page.getByRole("button", { name: "Change regions" }).click();
+  await expect(rowOf(page, "Austria")).toContainText("Kept");
 });
 
 // @US-27 @ui @phone @edge @D559
-test.fixme("On a phone the change bar stays in view", async ({
-  page,
-}, testInfo) => {
+test("On a phone the change bar stays in view", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "webkit-iphone14", "the phone only");
+  await page.setViewportSize(AT_PHONE);
   // Given Marco is choosing changes on his phone with Portugal added
+  await chooseChanges(page);
+  await addFromSearch(page, "Portugal");
+  await expect(rowOf(page, "Portugal")).toContainText("Adding");
+  await expect(changeBar(page)).toBeInViewport();
   // When he scrolls to the end of the list
+  await rowOf(page, "Portugal").scrollIntoViewIfNeeded();
   // Then the change bar is still in view, nothing scrolls sideways and every button is at least 44 px high
-  void page;
+  await expect(changeBar(page)).toBeInViewport();
+  await expect(changeBar(page)).toContainText("1 change · 6.4 GB → 6.8 GB");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  for (const button of await page.getByRole("button").all()) {
+    if (!(await button.isVisible())) continue;
+    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
 });
 
 // ============================================================================================ containment
 // @US-27 @ui @D559 @D561
-test.fixme("Adding France replaces the four French regions and says why", async ({
+test("Adding France replaces the four French regions and says why", async ({
   page,
 }) => {
+  await page.setViewportSize(AT_LAPTOP);
+  const sent = sentToThePi(page);
   // Given Marco is choosing changes to the eight regions
+  await chooseChanges(page);
   // When he adds France from "Add a region"
+  await addFromSearch(page, "France");
   // Then France is marked "Adding"
+  await expect(rowOf(page, "France")).toContainText("Adding");
   // And Rhone-Alpes, Provence Alpes-Cote-d'Azur, Languedoc-Roussillon and Midi-Pyrenees are each marked "Replaced by France"
+  for (const name of FRENCH)
+    await expect(rowOf(page, name)).toContainText("Replaced by France");
   // And one line says France contains them, so they are replaced
+  const why = page.getByText(/^France contains .*, so they are replaced\.$/);
+  await expect(why).toHaveCount(1);
+  for (const name of FRENCH) await expect(why).toContainText(name);
   // And the change bar reads "5 changes · 6.4 GB → 8.3 GB"
-  void page;
+  await expect(changeBar(page)).toContainText("5 changes · 6.4 GB → 8.3 GB");
+  expect(sent).toEqual([]);
 });
 
 // @US-27 @ui @edge @D561
-test.fixme("Undoing France brings the four French regions back", async ({
-  page,
-}) => {
+test("Undoing France brings the four French regions back", async ({ page }) => {
+  await page.setViewportSize(AT_LAPTOP);
   // Given Marco has added France in place of the four French regions
+  await chooseChanges(page);
+  await addFromSearch(page, "France");
+  await expect(rowOf(page, "France")).toContainText("Adding");
   // When he undoes France
+  await rowOf(page, "France")
+    .getByRole("button", { name: "Undo France" })
+    .click();
   // Then the four French regions are marked "Kept" again
+  for (const name of FRENCH)
+    await expect(rowOf(page, name)).toContainText("Kept");
+  await expect(rowOf(page, "France")).toHaveCount(0);
+  await expect(page.getByText(/so they are replaced/)).toHaveCount(0);
   // And the change bar reads "No changes · 6.4 GB"
-  void page;
+  await expect(changeBar(page)).toContainText("No changes · 6.4 GB");
 });
 
 // @US-27 @ui @edge @D561
-test.fixme("A region inside a region of the changes shows where it is and cannot be added", async ({
+test("A region inside a region of the changes shows where it is and cannot be added", async ({
   page,
 }) => {
+  await page.setViewportSize(AT_LAPTOP);
   // Given Marco has added France in place of the four French regions
+  await chooseChanges(page);
+  await addFromSearch(page, "France");
+  await expect(rowOf(page, "France")).toContainText("Adding");
   // When he searches "Rhone" in "Add a region"
+  const results = await searchFor(page, "Rhone");
   // Then "Rhone-Alpes" shows "In France" and has no Add button
-  void page;
+  const rhone = results
+    .getByRole("listitem")
+    .filter({ hasText: "Rhone-Alpes" });
+  await expect(rhone).toContainText("In France");
+  await expect(rhone.getByRole("button")).toHaveCount(0);
 });
 
 // @US-27 @ui @error @D561

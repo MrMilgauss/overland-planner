@@ -2,9 +2,10 @@
   // The "Road map" screen (US-27; slice 12d phases, D559): the phase controller. A step bar says where Marco is; Your map
   // shows what is loaded (count and size, the map date with its age, the last change, the regions read-only, or "Map
   // coverage unknown" before the first rebuild from the app) with "Change regions" and "Refresh map data", and the roads
-  // the planner remembers in their own closed panel. The other phases still show the slice 12c editing area until their
-  // own steps build them: a region found by name is added, and a loaded one removed, as a pending choice held here; the
-  // served list is never touched until a rebuild ends well; the preview gives the choice's size and time.
+  // the planner remembers in their own closed panel. Choose changes (RegionDraftList) holds the changes in a draft and asks
+  // the planner nothing until "Review changes". The later phases still show the slice 12c area until their own steps build
+  // them: the changes as a pending choice held here, the preview with the choice's size and time, the plan and its
+  // result; the served list is never touched until a rebuild ends well.
   import {
     cancelChange,
     failureText,
@@ -21,9 +22,10 @@
   import ChangeSummary from './ChangeSummary.svelte';
   import KnownRoadsBox from './KnownRoadsBox.svelte';
   import RebuildProgress from './RebuildProgress.svelte';
+  import RegionDraftList from './RegionDraftList.svelte';
   import RegionSearch from './RegionSearch.svelte';
   import RoadMapStepBar from './RoadMapStepBar.svelte';
-  import { ageText, lastChangeText } from './roadMapDraft';
+  import { ageText, lastChangeText, RegionDraft } from './roadMapDraft';
   import { onDestroy } from 'svelte';
   import {
     keepsPolling,
@@ -53,6 +55,8 @@
   let change_ = $state<RoadMapChange | undefined>();
   let lastChange = $state<LastRoadMapChange | null>(null);
   let choosing = $state(false);
+  let reviewing = $state(false);
+  let draft = $state.raw<RegionDraft | undefined>();
   let startAt: string | null = null;
   let seeded = false;
   let asked = 0;
@@ -103,7 +107,9 @@
       name: region.name,
       parent_name: null,
       bytes: null,
-      in_map: false,
+      inside: null,
+      replaces: [],
+      can_add: true,
     }));
     change();
   }
@@ -112,9 +118,47 @@
     removed = [];
     added = [];
     choosing = false;
+    reviewing = false;
+    draft = undefined;
   }
 
-  const phase = $derived(phaseOf({ change: change_ }, { choosing, reviewing: refreshing }));
+  const phase = $derived(
+    phaseOf({ change: change_ }, { choosing, reviewing: refreshing || reviewing }),
+  );
+
+  // "Change regions": a draft of the loaded regions, nothing changed yet.
+  function chooseChanges(): void {
+    if (!served) return;
+    draft = new RegionDraft(
+      served.regions.map((region) => ({
+        key: region.key,
+        name: region.name,
+        bytes: region.bytes ?? 0,
+      })),
+    );
+    choosing = true;
+  }
+
+  // "Review changes": the draft becomes the choice the planner is asked about (its size and time), the first request of
+  // the whole workflow.
+  function reviewChanges(): void {
+    if (!draft) return;
+    const after = draft.keys();
+    removed = servedKeys.filter((key) => !after.includes(key));
+    added = draft
+      .rows()
+      .filter((row) => row.mark.kind === 'adding')
+      .map(({ region }) => ({
+        ...region,
+        parent_name: null,
+        inside: null,
+        replaces: [],
+        can_add: true,
+      }));
+    choosing = false;
+    reviewing = true;
+    change();
+  }
 
   // Why no change is offered: the planner says so (no folder for changes, or a helper not seen for five minutes).
   const unavailable = $derived(
@@ -163,11 +207,6 @@
 
   function change(): void {
     if (served) check(pendingKeys(servedKeys, removed, addedKeys));
-  }
-
-  function toggleRemoval(key: string): void {
-    removed = removed.includes(key) ? removed.filter((k) => k !== key) : [...removed, key];
-    change();
   }
 
   function addRegion(region: CatalogueRegion): void {
@@ -280,15 +319,15 @@
       {:else}
         <div class="actions">
           {#if served.known}
-            <button type="button" class="primary" onclick={() => (choosing = true)}>
-              Change regions
-            </button>
+            <button type="button" class="primary" onclick={chooseChanges}> Change regions </button>
           {/if}
           {@render refreshButton()}
         </div>
       {/if}
     </section>
     <KnownRoadsBox />
+  {:else if phase === 'choose' && draft}
+    <RegionDraftList {draft} discard={clearChoice} review={reviewChanges} />
   {:else}
     {#if served.known}
       <section aria-label="What is loaded">
@@ -299,15 +338,6 @@
             <li>
               <span class="where">{where(region.name, region.parent_name, region.bytes)}</span>
               {#if going}<span class="tag">to be removed</span>{/if}
-              {#if !unavailable}
-                <button
-                  type="button"
-                  aria-label={`${going ? 'Keep' : 'Remove'} ${region.name}`}
-                  onclick={() => toggleRemoval(region.key)}
-                >
-                  {going ? 'Keep' : 'Remove'}
-                </button>
-              {/if}
             </li>
           {/each}
         </ul>
@@ -401,7 +431,7 @@
       {#if served.known}
         <section aria-label="Find a region">
           <h2>Add a region</h2>
-          <RegionSearch chosen={addedKeys} add={addRegion} />
+          <RegionSearch draft={pendingKeys(servedKeys, removed, addedKeys)} add={addRegion} />
         </section>
       {/if}
     {/if}

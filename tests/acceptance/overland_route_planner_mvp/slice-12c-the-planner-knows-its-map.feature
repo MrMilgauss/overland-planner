@@ -51,14 +51,11 @@ Feature: The planner knows its map
   Scenario: A region is added by searching the free list of regions by name
     Given the road map has the eight regions and Marco is on the "Road map" screen
     When he searches "Utah" and adds the result
-    Then "Utah" is listed as "to be added" and the loaded regions are still the eight
-    And the screen says Utah is not linked by land to the other regions, as information only
+    Then "Utah" is marked "Adding" in the changes and the loaded regions are still the eight
+    And on Review the screen says Utah is not linked by land to the other regions, as information only
 
-  @US-27 @ui @edge
-  Scenario: A region is removed as a pending change
-    Given the loaded regions include Austria
-    When Marco removes Austria
-    Then Austria is listed as "to be removed" and is still loaded until a rebuild ends well
+  # "A region is removed as a pending change" retired by slice 12d (D568, step 21-07): replaced by "Removing a region
+  # marks it and the change bar counts it" (slice-12d-road-map-workflow.feature), in Choose changes.
 
   @US-27 @ui
   Scenario: Size and time are shown before applying

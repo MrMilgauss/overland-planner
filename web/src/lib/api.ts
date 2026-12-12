@@ -837,21 +837,26 @@ export function readRoadMap(): Promise<ServedRoadMap> {
   return call('/api/road-map', {}, 'Could not read the road map.');
 }
 
-/** One region of the free list (GET /api/road-map/catalogue): `bytes` is null while its size cannot be told. */
+/** One region of the free list (GET /api/road-map/catalogue): `bytes` is null while its size cannot be told. Beside
+ * the changes (D561): `inside` the region of the changes holding it, `replaces` the regions of the changes inside it,
+ * `can_add` when it is neither in them nor inside one. */
 export interface CatalogueRegion {
   key: string;
   name: string;
   parent_name: string | null;
   bytes: number | null;
-  in_map: boolean;
+  inside: { key: string; name: string } | null;
+  replaces: { key: string; name: string }[];
+  can_add: boolean;
 }
 
 const CATALOGUE_UNAVAILABLE = 'The list of regions cannot be reached right now - try again later';
 
-/** Up to eight regions for the typed words; the planner's refusal (under two letters, list down) keeps its words. */
-export async function searchRegions(words: string): Promise<CatalogueRegion[]> {
+/** Up to eight regions for the typed words, each answered beside the regions of the changes (`draft`); the planner's
+ * refusal (under two letters, list down, a region it does not know) keeps its words. */
+export async function searchRegions(words: string, draft: string[]): Promise<CatalogueRegion[]> {
   const body = await call<{ results?: unknown }>(
-    `/api/road-map/catalogue?q=${encodeURIComponent(words)}`,
+    `/api/road-map/catalogue?q=${encodeURIComponent(words)}&draft=${draft.map(encodeURIComponent).join(',')}`,
     {},
     CATALOGUE_UNAVAILABLE,
   );

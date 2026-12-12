@@ -291,6 +291,14 @@ async function answerRoadMapWith(
   );
 }
 
+// Choose changes (slice 12d, step 21-07): nothing is asked of the planner until "Review changes" in the change bar.
+async function reviewChanges(page: Page): Promise<void> {
+  await page
+    .getByRole("region", { name: "Change bar" })
+    .getByRole("button", { name: "Review changes" })
+    .click();
+}
+
 // Searches the free list of regions for the words and adds the named one as a pending change.
 async function addRegion(
   page: Page,
@@ -372,13 +380,21 @@ test("A region is added by searching the free list of regions by name", async ({
   ).toContainText("United States of America");
   expect(searches).toHaveLength(1);
   await form.getByRole("button", { name: "Add Utah" }).click();
-  // Then "Utah" is listed as "to be added" and the loaded regions are still the eight
-  const pending = page.getByRole("list", { name: "Pending changes" });
-  await expect(pending).toContainText("Utah");
-  await expect(pending).toContainText("to be added");
+  // Then "Utah" is marked "Adding" in the changes and the loaded regions are still the eight
+  const changes = page.getByRole("list", { name: "Regions after the change" });
+  await expect(
+    changes.getByRole("listitem").filter({ hasText: "Utah" }),
+  ).toContainText("Adding");
+  await expect(changes.getByRole("listitem")).toHaveCount(9);
+  const { served } = (await (
+    await page.request.get("/api/road-map")
+  ).json()) as Served;
+  expect(served.regions).toHaveLength(8);
+  expect(served.regions.map((region) => region.name)).not.toContain("Utah");
+  // And on Review the screen says Utah is not linked by land to the other regions, as information only
+  await reviewChanges(page);
   await expect(loaded(page).getByRole("listitem")).toHaveCount(8);
   await expect(loaded(page)).not.toContainText("Utah");
-  // And the screen says Utah is not linked by land to the other regions, as information only
   await expect(page.getByRole("status")).toContainText(
     "Utah is not linked by land to your other regions",
   );
@@ -398,26 +414,8 @@ test("A region is added by searching the free list of regions by name", async ({
   );
 });
 
-// @US-27 @ui @edge
-test("A region is removed as a pending change", async ({ page }) => {
-  await page.setViewportSize(AT_LAPTOP);
-  // Given the loaded regions include Austria
-  await openTheRoadMap(page);
-  await changeRegions(page);
-  const austria = loaded(page)
-    .getByRole("listitem")
-    .filter({ hasText: "Austria" });
-  await expect(austria).toHaveCount(1);
-  // When Marco removes Austria
-  await austria.getByRole("button", { name: "Remove Austria" }).click();
-  // Then Austria is listed as "to be removed" and is still loaded until a rebuild ends well
-  await expect(austria).toContainText("to be removed");
-  await expect(loaded(page).getByRole("listitem")).toHaveCount(8);
-  const { served } = (await (
-    await page.request.get("/api/road-map")
-  ).json()) as Served;
-  expect(served.regions.map((region) => region.name)).toContain("Austria");
-});
+// "A region is removed as a pending change" retired by slice 12d (D568, step 21-07): replaced by "Removing a region marks
+// it and the change bar counts it" in road-map-workflow.spec.ts.
 
 // @US-27 @ui
 test("Size and time are shown before applying", async ({ page }) => {
@@ -427,6 +425,7 @@ test("Size and time are shown before applying", async ({ page }) => {
   await openTheRoadMap(page);
   await changeRegions(page);
   await addRegion(page, "Portugal", "Portugal");
+  await reviewChanges(page);
   // Then the screen shows "Total download 6.8 GB", about 58 minutes in all and about 41 without planning
   const summary = page.getByRole("region", { name: "Size and time" });
   await expect(summary).toContainText("Total download 6.8 GB");
@@ -1290,6 +1289,7 @@ test("Marco picks now or a start time", async ({ page }) => {
   await openTheRoadMap(page);
   await changeRegions(page);
   await addRegion(page, "Portugal", "Portugal");
+  await reviewChanges(page);
   // When he chooses "Rebuild now"
   const summary = page.getByRole("region", { name: "Size and time" });
   const now = summary.getByRole("radio", { name: "Rebuild now" });
@@ -1315,6 +1315,7 @@ test("Marco picks a start time", async ({ page }) => {
   await openTheRoadMap(page);
   await changeRegions(page);
   await addRegion(page, "Portugal", "Portugal");
+  await reviewChanges(page);
   // When he chooses tonight 02:00 (here 2 December 2030, 02:00 in Milan; the browser's clock says it is 21:00 the evening before)
   const summary = page.getByRole("region", { name: "Size and time" });
   await summary.getByRole("radio", { name: "Start at a time" }).check();
@@ -1347,6 +1348,7 @@ test("A planned rebuild can be cancelled until it starts", async ({
   await openTheRoadMap(page);
   await changeRegions(page);
   await addRegion(page, "Portugal", "Portugal");
+  await reviewChanges(page);
   await rebuildAt(page, start);
   await expect(planned(page)).toContainText(
     "Rebuild planned for tonight 02:00",
@@ -1442,6 +1444,7 @@ test("One rebuild a day, counted by the kept map, with the next time shown", asy
   await openTheRoadMap(page);
   await changeRegions(page);
   await addRegion(page, "Portugal", "Portugal");
+  await reviewChanges(page);
   // Then the screen refuses it and says the next rebuild can start from 01:00 on 28 November
   const summary = page.getByRole("region", { name: "Size and time" });
   await expect(summary.getByRole("alert")).toContainText(
