@@ -102,7 +102,7 @@ class CatalogueRegionBody(BaseModel):
     """One region of the free list (D306): its key is the list's own id; the size is what its map data weighs, null
     while the region service cannot say. Beside the changes (D561): `inside` the region of the changes holding it,
     `replaces` the regions of the changes inside it at any depth, `can_add` when it is neither in them nor inside one;
-    `in_map` (served already, or inside a served region) is still answered; the screen no longer reads it."""
+    `in_map` stays for the slice 12c screen."""
 
     key: str
     name: str
