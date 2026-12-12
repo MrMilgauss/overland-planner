@@ -471,6 +471,8 @@ class RoadMapService:
         progress = None
         if request is None and self._changes.running():
             request, progress = self._changes.running_request(), self._changes.progress()
+            if request is None:  # a rebuild runs whose request cannot be read: it runs all the same, naming nothing
+                return self._as_running(PlannedChange(self._now(), None, (), ()), None, progress)
         if request is None:
             return self._ended_change()
         planned = self._told_against_served(request)
@@ -479,12 +481,15 @@ class RoadMapService:
         return self._as_running(planned, request, progress)
 
     @staticmethod
-    def _as_running(planned: PlannedChange, request: ChangeRequest, progress: RebuildProgress | None) -> PlannedChange:
-        """The change as the helper is rebuilding it: its step, and when planning is back if the engine is stopped."""
+    def _as_running(
+        planned: PlannedChange, request: ChangeRequest | None, progress: RebuildProgress | None
+    ) -> PlannedChange:
+        """The change as the helper is rebuilding it: its step, and when planning is back if the engine is stopped
+        (not known, nor when it is ready, without the request's size)."""
         paused = progress is not None and progress.step in PAUSED_STEPS
-        took = estimate(sum(region.bytes for region in request.regions))
+        took = None if request is None else estimate(sum(region.bytes for region in request.regions))
         back = None
-        if progress is not None and paused:
+        if progress is not None and paused and took is not None:
             back = (progress.build_started_at or progress.step_at) + timedelta(minutes=took.pause_minutes)
         began = {} if progress is None else progress.began
         started = began.get(STEPS[0])
@@ -496,7 +501,7 @@ class RoadMapService:
             planning_paused=paused,
             planning_back_at=back,
             started_at=started,
-            ready_about=None if started is None else started + timedelta(minutes=took.total_minutes),
+            ready_about=None if started is None or took is None else started + timedelta(minutes=took.total_minutes),
             steps=_steps_ended(progress),
             download=_download_shown(progress),
         )

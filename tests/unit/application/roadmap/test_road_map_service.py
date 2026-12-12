@@ -1042,3 +1042,17 @@ def test_an_ended_change_closed_shows_again_when_a_new_result_ends() -> None:
     changes.ended = replace(FAILED_DISK, finished_at=ENDED + timedelta(hours=1))
     shown = service.planned_change()
     assert shown is not None and shown.state == "failed"
+
+
+@pytest.mark.parametrize("step", [None, "downloading", "building"])
+def test_a_rebuild_whose_request_cannot_be_read_is_still_running_never_the_change_that_ended_before(
+    step: str | None,
+) -> None:
+    changes = FakeChanges()
+    changes.taken = True  # running.txt is there, but its request cannot be read
+    changes.ended = FAILED_DISK  # the change before, ended
+    changes.note = None if step is None else RebuildProgress(step, BUILD_START, None, {}, None)
+    service, _, _ = queued_planner(changes=changes)
+    change = service.planned_change()
+    assert change is not None and (change.state, change.step, change.result) == ("running", step, None)
+    assert (change.added, change.removed, change.ready_about, change.planning_back_at) == ((), (), None, None)
