@@ -20,8 +20,10 @@
 #
 # Business language: the helper's notes, the files and the codes live in the step bodies. Figures are the fixture's
 # (slice 12c): the eight regions are 6.4 GB, Portugal 0.4 GB, France 3.5 GB, the four French regions 1.6 GB together;
-# so France in place of the four makes 8.3 GB: allowed under the default limit of 10 GB (D571), refused where a scenario
-# sets the limit to 8 GB (D566; CI job 7's packaged planner keeps 8 GB for the Review refusal). "Today" is 28 November 2026 at
+# so France in place of the four makes 8.3 GB. The planner has no maximum download size (D574, superseding D566 and
+# D571): only the Pi's disk check before a rebuild refuses a change, ending Not applied with the free and needed GB and
+# the old map served (covered by 12c and by "A failed rebuild says the change was not applied, why, and keeps it" below).
+# "Today" is 28 November 2026 at
 # 21:00 UTC and the served map was built on 27 November 2026, unless a scenario says so. The sketch's own figures
 # ("6.7 GB -> 9.9 GB", "2.1 of 5.1 GB") are used where the test writes the figure itself.
 
