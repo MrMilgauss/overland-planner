@@ -148,6 +148,11 @@ async function openTheRoadMap(page: Page): Promise<void> {
 const loaded = (page: Page): Locator =>
   page.getByRole("list", { name: "Loaded regions" });
 
+// Your map is read-only since slice 12d: the editing of the regions opens from "Change regions" (step 21-06).
+async function changeRegions(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Change regions" }).click();
+}
+
 // Marco is in Milan: the times of the screen are read in the browser's own zone.
 test.use({ timezoneId: "Europe/Rome" });
 
@@ -311,30 +316,6 @@ const noSidewaysScrollAndBigTargets = async (page: Page): Promise<void> => {
   }
 };
 
-// @US-27 @ui
-test("The Road map screen shows what is loaded", async ({ page }) => {
-  await page.setViewportSize(AT_LAPTOP);
-  // Given the road map was rebuilt from the app and the served map has the eight regions, with map data of 27 November 2026
-  const { served } = (await (
-    await page.request.get("/api/road-map")
-  ).json()) as Served;
-  expect(served.regions).toHaveLength(8);
-  // When Marco opens "Road map" from the header beside the projects
-  await page.goto("/");
-  const links = await header(page).getByRole("link").allTextContents();
-  expect(links.slice(0, 2)).toEqual(["Projects", "Road map"]);
-  await openTheRoadMap(page);
-  // Then he sees the eight regions by name and "Map data: 27 November 2026"
-  await expect(loaded(page).getByRole("listitem")).toHaveCount(8);
-  for (const region of served.regions)
-    await expect(loaded(page)).toContainText(region.name);
-  await expect(page.getByText("Map data: 27 November 2026")).toBeVisible();
-  // And no file, script or setting needs to be edited to change them
-  await expect(
-    loaded(page).getByRole("button", { name: "Remove Austria" }),
-  ).toBeVisible();
-});
-
 // @US-27 @ui @edge
 test("Before the first rebuild from the app the screen says the regions are unknown", async ({
   page,
@@ -373,6 +354,7 @@ test("A region is added by searching the free list of regions by name", async ({
   // Given the road map has the eight regions and Marco is on the "Road map" screen
   await openTheRoadMap(page);
   await expect(loaded(page).getByRole("listitem")).toHaveCount(8);
+  await changeRegions(page);
   const form = page.getByRole("form", { name: "Search for a region" });
   await expect(form).toContainText("Geofabrik");
   const searches: string[] = [];
@@ -421,6 +403,7 @@ test("A region is removed as a pending change", async ({ page }) => {
   await page.setViewportSize(AT_LAPTOP);
   // Given the loaded regions include Austria
   await openTheRoadMap(page);
+  await changeRegions(page);
   const austria = loaded(page)
     .getByRole("listitem")
     .filter({ hasText: "Austria" });
@@ -442,6 +425,7 @@ test("Size and time are shown before applying", async ({ page }) => {
   await answerRoadMapWith(page, null, 60);
   // Given Marco has added Portugal
   await openTheRoadMap(page);
+  await changeRegions(page);
   await addRegion(page, "Portugal", "Portugal");
   // Then the screen shows "Total download 6.8 GB", about 58 minutes in all and about 41 without planning
   const summary = page.getByRole("region", { name: "Size and time" });
@@ -1304,6 +1288,7 @@ test("Marco picks now or a start time", async ({ page }) => {
   const sent = await planOnPaper(page, 60);
   // Given a pending change adds Portugal
   await openTheRoadMap(page);
+  await changeRegions(page);
   await addRegion(page, "Portugal", "Portugal");
   // When he chooses "Rebuild now"
   const summary = page.getByRole("region", { name: "Size and time" });
@@ -1328,6 +1313,7 @@ test("Marco picks a start time", async ({ page }) => {
   await page.clock.setFixedTime(Date.parse("2030-12-01T20:00:00Z"));
   // Given a pending change adds Portugal
   await openTheRoadMap(page);
+  await changeRegions(page);
   await addRegion(page, "Portugal", "Portugal");
   // When he chooses tonight 02:00 (here 2 December 2030, 02:00 in Milan; the browser's clock says it is 21:00 the evening before)
   const summary = page.getByRole("region", { name: "Size and time" });
@@ -1359,6 +1345,7 @@ test("A planned rebuild can be cancelled until it starts", async ({
     Date.parse(`${start}:00+01:00`) - 5 * 3_600_000,
   );
   await openTheRoadMap(page);
+  await changeRegions(page);
   await addRegion(page, "Portugal", "Portugal");
   await rebuildAt(page, start);
   await expect(planned(page)).toContainText(
@@ -1400,8 +1387,8 @@ test("Refresh map data is the same workflow", async ({ page }) => {
   await dayHasNoMap(page);
   // Given the road map has the eight regions and Marco is on the "Road map" screen
   await openTheRoadMap(page);
-  const total = (await page.getByText(/^Total: /).innerText()).replace(
-    "Total: ",
+  const total = (await page.getByText(/^8 regions · /).innerText()).replace(
+    "8 regions · ",
     "",
   );
   // When he presses "Refresh map data" with the same regions
@@ -1453,6 +1440,7 @@ test("One rebuild a day, counted by the kept map, with the next time shown", asy
   await answerRoadMapWith(page, "2026-11-28T00:00:00Z", 60);
   // When he tries to start another the same UTC day
   await openTheRoadMap(page);
+  await changeRegions(page);
   await addRegion(page, "Portugal", "Portugal");
   // Then the screen refuses it and says the next rebuild can start from 01:00 on 28 November
   const summary = page.getByRole("region", { name: "Size and time" });

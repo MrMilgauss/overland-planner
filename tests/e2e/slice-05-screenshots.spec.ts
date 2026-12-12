@@ -171,6 +171,7 @@ test("Screenshots of planning again with the roads the planner knows", async ({
     // The Road map screen's box, with a Forget? asked in place and answered "Keep them"
     await openPage(page, "/?e2e=1#/road-map");
     const box = page.getByRole("region", { name: BOX });
+    await box.locator("summary").click(); // a closed panel since slice 12d (step 21-06)
     const row = box.getByRole("listitem").filter({ hasText: trip.name });
     await expect(row).toContainText(/\d+ roads?/, { timeout: 60_000 });
     await shootBoth(page, testInfo, "road-map-box", width, false);

@@ -169,3 +169,37 @@ export function resultOf(change: {
       "The rebuild didn't finish. The previous road map is back; nothing is lost.",
   };
 }
+
+/** The phases of the Road map screen (slice 12d, D559): Your map, Choose changes, Review, Applying, then Done or Not
+ * applied. */
+export type RoadMapPhase = 'map' | 'choose' | 'review' | 'applying' | 'done' | 'failed';
+
+/** The phase is the planner's while a change is planned, running or ended (done, failed); otherwise it is Marco's: the
+ * changes he is choosing, or reviewing, or his map. */
+export function phaseOf(
+  roadMap: { change?: { state: string } | null },
+  local: { choosing: boolean; reviewing: boolean },
+): RoadMapPhase {
+  const state = roadMap.change?.state;
+  if (state === 'planned' || state === 'running') return 'applying';
+  if (state === 'done' || state === 'failed') return state;
+  if (local.reviewing) return 'review';
+  return local.choosing ? 'choose' : 'map';
+}
+
+const PHASE_STEPS: { phase: RoadMapPhase; label: string }[] = [
+  { phase: 'map', label: 'Your map' },
+  { phase: 'choose', label: 'Choose changes' },
+  { phase: 'review', label: 'Review' },
+  { phase: 'applying', label: 'Applying' },
+  { phase: 'done', label: 'Done' },
+];
+
+/** The step bar's five items with the current one; "Not applied" in place of "Done" after a failure. */
+export function phaseSteps(phase: RoadMapPhase): { label: string; current: boolean }[] {
+  return PHASE_STEPS.map((step) =>
+    step.phase === 'done' && phase === 'failed'
+      ? { label: 'Not applied', current: true }
+      : { label: step.label, current: step.phase === phase },
+  );
+}

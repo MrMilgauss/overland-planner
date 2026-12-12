@@ -229,6 +229,8 @@ async function openRoadMap(page: Page, testInfo: TestInfo): Promise<Locator> {
   await page.goto("/#/road-map");
   const box = page.getByRole("region", { name: BOX });
   await expect(box).toBeVisible();
+  // the box is a panel closed on opening since slice 12d (D559, step 21-06): Marco opens it
+  await box.locator("summary").click();
   return box;
 }
 

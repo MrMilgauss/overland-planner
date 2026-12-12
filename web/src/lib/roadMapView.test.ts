@@ -8,6 +8,7 @@ import {
   keepsPolling,
   pausedLine,
   pendingKeys,
+  phaseOf,
   plannedText,
   remainingText,
   resultOf,
@@ -199,5 +200,22 @@ describe('road map view words', () => {
     ['running', { state: 'running' }, null],
   ])('reads the result of a change that is %s as the planner words it', (_name, change, result) => {
     expect(resultOf(change)).toEqual(result);
+  });
+});
+
+describe('the phase of the Road map screen (slice 12d, D559)', () => {
+  const idle = { choosing: false, reviewing: false };
+  it.each([
+    ['none', idle, 'map'],
+    ['cancelled', idle, 'map'],
+    [undefined, idle, 'map'],
+    ['none', { choosing: true, reviewing: false }, 'choose'],
+    ['none', { choosing: true, reviewing: true }, 'review'],
+    ['planned', { choosing: true, reviewing: true }, 'applying'],
+    ['running', idle, 'applying'],
+    ['done', { choosing: true, reviewing: false }, 'done'],
+    ['failed', idle, 'failed'],
+  ] as const)('a change %s with %o is on %s', (state, local, phase) => {
+    expect(phaseOf({ change: state === undefined ? undefined : { state } }, local)).toBe(phase);
   });
 });

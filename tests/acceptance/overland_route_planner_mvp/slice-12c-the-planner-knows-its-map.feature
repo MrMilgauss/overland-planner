@@ -37,12 +37,8 @@ Feature: The planner knows its map
 
   # ===================== US-27 See which regions have roads and choose which to add or remove =====================
 
-  @US-27 @ui
-  Scenario: The Road map screen shows what is loaded
-    Given the road map was rebuilt from the app and the served map has the eight regions, with map data of 27 November 2026
-    When Marco opens "Road map" from the header beside the projects
-    Then he sees the eight regions by name and "Map data: 27 November 2026"
-    And no file, script or setting needs to be edited to change them
+  # "The Road map screen shows what is loaded" retired by slice 12d (D568, step 21-06): replaced by "Your map shows what
+  # is loaded, how old it is and the last change" (slice-12d-road-map-workflow.feature), no Remove on the loaded list.
 
   @US-27 @ui @edge
   Scenario: Before the first rebuild from the app the screen says the regions are unknown

@@ -1,6 +1,7 @@
-// The Road map screen (slice 12c, US-27): the served regions with sizes, the total and the map date, or "Map coverage
-// unknown"; a region found by name is added, and a loaded one removed, as a pending change that never alters the
-// served list; the preview of the pending choice says when a region is not linked by land. The fetch stub stands in for
+// The Road map screen (slice 12c, US-27; slice 12d phases, D559): Your map says what is loaded, how old it is and the
+// last change, read-only, or "Map coverage unknown"; "Change regions" opens the editing, where a region found by name is
+// added, and a loaded one removed, as a pending change that never alters the served list; the preview of the pending
+// choice says when a region is not linked by land. The fetch stub stands in for
 // the planner (GET /api/road-map, GET /api/road-map/catalogue, POST /api/road-map/change/preview).
 // bypass: no Hypothesis in the web stack (EXEMPT FROM PARADIGM, step 03-10); one test per behaviour.
 import '@testing-library/jest-dom/vitest';
@@ -50,6 +51,7 @@ interface World {
   readFails?: boolean;
   previewFails?: boolean;
   knownRoads?: unknown;
+  lastChange?: unknown;
 }
 const RUNNING_AT = (step: string | null, stepsDone: number, back: string | null) => ({
   state: 'running',
@@ -91,6 +93,7 @@ function plan(
           JSON.stringify({
             served,
             change: world.change,
+            last_change: world.lastChange ?? null,
             limits: world.limits ?? LIMITS,
             server_utc_offset_minutes: 60,
             planning_paused: world.back !== undefined && world.back !== null,
@@ -121,33 +124,61 @@ function plan(
 afterEach(() => vi.unstubAllGlobals());
 
 const loaded = () => screen.findByRole('list', { name: 'Loaded regions' });
+// Your map is read-only: the editing of the regions opens from "Change regions" (slice 12d).
+const changeRegions = async () =>
+  fireEvent.click(await screen.findByRole('button', { name: 'Change regions' }));
 
 describe('Road map page', () => {
-  it('holds the box of the roads the planner remembers under the regions (D356)', async () => {
+  it('keeps the roads the planner remembers in a closed panel below the regions, with their number (D559)', async () => {
     plan(SERVED, undefined, {
       knownRoads: {
-        roads: 12,
-        trips: [{ project_id: 'p2', name: 'Valle di Susa weekend', roads: 12 }],
+        roads: 1234,
+        trips: [{ project_id: 'p2', name: 'Valle di Susa weekend', roads: 1234 }],
       },
     });
     render(RoadMapPage);
 
     const list = await loaded();
     const box = await screen.findByRole('region', { name: 'Roads the planner remembers' });
-    expect(await within(box).findByText('12 roads')).toBeVisible();
-    expect(list.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const panel = box.querySelector('details')!;
+    expect(await within(panel).findByText('Roads the planner remembers · 1,234')).toBeVisible();
+    expect(panel.open).toBe(false);
+    expect(within(box).getByText('1,234 roads')).not.toBeVisible();
+    expect(list.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('shows the served regions with parent and size, the total and the map date', async () => {
-    plan(SERVED);
+  it('shows Your map: the count and size, the map date with its age, the last change and the regions read-only', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-12T10:00:00Z'));
+    plan(SERVED, undefined, {
+      lastChange: {
+        kind: 'regions',
+        added: [{ key: 'austria', name: 'Austria' }],
+        removed: [],
+        started_at: '2026-11-27T00:00:00Z',
+        finished_at: '2026-11-27T01:28:00Z',
+      },
+    });
     render(RoadMapPage);
 
     const list = await loaded();
-
+    vi.useRealTimers();
+    expect(
+      within(screen.getByRole('navigation', { name: 'Road map steps' })).getByRole('listitem', {
+        current: 'step',
+      }),
+    ).toHaveTextContent('Your map');
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
     expect(within(list).getByText('Italy, Europe, 2.2 GB')).toBeVisible();
-    expect(screen.getByText('Total: 2.9 GB')).toBeVisible();
-    expect(screen.getByText('Map data: 27 November 2026')).toBeVisible();
+    expect(screen.getByText('2 regions · 2.9 GB')).toBeVisible();
+    expect(screen.getByText('Map data: 27 November 2026').closest('p')).toHaveTextContent(
+      /^Map data: 27 November 2026 · 15 days old$/,
+    );
+    expect(screen.getByText(/^Last change: regions changed on 27 Nov, took 88 min$/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: /^Remove / })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Region name')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Change regions' })).toHaveClass('primary');
+    expect(screen.getByRole('button', { name: 'Refresh map data' })).toBeVisible();
   });
 
   it('says the regions are unknown, keeps the date, lists nothing and offers the refresh', async () => {
@@ -164,6 +195,7 @@ describe('Road map page', () => {
   it('removes a loaded region as a pending change that keeps it listed, and undoes it', async () => {
     const calls = plan(SERVED);
     render(RoadMapPage);
+    await changeRegions();
     const list = await loaded();
 
     await fireEvent.click(within(list).getByRole('button', { name: 'Remove Austria' }));
@@ -184,6 +216,7 @@ describe('Road map page', () => {
   it('adds a found region as a pending one, leaves the loaded list alone and says it is not linked by land', async () => {
     const calls = plan(SERVED, { status: 200, body: { ...SUMMARY, not_linked_note: NOTE } });
     render(RoadMapPage);
+    await changeRegions();
     const list = await loaded();
     await fireEvent.input(screen.getByLabelText('Region name'), { target: { value: 'Utah' } });
     await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
@@ -209,6 +242,7 @@ describe('Road map page', () => {
       body: { message: "Utah is already in the road map as part of 'United States'" },
     });
     render(RoadMapPage);
+    await changeRegions();
     await fireEvent.click(within(await loaded()).getByRole('button', { name: 'Remove Austria' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Utah is already in the road map');
@@ -227,6 +261,7 @@ describe('Road map page', () => {
   it('shows the size and time of the pending choice', async () => {
     plan(SERVED, { status: 200, body: { ...SUMMARY, not_linked_note: null } });
     render(RoadMapPage);
+    await changeRegions();
     await fireEvent.input(await screen.findByLabelText('Region name'), {
       target: { value: 'Utah' },
     });
@@ -287,7 +322,7 @@ describe('Road map page', () => {
       expect(screen.queryByRole('region', { name: 'Planned rebuild' })).not.toBeInTheDocument(),
     );
     expect(calls.some((c) => c.method === 'DELETE')).toBe(true);
-    expect(screen.getByText('Total: 2.9 GB')).toBeVisible();
+    expect(screen.getByText('2 regions · 2.9 GB')).toBeVisible();
   });
 
   it('says in the planner’s words that a started change cannot be cancelled, and keeps it', async () => {
@@ -307,6 +342,7 @@ describe('Road map page', () => {
   it('sends the chosen regions and the start time as UTC, then shows the plan', async () => {
     const calls = plan(SERVED);
     render(RoadMapPage);
+    await changeRegions();
     await fireEvent.click(within(await loaded()).getByRole('button', { name: 'Remove Austria' }));
     await fireEvent.click(await screen.findByRole('radio', { name: 'Start at a time' }));
     await fireEvent.input(screen.getByLabelText('Start time'), {
@@ -330,6 +366,7 @@ describe('Road map page', () => {
   it('does not offer the rebuild when the pending choice would leave no region', async () => {
     plan(SERVED);
     render(RoadMapPage);
+    await changeRegions();
     await fireEvent.click(within(await loaded()).getByRole('button', { name: 'Remove Austria' }));
     expect(await screen.findByRole('button', { name: 'Rebuild road map' })).toBeEnabled();
 
@@ -342,6 +379,7 @@ describe('Road map page', () => {
     const world: World = {};
     plan(SERVED, undefined, world);
     render(RoadMapPage);
+    await changeRegions();
     await fireEvent.click(within(await loaded()).getByRole('button', { name: 'Remove Austria' }));
     expect(await screen.findByRole('button', { name: 'Rebuild road map' })).toBeEnabled();
 
@@ -435,7 +473,11 @@ describe('Road map page', () => {
       await vi.advanceTimersByTimeAsync(1);
       expect(readsOf(calls)).toBe(2);
       await vi.advanceTimersByTimeAsync(0);
-      expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent('Building');
+      expect(
+        within(screen.getByRole('region', { name: 'Rebuild progress' })).getByRole('listitem', {
+          current: 'step',
+        }),
+      ).toHaveTextContent('Building');
       await vi.advanceTimersByTimeAsync(10_000);
       expect(readsOf(calls)).toBe(3);
     });

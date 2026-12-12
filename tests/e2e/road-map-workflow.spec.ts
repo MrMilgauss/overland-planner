@@ -28,7 +28,13 @@
 //   the download's `progressbar` with its text, "Region changes are locked until this finishes.", "Cancel";
 // - Done: "Road map updated", "See road map"; Not applied: "Changes not applied", "Your current map is untouched",
 //   "Try again", "Edit changes", "Discard changes".
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type TestInfo,
+} from "@playwright/test";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { serveTheBaseMap } from "./blankTile";
@@ -50,9 +56,9 @@ const WRITTEN = [
   "result-seen.txt",
   "stop.txt",
 ];
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, testInfo) => {
   writeFileSync(join(CHANGES_DIR, "helper-seen"), "");
-  await serveTheBaseMap(page);
+  await serveTheBaseMap(page, testInfo);
 });
 test.afterEach(({}, testInfo) => {
   if (testInfo.project.name !== "chromium") return;
@@ -98,42 +104,164 @@ function helperIsRunning(note: Record<string, string | number>): void {
   );
 }
 
+const BOX = "Roads the planner remembers";
+type RoadMapAnswer = Record<string, unknown>;
+
+// W4 without a race (as road-map.spec.ts): the planner's real answer is read once now, changed, and every later GET of
+// the road map is fulfilled with that copy; the handler never fetches.
+async function answerWith<T>(
+  page: Page,
+  change: (real: T) => T,
+): Promise<void> {
+  const real = (await (await page.request.get("/api/road-map")).json()) as T;
+  const rewritten = change(real);
+  await page.route(/\/api\/road-map$/, (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ json: rewritten })
+      : route.continue(),
+  );
+}
+
+// One trip planned by the planner through its own API (as known-roads.spec.ts): Torino as Start and End, and Milano;
+// its name, once the planner remembers its roads.
+async function planOneTrip(page: Page, testInfo: TestInfo): Promise<string> {
+  const name = `Remembered roads (${testInfo.project.name} ${Date.now()})`;
+  const { id } = (await (
+    await page.request.post("/api/projects", { data: { name } })
+  ).json()) as { id: string };
+  const ids: string[] = [];
+  for (const [place, lat, lon] of [
+    ["Torino", 45.0703, 7.6869],
+    ["Milano", 45.4642, 9.19],
+  ] as const) {
+    const item = (await (
+      await page.request.post(`/api/projects/${id}/pois`, {
+        data: { name: place, lat, lon },
+      })
+    ).json()) as { id: string };
+    ids.push(item.id);
+  }
+  await page.request.put(`/api/projects/${id}/anchors`, {
+    data: { start_item_id: ids[0], end_item_id: ids[0] },
+  });
+  const accepted = await page.request.post(`/api/projects/${id}/plan-runs`);
+  expect(accepted.status()).toBe(202);
+  const { job_id: jobId } = (await accepted.json()) as { job_id: string };
+  await expect
+    .poll(
+      async () =>
+        (
+          (await (
+            await page.request.get(`/api/plan-jobs/${jobId}`)
+          ).json()) as {
+            state: string;
+          }
+        ).state,
+      { timeout: 120_000, message: "the planner's job ends" },
+    )
+    .toBe("done");
+  return name;
+}
+
 // Referenced by the bodies DELIVER writes; kept so the widths and figures are decided once.
 void AT_LAPTOP;
 void AT_PHONE;
 void GB;
 void changeBar;
 void rowOf;
-void expectPhase;
-void openTheRoadMap;
 void helperIsRunning;
 
 // ============================================================================================ Your map
 // @US-27 @ui @D559 @D563
-test.fixme("Your map shows what is loaded, how old it is and the last change", async ({
+test("Your map shows what is loaded, how old it is and the last change", async ({
   page,
 }) => {
   await page.setViewportSize(AT_LAPTOP);
   // Given the served map holds the eight regions, 6.4 GB, with map data of 27 November 2026
   // And the last change was a refresh of the map data that ended on 27 November 2026 after 88 minutes  (W4: last_change)
+  await answerWith<RoadMapAnswer>(page, (real) => ({
+    ...real,
+    last_change: {
+      kind: "refresh",
+      added: [],
+      removed: [],
+      started_at: "2026-11-27T00:00:00Z",
+      finished_at: "2026-11-27T01:28:00Z",
+    },
+  }));
   // And today is 12 December 2026  (page.clock.setFixedTime)
+  await page.clock.setFixedTime(new Date("2026-12-12T10:00:00Z"));
   // When Marco opens "Road map"
+  await openTheRoadMap(page);
   // Then the step bar marks "Your map"
+  await expectPhase(page, "Your map");
+  await expect(stepBar(page).getByRole("listitem")).toHaveText([
+    "Your map",
+    "Choose changes",
+    "Review",
+    "Applying",
+    "Done",
+  ]);
   // And he reads "8 regions · 6.4 GB" and "Map data: 27 November 2026 · 15 days old"
+  await expect(page.getByText("8 regions · 6.4 GB")).toBeVisible();
+  await expect(
+    page.getByText("Map data: 27 November 2026 · 15 days old"),
+  ).toBeVisible();
   // And he reads "Last change: refreshed on 27 Nov, took 88 min"
+  await expect(
+    page.getByText("Last change: refreshed on 27 Nov, took 88 min"),
+  ).toBeVisible();
   // And the eight regions are listed with no Remove button
+  const loaded = page.getByRole("list", { name: "Loaded regions" });
+  await expect(loaded.getByRole("listitem")).toHaveCount(8);
+  await expect(page.getByRole("button", { name: /^Remove / })).toHaveCount(0);
   // And the main action is "Change regions", with "Refresh map data" beside it
+  await expect(
+    page.getByRole("button", { name: "Change regions" }),
+  ).toHaveClass(/primary/);
+  await expect(
+    page.getByRole("button", { name: "Refresh map data" }),
+  ).toBeVisible();
 });
 
 // @US-27 @ui @edge @D559
-test.fixme("The roads the planner remembers are in their own closed panel below the regions", async ({
+test("The roads the planner remembers are in their own closed panel below the regions", async ({
   page,
-}) => {
+}, testInfo) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize(AT_LAPTOP);
   // Given the planner remembers roads from earlier plans  (as known-roads.spec.ts: one planned trip)
+  const trip = await planOneTrip(page, testInfo);
+  const known = (await (await page.request.get("/api/known-roads")).json()) as {
+    roads: number;
+    trips: { name: string; roads: number }[];
+  };
+  const ours = known.trips.find((row) => row.name === trip)!;
+  expect(ours.roads).toBeGreaterThan(0);
   // When Marco opens "Road map"
+  await openTheRoadMap(page);
   // Then a closed panel "Roads the planner remembers" with their number sits below the regions
+  const panel = page.locator("details").filter({ hasText: BOX });
+  const title = panel.locator("summary");
+  await expect(title).toHaveText(
+    `${BOX} · ${known.roads.toLocaleString("en-GB")}`,
+  );
+  await expect(panel).not.toHaveAttribute("open");
+  const box = page.getByRole("region", { name: BOX });
+  const row = box.getByRole("listitem").filter({ hasText: trip });
+  await expect(row).toBeHidden();
+  const regions = await page
+    .getByRole("list", { name: "Loaded regions" })
+    .boundingBox();
+  expect((await title.boundingBox())!.y).toBeGreaterThan(
+    regions!.y + regions!.height,
+  );
   // And opening it shows the roads and "Forget" as before
-  void page;
+  await title.click();
+  await expect(row).toContainText(`${ours.roads.toLocaleString("en-GB")} road`);
+  await expect(
+    row.getByRole("button", { name: `Forget the roads of ${trip}` }),
+  ).toBeVisible();
 });
 
 // ============================================================================================ Choose changes
