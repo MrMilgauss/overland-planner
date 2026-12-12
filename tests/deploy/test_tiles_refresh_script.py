@@ -385,6 +385,17 @@ def test_a_destination_that_appears_before_the_promotion_is_never_written_into(s
     assert last_log(serving)["reason"] == "refresh failed (promote)"
 
 
+def test_a_promote_that_fails_half_way_leaves_no_partial_tileset_behind(serving: FakePi) -> None:
+    """The promote made tilesets/.NEW.partial, then failed (a move cut off): nothing would ever delete it."""
+    serving.rule("docker", f"promote {REFRESH_DATE}", mkdir=f"tilesets/.{REFRESH_DATE}.partial", exit=1, times=1)
+
+    result = serving.tiles_refresh()
+
+    assert result.returncode == 1 and last_log(serving)["reason"] == "refresh failed (promote)"
+    assert tilesets(serving) == [OLDER, KEPT, SERVED], "the half-promoted tileset is left"
+    assert timeline(serving)[-1] == "up valhalla"
+
+
 def test_a_routing_env_that_cannot_be_backed_up_changes_no_pointer(serving: FakePi) -> None:
     before = pointers(serving)
 

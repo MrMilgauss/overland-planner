@@ -55,6 +55,7 @@ OLD_MODIFIED=
 # again (the engine may be stopped) and puts the pointers back when they were backed up.
 GUARD=off
 POINTERS_BACKED_UP=no
+PROMOTING=no # the promote began: a failure from here deletes tilesets/.NEW.partial
 FAIL_WHY="refresh failed (interrupted)"
 FAIL_CODE=    # the code progress reports for the failure; empty at exit with the guard on: interrupted
 FAIL_FACTS=()
@@ -105,6 +106,11 @@ on_exit() {
       # shellcheck disable=SC2016 # the script is expanded by the container's sh
       volume_sh rw 'rm -rf /vol/build "/vol/tilesets/.$1.partial"' drop-partial "$NEW" >&2 ||
         say "tiles-refresh: the partial build could not be deleted (the next refresh deletes it)"
+    elif [ "$PROMOTING" = yes ]; then
+      # a promote cut off half way: nothing else ever deletes tilesets/.NEW.partial (the build stays for inspection)
+      # shellcheck disable=SC2016 # the script is expanded by the container's sh
+      volume_sh rw 'rm -rf "/vol/tilesets/.$1.partial"' drop-promote "$NEW" >&2 ||
+        say "tiles-refresh: tilesets/.$NEW.partial could not be deleted"
     fi
     if [ "$POINTERS_BACKED_UP" = yes ]; then
       restore_routing || say "tiles-refresh: routing.env could not be restored; check routing.env and routing.env.prev"
@@ -410,6 +416,7 @@ planner_compose --profile valhalla-build run --rm -T -v "$PWD/valhalla/valhalla.
 # accepted before that word was written is always honoured.
 progress switching
 cancel_if_asked
+PROMOTING=yes
 # shellcheck disable=SC2016 # the script is expanded by the container's sh
 volume_sh rw 'set -e; name=$1; shift; part="/vol/tilesets/.$name.partial"
     [ ! -e "/vol/tilesets/$name" ] || exit 1
