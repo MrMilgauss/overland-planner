@@ -359,6 +359,7 @@ def given_the_served_map_has_no_regions(world: PlannerWorld, date: str) -> None:
 def given_the_pi_holds_two_maps(world: PlannerWorld) -> None:
     rm = state(world)
     four = [*EIGHT[:4]]
+    rm.served = list(EIGHT)  # the map of 27 November is the one served: a change is asked against its regions
     clear_volume(rm)
     build_volume(
         rm.root,

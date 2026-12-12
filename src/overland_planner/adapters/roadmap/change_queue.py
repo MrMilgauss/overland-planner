@@ -1,4 +1,5 @@
-"""RoadMapChanges on the changes folder (D303, D310, D315): the planner's two files, `request.txt` and `cancelled.txt`.
+"""RoadMapChanges on the changes folder (D303, D310, D315): the planner's files, `request.txt`, `cancelled.txt` and
+`last-done.txt` (D563: the last result that ended well, copied there before a new request moves it aside).
 
 A request is written to a temporary file in the same folder, flushed to disk and renamed over `request.txt`, so the
 helper never sees half of it. Cancelling is a rename of `request.txt` to `cancelled.txt` (never a delete): the helper's
@@ -35,12 +36,13 @@ PROGRESS = "progress.txt"
 HELPER_SEEN = "helper-seen"
 RESULT = "result.txt"
 PREVIOUS_RESULT = "previous-result.txt"
+LAST_DONE = "last-done.txt"
 UNAVAILABLE = ProbeResult(outcome="degraded-healthy", reason="road_map_changes_unavailable")
 _MAX_BYTES = 1_000_000
 _MAX_NOTE_BYTES = 4096  # the helper's notes are a few short lines
 _PROGRESS_KEYS = frozenset({"step", "step_at", "serving", "new", "build_started_at"})
 _REQUEST_KEYS = frozenset({"schema", "requested_at", "start_at", "added", "removed"})  # and `region`, which repeats
-_RESULT_KEYS = frozenset({"finished_at", "state", "code", "free_gb", "need_gb", "have_gb", "tileset"})
+_RESULT_KEYS = frozenset({"started_at", "finished_at", "state", "code", "free_gb", "need_gb", "have_gb", "tileset"})
 _CODE = re.compile(r"[a-z_]{1,32}")
 _TILESET = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
 _NUMBER = re.compile(r"\d{1,6}")
@@ -82,7 +84,9 @@ class ChangeQueueDir:
         return (self._directory / RUNNING).exists()
 
     def _start_afresh(self) -> None:
-        """A new request: the last result is kept as the previous one, a cancel is forgotten."""
+        """A new request: the last result is kept as the previous one (and as the last done when it ended well), a
+        cancel is forgotten."""
+        self._keep_if_done()
         with contextlib.suppress(FileNotFoundError):
             os.replace(self._directory / RESULT, self._directory / PREVIOUS_RESULT)
         with contextlib.suppress(FileNotFoundError):
@@ -116,13 +120,35 @@ class ChangeQueueDir:
             return None
 
     def result(self) -> RebuildResult | None:
+        return self._result_in(RESULT)
+
+    def _result_in(self, name: str) -> RebuildResult | None:
+        raw = _read_note(self._directory / name)
+        return None if raw is None else _parsed(raw)
+
+    def last_done(self) -> RebuildResult | None:
+        for name in (RESULT, LAST_DONE):
+            found = self._result_in(name)
+            if found is not None and found.state == "done":
+                return found
+        return None
+
+    def _keep_if_done(self) -> None:
+        """Copy a result that ended well to `last-done.txt`: written to a temporary file, flushed, renamed over."""
         raw = _read_note(self._directory / RESULT)
-        if raw is None:
-            return None
+        if raw is None or (found := _parsed(raw)) is None or found.state != "done":
+            return
+        handle, temporary = tempfile.mkstemp(dir=self._directory, prefix=".last-done-", suffix=".tmp")
         try:
-            return _result_of(raw)
-        except (ValueError, OverflowError, OSError):
-            return None
+            with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as written:
+                written.write(raw)
+                written.flush()
+                os.fsync(written.fileno())
+            os.replace(temporary, self._directory / LAST_DONE)
+        except OSError:
+            with contextlib.suppress(OSError):
+                os.unlink(temporary)
+            raise
 
     def helper_seen_at(self) -> datetime | None:
         try:
@@ -178,6 +204,13 @@ def _read_note(path: Path) -> str | None:
         return None
 
 
+def _parsed(raw: str) -> RebuildResult | None:
+    try:
+        return _result_of(raw)
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
 def _result_of(text: str) -> RebuildResult | None:
     """The result as the request lines the helper copied plus its own known keys, each once; anything else: None."""
     lines = [line for line in text.splitlines() if line]
@@ -190,10 +223,12 @@ def _result_of(text: str) -> RebuildResult | None:
         return None
     values = {key: value for key, value in (line.split("=", 1) for line in lines) if key != "region"}
     state, code, tileset = values.get("state"), values.get("code"), values.get("tileset")
+    started = values.get("started_at")
     numbers = {key: values.get(key) for key in ("free_gb", "need_gb", "have_gb")}
     if (
         state not in ("done", "failed")
         or not _EPOCH.fullmatch(values.get("finished_at", ""))
+        or (started is not None and not _EPOCH.fullmatch(started))
         or (code is not None and not _CODE.fullmatch(code))
         or (tileset is not None and not _TILESET.fullmatch(tileset))
         or any(number is not None and not _NUMBER.fullmatch(number) for number in numbers.values())
@@ -215,6 +250,7 @@ def _result_of(text: str) -> RebuildResult | None:
         request=request,
         added=_names_of(values.get("added")),
         removed=_names_of(values.get("removed")),
+        started_at=None if started is None else _instant(started),
     )
 
 

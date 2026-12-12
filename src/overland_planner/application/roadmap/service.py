@@ -118,6 +118,26 @@ class ChangeSummary:
 
 
 @dataclass(frozen=True)
+class NamedRegion:
+    """A region a past change named: its key, None when no map on the Pi lists it any more."""
+
+    key: str | None
+    name: str
+
+
+@dataclass(frozen=True)
+class LastChange:
+    """The last rebuild that ended well (D563): a refresh when it added and removed nothing, else a change of regions;
+    `started_at` is None for a rebuild recorded before the helper said when it began."""
+
+    kind: str  # "refresh" or "regions"
+    added: tuple[NamedRegion, ...]
+    removed: tuple[NamedRegion, ...]
+    started_at: datetime | None
+    finished_at: datetime
+
+
+@dataclass(frozen=True)
 class ChangeResult:
     """How a rebuild ended, in the planner's words; `code` is a known failure code, None for success or a stranger."""
 
@@ -409,6 +429,20 @@ class RoadMapService:
             state="done",
             result=ChangeResult(None, message, ended.finished_at),
         )
+
+    def last_change(self) -> LastChange | None:
+        """The last rebuild that ended well, kept through any tries that were not applied; None when there was none."""
+        done = None if self._changes is None else self._changes.last_done()
+        if done is None:
+            return None
+        listing = self._store.listing()
+        key_of = {region.name: region.key for regions in listing.regions.values() for region in regions}
+        if done.request is not None:
+            key_of |= {region.name: region.key for region in done.request.regions}
+        added = tuple(NamedRegion(key_of.get(name), name) for name in done.added)
+        removed = tuple(NamedRegion(key_of.get(name), name) for name in done.removed)
+        kind = "regions" if added or removed else "refresh"
+        return LastChange(kind, added, removed, done.started_at, done.finished_at)
 
     def _now(self) -> datetime:
         return datetime.now(UTC) if self._clock is None else self._clock.now()

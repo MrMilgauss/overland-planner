@@ -28,6 +28,7 @@ from overland_planner.adapters.http.schemas import (
     CoverageBody,
     ForgottenBody,
     KnownRoadsBody,
+    LastChangeBody,
     RoadMapBody,
     RoadMapChangeBody,
     RoadMapLimitsBody,
@@ -82,6 +83,7 @@ def road_map_routes(service: RoadMapService, coverage: CoverageService, known_ro
         return RoadMapBody(
             served=ServedMapBody.of(service.served()),
             change=RoadMapChangeBody.of(change),
+            last_change=LastChangeBody.of(service.last_change()),
             limits=RoadMapLimitsBody(
                 changes_available=service.changes_available(),
                 max_gb=service.max_gb,

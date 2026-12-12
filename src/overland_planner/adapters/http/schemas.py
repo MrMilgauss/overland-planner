@@ -22,6 +22,7 @@ from overland_planner.application.ports.repositories import StoredHistory, Store
 from overland_planner.application.roadmap.facade import (
     CatalogueHit,
     ChangeSummary,
+    LastChange,
     PlaceHit,
     PlannedChange,
     ServedMapView,
@@ -254,6 +255,34 @@ class RoadMapChangeBody(BaseModel):
         )
 
 
+class LastChangeRegionBody(BaseModel):
+    key: str | None  # None when no map on the Pi lists the region any more
+    name: str
+
+
+class LastChangeBody(BaseModel):
+    """The last rebuild that ended well (D563): `refresh` when it added and removed nothing, else `regions`;
+    `started_at` is null for a rebuild recorded before the helper said when it began."""
+
+    kind: Literal["refresh", "regions"]
+    added: list[LastChangeRegionBody]
+    removed: list[LastChangeRegionBody]
+    started_at: datetime | None
+    finished_at: datetime
+
+    @classmethod
+    def of(cls, last: LastChange | None) -> LastChangeBody | None:
+        if last is None:
+            return None
+        return cls(
+            kind=last.kind,  # type: ignore[arg-type]
+            added=[LastChangeRegionBody(**vars(r)) for r in last.added],
+            removed=[LastChangeRegionBody(**vars(r)) for r in last.removed],
+            started_at=last.started_at,
+            finished_at=last.finished_at,
+        )
+
+
 class RoadMapLimitsBody(BaseModel):
     changes_available: bool
     max_gb: float
@@ -266,6 +295,7 @@ class RoadMapLimitsBody(BaseModel):
 class RoadMapBody(BaseModel):
     served: ServedMapBody
     change: RoadMapChangeBody
+    last_change: LastChangeBody | None
     limits: RoadMapLimitsBody
     planning_paused: bool = False
     planning_back_at: datetime | None = None

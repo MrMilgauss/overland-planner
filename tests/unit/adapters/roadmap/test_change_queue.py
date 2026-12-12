@@ -4,12 +4,15 @@ race for `request.txt`, and a probe that says why the folder cannot keep changes
 from __future__ import annotations
 
 import os
+import tempfile
 import threading
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from overland_planner.adapters.roadmap.change_queue import ChangeQueueDir
 from overland_planner.application.ports.probe import ProbeResult
@@ -18,6 +21,7 @@ from overland_planner.application.ports.road_map_changes import (
     ChangesUnavailableError,
     RequestedRegion,
 )
+from tests.common.state_delta import assert_state_delta, set_to, unchanged
 
 NOW = datetime(2026, 11, 28, 21, 0, tzinfo=UTC)
 START = datetime(2026, 11, 29, 2, 0, tzinfo=UTC)
@@ -346,3 +350,96 @@ def test_a_result_over_four_kilobytes_or_not_a_plain_file_says_nothing(tmp_path:
     (tmp_path / "elsewhere.txt").write_text(f"finished_at={FINISHED}\nstate=failed\ncode=disk\n")
     (tmp_path / "result.txt").symlink_to(tmp_path / "elsewhere.txt")
     assert ChangeQueueDir(tmp_path).result() is None
+
+
+# ------------------------------------------------------------------- when the rebuild began, the last that ended well
+STARTED = FINISHED - 88 * 60
+
+
+def test_a_result_as_the_helper_writes_it_now_says_when_it_began_and_one_from_before_does_not(tmp_path: Path) -> None:
+    # bypass: two fixed file layouts (21-01's runner and 12c's) are the contract; each read once, as written.
+    queue = ChangeQueueDir(tmp_path)
+    queue.queue(request(ITALY, UTAH), added=["Utah"], removed=["Spain"])
+    asked = (tmp_path / "request.txt").read_text()
+    (tmp_path / "request.txt").unlink()
+    (tmp_path / "result.txt").write_text(  # road-map-runner.sh: started_at first, the request lines last
+        f"started_at={STARTED}\nfinished_at={FINISHED}\nstate=done\ntileset=20261129\n" + asked
+    )
+    now_written = queue.result()
+    assert now_written is not None and now_written.started_at == datetime.fromtimestamp(STARTED, UTC)
+    assert (now_written.request, now_written.added) == (request(ITALY, UTAH), ("Utah",))
+    write_result(tmp_path, f"finished_at={FINISHED}", "state=done", "tileset=20261129")  # 12c: no started_at
+    before = queue.result()
+    assert before is not None and (before.state, before.started_at) == ("done", None)
+
+
+@pytest.mark.parametrize("started", ["soon", "", "-5", "1" * 13, "12 34"])
+def test_a_result_whose_start_is_not_a_time_says_nothing(tmp_path: Path, started: str) -> None:
+    write_result(tmp_path, f"started_at={started}", f"finished_at={FINISHED}", "state=done", "tileset=20261129")
+    assert ChangeQueueDir(tmp_path).result() is None
+
+
+OUTCOMES = st.lists(st.sampled_from(["done", "failed", "unreadable", "none"]), max_size=6)
+
+
+def end_with(folder: Path, outcome: str, finished: int) -> None:
+    """The helper takes the waiting request and ends it as `outcome` (or leaves no result: "none")."""
+    asked = (folder / "request.txt").read_text()
+    (folder / "request.txt").unlink()
+    lines = {
+        "done": f"started_at={STARTED}\nfinished_at={finished}\nstate=done\ntileset=t{finished}\n",
+        "failed": f"started_at={STARTED}\nfinished_at={finished}\nstate=failed\ncode=disk\n",
+        "unreadable": "state=done\ncolour=red\n",
+    }
+    if outcome in lines:
+        (folder / "result.txt").write_text(lines[outcome] + asked)
+
+
+def seen(queue: ChangeQueueDir) -> dict[str, object]:
+    done = queue.last_done()
+    return {
+        "last_done": None if done is None else (done.state, done.finished_at, done.started_at),
+        "result": queue.result(),
+        "pending": queue.pending(),
+    }
+
+
+@settings(max_examples=60, deadline=None)
+@given(outcomes=OUTCOMES)
+def test_the_last_rebuild_that_ended_well_is_kept_through_any_tries_after_it(outcomes: list[str]) -> None:
+    with tempfile.TemporaryDirectory() as name:
+        folder = Path(name)
+        queue = ChangeQueueDir(folder)
+        expected: datetime | None = None
+        for finished, outcome in enumerate(outcomes, start=FINISHED):
+            before = seen(queue)
+            queue.queue(request(ITALY), added=[], removed=[])
+            assert_state_delta(
+                before,
+                seen(queue),
+                universe=UNIVERSE,
+                expected={"last_done": unchanged(), "result": set_to(None), "pending": set_to(request(ITALY))},
+                strict=True,
+            )
+            end_with(folder, outcome, finished)
+            expected = datetime.fromtimestamp(finished, UTC) if outcome == "done" else expected
+            found = queue.last_done()
+            assert (None if found is None else found.finished_at) == expected
+            assert found is None or found.started_at == datetime.fromtimestamp(STARTED, UTC)
+        kept = folder / "last-done.txt"
+        assert kept.exists() == ("done" in outcomes[:-1])  # only a result that ended well is ever kept
+
+
+UNIVERSE = {"last_done", "result", "pending"}
+
+
+def test_the_last_done_answer_is_the_result_when_it_ended_well_else_the_kept_one_else_none(tmp_path: Path) -> None:
+    # bypass: the order of three sources, each case set up once; the property above covers any history.
+    queue = ChangeQueueDir(tmp_path)
+    assert queue.last_done() is None
+    write_result(tmp_path, f"finished_at={FINISHED}", "state=done", "tileset=20261129")
+    assert queue.last_done() == queue.result()
+    write_result(tmp_path, f"finished_at={FINISHED + 60}", "state=failed", "code=disk")
+    kept = queue.last_done()
+    assert kept is not None and (kept.state, kept.finished_at) == ("done", datetime.fromtimestamp(FINISHED, UTC))
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["last-done.txt", "previous-result.txt", "result.txt"]

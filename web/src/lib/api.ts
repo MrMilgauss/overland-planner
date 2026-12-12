@@ -780,11 +780,24 @@ export interface ServedRoadMap {
     total_bytes: number;
   };
   change: RoadMapChange;
+  /** The last rebuild that ended well, kept through tries that were not applied; null when the map was never changed
+   * from the app. */
+  last_change: LastRoadMapChange | null;
   limits: RoadMapLimits;
   server_utc_offset_minutes: number;
   /** From the build to the end of the switch the planner does not plan; `planning_back_at` is when it is back. */
   planning_paused: boolean;
   planning_back_at: string | null;
+}
+
+/** A refresh when it added and removed nothing, else a change of regions (`key` is null when no map on the Pi lists the
+ * region any more); `started_at` is null for a rebuild recorded before the Pi said when it began. */
+export interface LastRoadMapChange {
+  kind: 'refresh' | 'regions';
+  added: { key: string | null; name: string }[];
+  removed: { key: string | null; name: string }[];
+  started_at: string | null;
+  finished_at: string;
 }
 
 /** The change that waits for the helper or is being built: `state` is none, planned, running, done, failed or

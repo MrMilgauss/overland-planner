@@ -289,6 +289,7 @@ class FakeChanges:
         self.report: tuple[list[str], list[str]] | None = None
         self.taken = False
         self.ended: RebuildResult | None = None
+        self.kept_done: RebuildResult | None = None  # the last rebuild that ended well, kept through failed tries
 
     def waiting(self) -> bool:
         return self.request is not None
@@ -310,6 +311,9 @@ class FakeChanges:
 
     def result(self) -> RebuildResult | None:
         return self.ended
+
+    def last_done(self) -> RebuildResult | None:
+        return self.kept_done
 
     def queue(self, request: ChangeRequest, added: object, removed: object) -> None:
         assert self.open, "the folder cannot be written"
@@ -696,9 +700,11 @@ ASKED = ChangeRequest(
 NOV_29 = NOV_27 + 2 * 86_400
 
 
-def ended_planner(result: RebuildResult | None, engine: ServedId = NOV_27) -> RoadMapService:
+def ended_planner(
+    result: RebuildResult | None, engine: ServedId = NOV_27, kept: RebuildResult | None = None
+) -> RoadMapService:
     changes = FakeChanges()
-    changes.ended = result
+    changes.ended, changes.kept_done = result, kept
     portugal = ServedRegion("portugal", "Portugal", "Europe", 3 * GB, square(2, 0, 3, 1))
     two = served_two_regions()
     maps = listing(
@@ -773,3 +779,54 @@ def test_the_land_groups_of_a_served_map_are_computed_once_however_often_it_is_r
     assert computed > 0
     assert len(calls) == computed
     assert second == first
+
+
+# ------------------------------------------------------------------------------ the last change that ended well (D563)
+def last_change_of(kept: RebuildResult | None, changes_port: bool = True) -> dict[str, object]:
+    service = ended_planner(None, engine=NOV_29, kept=kept)
+    if not changes_port:
+        service = RoadMapService(FakeServedMap(NOV_29), FakeStore(served_two_regions()), FakeCatalogue(), None, CLOCK)
+    last = service.last_change()
+    if last is None:
+        return {"last_change": None}
+    return {
+        "kind": last.kind,
+        "added": [(r.key, r.name) for r in last.added],
+        "removed": [(r.key, r.name) for r in last.removed],
+        "started_at": last.started_at,
+        "finished_at": last.finished_at,
+    }
+
+
+@given(
+    added=st.sets(st.sampled_from(["Portugal", "Italy"])),
+    removed=st.sets(st.sampled_from(["Spain", "Atlantis"])),
+    minutes=st.none() | st.integers(min_value=0, max_value=600),
+)
+def test_the_last_change_is_a_refresh_or_a_change_of_regions_named_by_key_and_name(
+    added: set[str], removed: set[str], minutes: int | None
+) -> None:
+    started = None if minutes is None else ENDED - timedelta(minutes=minutes)
+    kept = RebuildResult(
+        "done",
+        ENDED,
+        tileset="20261129",
+        request=ASKED,
+        added=tuple(sorted(added)),
+        removed=tuple(sorted(removed)),
+        started_at=started,
+    )
+    keys = {"Portugal": "portugal", "Italy": "italy", "Spain": "spain", "Atlantis": None}  # Atlantis: no map lists it
+    assert last_change_of(kept) == {
+        "kind": "regions" if added or removed else "refresh",
+        "added": [(keys[name], name) for name in sorted(added)],
+        "removed": [(keys[name], name) for name in sorted(removed)],
+        "started_at": started,
+        "finished_at": ENDED,
+    }
+
+
+def test_no_rebuild_that_ended_well_or_no_place_for_changes_is_no_last_change() -> None:
+    # bypass: two absences, nothing to generate.
+    assert last_change_of(None) == {"last_change": None}
+    assert last_change_of(None, changes_port=False) == {"last_change": None}

@@ -75,6 +75,7 @@ def test_the_served_map_is_named_with_its_regions_and_its_date(data_dir: Path, t
             "removed": [],
             "result": None,
         },
+        "last_change": None,  # no rebuild ended well from the app (D563)
         "limits": {
             "changes_available": False,
             "max_gb": 8.0,

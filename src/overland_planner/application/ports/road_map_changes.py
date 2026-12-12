@@ -54,7 +54,8 @@ class RebuildProgress:
 @dataclass(frozen=True)
 class RebuildResult:
     """How the helper says a rebuild ended: a code and numbers only, never its own words (D303). The request it kept
-    comes with it (None when its lines are unreadable), and the names the request said it adds and removes."""
+    comes with it (None when its lines are unreadable), and the names the request said it adds and removes.
+    `started_at` is when the helper took the request (None for a result written before it said so, D563)."""
 
     state: str  # "done" or "failed"
     finished_at: datetime
@@ -66,6 +67,7 @@ class RebuildResult:
     request: ChangeRequest | None = None
     added: tuple[str, ...] = ()
     removed: tuple[str, ...] = ()
+    started_at: datetime | None = None
 
 
 class RoadMapChanges(Probeable, Protocol):
@@ -74,9 +76,9 @@ class RoadMapChanges(Probeable, Protocol):
         ...
 
     def queue(self, request: ChangeRequest, added: Sequence[str], removed: Sequence[str]) -> None:
-        """Keep the request ready for the helper, for the report naming what is added and removed. Moves the last
-        result aside and forgets a cancel. Replaces nothing half-written;
-        raises `ChangesUnavailableError` and leaves nothing behind when it cannot."""
+        """Keep the request ready for the helper, for the report naming what is added and removed. Keeps the last
+        result when it ended well as the last done (D563), moves it aside and forgets a cancel. Replaces nothing
+        half-written; raises `ChangesUnavailableError` and leaves nothing behind when it cannot."""
         ...
 
     def waiting(self) -> bool:
@@ -110,4 +112,9 @@ class RoadMapChanges(Probeable, Protocol):
     def result(self) -> RebuildResult | None:
         """How the last rebuild ended; None when none did since the last request, or the note is not strictly the
         known keys (a plain file of at most 4 KB, no key twice)."""
+        ...
+
+    def last_done(self) -> RebuildResult | None:
+        """The last rebuild that ended well: the result when it did, else the one kept when the next change was
+        queued, else None. A failed try never replaces it (D563)."""
         ...

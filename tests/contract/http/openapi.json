@@ -1608,6 +1608,84 @@
         "title": "LandGroupBody",
         "type": "object"
       },
+      "LastChangeBody": {
+        "description": "The last rebuild that ended well (D563): `refresh` when it added and removed nothing, else `regions`;\n`started_at` is null for a rebuild recorded before the helper said when it began.",
+        "properties": {
+          "added": {
+            "items": {
+              "$ref": "#/components/schemas/LastChangeRegionBody"
+            },
+            "title": "Added",
+            "type": "array"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "title": "Finished At",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "refresh",
+              "regions"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "removed": {
+            "items": {
+              "$ref": "#/components/schemas/LastChangeRegionBody"
+            },
+            "title": "Removed",
+            "type": "array"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          }
+        },
+        "required": [
+          "kind",
+          "added",
+          "removed",
+          "started_at",
+          "finished_at"
+        ],
+        "title": "LastChangeBody",
+        "type": "object"
+      },
+      "LastChangeRegionBody": {
+        "properties": {
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name"
+        ],
+        "title": "LastChangeRegionBody",
+        "type": "object"
+      },
       "LineFeatureResource": {
         "properties": {
           "geometry": {
@@ -2964,6 +3042,16 @@
           "change": {
             "$ref": "#/components/schemas/RoadMapChangeBody"
           },
+          "last_change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastChangeBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "limits": {
             "$ref": "#/components/schemas/RoadMapLimitsBody"
           },
@@ -2996,6 +3084,7 @@
         "required": [
           "served",
           "change",
+          "last_change",
           "limits"
         ],
         "title": "RoadMapBody",
