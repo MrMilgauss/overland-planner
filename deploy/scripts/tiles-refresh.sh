@@ -143,7 +143,7 @@ arrived_bytes() {
 
 # watch SERVICE SECONDS [TOTAL]: beside the fetch or the build, while $WATCHING exists: every SECONDS the owner's stop is
 # looked for (seen: the SERVICE containers of the project are stopped, then their compose client, and the watch ends);
-# with TOTAL what has arrived is noted against it.
+# with a TOTAL above 0 what has arrived is noted against it.
 watch() {
   trap - EXIT HUP INT TERM
   local ids
@@ -157,7 +157,7 @@ watch() {
       pkill -TERM -P "$$" -f "compose .*run .*$1" 2>/dev/null
       return 0
     fi
-    [ -z "${3:-}" ] || progress download "$(arrived_bytes)" "$3"
+    [ "${3:-0}" -eq 0 ] || progress download "$(arrived_bytes)" "$3"
   done
 }
 
@@ -249,8 +249,8 @@ fi
 cancel_if_asked
 current=$(env_value routing.env VALHALLA_TILESET)
 previous=$(env_value routing.env.prev VALHALLA_TILESET)
-PROGRESS_SERVING=$current
-PROGRESS_NEW=$NEW
+# shellcheck disable=SC2034 # read by progress of lib.sh: followed by make lint-ci; the pre-commit hook gets no -x
+PROGRESS_SERVING=$current PROGRESS_NEW=$NEW
 progress checking
 if [ -n "${REGIONS_FILE:-}" ]; then
   read_regions
@@ -327,7 +327,7 @@ else
   for extract in "${EXTRACTS[@]}"; do pairs+=("/work/src/${extract##*/}.osm.pbf" "$GEOFABRIK/$extract.osm.pbf"); done
 fi
 fetch_err=$(mktemp) || fail_stage download "cannot make a temporary file"
-if [ "$DOWNLOAD_BYTES" -gt 0 ]; then watch_beside valhalla-fetch "$SAMPLE_EVERY" "$DOWNLOAD_BYTES"; else watch_beside valhalla-fetch "$SAMPLE_EVERY"; fi
+watch_beside valhalla-fetch "$SAMPLE_EVERY" "$DOWNLOAD_BYTES"
 # shellcheck disable=SC2016 # the script is expanded by the container's sh
 planner_compose --profile valhalla-build run --rm -T valhalla-fetch sh -c 'set -e
   apt-get update -qq && apt-get install -y -qq --no-install-recommends curl ca-certificates
