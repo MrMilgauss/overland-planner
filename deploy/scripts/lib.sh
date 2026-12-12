@@ -244,13 +244,15 @@ changes_run() {
     sh -c "$@"
 }
 
-# progress STEP | progress failed CODE [free_gb=N] [need_gb=N] [have_gb=N]: a no-op unless ROAD_MAP_PROGRESS=on. A step
-# writes progress.txt (step, step_at, serving, new; build_started_at from the building step on, carried unchanged);
-# a failure writes failure.txt (the code and its numbers). Codes and numbers only, never free text. A write that fails is
-# one warning: it never changes the outcome of the refresh.
+# progress STEP | progress download DONE TOTAL | progress failed CODE [free_gb=N] [need_gb=N] [have_gb=N]: a no-op unless
+# ROAD_MAP_PROGRESS=on. A step writes progress.txt (step, step_at, serving, new for the 12c reader; <step>_at, the UTC
+# epoch second it began, with the earlier steps' carried unchanged, as are build_started_at and the download figures);
+# checking starts a new note. download notes download_total_bytes (the list's total) and download_done_bytes (what has
+# arrived) in the note, the rest kept. A failure writes failure.txt (the code and its numbers). Codes and numbers only,
+# never free text: anything else writes nothing. A write that fails is one warning: it never changes the outcome.
 progress() {
   [ "${ROAD_MAP_PROGRESS:-}" = on ] || return 0
-  local kind=$1 serving new fact
+  local kind=$1 serving new fact label=progress # a step's run is labelled progress (the 12c readers count steps by it)
   local args=()
   case $kind in
     checking | downloading | building | switching)
@@ -258,6 +260,12 @@ progress() {
       case $serving in *[!A-Za-z0-9_.-]*) serving= ;; esac
       case $new in *[!A-Za-z0-9_.-]*) new= ;; esac
       args=("$serving" "$new")
+      ;;
+    download)
+      for fact in "${2:-}" "${3:-}"; do
+        case $fact in '' | *[!0-9]*) return 0 ;; esac
+      done
+      args=("$2" "$3") label=download-progress
       ;;
     failed)
       case ${2:-} in '' | *[!a-z_]*) return 0 ;; esac
@@ -277,15 +285,30 @@ progress() {
       mv .failure.tmp failure.txt
       exit 0
     fi
-    serving=$1; new=$2; started=
+    [ -f progress.txt ] && [ ! -L progress.txt ] && note=$(head -c 4096 progress.txt) || note=
+    if [ "$kind" = download ]; then
+      { printf "%s\n" "$note" | grep -v -e "^download_" -e "^\$" || true
+        printf "download_total_bytes=%s\ndownload_done_bytes=%s\n" "$2" "$1"; } >.progress.tmp
+      mv .progress.tmp progress.txt
+      exit 0
+    fi
+    serving=$1; new=$2; started=; earlier=
     case $kind in
-      checking) rm -f failure.txt ;;
-      building) started=$at ;;
-      switching) started=$(sed -n "s/^build_started_at=\([0-9]\{1,12\}\)\$/\1/p" progress.txt | head -n 1) ;;
+      checking) rm -f failure.txt; note= ;;
+      downloading) earlier=checking ;;
+      building) started=$at; earlier="checking downloading" ;;
+      switching)
+        started=$(printf "%s\n" "$note" | sed -n "s/^build_started_at=\([0-9]\{1,12\}\)\$/\1/p" | head -n 1)
+        earlier="checking downloading building" ;;
     esac
     { printf "step=%s\nstep_at=%s\nserving=%s\nnew=%s\n" "$kind" "$at" "$serving" "$new"
-      [ -z "$started" ] || printf "build_started_at=%s\n" "$started"; } >.progress.tmp
-    mv .progress.tmp progress.txt' progress "$kind" "$(date +%s)" "${args[@]}" >&2 ||
+      [ -z "$started" ] || printf "build_started_at=%s\n" "$started"
+      for step in $earlier; do
+        printf "%s\n" "$note" | grep -m 1 -E "^${step}_at=[0-9]{1,12}\$" || true
+      done
+      printf "%s_at=%s\n" "$kind" "$at"
+      printf "%s\n" "$note" | grep -E "^download_(total|done)_bytes=[0-9]{1,15}\$" || true; } >.progress.tmp
+    mv .progress.tmp progress.txt' "$label" "$kind" "$(date +%s)" "${args[@]}" >&2 ||
     say "progress could not be written for '$kind' (the refresh carries on)"
   return 0
 }

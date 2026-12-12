@@ -24,8 +24,14 @@
 # .osm.pbf address, .poly address, bytes) the extracts are the file's, saved as src/<n>.osm.pbf by position, each .poly
 # is fetched into /meta/outlines/ (road-map-meta of the volume) first, and the disk needed is max(25 GB, 3.9 x bytes);
 # a held lock exits 75 and logs nothing. Without it the eight EXTRACTS below are the default.
+# Under the helper (ROAD_MAP_PROGRESS=on, D562, D565, D570, D573) the progress note gets each step's start and, while the
+# fetch runs, the list's total and what has arrived in build/src (measured read-only at most every 15 s); the owner's stop
+# (stop.txt of the changes folder) is looked for before each step, by that download sampler and by a watcher beside the
+# tile build (at most every 5 s), which stops the build container itself; the refresh then leaves through its exit path
+# with code=cancelled: the partial build goes, valhalla starts on the old tileset. The switch (seconds, atomic) is never
+# interrupted: a stop that arrives once it began is too late (the helper removes it when it finishes).
 # The planner is never touched. Seams for the offline tests: TILES_DATE (the UTC date), MEMINFO (/proc/meminfo),
-# DOCKER_ROOT (the disk checked).
+# DOCKER_ROOT (the disk checked), ROAD_MAP_STOP_POLL and ROAD_MAP_SAMPLE_EVERY (the watcher's and the sampler's seconds).
 set -uo pipefail
 
 cd "$(dirname "$0")/.." || exit 1
@@ -53,6 +59,10 @@ FAIL_WHY="refresh failed (interrupted)"
 FAIL_CODE=    # the code progress reports for the failure; empty at exit with the guard on: interrupted
 FAIL_FACTS=()
 FAILED_LOGGED=no
+STOP_POLL=${ROAD_MAP_STOP_POLL:-5}
+SAMPLE_EVERY=${ROAD_MAP_SAMPLE_EVERY:-15}
+WATCHING=    # a file that exists while a watcher runs beside the fetch or the build
+WATCHER=     # its pid
 
 record() {
   append_tiles_log refresh "$NEW" "$MODIFIED" "$1" "${2:-}"
@@ -88,8 +98,14 @@ undo_switch() {
 on_exit() {
   local status=$?
   trap - EXIT HUP INT TERM
+  end_watch
   if [ "$GUARD" = on ]; then
     GUARD=off
+    if [ "$FAIL_CODE" = cancelled ]; then
+      # shellcheck disable=SC2016 # the script is expanded by the container's sh
+      volume_sh rw 'rm -rf /vol/build "/vol/tilesets/.$1.partial"' drop-partial "$NEW" >&2 ||
+        say "tiles-refresh: the partial build could not be deleted (the next refresh deletes it)"
+    fi
     if [ "$POINTERS_BACKED_UP" = yes ]; then
       restore_routing || say "tiles-refresh: routing.env could not be restored; check routing.env and routing.env.prev"
     fi
@@ -104,6 +120,62 @@ trap on_exit EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+# stop_asked: the planner's stop.txt is in the changes folder (under the helper only). A check that fails is no stop.
+stop_asked() {
+  [ "${ROAD_MAP_PROGRESS:-}" = on ] || return 1
+  changes_run '[ -f /vol/stop.txt ] && [ ! -L /vol/stop.txt ]' stop-check >/dev/null 2>&1
+}
+
+# cancel_if_asked: before each step: the owner's stop leaves through the exit path with code cancelled.
+cancel_if_asked() {
+  stop_asked || return 0
+  if [ "$GUARD" = on ]; then fail_stage cancelled "the owner asked to stop the rebuild" cancelled; fi
+  refuse "the owner asked to stop the rebuild; nothing was changed" cancelled
+}
+
+# arrived_bytes: what has arrived in build/src, read-only (the download itself is never touched).
+arrived_bytes() {
+  # shellcheck disable=SC2016 # the script is expanded by the container's sh
+  volume_sh ro 'find /vol/build/src -type f -exec ls -ln {} + 2>/dev/null | awk "{ s += \$5 } END { printf \"%.0f\n\", s }"' \
+    arrived 2>/dev/null
+}
+
+# watch SERVICE SECONDS [TOTAL]: beside the fetch or the build, while $WATCHING exists: every SECONDS the owner's stop is
+# looked for (seen: the SERVICE containers of the project are stopped, then their compose client, and the watch ends);
+# with TOTAL what has arrived is noted against it.
+watch() {
+  trap - EXIT HUP INT TERM
+  local ids
+  while sleep "$2" && [ -e "$WATCHING" ]; do
+    if stop_asked; then
+      say "tiles-refresh: the owner asked to stop the rebuild; stopping $1"
+      ids=$(limited 30 docker ps -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT" \
+        --filter "label=com.docker.compose.service=$1")
+      # shellcheck disable=SC2086 # one container id per word
+      [ -z "$ids" ] || limited 60 docker stop $ids >&2 || say "tiles-refresh: the $1 container did not stop"
+      pkill -TERM -P "$$" -f "compose .*run .*$1" 2>/dev/null
+      return 0
+    fi
+    [ -z "${3:-}" ] || progress download "$(arrived_bytes)" "$3"
+  done
+}
+
+# watch_beside SERVICE SECONDS [TOTAL] | end_watch: start the watcher (under the helper only) and end it with the step.
+watch_beside() {
+  [ "${ROAD_MAP_PROGRESS:-}" = on ] || return 0
+  WATCHING=$(mktemp) || return 0
+  watch "$@" &
+  WATCHER=$!
+}
+
+end_watch() {
+  [ -n "$WATCHER" ] || return 0
+  rm -f "$WATCHING"
+  pkill -P "$WATCHER" -x sleep 2>/dev/null
+  wait "$WATCHER" 2>/dev/null
+  WATCHER=
+}
 
 mem_available_kb() { awk '$1 == "MemAvailable:" { print $2 }' "${MEMINFO:-/proc/meminfo}" 2>/dev/null; }
 
@@ -174,6 +246,7 @@ if ! flock -n 9; then
   say "tiles-refresh: a deploy, rollback or tiles run is already running; nothing was done"
   exit 75
 fi
+cancel_if_asked
 current=$(env_value routing.env VALHALLA_TILESET)
 previous=$(env_value routing.env.prev VALHALLA_TILESET)
 PROGRESS_SERVING=$current
@@ -224,8 +297,10 @@ valhalla_status || refuse "valhalla /status did not answer (or names no tileset_
 OLD_MODIFIED=$VALHALLA_MODIFIED
 
 # 2. Download and merge while valhalla serves.
+cancel_if_asked
 GUARD=on
 progress downloading
+[ "$DOWNLOAD_BYTES" -eq 0 ] || progress download 0 "$DOWNLOAD_BYTES"
 say "tiles-refresh: tileset $NEW; downloading and merging while the old tileset serves"
 # road-map-meta/ is emptied on every run: a leftover of a failed run never reaches the record
 PREPARE_SH='rm -rf /vol/build /vol/road-map-meta && mkdir -p /vol/build/src /vol/road-map-meta/outlines'
@@ -252,6 +327,7 @@ else
   for extract in "${EXTRACTS[@]}"; do pairs+=("/work/src/${extract##*/}.osm.pbf" "$GEOFABRIK/$extract.osm.pbf"); done
 fi
 fetch_err=$(mktemp) || fail_stage download "cannot make a temporary file"
+if [ "$DOWNLOAD_BYTES" -gt 0 ]; then watch_beside valhalla-fetch "$SAMPLE_EVERY" "$DOWNLOAD_BYTES"; else watch_beside valhalla-fetch "$SAMPLE_EVERY"; fi
 # shellcheck disable=SC2016 # the script is expanded by the container's sh
 planner_compose --profile valhalla-build run --rm -T valhalla-fetch sh -c 'set -e
   apt-get update -qq && apt-get install -y -qq --no-install-recommends curl ca-certificates
@@ -261,6 +337,7 @@ planner_compose --profile valhalla-build run --rm -T valhalla-fetch sh -c 'set -
     shift 2
   done' download "${pairs[@]}" >&2 2>"$fetch_err"
 fetch_status=$?
+end_watch
 cat "$fetch_err" >&2
 if [ "$fetch_status" -ne 0 ]; then
   border=$(sed -n 's|.*not fetched: /meta/outlines/\(.*\)\.poly$|\1|p' "$fetch_err" | head -n 1)
@@ -269,10 +346,12 @@ if [ "$fetch_status" -ne 0 ]; then
     border="(one of: $border)"
   fi
   rm -f "$fetch_err"
+  cancel_if_asked # the sampler stopped the download
   if [ -n "$border" ]; then fail_stage download "the border file of region $border was not found (region_missing)" region_missing; fi
   fail_stage download "the download failed"
 fi
 rm -f "$fetch_err"
+[ "$DOWNLOAD_BYTES" -eq 0 ] || progress download "$(arrived_bytes)" "$DOWNLOAD_BYTES"
 if [ -n "${REGIONS_FILE:-}" ]; then
   # the record of the regions: written by this refresh only, from the list, once the borders it names are there
   outlines=()
@@ -289,20 +368,30 @@ if [ "${available_kb:-0}" -lt "$MERGE_MIN_KB" ]; then
   fail_stage merge "MemAvailable $((${available_kb:-0} / 1024 / 1024)) GB, need 7 GB before the merge" memory \
     "have_gb=$((${available_kb:-0} / 1024 / 1024))" need_gb=7
 fi
+watch_beside valhalla-fetch "$STOP_POLL"
 # shellcheck disable=SC2016 # the script is expanded by the container's sh
 planner_compose --profile valhalla-build run --rm -T valhalla-fetch sh -c 'set -e
   apt-get update -qq && apt-get install -y -qq --no-install-recommends osmium-tool
-  cd /work && osmium merge src/*.osm.pbf -o alps.osm.pbf --overwrite' merge >&2 ||
+  cd /work && osmium merge src/*.osm.pbf -o alps.osm.pbf --overwrite' merge >&2
+merge_status=$?
+end_watch
+if [ "$merge_status" -ne 0 ]; then
+  cancel_if_asked # the watcher stopped the merge
   fail_stage merge "the merge failed"
+fi
 # The scripted image may build from every *.pbf it finds: only the merged file stays.
 volume_sh rw 'rm -rf /vol/build/src' drop-src >&2 || fail_stage merge "cannot delete the extracts"
 
 # 3. Stop serving, build, apply the overrides.
+cancel_if_asked
 progress building
 say "tiles-refresh: stopping the routing engine; a plan being calculated now ends with 'Routing engine unreachable - nothing was changed'"
 planner_compose stop valhalla >&2 || fail_stage build "valhalla did not stop"
+watch_beside valhalla-build "$STOP_POLL"
 planner_compose --profile valhalla-build run --rm -T valhalla-build >&2
 build_status=$?
+end_watch
+cancel_if_asked
 if [ "$build_status" -eq 137 ]; then fail_stage build "the tile build ran out of memory" build_oom; fi
 [ "$build_status" -eq 0 ] || fail_stage build "the tile build failed"
 # shellcheck disable=SC2016 # the script is expanded by the container's sh
@@ -312,7 +401,8 @@ planner_compose --profile valhalla-build run --rm -T -v "$PWD/valhalla/valhalla.
   mv /custom_files/valhalla.json.new /custom_files/valhalla.json' overrides >&2 ||
   fail_stage overrides "applying valhalla.overrides.json failed"
 
-# 4. Promote, switch, check.
+# 4. Promote, switch, check (never interrupted by a stop: from here on it is too late).
+cancel_if_asked
 progress switching
 # shellcheck disable=SC2016 # the script is expanded by the container's sh
 volume_sh rw 'set -e; name=$1; shift; part="/vol/tilesets/.$name.partial"

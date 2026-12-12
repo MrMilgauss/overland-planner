@@ -11,9 +11,11 @@ bound here.
 
 Layers (as slice 12c): `@driving_port` runs the real app from the composition root in-process with the fixture volume
 and changes folder under tmp_path; `@real-io @adapter-integration` also read the helper's files; `@script @offline`
-run the real shell scripts under the tests/deploy seams. None plans a route, so none is `solver_child`, and none takes
-3 s, so none is `heavy_property`. Mandate 9: no property-based machinery here (layers 3+, example-only, sad paths
-enumerated); the draft's containment rule is DELIVER's unit test of the web draft and of `RegionChoice` (D567).
+run the real shell scripts under the tests/deploy seams. None plans a route, so none is `solver_child`; only the stop
+during the build takes 3 s or more (about 7 s: the refresh looks for the stop every 5 s), so it alone is
+`heavy_property` and runs in job 10 (HEAVY_JOB_2, D370). Mandate 9: no property-based machinery here (layers 3+,
+example-only, sad paths enumerated); the draft's containment rule is DELIVER's
+unit test of the web draft and of `RegionChoice` (D567).
 """
 
 import pytest
@@ -197,6 +199,7 @@ def test_the_rebuild_stops_when_the_owner_asks_and_the_served_map_is_unchanged()
     """@US-30 @script @offline @edge @D565"""
 
 
+@pytest.mark.heavy_property  # about 7 s at profile ci on the Mac (the watcher's 5 s poll, D370): job 10
 @scenario(FEATURE, "The rebuild stops during the build when the owner asks and the served map is unchanged")
 def test_the_rebuild_stops_during_the_build_when_the_owner_asks_and_the_served_map_is_unchanged() -> None:
     """@US-30 @script @offline @edge @D565 @D570 (added by the phase 21 roadmap review, D573)"""

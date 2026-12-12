@@ -509,7 +509,7 @@ def given_the_owner_asks_to_stop_during_the_build(world: PlannerWorld) -> None:
     pi = pi_of(world)
     pi.rule(
         "docker",
-        "valhalla-build",
+        "-T valhalla-build",  # the tile build itself: every compose run of the refresh names the valhalla-build profile
         write={"../overland_road-map/stop.txt": ""},
         sleep=BUILD_SECONDS,
         passthrough=True,

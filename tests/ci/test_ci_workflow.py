@@ -1184,6 +1184,8 @@ HEAVY_JOB_2 = (  # >= 3 s each at profile ci on the Mac when job 2 hit its 25-mi
     "test_the_map_still_shows_the_plan_when_road_shapes_are_unavailable",  # 8.1 s, job 2 near its limit (D484)
     f"{MODULE_11}::test_no_file_while_the_road_shapes_cannot_be_fetched",  # 8.6 s, enabled at 20-07 (D340)
     f"{MODULE_11}::test_an_unreadable_road_map_identity_is_try_again_later",  # 4.5 s, enabled at 20-07 (D340)
+    "tests/acceptance/overland_route_planner_mvp/test_slice_12d.py::"
+    "test_the_rebuild_stops_during_the_build_when_the_owner_asks_and_the_served_map_is_unchanged",  # 7 s (21-01, D573)
 )
 HEAVY_SLICE_03 = tuple(node_id.split("::", 1)[1] for node_id in HEAVY_JOB_2 if node_id.startswith(f"{MODULE_03}::"))
 

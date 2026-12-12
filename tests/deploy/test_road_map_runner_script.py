@@ -42,6 +42,7 @@ volume="$SHIM_HOME/volumes/overland_road-map"
 cat "$volume/running.txt" >"$PWD/running-during.txt"
 [ -z "${STUB_FAILURE:-}" ] || printf '%b' "$STUB_FAILURE" >"$volume/failure.txt"
 [ -z "${STUB_PROGRESS:-}" ] || printf '%b' "$STUB_PROGRESS" >"$volume/progress.txt"
+[ -z "${STUB_STOP:-}" ] || : >"$volume/stop.txt" # the owner asks to stop while the refresh runs
 [ -z "${STUB_DIE:-}" ] || kill -9 "$PPID" # the Pi loses power while the refresh runs
 exit "${STUB_EXIT:-0}"
 """
@@ -111,8 +112,9 @@ def test_a_rebuild_that_ended_well_leaves_a_result_with_the_request_copied(pi: F
     run_runner(pi, STUB_EXIT="0", STUB_PROGRESS="step=switching\nstep_at=1800000000\nserving=20261101\nnew=20270201\n")
 
     result = (folder(pi) / "result.txt").read_text().splitlines()
-    assert re.fullmatch(r"finished_at=\d{10}", result[0]) and result[1] == "state=done"
-    assert result[2:] == ["tileset=20270201", *request_text().splitlines()]
+    assert re.fullmatch(r"started_at=\d{10}", result[0]) and re.fullmatch(r"finished_at=\d{10}", result[1])
+    assert result[2] == "state=done"
+    assert result[3:] == ["tileset=20270201", *request_text().splitlines()]
     assert not (folder(pi) / "running.txt").exists()
 
 
@@ -299,7 +301,9 @@ def minute(pi: FakePi, n: int, **env: str) -> subprocess.CompletedProcess[str]:
 
 
 def result_lines(pi: FakePi) -> list[str]:
-    return (folder(pi) / "result.txt").read_text().splitlines()
+    """The result's lines after its first, `started_at` (D563), when the helper knows when the request was taken."""
+    lines = (folder(pi) / "result.txt").read_text().splitlines()
+    return lines[1:] if lines and re.fullmatch(r"started_at=\d{10}", lines[0]) else lines
 
 
 def log_lines(pi: FakePi) -> list[str]:
@@ -506,3 +510,49 @@ def test_the_log_gains_a_line_per_state_change_never_for_an_idle_minute_and_is_c
     lines = log_lines(pi)
     assert len(lines) == 200 and lines[-1].endswith(" recovered done") and "old line 0999" in lines[-2]
     assert (pi.dir / "road-map-runner.log").stat().st_size < 65536
+
+
+# ---- slice 12d (D563, D565, D570, D573): when the rebuild began, and the owner's stop --------------------------------
+
+
+def result_values(pi: FakePi) -> dict[str, str]:
+    lines = (folder(pi) / "result.txt").read_text().splitlines()
+    return dict(line.split("=", 1) for line in lines if not line.startswith("region="))
+
+
+@pytest.mark.parametrize("ending", [{"STUB_EXIT": "0"}, {"STUB_EXIT": "1", "STUB_FAILURE": "code=disk\n"}])
+def test_every_ending_records_when_the_request_was_taken_no_later_than_when_it_finished(
+    pi: FakePi, ending: dict[str, str]
+) -> None:
+    stub_refresh(pi)
+    put_request(pi, request_text())
+
+    run_runner(pi, **ending)
+
+    values = result_values(pi)
+    assert values["state"] == ("done" if ending["STUB_EXIT"] == "0" else "failed"), values
+    assert re.fullmatch(r"\d{10}", values.get("started_at", "")), values
+    assert int(values["started_at"]) <= int(values["finished_at"])
+
+
+def test_a_request_taken_with_a_stop_waiting_ends_cancelled_without_a_refresh_and_the_stop_is_gone(pi: FakePi) -> None:
+    stub_refresh(pi)
+    put_request(pi, request_text())
+    (folder(pi) / "stop.txt").write_text("")
+
+    run_runner(pi)
+
+    assert refresh_record(pi) is None, "the refresh ran although the owner had asked to stop"
+    values = result_values(pi)
+    assert (values["state"], values["code"]) == ("failed", "cancelled") and "started_at" in values, values
+    assert sorted(p.name for p in folder(pi).iterdir()) == ["helper-seen", "result.txt"]
+
+
+def test_a_stop_that_came_too_late_to_stop_the_switch_is_removed_when_the_rebuild_ends_well(pi: FakePi) -> None:
+    stub_refresh(pi)
+    put_request(pi, request_text())
+
+    run_runner(pi, STUB_STOP="1", STUB_PROGRESS="step=switching\nstep_at=1800000000\nserving=20261101\nnew=20270201\n")
+
+    assert result_values(pi)["state"] == "done"
+    assert not (folder(pi) / "stop.txt").exists(), "an old stop would stop the next rebuild"

@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
+import time
 from collections.abc import Callable
 from typing import Any
 
 import pytest
 
-from tests.deploy.conftest import REFRESH_DATE, TILES_FILES, FakePi
+from tests.deploy.conftest import REFRESH_DATE, TILES_FILES, FakePi, shim_env
 
 SERVED, KEPT, OLDER = "20261101", "20260901", "20260801"
 SERVED_ROUTING = f"VALHALLA_TILESET={SERVED}\n"
@@ -404,3 +406,140 @@ def test_every_call_stays_in_project_overland_and_nothing_is_pruned_or_taken_dow
         assert "down" not in argv and "prune" not in argv
     helpers = [c["argv"] for c in serving.calls("docker") if c["argv"][:1] == ["run"]]
     assert all("--network" in a and a[a.index("--network") + 1] == "none" for a in helpers)
+
+
+# ---- slice 12d (D562, D565, D570, D573): step times, download figures and the owner's stop ---------------------------
+
+GB = 1_000_000_000
+LISTED = {"portugal": 3 * GB, "andorra": GB // 2}  # what the list says each region will download
+STOP = {"../overland_road-map/stop.txt": ""}  # the planner's stop, as a shim rule writes it (below the valhalla volume)
+LONG = 30  # seconds a stand-in step runs unless the refresh stops it
+
+
+def changes(pi: FakePi) -> Any:
+    return pi.shim_home / "volumes" / "overland_road-map"
+
+
+def progress_note(pi: FakePi) -> dict[str, str]:
+    return dict(line.split("=", 1) for line in (changes(pi) / "progress.txt").read_text().splitlines())
+
+
+def reporting(pi: FakePi, **fetch: Any) -> dict[str, str]:
+    """A two-region list with progress reporting on, as the helper runs the refresh (the stop and sample seams at 1 s);
+    the shim's download leaves the borders, plus any `fetch` side effect (a stop, a sleep)."""
+    host = "https://download.example.invalid"
+    path = pi.root / "regions.tsv"
+    path.write_text(
+        "".join(f"{k}\t{k.title()}\t\t{host}/{k}-latest.osm.pbf\t{host}/{k}.poly\t{n}\n" for k, n in LISTED.items())
+    )
+    writes = {f"road-map-meta/outlines/{k}.poly": f"border of {k}\n" for k in LISTED} | fetch.pop("write", {})
+    pi.rule("docker", "valhalla-fetch", "download", write=writes, passthrough=True, times=1, **fetch)
+    seams = {"ROAD_MAP_STOP_POLL": "1", "ROAD_MAP_SAMPLE_EVERY": "1"}
+    return {"REGIONS_FILE": str(path), "ROAD_MAP_PROGRESS": "on", **seams}
+
+
+def test_the_progress_note_carries_each_step_time_forward_in_order_and_the_download_figures_of_the_list(
+    serving: FakePi,
+) -> None:
+    result = serving.tiles_refresh(env=reporting(serving))
+
+    assert result.returncode == 0, result.stderr[-400:]
+    note = progress_note(serving)
+    times = [note.get(f"{step}_at", "") for step in ("checking", "downloading", "building", "switching")]
+    assert all(t.isdigit() for t in times) and times == sorted(times, key=int), note
+    assert (note["step"], note["step_at"], note["new"]) == ("switching", times[3], REFRESH_DATE)  # the 12c lines stay
+    assert note["download_total_bytes"] == str(sum(LISTED.values()))
+    # what arrived is measured, never taken from the list: the shim leaves an 8-byte file per .osm.pbf argument
+    (fetch,) = [c["argv"] for c in serving.calls("docker") if "valhalla-fetch" in c["argv"] and "download" in c["argv"]]
+    assert note["download_done_bytes"] == str(len("extract\n") * sum(a.endswith(".osm.pbf") for a in fetch)), note
+
+
+def hook(pi: FakePi, *args: str) -> subprocess.CompletedProcess[str]:
+    """lib.sh's progress hook called as the refresh calls it."""
+    return subprocess.run(
+        ["bash", "-c", '. scripts/lib.sh && progress "$@"', "hook", *args],
+        cwd=pi.dir,
+        env=shim_env(pi.shim_home, ROAD_MAP_PROGRESS="on"),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+@pytest.mark.parametrize(
+    ("figures", "written"),
+    [
+        (("5", "100"), {"download_done_bytes": "5", "download_total_bytes": "100"}),
+        (("12abc", "100"), {}),
+        (("10", "-1"), {}),
+        (("", "100"), {}),
+        (("7", "1;touch x"), {}),
+    ],
+    ids=["numbers", "letters", "negative", "empty", "a command"],
+)
+def test_a_download_figure_is_noted_only_when_both_are_numbers_and_the_rest_of_the_note_is_kept(
+    serving: FakePi, figures: tuple[str, str], written: dict[str, str]
+) -> None:
+    kept = {"step": "downloading", "step_at": "1800000000", "serving": "a", "new": "b", "checking_at": "1799999000"}
+    changes(serving).mkdir(parents=True)
+    (changes(serving) / "progress.txt").write_text("".join(f"{k}={v}\n" for k, v in kept.items()))
+
+    result = hook(serving, "download", *figures)
+
+    assert result.returncode == 0, result.stderr
+    assert progress_note(serving) == kept | written
+    assert bool(serving.calls("docker")) is bool(written)
+
+
+def stopped_where(pi: FakePi, where: str) -> dict[str, str]:
+    """The owner's stop arrives at WHERE; the stand-in download or build then runs LONG seconds unless stopped."""
+    if where == "during the download":
+        return reporting(pi, write=STOP, sleep=LONG)
+    env = reporting(pi)
+    if where == "before the build":
+        pi.rule("docker", "valhalla-fetch", "merge", write=STOP, passthrough=True, times=1)
+    else:
+        pi.rule("docker", "-T valhalla-build", write=STOP, sleep=LONG, passthrough=True, times=1)
+        pi.rule("docker", "ps", "com.docker.compose.service=valhalla-build", stdout="c0ffee\n")
+    return env
+
+
+@pytest.mark.parametrize("where", ["during the download", "before the build", "during the build"])
+def test_a_stop_ends_the_refresh_cancelled_with_the_old_tileset_served_and_nothing_of_the_new_one_left(
+    serving: FakePi, where: str
+) -> None:
+    before = pointers(serving)
+    env = stopped_where(serving, where)
+    began = time.monotonic()
+
+    result = serving.tiles_refresh(env=env)
+
+    assert time.monotonic() - began < LONG / 2, f"the stop was not honoured {where}: {result.stderr[-300:]}"
+    assert result.returncode == 1, result.stderr[-400:]
+    assert dict(line.split("=", 1) for line in (changes(serving) / "failure.txt").read_text().splitlines()) == {
+        "code": "cancelled"
+    }
+    assert pointers(serving) == before and timeline_tail(serving) == ["up", "-d", "valhalla"]
+    assert tilesets(serving) == [OLDER, KEPT, SERVED]  # no new tileset, no .partial one, nothing pruned
+    assert not (serving.volume / "build").exists(), "the partial build is left"
+    assert "switching_at" not in progress_note(serving)
+    built = [c for c in serving.calls("docker") if "-T" in c["argv"] and c["argv"][-1:] == ["valhalla-build"]]
+    assert bool(built) is (where == "during the build")
+    if where == "during the build":  # the build container itself is stopped, not only the compose client
+        assert ["stop", "c0ffee"] in [c["argv"][:2] for c in serving.calls("docker")]
+
+
+def timeline_tail(pi: FakePi) -> list[str]:
+    compose: list[list[str]] = [c["argv"] for c in pi.calls("docker") if c["argv"][:1] == ["compose"]]
+    return compose[-1][-3:]
+
+
+def test_a_stop_that_arrives_while_switching_is_too_late_and_the_new_map_is_served(serving: FakePi) -> None:
+    env = reporting(serving)
+    serving.rule("docker", "promote", write=STOP, passthrough=True, times=1)
+
+    result = serving.tiles_refresh(env=env)
+
+    assert result.returncode == 0, result.stderr[-400:]
+    assert pointers(serving)["routing.env"] == f"VALHALLA_TILESET={REFRESH_DATE}\n"
+    assert last_log(serving)["result"] == "ok" and not (changes(serving) / "failure.txt").exists()

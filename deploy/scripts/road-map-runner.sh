@@ -3,8 +3,11 @@
 # user's crontab, `cd <install dir> && bash scripts/road-map-runner.sh`. It takes the owner's request at its time,
 # validates it strictly and starts the refresh on the regions the request names.
 #
-# The changes folder is the volume overland_road-map, one writer per file: the planner writes request.txt and
-# cancelled.txt; this script writes helper-seen, running.txt, result.txt (the refresh writes progress.txt and failure.txt).
+# The changes folder is the volume overland_road-map, one writer per file (ADR-020 Amendment 1): the planner writes
+# request.txt, cancelled.txt, stop.txt, result-seen.txt and last-done.txt; this script writes helper-seen, running.txt,
+# result.txt (the refresh writes progress.txt and failure.txt). stop.txt (the owner's stop, D565, D570) is removed when a
+# request is taken and when it finishes, so an old stop never stops the next rebuild; a request taken with a stop there
+# ends state=failed code=cancelled without a refresh. result.txt says when the request was taken (started_at, D563).
 # Every touch of the volume is one short `docker run` of the pinned image (lib.sh changes_run: no network, uid 10001, no
 # capabilities, read-only root, caps, at most 60 s) that mounts only that volume, never the served map. Files that are not
 # plain are refused and never read, reads are capped (the request 64 KB), and nothing read is evaluated or sourced: the
@@ -59,8 +62,9 @@ SEEN_SH='cd /vol || exit 3
 [ -L helper-seen ] && rm -f helper-seen
 touch helper-seen'
 
-# MODE read | running | take: the first line is the state (busy, gone, none, refused, ok), then the capped bytes of the file.
-# take renames request.txt to running.txt first: the rename fails when the planner cancelled it a moment ago.
+# MODE read | running | take: the first line is the state (busy, gone, none, refused, ok, stopped), then the capped bytes of
+# the file. take renames request.txt to running.txt first: the rename fails when the planner cancelled it a moment ago; a
+# stop.txt there is removed and the state is stopped instead of ok.
 # shellcheck disable=SC2016
 READ_SH='cd /vol || exit 3
 case $1 in
@@ -73,6 +77,7 @@ case $1 in
     # two never leaves them beside the running one, where recovery would read them
     rm -f progress.txt failure.txt
     mv request.txt running.txt 2>/dev/null || { echo gone; exit 0; }
+    if [ -e stop.txt ] || [ -L stop.txt ]; then rm -f stop.txt; taken=stopped; fi
     name=running.txt ;;
   *) exit 2 ;;
 esac
@@ -85,18 +90,18 @@ if [ ! -f "$name" ]; then echo refused; exit 0; fi
 size=$(head -c 65537 "$name" | wc -c)
 if [ "$size" -gt 65536 ]; then echo refused; exit 0; fi
 if [ "$(head -c 65537 "$name" | tr -d "\000" | wc -c)" -ne "$size" ]; then echo refused; exit 0; fi
-echo ok
+echo "${taken:-ok}"
 head -c 65536 "$name"'
 
 # The result text is the argument; the request is removed first, so a refused one is never looked at again.
 # shellcheck disable=SC2016
 REFUSE_SH='cd /vol || exit 3
-rm -rf -- request.txt running.txt
+rm -rf -- request.txt running.txt stop.txt
 printf "%s\n" "$1" >.result.tmp && mv .result.tmp result.txt'
 
 # shellcheck disable=SC2016
 FINISH_SH='cd /vol || exit 3
-printf "%s\n" "$1" >.result.tmp && mv .result.tmp result.txt && rm -f running.txt failure.txt locked-since.txt'
+printf "%s\n" "$1" >.result.tmp && mv .result.tmp result.txt && rm -f running.txt failure.txt locked-since.txt stop.txt'
 
 # One of the notes the refresh and this script keep (failure.txt, progress.txt, locked-since.txt): a plain file, 4 KB read at most.
 # shellcheck disable=SC2016
@@ -240,15 +245,18 @@ failure_note() {
   [ -z "$code" ] || { FAIL_CODE=$code FAIL_FACTS=$facts; }
 }
 
-# progress_new: new= of progress.txt when it is a tileset name the planner reads (its _TILESET pattern), else empty.
-progress_new() {
-  local line new=
+# progress_value KEY PATTERN: the first KEY= of progress.txt when it matches PATTERN, else empty.
+progress_value() {
+  local line value=
   while IFS= read -r line; do
-    case $line in new=*) [ -n "$new" ] || new=${line#*=} ;; esac
+    case $line in "$1="*) [ -n "$value" ] || value=${line#*=} ;; esac
   done <<<"$(note progress.txt)"
-  [[ $new =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$ ]] && printf '%s' "$new"
+  [[ $value =~ $2 ]] && printf '%s' "$value"
   return 0
 }
+
+# progress_new: new= of progress.txt when it is a tileset name the planner reads (its _TILESET pattern), else empty.
+progress_new() { progress_value new '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'; }
 
 # finish_done [TILESET]: state=done with the map that was made (the planner shows "ended well" only when it serves it).
 finish_done() {
@@ -256,9 +264,12 @@ finish_done() {
 tileset=$1}"
 }
 
-# finish STATE_LINES: result.txt (finished_at, the state lines, the request lines of BODY) and running.txt removed.
+# finish STATE_LINES: result.txt (started_at when known, finished_at, the state lines, the request lines of BODY);
+# running.txt and stop.txt removed.
+STARTED_AT=
 finish() {
-  changes_run "$FINISH_SH" finish-request "$(printf 'finished_at=%s\n%s%s' "$(now)" "$1" "${BODY:+
+  changes_run "$FINISH_SH" finish-request "$(printf '%sfinished_at=%s\n%s%s' "${STARTED_AT:+started_at=$STARTED_AT
+}" "$(now)" "$1" "${BODY:+
 $BODY}")" >&2 ||
     say "road-map-runner: the result could not be written"
 }
@@ -334,6 +345,7 @@ recover() {
   if [ -e .routing.env.orig ]; then say "road-map-runner: .routing.env.orig is left by a switch cut in half; not touched"; fi
   COMPOSE_TIMEOUT=120 planner_compose up -d valhalla >&2 || say "road-map-runner: valhalla did not start in time"
   new=$(progress_new)
+  STARTED_AT=$(progress_value checking_at "$NUMBER_PATTERN") # the refresh's first step: the take was then
   serving=$(env_value routing.env VALHALLA_TILESET)
   if [ -n "$new" ] && [ "$new" = "$serving" ]; then
     engine_healthy || {
@@ -374,15 +386,21 @@ validate_request "$BODY" || refuse
 due || exit 0
 
 read_request take || nothing_done "the request could not be taken"
+STARTED_AT=$(now)
 case $STATE in
   gone | none) exit 0 ;; # the planner cancelled it a moment ago: the rename lost
   refused) refuse ;;
-  ok) ;;
+  ok | stopped) ;;
   *) nothing_done "unexpected answer '$STATE'" ;;
 esac
 validate_request "$BODY" || refuse
 if ! due; then
   changes_run "$RETURN_SH" return-request >&2
+  exit 0
+fi
+if [ "$STATE" = stopped ]; then # the owner asked to stop before the refresh began: the served map is not touched
+  finish_failed cancelled
+  log_state "failed code=cancelled"
   exit 0
 fi
 

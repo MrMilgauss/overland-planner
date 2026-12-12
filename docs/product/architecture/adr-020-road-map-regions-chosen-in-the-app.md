@@ -31,3 +31,17 @@ Accepted (slice 12c DESIGN, D299-D306, D311, D313-D315, 2026-11-26). Builds on A
 - Enforced by: import-linter (`domain-roadmap`, `facade-roadmap`, adapter independence), probes for every adapter (ADR-011 pattern; queue, reader, catalogue, place search), the offline deploy tests for the helper and the refresh, and contract tests recommended for Geofabrik (consumer-driven recorded copies of the index, a `.poly` and a HEAD answer).
 
 **As built (step 13-30, 2026-11-27).** Built as designed, keys being Geofabrik index ids (D315). Deviations: the preview does not refuse `too_big` (only the POST; the page compares sizes); a done `result.txt` names its tileset (`c1d3195`); `bad_request` shows the generic sentence; a leftover `.routing.env.orig` after an interrupted rebuild is logged only (DELIVER check, D314); the route card's "Plan the route" is not disabled while planning is paused. Open: the 8 GB memory risk (D314) is not covered by the gate rebuild, the Pi gate and the owner's cold-start check.
+
+**Amendment 1 (slice 12d, step 21-01, 2026-12-12; D562, D563, D565, D570, D572, D573).** The changes folder (volume `overland_road-map`) gains files; every file keeps exactly one writer, and every write on the Pi side still goes through lib.sh `changes_run` (no network, uid 10001, read-only root).
+
+| File | Writer | What it holds |
+|---|---|---|
+| `request.txt` | planner | the change asked for (12c) |
+| `cancelled.txt` | planner | a waiting change cancelled (12c) |
+| `stop.txt` | planner | the owner's stop of a running rebuild; written only while one runs, refused while switching (D573) |
+| `result-seen.txt` | planner | the `finished_at` of the result the owner closed (D564) |
+| `last-done.txt` | planner | the last result that ended well, copied before a new request moves the result aside (D563) |
+| `helper-seen`, `running.txt`, `result.txt`, `locked-since.txt` | helper (`road-map-runner.sh`) | as 12c; `result.txt` gains `started_at`, when the helper took the request, for every ending |
+| `progress.txt`, `failure.txt` | refresh (`tiles-refresh.sh`, through lib.sh `progress`) | as 12c; `progress.txt` gains `checking_at`, `downloading_at`, `building_at`, `switching_at` (each step's start, carried forward) and `download_total_bytes`, `download_done_bytes` (the list's total, what has arrived) |
+
+The helper and the refresh read `stop.txt` and remove it only at the ends of a rebuild: the helper removes it when it takes a request (one there then ends the request `code=cancelled` without a refresh) and when it finishes, so an old stop never stops the next rebuild. The refresh looks for it before each step, in the download sampler (at most every 15 s) and in a watcher beside the merge and the tile build (at most every 5 s) that stops the container itself; it then leaves through its exit path with `code=cancelled` (partial build removed, valhalla on the old tileset). The switch is never interrupted.
