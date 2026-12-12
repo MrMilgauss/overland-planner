@@ -2,7 +2,7 @@
  * change, each Kept, Removing, Adding or "Replaced by <region>", and the words of the change bar, the download and the
  * idle screen. Nothing here talks to the planner: the containment of a search result (`inside`, `replaces`) is the
  * planner's answer (D561), so the draft never holds a set the planner's region check would refuse. */
-import { sizeText, tookText } from './roadMapView';
+import { counted, sizeText, tookText } from './roadMapView';
 
 const GB = 1_000_000_000;
 
@@ -128,7 +128,7 @@ export class RegionDraft {
       ...this.loaded.filter((region) => this.isKept(region.key)),
       ...this.added,
     ]);
-    return `${count} change${count === 1 ? '' : 's'} · ${before} → ${sizeText(after)}`;
+    return `${counted(count, 'change')} · ${before} → ${sizeText(after)}`;
   }
 
   hasChanges(): boolean {
@@ -183,7 +183,7 @@ const utcDay = (moment: number): number => Math.floor(moment / DAY_MS);
 export function ageText(mapDateIso: string, now: number): string {
   const days = utcDay(now) - utcDay(Date.parse(mapDateIso));
   if (days <= 0) return 'from today';
-  return `${days} day${days === 1 ? '' : 's'} old`;
+  return `${counted(days, 'day')} old`;
 }
 
 /** "Last change: refreshed on 27 Nov, took 88 min"; without a start time, no "took". */

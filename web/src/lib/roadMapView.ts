@@ -17,7 +17,11 @@ export function mapDateText(isoDate: string): string {
   });
 }
 
-export const minutesText = (count: number): string => `${count} minute${count === 1 ? '' : 's'}`;
+/** "1 region", "8 regions": a count with its noun. */
+export const counted = (count: number, noun: string): string =>
+  `${count} ${noun}${count === 1 ? '' : 's'}`;
+
+export const minutesText = (count: number): string => counted(count, 'minute');
 
 /** Review's lines (D559): "+ Portugal" per added region, "− Austria" per removed one, and "− Rhone-Alpes (inside
  * France)" for a removed region the changes replace with the region that contains it (`insideOf`: key to name). */
@@ -44,12 +48,12 @@ export function regionLine(name: string, parentName: string | null, bytes: numbe
 
 /** The map's regions and size: "8 regions · 6.4 GB". */
 export function regionsText(count: number, bytes: number): string {
-  return `${count} ${count === 1 ? 'region' : 'regions'} · ${sizeText(bytes)}`;
+  return `${counted(count, 'region')} · ${sizeText(bytes)}`;
 }
 
 /** The map after the change: "9 regions, 6.8 GB". */
 export function resultLine(count: number, bytes: number): string {
-  return `${count} region${count === 1 ? '' : 's'}, ${sizeText(bytes)}`;
+  return `${counted(count, 'region')}, ${sizeText(bytes)}`;
 }
 
 /** The offset of a zone from UTC at an instant, in minutes ("GMT+05:30" is 330); the browser's zone when none is named. */
