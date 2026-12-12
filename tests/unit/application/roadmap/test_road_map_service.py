@@ -232,6 +232,34 @@ def test_a_region_found_says_whether_the_map_already_covers_it(words: str, name:
     assert [(hit.name, hit.in_map) for hit in hits if hit.name == name] == [(name, in_map)]
 
 
+@pytest.mark.parametrize(
+    ("words", "draft", "inside", "replaces", "can_add"),
+    [
+        ("europe", None, None, ["Italy", "Spain"], True),  # no draft: the served regions are the set
+        ("europe", ["italy"], None, ["Italy"], True),
+        ("lombardy", None, "Italy", [], False),  # inside a served region
+        ("lombardy", ["spain"], None, [], True),  # its served parent is removed by the changes
+        ("lombardy", ["us", "europe"], "Europe", [], False),  # two levels below a region the changes add
+        ("italy", ["italy"], None, [], False),  # already in the changes
+    ],
+)
+def test_a_region_found_beside_the_changes_says_what_holds_it_what_it_replaces_and_whether_it_can_be_added(
+    words: str, draft: list[str] | None, inside: str | None, replaces: list[str], can_add: bool
+) -> None:
+    (hit,) = [hit for hit in planner_with(FakeCatalogue()).search_catalogue(words, draft) if hit.key == words]
+    assert (None if hit.inside is None else hit.inside.name, [r.name for r in hit.replaces], hit.can_add) == (
+        inside,
+        replaces,
+        can_add,
+    )
+
+
+def test_a_search_beside_changes_naming_a_region_the_list_does_not_hold_is_refused_naming_it() -> None:
+    with pytest.raises(Refusal) as refused:
+        planner_with(FakeCatalogue()).search_catalogue("italy", ["italy", "atlantis"])
+    assert refused.value.code == "unknown_region" and "atlantis" in refused.value.message
+
+
 def test_adding_a_region_summarises_figures_and_fetches_only_its_border() -> None:
     catalogue = FakeCatalogue()
     summary = planner_with(catalogue).preview_change(["italy", "spain", "portugal"])
@@ -335,13 +363,11 @@ START = datetime(2026, 11, 29, 2, 0, tzinfo=UTC)
 
 
 def queued_planner(
-    catalogue: FakeCatalogue | None = None, changes: FakeChanges | None = None, max_gb: float = 8.0
+    catalogue: FakeCatalogue | None = None, changes: FakeChanges | None = None
 ) -> tuple[RoadMapService, FakeChanges, FakeCatalogue]:
     catalogue = catalogue or FakeCatalogue()
     changes = FakeChanges() if changes is None else changes
-    service = RoadMapService(
-        FakeServedMap(NOV_27), FakeStore(served_two_regions()), catalogue, changes, CLOCK, max_gb=max_gb
-    )
+    service = RoadMapService(FakeServedMap(NOV_27), FakeStore(served_two_regions()), catalogue, changes, CLOCK)
     return service, changes, catalogue
 
 
@@ -376,11 +402,10 @@ def test_a_change_with_no_start_asks_for_none() -> None:
         ([], "no_regions"),
         (["italy", "atlantis"], "unknown_region"),
         (["italy", "lombardy"], "overlaps_region"),
-        (["italy", "spain", "portugal", "us/utah"], "too_big"),  # 2 + 1.5 + 0.4 + 1.1 = 5 GB, limit 4
     ],
 )
 def test_a_change_the_rules_refuse_writes_nothing(keys: list[str], code: str) -> None:
-    service, changes, _ = queued_planner(max_gb=4)
+    service, changes, _ = queued_planner()
     with pytest.raises(Refusal) as refused:
         service.plan_change(keys, START)
     assert refused.value.code == code
@@ -398,18 +423,12 @@ def test_a_change_with_no_region_is_refused_in_plain_words_after_the_busy_checks
     assert busy.value.code == "change_pending" and changes.request is not None
 
 
-def test_a_change_too_big_is_refused_before_any_border_is_fetched() -> None:
-    service, _, catalogue = queued_planner(max_gb=3)
-    with pytest.raises(Refusal):
-        service.plan_change(["italy", "spain", "portugal"], START)
-    assert catalogue.fetched == []
-
-
-def test_the_size_refusal_says_the_total_and_the_limit() -> None:
-    service, _, _ = queued_planner(max_gb=3)
-    with pytest.raises(Refusal) as refused:
-        service.plan_change(["italy", "spain", "portugal"], START)
-    assert "3.9 GB" in refused.value.message and "3 GB" in refused.value.message
+def test_a_change_far_above_ten_gb_is_kept_pending_with_its_size() -> None:  # bypass: D574, no maximum size
+    service, changes, catalogue = queued_planner()
+    catalogue.sizes["europe"] = int(20.4 * GB)
+    summary = service.plan_change(["europe"], START)
+    assert changes.request is not None and [r.key for r in changes.request.regions] == ["europe"]
+    assert summary.total_bytes == int(20.4 * GB)
 
 
 @pytest.mark.parametrize(
@@ -543,9 +562,7 @@ def test_a_start_is_kept_only_from_two_minutes_to_fourteen_days_ahead(start: dat
 def day_service(*directories: str) -> tuple[RoadMapService, FakeChanges]:
     maps = [(name, NOV_27, [region("italy", 2)]) for name in directories]
     changes = FakeChanges()
-    service = RoadMapService(
-        FakeServedMap("20261127"), FakeStore(listing(*maps)), FakeCatalogue(), changes, CLOCK, max_gb=8
-    )
+    service = RoadMapService(FakeServedMap("20261127"), FakeStore(listing(*maps)), FakeCatalogue(), changes, CLOCK)
     return service, changes
 
 

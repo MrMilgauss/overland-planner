@@ -815,10 +815,8 @@ export interface RoadMapChange {
   result?: { code: string | null; message: string; finished_at: string } | null;
 }
 
-/** What the planner allows: the download limit, and when the next rebuild may run when today's UTC day has a map. */
+/** What the planner allows: when the next rebuild may run when today's UTC day has a map (no maximum size, D574). */
 export interface RoadMapLimits {
-  max_gb: number;
-  max_bytes: number;
   next_rebuild_from: string | null;
   changes_available: boolean;
   rebuilds_set_up: boolean;

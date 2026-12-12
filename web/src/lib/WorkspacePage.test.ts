@@ -829,8 +829,6 @@ describe('Workspace page: search for a place (US-29)', () => {
 describe('Workspace page while the road map changes', () => {
   const SERVED = { known: true, map_date: '2026-11-27T12:00:00Z', regions: [], total_bytes: 0 };
   const LIMITS = {
-    max_gb: 8,
-    max_bytes: 8_000_000_000,
     next_rebuild_from: null,
     changes_available: true,
     rebuilds_set_up: true,

@@ -93,15 +93,38 @@ class ServedMapBody(BaseModel):
         )
 
 
+class RegionRefBody(BaseModel):
+    key: str
+    name: str
+
+
 class CatalogueRegionBody(BaseModel):
     """One region of the free list (D306): its key is the list's own id; the size is what its map data weighs, null
-    while the region service cannot say."""
+    while the region service cannot say. Beside the changes (D561): `inside` the region of the changes holding it,
+    `replaces` the regions of the changes inside it at any depth, `can_add` when it is neither in them nor inside one;
+    `in_map` stays for the slice 12c screen."""
 
     key: str
     name: str
     parent_name: str | None
     bytes: int | None
     in_map: bool
+    inside: RegionRefBody | None
+    replaces: list[RegionRefBody]
+    can_add: bool
+
+    @classmethod
+    def of(cls, hit: CatalogueHit) -> CatalogueRegionBody:
+        return cls(
+            key=hit.key,
+            name=hit.name,
+            parent_name=hit.parent_name,
+            bytes=hit.bytes,
+            in_map=hit.in_map,
+            inside=None if hit.inside is None else RegionRefBody(key=hit.inside.key, name=hit.inside.name),
+            replaces=[RegionRefBody(key=ref.key, name=ref.name) for ref in hit.replaces],
+            can_add=hit.can_add,
+        )
 
 
 class CatalogueBody(BaseModel):
@@ -109,7 +132,7 @@ class CatalogueBody(BaseModel):
 
     @classmethod
     def of(cls, hits: tuple[CatalogueHit, ...]) -> CatalogueBody:
-        return cls(results=[CatalogueRegionBody(**vars(hit)) for hit in hits])
+        return cls(results=[CatalogueRegionBody.of(hit) for hit in hits])
 
 
 class PlaceBody(BaseModel):
@@ -181,11 +204,6 @@ class ChangePreviewRequest(BaseModel):
 
     region_keys: list[str] | None = None
     start_at: datetime | None = None
-
-
-class RegionRefBody(BaseModel):
-    key: str
-    name: str
 
 
 class EstimateBody(BaseModel):
@@ -285,8 +303,6 @@ class LastChangeBody(BaseModel):
 
 class RoadMapLimitsBody(BaseModel):
     changes_available: bool
-    max_gb: float
-    max_bytes: int
     next_rebuild_from: datetime | None = None
     helper_seen_at: datetime | None = None
     rebuilds_set_up: bool
@@ -1110,7 +1126,10 @@ class DiagnosticsResource(BaseModel):
 
 
 PLACE_SEARCH_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
-    422: {"model": ErrorEnvelope, "description": "validation_error (fewer than two letters)"},
+    422: {
+        "model": ErrorEnvelope,
+        "description": "validation_error (fewer than two letters, or a region of the changes the list does not hold)",
+    },
     503: {"model": ErrorEnvelope, "description": "place_search_unavailable"},
 }
 CATALOGUE_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
@@ -1120,7 +1139,7 @@ CATALOGUE_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
 CHANGE_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     422: {
         "model": ChangeRefusalEnvelope,
-        "description": "validation_error, no_regions, unknown_region, overlaps_region, too_big, bad_start or same_day",
+        "description": "validation_error, no_regions, unknown_region, overlaps_region, bad_start or same_day",
     },
     409: {"model": ErrorEnvelope, "description": "change_pending or rebuild_running"},
     503: {"model": ErrorEnvelope, "description": "changes_unavailable or region_catalogue_unavailable"},

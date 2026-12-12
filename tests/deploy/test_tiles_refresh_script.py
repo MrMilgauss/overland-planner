@@ -543,3 +543,21 @@ def test_a_stop_that_arrives_while_switching_is_too_late_and_the_new_map_is_serv
     assert result.returncode == 0, result.stderr[-400:]
     assert pointers(serving)["routing.env"] == f"VALHALLA_TILESET={REFRESH_DATE}\n"
     assert last_log(serving)["result"] == "ok" and not (changes(serving) / "failure.txt").exists()
+
+
+def test_a_list_above_ten_gb_on_a_pi_with_too_little_disk_is_refused_with_the_free_and_needed_gb(
+    serving: FakePi,
+) -> None:  # bypass: D574, the Pi's disk check is the only refusal for size; one example of a big list
+    host = "https://download.example.invalid"
+    path = serving.root / "regions.tsv"
+    path.write_text(f"north-america\tNorth America\t\t{host}/na-latest.osm.pbf\t{host}/na.poly\t{int(20.4 * GB)}\n")
+    serving.rule("df", stdout=LOW_DISK.replace("20000000", str(40 * 1024 * 1024)))  # 40 GB free: above 25, below 79
+    tree, before = volume_tree(serving), pointers(serving)
+
+    result = serving.tiles_refresh(env={"REGIONS_FILE": str(path), "ROAD_MAP_PROGRESS": "on"})
+
+    assert result.returncode == 1 and "disk" in result.stderr
+    failure = (changes(serving) / "failure.txt").read_text().splitlines()  # what the helper reports as Not applied
+    assert failure == ["code=disk", "free_gb=40", "need_gb=79"], failure
+    engine = [label for label in mutating(serving) if label.startswith(("up ", "stop ", "run valhalla"))]
+    assert engine == [] and (volume_tree(serving), pointers(serving)) == (tree, before)  # the old map still served

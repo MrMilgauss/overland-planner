@@ -64,7 +64,6 @@ class ServedMapView:
     outlines: Mapping[str, Outline] = field(default_factory=dict, compare=False)
 
 
-DEFAULT_MAX_GB = 8.0
 HELPER_FRESH = timedelta(minutes=5)  # one threshold (D315): the helper has looked less than this long ago
 PAUSED_STEPS = frozenset({"building", "switching"})  # only then is the engine stopped
 # The eight regions the map was first built from (D315): what "Refresh map data" asks for when the map has no record.
@@ -95,7 +94,10 @@ class CatalogueHit:
     name: str
     parent_name: str | None
     bytes: int | None  # None while the region service cannot say
-    in_map: bool  # served already, or part of a served region
+    in_map: bool  # served already, or part of a served region (the 12c screen, until 21-07)
+    inside: RegionRef | None  # the region of the changes holding it (D561)
+    replaces: tuple[RegionRef, ...]  # the regions of the changes inside it, at any depth
+    can_add: bool  # neither in the changes nor inside one of them
 
 
 @dataclass(frozen=True)
@@ -164,6 +166,14 @@ class PlannedChange:
 
 def _date(epoch: int | None) -> datetime | None:
     return None if epoch is None else datetime.fromtimestamp(epoch, UTC)
+
+
+def _offered(choice: RegionChoice, key: str) -> tuple[RegionRef | None, tuple[RegionRef, ...], bool]:
+    """The offer of a region beside the changes, named for the screen: inside, replaces, can_add (D561)."""
+    offer = choice.offer(key)
+    names = choice.catalogue
+    inside = None if offer.inside is None else RegionRef(offer.inside, names[offer.inside].name)
+    return inside, tuple(RegionRef(other, names[other].name) for other in offer.replaces), offer.can_add
 
 
 def _ancestors(key: str, parent_of: Mapping[str, str | None]) -> list[str]:
@@ -250,14 +260,12 @@ class RoadMapService:
         catalogue: RegionCatalogue | None = None,
         changes: RoadMapChanges | None = None,
         clock: Clock | None = None,
-        max_gb: float = DEFAULT_MAX_GB,
     ) -> None:
         self._served_map = served_map
         self._store = store
         self._catalogue = catalogue
         self._changes = changes
         self._clock = clock
-        self._max_gb = max_gb
         self._last_matched: ServedMapView | None = None
         self._viewed: tuple[tuple[object, ...], ServedMapView] | None = None  # the one served map built, by its source
 
@@ -271,9 +279,10 @@ class RoadMapService:
             self._last_matched = view
         return view
 
-    def search_catalogue(self, words: str) -> tuple[CatalogueHit, ...]:
+    def search_catalogue(self, words: str, draft: Sequence[str] | None = None) -> tuple[CatalogueHit, ...]:
         """Regions of the free list whose name holds the words, name starting with them first; at most eight, each
-        with its parent's name and size (None while the region service cannot say)."""
+        with its parent's name, size (None while the region service cannot say) and its offer beside the changes
+        (D561): the draft keys, else the served regions. Raises `Refusal` naming a draft key the list does not hold."""
         wanted = " ".join(words.split()).casefold()
         if len(wanted) < MIN_SEARCH_LETTERS:
             raise SearchTooShortError
@@ -282,7 +291,9 @@ class RoadMapService:
         entries = self._catalogue.entries()
         by_key = {entry.key: entry for entry in entries}
         parent_of = {entry.key: entry.parent for entry in entries}
-        served = {region.key for region in self.served().regions}
+        served_regions = self.served().regions
+        served = {region.key for region in served_regions}
+        choice = self._beside(by_key, served_regions, draft)
         matching = sorted(
             (entry for entry in entries if wanted in entry.name.casefold()),
             key=lambda entry: (not entry.name.casefold().startswith(wanted), entry.name.casefold(), entry.key),
@@ -294,9 +305,26 @@ class RoadMapService:
                 by_key[entry.parent].name if entry.parent in by_key else None,
                 self._catalogue.size_of(entry),
                 bool(served & {entry.key, *_ancestors(entry.key, parent_of)}),
+                *_offered(choice, entry.key),
             )
             for entry in matching[:MAX_SEARCH_RESULTS]
         )
+
+    @staticmethod
+    def _beside(
+        by_key: Mapping[str, CatalogueEntry], served: Sequence[ServedRegionView], draft: Sequence[str] | None
+    ) -> RegionChoice:
+        """The set a search is answered beside: the draft keys, else the served regions (D561)."""
+        regions = {key: CatalogRegion(key, entry.name, entry.parent, 0) for key, entry in by_key.items()} | {
+            region.key: CatalogRegion(region.key, region.name, None, region.bytes)
+            for region in served
+            if region.key not in by_key
+        }
+        unknown = sorted(set(draft or ()) - set(by_key))
+        if unknown:
+            raise Refusal("unknown_region", f"{unknown[0]} is not a known region", key=unknown[0])
+        served_keys = frozenset(region.key for region in served)
+        return RegionChoice(regions, served_keys, served_keys if draft is None else frozenset(draft))
 
     def refresh_keys(self) -> tuple[str, ...]:
         """The regions "Refresh map data" asks for: the served ones, or the seed list when the map has no record."""
@@ -319,9 +347,9 @@ class RoadMapService:
         """Keep the change ready for the helper and answer with its summary; the served map is left as it is (no keys:
         refresh the served regions). Raises `ChangesUnavailableError` when changes cannot be kept, `Refusal` for a
         change already waiting or running, a start outside two minutes to fourteen days ahead, a UTC day that already
-        has a map, no region at all, a region unknown, overlapping another, one the helper would refuse to read, or a
-        download above the limit (nothing is fetched for the last), and
-        `CatalogueUnavailableError` as `preview_change` does. Nothing is written unless every check passed."""
+        has a map, no region at all, a region unknown, overlapping another, or one the helper would refuse to read (no
+        maximum download size, D574: only the Pi's disk check refuses for size), and `CatalogueUnavailableError` as
+        `preview_change` does. Nothing is written unless every check passed."""
         changes, clock = self._open_changes()
         if not self.rebuilds_set_up():
             raise Refusal("rebuilds_not_set_up", "Rebuilds are not set up on the Pi yet")
@@ -331,7 +359,6 @@ class RoadMapService:
             raise Refusal("change_pending", "A change is already planned: apply or cancel it before planning another")
         now = clock.now()
         chosen = self._choose(self._keys_or_refresh(region_keys))
-        chosen.choice.check_size(self._max_gb)
         if start_at is not None:
             check_start_window(start_at, now)
         check_same_day(now if start_at is None else start_at, self._tileset_names())
@@ -472,11 +499,6 @@ class RoadMapService:
         now = (self._clock.now() if self._clock is not None else datetime.now(UTC)).astimezone()
         offset = now.utcoffset()
         return 0 if offset is None else int(offset.total_seconds() // 60)
-
-    @property
-    def max_gb(self) -> float:
-        """The most a change may download, in GB."""
-        return self._max_gb
 
     def changes_available(self) -> bool:
         return self._changes is not None and self._changes.available()

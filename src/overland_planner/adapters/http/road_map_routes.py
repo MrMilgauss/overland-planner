@@ -1,5 +1,6 @@
 """Road-map HTTP routes (D308): `GET /api/road-map` names the map the engine serves, the change that waits and the
-limits; `GET /api/road-map/catalogue?q=` searches the free list of regions by name (two letters at least);
+limits; `GET /api/road-map/catalogue?q=&draft=` searches the free list of regions by name (two letters at least), each
+answered beside the changes (`draft`, else the served regions: inside, replaces, can_add; D561);
 `POST /api/road-map/change/preview` summarises a change without writing it; `POST /api/road-map/change` keeps it ready
 for the helper and `DELETE /api/road-map/change` cancels it while the helper has not taken it;
 `GET /api/projects/{id}/coverage` judges a trip against the served map. The roads the planner remembers (D352):
@@ -43,7 +44,6 @@ from overland_planner.application.roadmap.facade import (
     SearchTooShortError,
 )
 from overland_planner.application.routing.facade import KnownRoadsService
-from overland_planner.domain.roadmap.estimate import BYTES_PER_GB
 
 
 def _utc(moment: datetime) -> datetime:
@@ -86,8 +86,6 @@ def road_map_routes(service: RoadMapService, coverage: CoverageService, known_ro
             last_change=LastChangeBody.of(service.last_change()),
             limits=RoadMapLimitsBody(
                 changes_available=service.changes_available(),
-                max_gb=service.max_gb,
-                max_bytes=int(service.max_gb * BYTES_PER_GB),
                 next_rebuild_from=service.next_rebuild_from(),
                 helper_seen_at=service.helper_seen_at(),
                 rebuilds_set_up=service.rebuilds_set_up(),
@@ -98,11 +96,14 @@ def road_map_routes(service: RoadMapService, coverage: CoverageService, known_ro
         )
 
     @router.get("/api/road-map/catalogue", response_model=CatalogueBody, responses=CATALOGUE_ERROR_RESPONSES)
-    def catalogue(q: str = "") -> CatalogueBody | JSONResponse:
+    def catalogue(q: str = "", draft: str | None = None) -> CatalogueBody | JSONResponse:
+        keys = None if draft is None else [key for key in draft.split(",") if key]
         try:
-            return CatalogueBody.of(service.search_catalogue(q))
+            return CatalogueBody.of(service.search_catalogue(q, keys))
         except SearchTooShortError as short:
             raise HTTPException(status_code=422, detail=str(short)) from None
+        except Refusal as refused:  # a region of the changes the list does not hold (D561)
+            return envelope(422, "validation_error", refused.message)
         except CatalogueUnavailableError:
             return _catalogue_unavailable()
 

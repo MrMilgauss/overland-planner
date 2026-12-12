@@ -28,8 +28,6 @@ const UTAH = {
   in_map: false,
 };
 const LIMITS = {
-  max_gb: 8,
-  max_bytes: 8_000_000_000,
   next_rebuild_from: null,
   changes_available: true,
   rebuilds_set_up: true,
@@ -238,23 +236,6 @@ describe('Road map page', () => {
 
     expect(await screen.findByText('Total download 4.0 GB')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Rebuild road map' })).toBeVisible();
-  });
-
-  it('refuses, in words, an addition above the limit and leaves the pending choice as it was', async () => {
-    plan(SERVED, { status: 200, body: { ...SUMMARY, total_bytes: 9_000_000_000 } });
-    render(RoadMapPage);
-    await fireEvent.input(await screen.findByLabelText('Region name'), {
-      target: { value: 'Utah' },
-    });
-    await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
-
-    await fireEvent.click(await screen.findByRole('button', { name: 'Add Utah' }));
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'The download would be 9.0 GB and the limit is 8 GB.',
-    );
-    expect(screen.queryByRole('list', { name: 'Pending changes' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Rebuild road map' })).not.toBeInTheDocument();
   });
 
   it.each([

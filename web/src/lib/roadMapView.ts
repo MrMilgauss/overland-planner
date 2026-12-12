@@ -29,11 +29,6 @@ export function estimateText(totalMinutes: number, pauseMinutes: number): string
   return `about ${minutesText(totalMinutes)} in all, of which about ${pauseMinutes} without planning`;
 }
 
-/** The refusal of a download above the limit, with both figures. */
-export function tooBigText(totalBytes: number, maxGb: number): string {
-  return `The download would be ${sizeText(totalBytes)} and the limit is ${maxGb} GB.`;
-}
-
 /** The offset of a zone from UTC at an instant, in minutes ("GMT+05:30" is 330); the browser's zone when none is named. */
 function offsetMinutes(moment: Date, timeZone?: string): number {
   const parts = new Intl.DateTimeFormat('en-GB', {

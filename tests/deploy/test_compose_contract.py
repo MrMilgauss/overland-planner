@@ -56,7 +56,7 @@ CHANGES_MOUNT = "road-map:/road-map-changes"
 MAP_MOUNT = "valhalla-data:/valhalla-data:ro"
 # the Pi's own zone, read-only: the planner tells the owner which offset "Pi time" is (astimezone() reads it)
 LOCALTIME_MOUNT = "/etc/localtime:/etc/localtime:ro"
-ROAD_MAP_PASS_THROUGH = ("ROAD_MAP_MAX_GB", "PLACE_SEARCH", "PLACE_SEARCH_URL", "GEOFABRIK_INDEX_URL")
+ROAD_MAP_PASS_THROUGH = ("PLACE_SEARCH", "PLACE_SEARCH_URL", "GEOFABRIK_INDEX_URL")  # no ROAD_MAP_MAX_GB (D574)
 VALHALLA_IMAGE = (
     "${VALHALLA_IMAGE:-ghcr.io/valhalla/valhalla-scripted:3.9.1-arm64"
     "@sha256:f182f45e9e71cbe737e6c394d68808c67a7bd12e2a4cc47c4aba864de77ecdc6}"
@@ -223,7 +223,7 @@ def test_env_example_documents_the_road_map_settings_with_their_container_paths_
     text = ENV_EXAMPLE.read_text()
     example = _env_example()
 
-    for key in ("ROAD_MAP_DOWNLOAD_PREFIX", "ROAD_MAP_MAX_GB", "ROAD_MAP_DIR", "ROAD_MAP_CHANGES_DIR"):
+    for key in ("ROAD_MAP_DOWNLOAD_PREFIX", "ROAD_MAP_DIR", "ROAD_MAP_CHANGES_DIR"):
         assert key in example, f"{key} is documented in .env.example"
     assert "/valhalla-data/tilesets" in text and "/road-map-changes" in text, "the container paths are named"
     mirror = next(

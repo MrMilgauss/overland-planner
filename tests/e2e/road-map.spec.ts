@@ -458,29 +458,6 @@ test("Size and time are shown before applying", async ({ page }) => {
   await noSidewaysScrollAndBigTargets(page);
 });
 
-// @US-27 @ui @error
-test("Too big is refused with the size", async ({ page }) => {
-  await page.setViewportSize(AT_LAPTOP);
-  await answerRoadMapWith(page, null, 60);
-  // Given Marco has added Portugal
-  await openTheRoadMap(page);
-  await addRegion(page, "Portugal", "Portugal");
-  await expect(
-    page.getByRole("region", { name: "Size and time" }),
-  ).toContainText("Total download 6.8 GB");
-  // When he adds "North America" and the total goes above the limit of 8 GB
-  await addRegion(page, "North America", "North America");
-  // Then the screen refuses it, saying the size and the limit, and the pending change is unchanged
-  await expect(page.getByRole("alert")).toContainText("20.8 GB");
-  await expect(page.getByRole("alert")).toContainText("the limit is 8 GB");
-  const pending = page.getByRole("list", { name: "Pending changes" });
-  await expect(pending).toContainText("Portugal");
-  await expect(pending).not.toContainText("North America");
-  await expect(
-    page.getByRole("region", { name: "Size and time" }),
-  ).toContainText("Total download 6.8 GB");
-});
-
 // @US-28 @ui
 test("Build the trip shows the regions and the map date", async ({
   page,

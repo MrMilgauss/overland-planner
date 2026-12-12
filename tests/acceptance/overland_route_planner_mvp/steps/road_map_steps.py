@@ -66,7 +66,6 @@ FALLBACK_EPOCH = 1_793_000_000
 # is only checked for the figures. A reason this table does not know fails with an AssertionError naming it.
 REFUSALS: dict[str, tuple[str | None, list[str]]] = {
     "it contains Rhone-Alpes, which is already in the map": ("overlaps_region", ["Rhone-Alpes"]),
-    "the download would be 20.4 GB and the limit is 8 GB": ("too_big", ["20.4", "8 GB"]),
     "that region is not in the catalogue": ("unknown_region", []),
     "a change is already pending": ("change_pending", []),
     "a map was built today": ("same_day", []),

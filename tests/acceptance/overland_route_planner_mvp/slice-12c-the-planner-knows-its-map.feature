@@ -69,12 +69,6 @@ Feature: The planner knows its map
     Given Marco has added Portugal
     Then the screen shows "Total download 6.8 GB", about 58 minutes in all and about 41 without planning
 
-  @US-27 @ui @error
-  Scenario: Too big is refused with the size
-    Given Marco has added Portugal
-    When he adds "North America" and the total goes above the limit of 8 GB
-    Then the screen refuses it, saying the size and the limit, and the pending change is unchanged
-
   @US-27 @driving_port
   Scenario: The planner names the regions and the date of the served map
     Given the road map was rebuilt from the app and the served map holds the eight regions, with map data of 27 November 2026
@@ -138,7 +132,6 @@ Feature: The planner knows its map
     Examples:
       | region        | reason                                                          |
       | France        | because it contains Rhone-Alpes, which is already in the map    |
-      | North America | because the download would be 20.4 GB and the limit is 8 GB    |
       | Atlantis      | because that region is not in the catalogue                     |
 
   @US-27 @driving_port @edge

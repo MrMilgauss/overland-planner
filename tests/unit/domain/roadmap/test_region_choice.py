@@ -1,6 +1,7 @@
-"""RegionChoice and the change rules (D305, D315): overlap both ways, size, added/removed, same day, start window.
+"""RegionChoice and the change rules (D305, D315): overlap both ways, added/removed, no size
+limit (D574), the offer beside a chosen set (D561), same day, start window.
 
-Driving port: the pure RegionChoice and check functions. Test Budget: 8 behaviors x 2 = 16; 11 used.
+Driving port: the pure RegionChoice and check functions. Test Budget: 9 behaviors x 2 = 18; 12 used.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from overland_planner.domain.roadmap.region_choice import (
     check_same_day,
     check_start_window,
 )
+from tests.common.state_delta import assert_state_delta, unchanged
 
 GB = 1_000_000_000
 
@@ -108,25 +110,59 @@ def test_an_unknown_key_is_refused():  # bypass: single refusal code
     assert refused.value.code == "unknown_region"
 
 
-@given(extra=st.integers(0, 3 * GB), limit=st.integers(1, 20))
-def test_size_above_the_limit_is_refused_with_total_and_limit(extra, limit):
-    catalogue = {"big": CatalogRegion("big", "Big", None, limit * GB + extra)}
-    choice = empty(catalogue).add("big")
-    if extra == 0:
-        choice.check_size(limit)
-        return
-    with pytest.raises(Refusal) as refused:
-        choice.check_size(limit)
-    assert refused.value.code == "too_big"
-    assert f"{(limit * GB + extra) / GB:.1f} GB" in refused.value.message
-    assert f"{limit} GB" in refused.value.message
-
-
-def test_todays_eight_regions_pass_the_default_limit():  # bypass: the 6.4 GB figure of D305
+def test_todays_eight_regions_take_the_estimate_of_d305():  # bypass: the 6.4 GB figure of D305
     catalogue = {f"r{i}": CatalogRegion(f"r{i}", f"R{i}", None, 800_000_000) for i in range(8)}
     choice = empty(catalogue, catalogue)
-    choice.check_size(8)
     assert (choice.estimate().total_minutes, choice.estimate().pause_minutes) == (55, 38)
+
+
+@st.composite
+def antichains(draw):
+    """A region tree and a set of its regions with no region beside one it contains (what a draft may hold)."""
+    catalogue = draw(catalogues())
+    picked: list[str] = []
+    for key in draw(st.permutations(sorted(catalogue))):
+        if draw(st.booleans()) and not any(
+            p in ancestors(catalogue, key) or key in ancestors(catalogue, p) for p in picked
+        ):
+            picked.append(key)
+    return catalogue, frozenset(picked)
+
+
+def is_antichain(catalogue, keys):
+    return not any(a in ancestors(catalogue, k) for k in keys for a in keys)
+
+
+@given(tree_and_set=antichains(), data=st.data())
+def test_an_offer_says_where_a_region_sits_beside_the_chosen_set_and_adding_it_keeps_the_set_clean(tree_and_set, data):
+    catalogue, chosen = tree_and_set
+    key = data.draw(st.sampled_from(sorted(catalogue)))
+    choice = RegionChoice(catalogue, frozenset(), chosen)
+    universe = {"chosen", "served_keys", "total_bytes"}
+
+    def seen(c):
+        return {"chosen": c.chosen, "served_keys": c.served_keys, "total_bytes": c.total_bytes}
+
+    before = seen(choice)
+    offer = choice.offer(key)
+    assert_state_delta(before, seen(choice), universe, {s: unchanged() for s in universe}, strict=True)
+
+    holding = [a for a in ancestors(catalogue, key) if a in chosen]
+    assert offer.inside == (holding[0] if holding else None)  # the nearest region of the set holding it
+    assert offer.replaces == tuple(sorted(k for k in chosen if key in ancestors(catalogue, k)))
+    assert offer.can_add == (key not in chosen and offer.inside is None)
+    if offer.inside is not None:
+        assert not offer.can_add
+    if offer.can_add:
+        after = RegionChoice(catalogue, frozenset(), chosen - set(offer.replaces)).add(key)
+        assert after.chosen == (chosen - set(offer.replaces)) | {key}
+        assert is_antichain(catalogue, after.chosen)
+
+
+def test_an_offer_for_an_unknown_key_is_refused():  # bypass: single refusal code
+    with pytest.raises(Refusal) as refused:
+        empty({}).offer("atlantis")
+    assert (refused.value.code, refused.value.details) == ("unknown_region", {"key": "atlantis"})
 
 
 def box(x0: int, size: int = 2) -> Outline:

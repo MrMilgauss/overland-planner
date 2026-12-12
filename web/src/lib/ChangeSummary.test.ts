@@ -16,8 +16,6 @@ const SUMMARY: ChangePreview = {
   not_linked_note: null,
 };
 const LIMITS: RoadMapLimits = {
-  max_gb: 8,
-  max_bytes: 8_000_000_000,
   next_rebuild_from: null,
   changes_available: true,
   rebuilds_set_up: true,

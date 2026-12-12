@@ -72,7 +72,6 @@ services:
       # on the Pi whatever .env says; the other settings are empty when unset, which the planner reads as its default.
       ROAD_MAP_DIR: /valhalla-data/tilesets
       ROAD_MAP_CHANGES_DIR: /road-map-changes
-      ROAD_MAP_MAX_GB: ${ROAD_MAP_MAX_GB:-}
       PLACE_SEARCH: ${PLACE_SEARCH:-}
       PLACE_SEARCH_URL: ${PLACE_SEARCH_URL:-}
       GEOFABRIK_INDEX_URL: ${GEOFABRIK_INDEX_URL:-}

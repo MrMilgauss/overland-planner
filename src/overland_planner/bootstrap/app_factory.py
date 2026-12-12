@@ -309,7 +309,6 @@ class _Wiring:
             self._catalogue,
             self._change_queue,
             self._clock,
-            max_gb=self._settings.road_map_max_gb,
         )
         projects = ProjectService(self._catalog_unit_of_work, self._clock, self._event_log)
         known_roads = KnownRoadsService(

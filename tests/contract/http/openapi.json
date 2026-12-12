@@ -51,7 +51,7 @@
         "type": "object"
       },
       "CatalogueRegionBody": {
-        "description": "One region of the free list (D306): its key is the list's own id; the size is what its map data weighs, null\nwhile the region service cannot say.",
+        "description": "One region of the free list (D306): its key is the list's own id; the size is what its map data weighs, null\nwhile the region service cannot say. Beside the changes (D561): `inside` the region of the changes holding it,\n`replaces` the regions of the changes inside it at any depth, `can_add` when it is neither in them nor inside one;\n`in_map` stays for the slice 12c screen.",
         "properties": {
           "bytes": {
             "anyOf": [
@@ -64,9 +64,23 @@
             ],
             "title": "Bytes"
           },
+          "can_add": {
+            "title": "Can Add",
+            "type": "boolean"
+          },
           "in_map": {
             "title": "In Map",
             "type": "boolean"
+          },
+          "inside": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegionRefBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "key": {
             "title": "Key",
@@ -86,6 +100,13 @@
               }
             ],
             "title": "Parent Name"
+          },
+          "replaces": {
+            "items": {
+              "$ref": "#/components/schemas/RegionRefBody"
+            },
+            "title": "Replaces",
+            "type": "array"
           }
         },
         "required": [
@@ -93,7 +114,10 @@
           "name",
           "parent_name",
           "bytes",
-          "in_map"
+          "in_map",
+          "inside",
+          "replaces",
+          "can_add"
         ],
         "title": "CatalogueRegionBody",
         "type": "object"
@@ -3190,14 +3214,6 @@
             ],
             "title": "Helper Seen At"
           },
-          "max_bytes": {
-            "title": "Max Bytes",
-            "type": "integer"
-          },
-          "max_gb": {
-            "title": "Max Gb",
-            "type": "number"
-          },
           "next_rebuild_from": {
             "anyOf": [
               {
@@ -3217,8 +3233,6 @@
         },
         "required": [
           "changes_available",
-          "max_gb",
-          "max_bytes",
           "rebuilds_set_up"
         ],
         "title": "RoadMapLimitsBody",
@@ -4008,7 +4022,7 @@
                 }
               }
             },
-            "description": "validation_error (fewer than two letters)"
+            "description": "validation_error (fewer than two letters, or a region of the changes the list does not hold)"
           },
           "503": {
             "content": {
@@ -5668,6 +5682,22 @@
               "title": "Q",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "draft",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Draft"
+            }
           }
         ],
         "responses": {
@@ -5776,7 +5806,7 @@
                 }
               }
             },
-            "description": "validation_error, no_regions, unknown_region, overlaps_region, too_big, bad_start or same_day"
+            "description": "validation_error, no_regions, unknown_region, overlaps_region, bad_start or same_day"
           },
           "503": {
             "content": {

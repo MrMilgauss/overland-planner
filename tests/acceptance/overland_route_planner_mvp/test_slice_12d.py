@@ -105,13 +105,7 @@ def test_replacing_the_four_french_regions_with_france_costs_france_s_download()
 @pytest.mark.driving_port
 @scenario(FEATURE, "The change kept for the helper holds France and not the four French regions")
 def test_the_change_kept_for_the_helper_holds_france_and_not_the_four_french_regions() -> None:
-    """@US-27 @driving_port @real-io @adapter-integration @D561 @D566"""
-
-
-@pytest.mark.driving_port
-@scenario(FEATURE, "With a download limit of 8 GB, France in place of the four French regions is refused for its size")
-def test_with_a_download_limit_of_8_gb_france_in_place_of_the_four_french_regions_is_refused_for_its_size() -> None:
-    """@US-27 @driving_port @error @D566"""
+    """@US-27 @driving_port @real-io @adapter-integration @D561 @D574"""
 
 
 @pytest.mark.driving_port

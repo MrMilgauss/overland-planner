@@ -14,7 +14,6 @@ import {
   sizeText,
   startAtUtc,
   stepMarks,
-  tooBigText,
   whenText,
 } from './roadMapView';
 
@@ -55,14 +54,6 @@ describe('road map view words', () => {
     [1, 1, 'about 1 minute in all, of which about 1 without planning'],
   ])('words the estimate %s and %s minutes', (total, pause, words) => {
     expect(estimateText(total, pause)).toBe(words);
-  });
-
-  it.each([
-    [20_800_000_000, 8, 'The download would be 20.8 GB and the limit is 8 GB.'],
-    [8_100_000_000, 8, 'The download would be 8.1 GB and the limit is 8 GB.'],
-    [9_000_000_000, 7.5, 'The download would be 9.0 GB and the limit is 7.5 GB.'],
-  ])('refuses %s bytes over %s GB in words', (bytes, limit, words) => {
-    expect(tooBigText(bytes, limit)).toBe(words);
   });
 
   // The instant is read in the browser's zone; "(Pi time)" only when that zone's offset differs from the Pi's.

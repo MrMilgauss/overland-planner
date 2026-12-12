@@ -273,13 +273,6 @@ def then_the_summary_adds_and_removes(world: PlannerWorld, added: str, removed: 
     assert sorted(names_of(summary["removed"])) == sorted(split_names(removed)), summary["removed"]
 
 
-@given(parsers.re(r"the download limit is (?P<gb>\d+) GB"))
-def given_the_download_limit(world: PlannerWorld, gb: str) -> None:
-    world.environ["ROAD_MAP_MAX_GB"] = gb
-    if world.planner is not None:
-        world.planner.restart()
-
-
 @when(parsers.re(r"the owner plans the regions (?P<what>.+) to start now"))
 def when_the_owner_plans_the_regions(world: PlannerWorld, what: str) -> None:
     rm = planner(world)
@@ -294,18 +287,6 @@ def then_the_kept_change_names_france(world: PlannerWorld) -> None:
     text = (state(world).root / "changes" / "request.txt").read_text()  # adapter-integration: the helper's input
     names = [line.split("=", 1)[1].split("\t")[1] for line in text.splitlines() if line.startswith("region=")]
     assert "France" in names and not set(FRENCH_FOUR) & set(names), names
-
-
-@then(parsers.re(r"the planner refuses it for its size, (?P<gb>[\d.]+) GB above the limit of (?P<limit>\d+) GB"))
-def then_refused_for_its_size(world: PlannerWorld, gb: str, limit: str) -> None:
-    response = state(world).response
-    assert response is not None and response.status_code in (409, 422), (
-        f"the planner did not refuse: {response and response.status_code}"
-    )
-    delta(world)
-    body = response.json()
-    assert body.get("code") == "too_big", body
-    assert f"{gb} GB" in str(body.get("message")) and f"{limit} GB" in str(body.get("message")), body
 
 
 # ------------------------------------------------------------------------------------ the rebuild's progress

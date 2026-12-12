@@ -28,7 +28,6 @@
     POLL_MS,
     resultOf,
     sizeText,
-    tooBigText,
   } from './roadMapView';
 
   let served = $state<ServedRoadMap['served'] | undefined>();
@@ -95,7 +94,7 @@
       bytes: null,
       in_map: false,
     }));
-    change(clearChoice);
+    change();
   }
 
   function clearChoice(): void {
@@ -127,7 +126,7 @@
   );
   const servedKeys = $derived(served?.regions.map((region) => region.key) ?? []);
 
-  async function check(keys: string[], undo: () => void): Promise<void> {
+  async function check(keys: string[]): Promise<void> {
     const mine = ++asked;
     refusal = '';
     if (removed.length === 0 && added.length === 0 && !refreshing) {
@@ -138,10 +137,7 @@
     try {
       const preview = await previewChange(refreshing && keys.length === 0 ? undefined : keys);
       if (mine !== asked) return;
-      if (limits && preview.total_bytes > limits.max_bytes) {
-        refusal = tooBigText(preview.total_bytes, limits.max_gb);
-        undo();
-      } else summary = preview;
+      summary = preview; // no maximum download size (D574): only the Pi's disk check refuses for size
     } catch (error) {
       if (mine === asked) {
         refusal = failureText(error);
@@ -151,32 +147,29 @@
     }
   }
 
-  function change(undo: () => void): void {
-    if (served) check(pendingKeys(servedKeys, removed, addedKeys), undo);
+  function change(): void {
+    if (served) check(pendingKeys(servedKeys, removed, addedKeys));
   }
 
   function toggleRemoval(key: string): void {
-    const before = removed;
     removed = removed.includes(key) ? removed.filter((k) => k !== key) : [...removed, key];
-    change(() => (removed = before));
+    change();
   }
 
   function addRegion(region: CatalogueRegion): void {
-    const before = added;
     if (!addedKeys.includes(region.key)) added = [...added, region];
-    change(() => (added = before));
+    change();
   }
 
   function dropAddition(key: string): void {
-    const before = added;
     added = added.filter((region) => region.key !== key);
-    change(() => (added = before));
+    change();
   }
 
   // "Refresh map data": the same regions again, asked and shown as a change made by hand.
   function refresh(): void {
     refreshing = true;
-    check([], () => (refreshing = false));
+    check([]);
   }
 
   function dropRefresh(): void {

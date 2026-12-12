@@ -254,17 +254,6 @@ test.fixme("Review shows the planner's size and time for exactly the changes", a
   void page;
 });
 
-// @US-27 @ui @error @D566
-test.fixme("A change above the download limit is refused on Review with the size", async ({
-  page,
-}) => {
-  // Given Marco has added France in place of the four French regions  (job 7's planner keeps the limit of 8 GB)
-  // When he presses "Review changes"
-  // Then Review says "The download would be 8.3 GB and the limit is 8 GB."
-  // And "Apply now" cannot be pressed and "Back to changes" can
-  void page;
-});
-
 // @US-27 @ui @edge @D559
 test.fixme("Back to changes keeps the changes", async ({ page }) => {
   // Given Marco is on Review with Portugal added

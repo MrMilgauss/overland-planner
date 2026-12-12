@@ -78,8 +78,6 @@ def test_the_served_map_is_named_with_its_regions_and_its_date(data_dir: Path, t
         "last_change": None,  # no rebuild ended well from the app (D563)
         "limits": {
             "changes_available": False,
-            "max_gb": 8.0,
-            "max_bytes": 8_000_000_000,
             "next_rebuild_from": None,
             "helper_seen_at": None,
             "rebuilds_set_up": False,
@@ -176,8 +174,7 @@ def test_a_change_is_queued_shown_as_planned_and_cancelled(data_dir: Path, tmp_p
     server.stop()
     assert queued.status_code == 201
     assert [r["key"] for r in queued.json()["added"]] == ["portugal"]
-    assert before["limits"]["changes_available"] is True and before["limits"]["max_gb"] == 8.0
-    assert before["limits"]["max_bytes"] == 8_000_000_000 and before["limits"]["rebuilds_set_up"] is True
+    assert before["limits"]["changes_available"] is True and before["limits"]["rebuilds_set_up"] is True
     assert planned["served"] == before["served"]
     assert planned["change"]["state"] == "planned"
     assert planned["change"]["start_at"] == start
@@ -190,16 +187,13 @@ def test_a_change_is_queued_shown_as_planned_and_cancelled(data_dir: Path, tmp_p
 
 def test_a_refused_change_answers_its_code_and_writes_nothing(data_dir: Path, tmp_path: Path) -> None:
     server = region_service()
-    with _planner(data_dir, tmp_path, f"{server.url}/index-v1-nogeom.json", {"ROAD_MAP_MAX_GB": "0.0001"}) as client:
+    with _planner(data_dir, tmp_path, f"{server.url}/index-v1-nogeom.json", {}) as client:
         unknown = client.post("/api/road-map/change", json={"region_keys": ["atlantis"]})
-        big = client.post("/api/road-map/change", json={"region_keys": ["portugal"]})
         none = client.post("/api/road-map/change", json={"region_keys": []})
     server.stop()
     assert (none.status_code, none.json()["code"]) == (422, "no_regions")
     assert none.json()["message"] == "Choose at least one region for the road map."
     assert (unknown.status_code, unknown.json()["code"]) == (422, "unknown_region")
-    assert (big.status_code, big.json()["code"]) == (422, "too_big")
-    assert "0.4 GB" in big.json()["message"] and "limit is 0.0001 GB" in big.json()["message"]
     assert [p.name for p in (tmp_path / "changes").iterdir()] == ["helper-seen"]
 
 

@@ -15,7 +15,7 @@
 #    app from the composition root, driven through its HTTP API in-process, with the fixture volume and changes folder
 #    under tmp_path; @real-io @adapter-integration read the helper's files as the helper writes them.
 #  - @script @offline: pytest-bdd on the real shell scripts under the tests/deploy seams, as slice 12c.
-#  - Tags: @US-n traces the story; @D559-@D570 the decision checked; @error / @edge / @infrastructure-failure mark error
+#  - Tags: @US-n traces the story; @D559-@D575 the decision checked; @error / @edge / @infrastructure-failure mark error
 #    and edge cases.
 #
 # Business language: the helper's notes, the files and the codes live in the step bodies. Figures are the fixture's
@@ -23,9 +23,8 @@
 # so France in place of the four makes 8.3 GB. The planner has no maximum download size (D574, superseding D566 and
 # D571): only the Pi's disk check before a rebuild refuses a change, ending Not applied with the free and needed GB and
 # the old map served (covered by 12c and by "A failed rebuild says the change was not applied, why, and keeps it" below).
-# "Today" is 28 November 2026 at
-# 21:00 UTC and the served map was built on 27 November 2026, unless a scenario says so. The sketch's own figures
-# ("6.7 GB -> 9.9 GB", "2.1 of 5.1 GB") are used where the test writes the figure itself.
+# "Today" is 28 November 2026 at 21:00 UTC and the served map was built on 27 November 2026, unless a scenario says so.
+# The sketch's own figures ("6.7 GB -> 9.9 GB", "2.1 of 5.1 GB") are used where the test writes the figure itself.
 
 @slice-12d @pending
 Feature: Change the road map as one clear workflow
@@ -229,21 +228,12 @@ Feature: Change the road map as one clear workflow
     Then the summary adds France and removes Languedoc-Roussillon, Midi-Pyrenees, Provence Alpes-Cote-d'Azur and Rhone-Alpes
     And the summary says 8.3 GB to download, planning paused about 50 minutes and the rebuild about 71 minutes
 
-  @US-27 @driving_port @real-io @adapter-integration @D561 @D566
+  @US-27 @driving_port @real-io @adapter-integration @D561 @D574
   Scenario: The change kept for the helper holds France and not the four French regions
     Given the road map was rebuilt from the app and the served map holds the eight regions, with map data of 27 November 2026
-    And the download limit is 10 GB
     When the owner plans the regions Italy, Spain, Switzerland, Austria and France to start now
     Then the planner keeps it pending
     And the change kept for the helper names France and none of the four French regions
-
-  @US-27 @driving_port @error @D566
-  Scenario: With a download limit of 8 GB, France in place of the four French regions is refused for its size
-    Given the road map was rebuilt from the app and the served map holds the eight regions, with map data of 27 November 2026
-    And the download limit is 8 GB
-    When the owner plans the regions Italy, Spain, Switzerland, Austria and France to start now
-    Then the planner refuses it for its size, 8.3 GB above the limit of 8 GB
-    And nothing is pending
 
   # ===================================== Review =====================================
 
@@ -256,13 +246,6 @@ Feature: Change the road map as one clear workflow
     And it shows the download size, "Takes about 58 minutes" and that planning is paused about 41 minutes near the end only
     And it says the current map keeps working until the switch
     And When offers "Now" or "Tonight" at a time, with "Apply now" as the main action and "Back to changes"
-
-  @US-27 @ui @error @D566
-  Scenario: A change above the download limit is refused on Review with the size
-    Given Marco has added France in place of the four French regions
-    When he presses "Review changes"
-    Then Review says "The download would be 8.3 GB and the limit is 8 GB."
-    And "Apply now" cannot be pressed and "Back to changes" can
 
   @US-27 @ui @edge @D559
   Scenario: Back to changes keeps the changes

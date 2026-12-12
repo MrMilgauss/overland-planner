@@ -1,4 +1,5 @@
-"""The rules of a road-map change (D305, D315): no overlap, size limit, same day, start window, land groups."""
+"""The rules of a road-map change (D305, D315): no overlap, same day, start window, land groups; no size limit (D574).
+The one containment authority (D561): what a region is beside a chosen set, so the screen never sends a set refused."""
 
 from __future__ import annotations
 
@@ -7,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from overland_planner.domain.roadmap.coverage import RoadMapCoverage
-from overland_planner.domain.roadmap.estimate import BYTES_PER_GB, Estimate, estimate
+from overland_planner.domain.roadmap.estimate import Estimate, estimate
 from overland_planner.domain.roadmap.outline import Outline
 
 MIN_LEAD = timedelta(minutes=2)
@@ -30,6 +31,16 @@ class CatalogRegion:
     name: str
     parent: str | None
     bytes: int
+
+
+@dataclass(frozen=True)
+class Offer:
+    """A region beside a chosen set (D561): the region of the set holding it (nearest), the regions of the set inside
+    it at any depth (sorted keys), and whether it can be added in place of those."""
+
+    inside: str | None
+    replaces: tuple[str, ...]
+    can_add: bool
 
 
 @dataclass(frozen=True)
@@ -76,14 +87,12 @@ class RegionChoice:
     def estimate(self) -> Estimate:
         return estimate(self.total_bytes)
 
-    def check_size(self, max_gb: float) -> None:
-        if self.total_bytes > max_gb * BYTES_PER_GB:
-            raise Refusal(
-                "too_big",
-                f"the download would be {self.total_bytes / BYTES_PER_GB:.1f} GB and the limit is {max_gb:g} GB",
-                total_bytes=self.total_bytes,
-                max_gb=max_gb,
-            )
+    def offer(self, key: str) -> Offer:
+        if key not in self.catalogue:
+            raise Refusal("unknown_region", f"{key} is not a known region", key=key)
+        inside = next((above for above in self._ancestors(key) if above in self.chosen), None)
+        replaces = tuple(sorted(other for other in self.chosen if key in self._ancestors(other)))
+        return Offer(inside, replaces, key not in self.chosen and inside is None)
 
     def land_groups(self, outlines: Mapping[str, Outline]) -> tuple[tuple[str, ...], ...]:
         """Groups of the chosen regions whose outlines overlap or touch; a chosen region without outline is a bug."""
