@@ -18,6 +18,11 @@ FORBIDDEN = re.compile(
 )
 
 
+# The buttons the Road map screen no longer has since slice 12d (D559): Done and Not applied offer "Try again",
+# "Edit changes" and "Discard changes".
+REMOVED_BUTTONS = re.compile(r"Rebuild road map|\bRemove\b|\bKeep\b")
+
+
 def failed(code: str | None, **kwargs: int | None) -> str:
     return failure_message(code, map_date=MAP_DATE, kept=True, **kwargs)
 
@@ -26,11 +31,13 @@ def test_every_failure_code_is_told_in_plain_words_with_the_previous_map_and_the
     assert len(FAILURE_CODES) == 16
     sentences = {code: failed(code, free_gb=18, need_gb=25, have_gb=9) for code in FAILURE_CODES}
     assert len(set(sentences.values())) == 16
-    for sentence in sentences.values():
+    for code, sentence in sentences.items():
         assert not FORBIDDEN.search(sentence), sentence
         assert sentence.startswith("The rebuild didn't finish")
-        assert "The previous road map is back (map data 26 November 2026)" in sentence
-        assert "Your change is kept" in sentence and "press Rebuild road map again" in sentence
+        back = "Your current map is kept" if code == "cancelled" else "The previous road map is back"
+        assert f"{back} (map data 26 November 2026)" in sentence
+        assert "Your change is kept" in sentence and ('"Try again"' in sentence or '"Edit changes"' in sentence)
+        assert not REMOVED_BUTTONS.search(sentence), sentence
 
 
 @given(free=NUMBERS, need=NUMBERS)
@@ -51,7 +58,11 @@ def test_the_disk_sentence_without_numbers_still_says_the_disk_is_short() -> Non
 def test_a_planned_change_the_pi_could_not_read_says_so_and_asks_to_plan_it_again() -> None:
     sentence = failure_message("bad_request", map_date=None, kept=True)
     assert "the planned change could not be read by the Pi" in sentence
-    assert "plan the change again" in sentence and "bad_request" not in sentence
+    assert '"Try again"' in sentence and "bad_request" not in sentence
+
+
+def test_a_region_whose_border_file_was_missing_asks_to_edit_the_changes() -> None:
+    assert 'press "Edit changes" and change the regions' in failed("region_missing")
 
 
 def test_a_rebuild_that_ran_out_of_memory_says_so() -> None:
@@ -94,5 +105,8 @@ def test_a_rebuild_that_ended_well_names_what_changed_the_count_and_the_dates(
 
 def test_a_rebuild_the_owner_stopped_says_so_and_that_the_map_is_kept_without_any_code_name() -> None:
     sentence = failed("cancelled")
-    assert "you stopped it" in sentence and "The previous road map is back" in sentence
+    assert sentence == (
+        "The rebuild didn't finish: you stopped it. Your current map is kept (map data 26 November 2026); nothing is"
+        ' lost. Your change is kept: press "Try again" when you want it.'
+    )
     assert not any(code in sentence for code in FAILURE_CODES if "_" in code or code == "cancelled"), sentence

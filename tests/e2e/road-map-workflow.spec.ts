@@ -1,6 +1,6 @@
 // Slice 12d, change the road map as one clear workflow (US-27, US-30, US-31 reworked; D559): the Playwright @ui
 // scenarios of tests/acceptance/overland_route_planner_mvp/slice-12d-road-map-workflow.feature, one test per scenario
-// (one per outline row), named after it (DISTILL D560). Every test is `test.fixme` until the DELIVER step that builds
+// (one per outline row), named after it (DISTILL D560). Each test stayed pending until the DELIVER step that built
 // its phase; the Gherkin lines are kept in each body as its plan. The @vitest scenarios are
 // web/src/lib/roadMapDraft.test.ts; the sketch check is slice-12d-screenshots.spec.ts.
 //
@@ -35,7 +35,7 @@ import {
   type Page,
   type TestInfo,
 } from "@playwright/test";
-import { renameSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { serveTheBaseMap } from "./blankTile";
 
@@ -1008,71 +1008,237 @@ test("Cancelling while applying keeps the current map", async ({ page }) => {
 });
 
 // ============================================================================================ Done / Not applied
-// @US-30 @ui @D559 @D563
-test.fixme("Done says the road map is updated", async ({ page }) => {
-  // Given the rebuild adding Portugal ended well after 64 minutes  (W4: change done, last_change, the nine regions)
-  // When Marco opens "Road map"
-  // Then the step bar marks "Done" and he reads "Road map updated"
-  // And he reads the nine regions, 6.8 GB, the new map date and "took 64 min"
-  // And "See road map" opens "Your map" with the nine regions
-  void page;
+const ended = (page: Page): Locator =>
+  page.getByRole("region", { name: "Rebuild result" });
+
+// The served map after Portugal was added: nine regions, 6.8 GB, map data of 28 November 2026.
+interface Served {
+  regions: Record<string, unknown>[];
+  total_bytes: number;
+  map_date: string | null;
+}
+const withPortugal = (served: Served): Served => ({
+  ...served,
+  map_date: "2026-11-28T01:00:00Z",
+  total_bytes: 6.8 * GB,
+  regions: [
+    ...served.regions,
+    {
+      key: "portugal",
+      name: "Portugal",
+      parent_name: "Europe",
+      bytes: 6.8 * GB - served.total_bytes,
+    },
+  ],
 });
 
+// @US-30 @ui @D559 @D563
+test("Done says the road map is updated", async ({ page }) => {
+  await page.setViewportSize(AT_LAPTOP);
+  // Given the rebuild adding Portugal ended well after 64 minutes  (W4: change done, last_change, the nine regions;
+  //       closing it is answered 204 and the planner then has no change, as it answers after a close)
+  const real = (await (await page.request.get("/api/road-map")).json()) as {
+    served: Served;
+  } & RoadMapAnswer;
+  const portugal = [{ key: "portugal", name: "Portugal" }];
+  const done = {
+    ...real,
+    served: withPortugal(real.served),
+    change: {
+      state: "done",
+      start_at: null,
+      added: portugal,
+      removed: [],
+      result: {
+        code: null,
+        message:
+          "Road map rebuilt on 28 November at 02:04. Portugal added; 9 regions, map data 28 November 2026.",
+        finished_at: "2026-11-28T01:04:00Z",
+      },
+    },
+    last_change: {
+      kind: "regions",
+      added: portugal,
+      removed: [],
+      started_at: "2026-11-28T00:00:00Z",
+      finished_at: "2026-11-28T01:04:00Z",
+    },
+  };
+  let closed = false;
+  await page.route(/\/api\/road-map(\/change)?$/, (route) => {
+    const method = route.request().method();
+    if (method === "DELETE") {
+      closed = true;
+      return route.fulfill({ status: 204, body: "" });
+    }
+    if (method !== "GET") return route.continue();
+    return route.fulfill({
+      json: closed
+        ? {
+            ...done,
+            change: { state: "none", start_at: null, added: [], removed: [] },
+          }
+        : done,
+    });
+  });
+  // When Marco opens "Road map"
+  await openTheRoadMap(page);
+  // Then the step bar marks "Done" and he reads "Road map updated"
+  await expectPhase(page, "Done");
+  await expect(ended(page)).toContainText("Road map updated");
+  // And he reads the nine regions, 6.8 GB, the new map date and "took 64 min"
+  await expect(ended(page)).toContainText("9 regions · 6.8 GB");
+  await expect(
+    ended(page)
+      .getByRole("list", { name: "Loaded regions" })
+      .getByRole("listitem"),
+  ).toHaveCount(9);
+  await expect(ended(page)).toContainText("Map data: 28 November 2026");
+  await expect(ended(page)).toContainText("took 64 min");
+  // And "See road map" opens "Your map" with the nine regions
+  await ended(page).getByRole("button", { name: "See road map" }).click();
+  await expectPhase(page, "Your map");
+  await expect(
+    page.getByRole("list", { name: "Loaded regions" }).getByRole("listitem"),
+  ).toHaveCount(9);
+  expect(closed).toBe(true);
+});
+
+// The rebuild adding Portugal failed because the disk had 18 GB free and needed 25 GB: a real change kept by the
+// planner, taken by the helper, which writes its result as the helper does (result.txt: the request lines, when it
+// began and ended, state=failed, code=disk, free_gb=18, need_gb=25).
+async function theRebuildFailedOnDisk(page: Page): Promise<void> {
+  const { began } = await piIsAt(page, { step: "checking" });
+  const request = readFileSync(join(CHANGES_DIR, "running.txt"), "utf8");
+  writeFileSync(
+    join(CHANGES_DIR, "result.txt"),
+    `${request}started_at=${began}\nfinished_at=${began + 60}\nstate=failed\ncode=disk\nfree_gb=18\nneed_gb=25\n`,
+  );
+  rmSync(join(CHANGES_DIR, "running.txt"));
+  rmSync(join(CHANGES_DIR, "progress.txt"), { force: true });
+}
+
 // @US-30 @ui @error @D559
-test.fixme("A failed rebuild says the change was not applied, why, and keeps it", async ({
+test("A failed rebuild says the change was not applied, why, and keeps it", async ({
   page,
 }, testInfo) => {
   test.skip(
     testInfo.project.name !== "chromium",
     "writes the helper's result into the folder both projects share",
   );
+  await page.setViewportSize(AT_LAPTOP);
   // Given the rebuild adding Portugal failed because the disk had 18 GB free and needed 25 GB
-  //       (result.txt: state=failed, code=disk, free_gb=18, need_gb=25, the request lines)
+  await theRebuildFailedOnDisk(page);
   // When Marco opens "Road map"
+  await openTheRoadMap(page);
   // Then he reads "Changes not applied", the reason in words with the two figures, and "Your current map is untouched"
+  await expectPhase(page, "Not applied");
+  await expect(ended(page)).toContainText("Changes not applied");
+  await expect(ended(page).getByRole("alert")).toContainText(
+    "the Pi has 18 GB of free disk and needs 25 GB",
+  );
+  await expect(ended(page)).toContainText("Your current map is untouched");
   // And the change adding Portugal is shown with "Try again", "Edit changes" and "Discard changes"
-  void page;
+  await expect(
+    ended(page).getByText("+ Portugal", { exact: true }),
+  ).toBeVisible();
+  await expect(ended(page).getByRole("button")).toHaveText([
+    "Try again",
+    "Edit changes",
+    "Discard changes",
+  ]);
 });
 
 // @US-30 @ui @error @D559
-test.fixme("Try again plans the same change again", async ({
-  page,
-}, testInfo) => {
+test("Try again plans the same change again", async ({ page }, testInfo) => {
   test.skip(
     testInfo.project.name !== "chromium",
     "writes a real change into the folder both projects share",
   );
+  await page.setViewportSize(AT_LAPTOP);
   // Given the rebuild adding Portugal failed because the disk had 18 GB free and needed 25 GB
+  const served = (
+    (await (await page.request.get("/api/road-map")).json()) as {
+      served: { regions: { key: string }[] };
+    }
+  ).served.regions.map((r) => r.key);
+  await theRebuildFailedOnDisk(page);
+  await openTheRoadMap(page);
+  await expectPhase(page, "Not applied");
   // When Marco presses "Try again"
+  const sent = page.waitForRequest(
+    (request) =>
+      request.url().endsWith("/api/road-map/change") &&
+      request.method() === "POST",
+  );
+  await ended(page).getByRole("button", { name: "Try again" }).click();
   // Then the planner is asked for the same regions as before and the applying panel is shown
-  void page;
+  const { region_keys: keys } = (await sent).postDataJSON() as {
+    region_keys: string[];
+  };
+  const { results } = (await (
+    await page.request.get("/api/road-map/catalogue?q=Portugal")
+  ).json()) as { results: { key: string; name: string }[] };
+  const portugal = results.find((r) => r.name === "Portugal")!.key;
+  expect([...keys].sort()).toEqual([...served, portugal].sort());
+  await expectPhase(page, "Applying");
+  await expect(applying(page)).toContainText("+ Portugal");
 });
 
 // @US-30 @ui @edge @D559
-test.fixme("Edit changes opens the kept change for choosing", async ({
+test("Edit changes opens the kept change for choosing", async ({
   page,
 }, testInfo) => {
   test.skip(
     testInfo.project.name !== "chromium",
     "writes the helper's result into the folder both projects share",
   );
+  await page.setViewportSize(AT_LAPTOP);
   // Given the rebuild adding Portugal failed because the disk had 18 GB free and needed 25 GB
+  await theRebuildFailedOnDisk(page);
+  await openTheRoadMap(page);
+  await expectPhase(page, "Not applied");
   // When Marco presses "Edit changes"
+  await ended(page).getByRole("button", { name: "Edit changes" }).click();
   // Then the step bar marks "Choose changes" with Portugal marked "Adding"
-  void page;
+  await expectPhase(page, "Choose changes");
+  await expect(rowOf(page, "Portugal")).toContainText("Adding");
+  await expect(draftList(page).getByRole("listitem")).toHaveCount(9);
 });
 
 // @US-30 @ui @edge @D564
-test.fixme("Discard changes returns to Your map with the map untouched", async ({
+test("Discard changes returns to Your map with the map untouched", async ({
   page,
 }, testInfo) => {
   test.skip(
     testInfo.project.name !== "chromium",
     "writes the helper's result into the folder both projects share",
   );
+  await page.setViewportSize(AT_LAPTOP);
+  const before = (await (await page.request.get("/api/road-map")).json()) as {
+    served: unknown;
+    last_change: unknown;
+  };
   // Given the rebuild adding Portugal failed because the disk had 18 GB free and needed 25 GB
+  await theRebuildFailedOnDisk(page);
+  await openTheRoadMap(page);
+  await expectPhase(page, "Not applied");
   // When Marco presses "Discard changes"
+  await ended(page).getByRole("button", { name: "Discard changes" }).click();
   // Then the step bar marks "Your map" with the eight regions and the last change as before
+  await expectPhase(page, "Your map");
+  await expect(
+    page.getByRole("list", { name: "Loaded regions" }).getByRole("listitem"),
+  ).toHaveCount(8);
+  const after = (await (await page.request.get("/api/road-map")).json()) as {
+    served: unknown;
+    last_change: unknown;
+  };
+  expect(after.served).toEqual(before.served);
+  expect(after.last_change).toEqual(before.last_change);
   // And opening "Road map" again does not show the failure
-  void page;
+  await page.goto("about:blank");
+  await openTheRoadMap(page);
+  await expectPhase(page, "Your map");
+  await expect(ended(page)).toHaveCount(0);
 });

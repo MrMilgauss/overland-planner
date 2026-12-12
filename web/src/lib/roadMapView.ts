@@ -205,19 +205,27 @@ export function resultOf(change: {
   };
 }
 
+/** "took 64 min" from when the last change began to when it ended; nothing when the planner did not say when it began. */
+export function tookText(last: { started_at: string | null; finished_at: string }): string {
+  if (last.started_at === null) return '';
+  const minutes = Math.round((Date.parse(last.finished_at) - Date.parse(last.started_at)) / 60_000);
+  return `took ${minutes} min`;
+}
+
 /** The phases of the Road map screen (slice 12d, D559): Your map, Choose changes, Review, Applying, then Done or Not
  * applied. */
 export type RoadMapPhase = 'map' | 'choose' | 'review' | 'applying' | 'done' | 'failed';
 
-/** The phase is the planner's while a change is planned, running or ended (done, failed); otherwise it is Marco's: the
- * changes he is choosing, or reviewing, or his map. */
+/** The phase is the planner's while a change is planned, running or ended (done, failed), except that a change not
+ * applied may be opened again for choosing ("Edit changes"); otherwise it is Marco's: the changes he is choosing, or
+ * reviewing, or his map. */
 export function phaseOf(
   roadMap: { change?: { state: string } | null },
   local: { choosing: boolean; reviewing: boolean },
 ): RoadMapPhase {
   const state = roadMap.change?.state;
   if (state === 'planned' || state === 'running') return 'applying';
-  if (state === 'done' || state === 'failed') return state;
+  if (state === 'done' || (state === 'failed' && !local.choosing && !local.reviewing)) return state;
   if (local.reviewing) return 'review';
   return local.choosing ? 'choose' : 'map';
 }

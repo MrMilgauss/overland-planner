@@ -601,66 +601,140 @@ describe('Road map page', () => {
     expect(screen.queryByRole('region', { name: 'Applying' })).not.toBeInTheDocument();
   });
 
-  describe('the result of a rebuild', () => {
+  describe('the result of a rebuild: Done and Not applied (slice 12d, D559, D564)', () => {
     const DISK =
-      "The rebuild didn't finish: the Pi has 18 GB of free disk and needs 25 GB. The previous road map is back (map data 27 November 2026); nothing is lost. Your change is kept: free some space and press Rebuild road map again.";
+      'The rebuild didn\'t finish: the Pi has 18 GB of free disk and needs 25 GB. The previous road map is back (map data 27 November 2026); nothing is lost. Your change is kept: free some space and press "Try again".';
     const result = (code: string | null, message: string) => ({
       code,
       message,
       finished_at: '2026-11-28T01:56:00Z',
     });
     const result_of = () => screen.findByRole('region', { name: 'Rebuild result' });
+    const FAILED = {
+      state: 'failed',
+      start_at: null,
+      added: [{ key: 'us/utah', name: 'Utah' }],
+      removed: [{ key: 'austria', name: 'Austria' }],
+      result: result('disk', DISK),
+    };
+    const press = async (name: string) =>
+      fireEvent.click(within(await result_of()).getByRole('button', { name }));
 
-    it('says a rebuild is done in the planner’s words, beside the regions and date now served', async () => {
-      const message =
-        'Road map rebuilt on 28 November at 02:56. Utah added; 3 regions, map data 28 November 2026.';
-      plan(
+    it('stays on Done with the regions and date now served until "See road map" closes it on the planner', async () => {
+      const world: World = {
+        change: {
+          state: 'done',
+          start_at: null,
+          added: [{ key: 'us/utah', name: 'Utah' }],
+          removed: [],
+          result: result(null, 'Road map rebuilt.'),
+        },
+        lastChange: {
+          kind: 'regions',
+          added: [{ key: 'us/utah', name: 'Utah' }],
+          removed: [],
+          started_at: '2026-11-28T00:52:00Z',
+          finished_at: '2026-11-28T01:56:00Z',
+        },
+      };
+      const calls = plan(
         {
           ...SERVED,
           map_date: '2026-11-28T01:00:00Z',
           regions: [...SERVED.regions, region('us/utah', 'Utah', 1_100_000_000)],
+          total_bytes: 4_000_000_000,
         },
         undefined,
-        {
-          change: {
-            state: 'done',
-            start_at: null,
-            added: [],
-            removed: [],
-            result: result(null, message),
-          },
-        },
+        world,
       );
       render(RoadMapPage);
 
-      expect(await result_of()).toHaveTextContent(message);
-      expect(within(await loaded()).getByText('Utah, Europe, 1.1 GB')).toBeVisible();
-      expect(screen.getByText('Map data: 28 November 2026')).toBeVisible();
-      expect(screen.queryByRole('region', { name: 'Applying' })).not.toBeInTheDocument();
+      const done = await result_of();
+      expect(currentStep()).toHaveTextContent('Done');
+      expect(done).toHaveTextContent('Road map updated');
+      expect(done).toHaveTextContent('3 regions · 4.0 GB');
+      expect(done).toHaveTextContent('Map data: 28 November 2026');
+      expect(done).toHaveTextContent('took 64 min');
+      expect(screen.queryByRole('button', { name: 'Change regions' })).not.toBeInTheDocument();
+
+      await press('See road map');
+
+      expect(await screen.findByRole('button', { name: 'Change regions' })).toBeVisible();
+      expect(within(await loaded()).getAllByRole('listitem')).toHaveLength(3);
+      expect(currentStep()).toHaveTextContent('Your map');
+      expect(asked(calls).map((c) => c.method)).toEqual(['DELETE']);
     });
 
-    it('says why a rebuild failed word for word, keeps the old map, and offers to rebuild the kept change again', async () => {
-      const calls = plan(SERVED, undefined, {
-        change: {
-          state: 'failed',
-          start_at: null,
-          added: [{ key: 'us/utah', name: 'Utah' }],
-          removed: [],
-          result: result('disk', DISK),
-        },
-      });
+    it('says the change was not applied and why, keeps the map and the change, and asks the planner nothing', async () => {
+      const calls = plan(SERVED, undefined, { change: FAILED });
       render(RoadMapPage);
 
-      expect(await result_of()).toHaveTextContent(DISK);
-      expect(screen.getByRole('alert')).toHaveTextContent(DISK);
-      expect(screen.queryByText(/\bdisk\b$/)).not.toBeInTheDocument();
+      const failed = await result_of();
+      expect(currentStep()).toHaveTextContent('Not applied');
+      expect(within(failed).getByRole('alert')).toHaveTextContent(DISK);
+      expect(failed).toHaveTextContent('Your current map is untouched');
+      expect(within(failed).getByText('+ Utah')).toBeVisible();
+      expect(screen.queryByRole('list', { name: 'Loaded regions' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Review' })).not.toBeInTheDocument();
+      expect(asked(calls)).toEqual([]);
+    });
+
+    it('Try again plans the kept change’s regions once more and shows Applying', async () => {
+      const calls = plan(SERVED, undefined, { change: FAILED });
+      render(RoadMapPage);
+
+      await press('Try again');
+
+      expect(await screen.findByRole('region', { name: 'Applying' })).toBeVisible();
+      const sent = asked(calls);
+      expect(sent.map((c) => c.method)).toEqual(['POST']);
+      expect(JSON.parse(sent[0].body ?? '{}')).toEqual({ region_keys: ['italy', 'us/utah'] });
+    });
+
+    it('Try again of a refresh that was not applied plans the refresh again', async () => {
+      const calls = plan(SERVED, undefined, { change: { ...FAILED, added: [], removed: [] } });
+      render(RoadMapPage);
+
+      await press('Try again');
+
+      await screen.findByRole('region', { name: 'Applying' });
+      expect(JSON.parse(asked(calls)[0].body ?? '')).toEqual({});
+    });
+
+    it('Edit changes opens the kept change as the draft, sized from the list of regions', async () => {
+      const calls = plan(SERVED, undefined, { change: FAILED });
+      render(RoadMapPage);
+
+      await press('Edit changes');
+
+      const rows = within(await draftList()).getAllByRole('listitem');
+      expect(currentStep()).toHaveTextContent('Choose changes');
+      expect(rows.find((row) => row.textContent?.includes('Utah'))).toHaveTextContent(/Adding/);
+      expect(rows.find((row) => row.textContent?.includes('Utah'))).toHaveTextContent('1.1 GB');
+      expect(rows.find((row) => row.textContent?.includes('Austria'))).toHaveTextContent(
+        /Removing/,
+      );
+      expect(asked(calls)).toEqual([]);
+    });
+
+    it('Discard changes closes the change on the planner and goes back to Your map as before', async () => {
+      const lastChange = {
+        kind: 'refresh',
+        added: [],
+        removed: [],
+        started_at: '2026-11-27T00:00:00Z',
+        finished_at: '2026-11-27T01:28:00Z',
+      };
+      const calls = plan(SERVED, undefined, { change: FAILED, lastChange });
+      render(RoadMapPage);
+
+      await press('Discard changes');
+
       expect(within(await loaded()).getAllByRole('listitem')).toHaveLength(2);
-      expect(screen.getByText('Map data: 27 November 2026')).toBeVisible();
-      const review = await screen.findByRole('region', { name: 'Review' });
-      expect(within(review).getByText('+ Utah')).toBeVisible();
-      await fireEvent.click(await within(review).findByRole('button', { name: 'Apply now' }));
-      const sent = calls.find((c) => c.url === '/api/road-map/change' && c.method === 'POST');
-      expect(JSON.parse(sent?.body ?? '{}').region_keys).toEqual(['italy', 'austria', 'us/utah']);
+      expect(currentStep()).toHaveTextContent('Your map');
+      expect(screen.getByText('Last change: refreshed on 27 Nov, took 88 min')).toBeVisible();
+      expect(screen.queryByRole('region', { name: 'Rebuild result' })).not.toBeInTheDocument();
+      expect(asked(calls).map((c) => c.method)).toEqual(['DELETE']);
     });
 
     it('shows nothing of a cancelled change', async () => {

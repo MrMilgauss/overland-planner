@@ -12,6 +12,7 @@ import {
   remainingText,
   resultLine,
   resultOf,
+  tookText,
   reviewLines,
   sizeText,
   startedLine,
@@ -195,11 +196,11 @@ describe('road map view words', () => {
   });
 
   const DISK =
-    "The rebuild didn't finish: the Pi has 18 GB of free disk and needs 25 GB. The previous road map is back (map data 27 November 2026); nothing is lost. Your change is kept: free some space and press Rebuild road map again.";
+    'The rebuild didn\'t finish: the Pi has 18 GB of free disk and needs 25 GB. The previous road map is back (map data 27 November 2026); nothing is lost. Your change is kept: free some space and press "Try again".';
   const MEMORY =
     "The rebuild didn't finish: the Pi has only 4 GB of memory, too little to rebuild the map. The previous road map is back; nothing is lost.";
   const POWER =
-    "The rebuild didn't finish: the Pi lost power or restarted during the rebuild. The previous road map is back (map data 27 November 2026); nothing is lost. Your change is kept: press Rebuild road map again.";
+    'The rebuild didn\'t finish: the Pi lost power or restarted during the rebuild. The previous road map is back (map data 27 November 2026); nothing is lost. Your change is kept: press "Try again".';
   const GENERIC =
     "The rebuild didn't finish: something went wrong. The previous road map is back; nothing is lost.";
   const DONE =
@@ -255,7 +256,19 @@ describe('the phase of the Road map screen (slice 12d, D559)', () => {
     ['running', idle, 'applying'],
     ['done', { choosing: true, reviewing: false }, 'done'],
     ['failed', idle, 'failed'],
+    ['failed', { choosing: true, reviewing: false }, 'choose'],
+    ['failed', { choosing: false, reviewing: true }, 'review'],
   ] as const)('a change %s with %o is on %s', (state, local, phase) => {
     expect(phaseOf({ change: state === undefined ? undefined : { state } }, local)).toBe(phase);
+  });
+});
+
+describe('how long the last change took (D563)', () => {
+  it.each([
+    ['2026-11-28T00:00:00Z', '2026-11-28T01:04:00Z', 'took 64 min'],
+    ['2026-11-28T00:00:00Z', '2026-11-28T00:00:40Z', 'took 1 min'],
+    [null, '2026-11-28T01:04:00Z', ''],
+  ])('from %s to %s says "%s"', (started_at, finished_at, words) => {
+    expect(tookText({ started_at, finished_at })).toBe(words);
   });
 });

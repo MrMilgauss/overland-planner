@@ -7,14 +7,16 @@
   // draft's regions, or for "Refresh map data" the same regions, and plans it now or tonight; "Back to changes" keeps the
   // draft. Applying (ApplyingPanel) shows a planned or running change with its steps and Cancel, and nothing that edits
   // the regions; the page asks the planner again every 10 seconds, so any device opened later shows the same panel. Done
-  // and Not applied still show the slice 12c area until their own step builds them; the served list is never touched
-  // until a rebuild ends well.
+  // and Not applied (ChangeEndedPanel) stay until Marco acts, on every device (D564): "See road map" and "Discard
+  // changes" close the ended change on the planner, "Try again" plans the kept change's regions once more, "Edit
+  // changes" opens them as the draft. The served list is never touched until a rebuild ends well.
   import {
     cancelChange,
     failureText,
     planChange,
     previewChange,
     readRoadMap,
+    searchRegions,
     type ChangePreview,
     type LastRoadMapChange,
     type RoadMapChange,
@@ -22,13 +24,14 @@
     type ServedRoadMap,
   } from './api';
   import ApplyingPanel from './ApplyingPanel.svelte';
+  import ChangeEndedPanel from './ChangeEndedPanel.svelte';
   import ChangeSummary from './ChangeSummary.svelte';
   import KnownRoadsBox from './KnownRoadsBox.svelte';
   import RegionDraftList from './RegionDraftList.svelte';
   import RoadMapStepBar from './RoadMapStepBar.svelte';
-  import { ageText, lastChangeText, RegionDraft } from './roadMapDraft';
+  import { ageText, lastChangeText, RegionDraft, type Offer } from './roadMapDraft';
   import { onDestroy } from 'svelte';
-  import { keepsPolling, mapDateText, phaseOf, POLL_MS, resultOf, sizeText } from './roadMapView';
+  import { keepsPolling, mapDateText, phaseOf, POLL_MS, sizeText } from './roadMapView';
 
   let served = $state<ServedRoadMap['served'] | undefined>();
   let failure = $state('');
@@ -42,7 +45,6 @@
   // The download Review gave for the change just applied (the planner gives its size again only while downloading).
   let appliedBytes = $state<number | null>(null);
   let refreshing = $state(false);
-  let ended = $state<ReturnType<typeof resultOf>>(null);
   let change_ = $state<RoadMapChange | undefined>();
   let lastChange = $state<LastRoadMapChange | null>(null);
   let choosing = $state(false);
@@ -52,7 +54,6 @@
   // removed regions the draft replaces with the region holding them.
   let reviewKeys = $state.raw<string[] | undefined>();
   let insideOf = $state.raw<Record<string, string>>({});
-  let seeded = false;
   let asked = 0;
 
   // The planner is asked once on open, and again every 10 seconds while a change is planned or running.
@@ -76,11 +77,6 @@
         change_ = answer.change;
         lastChange = answer.last_change ?? null;
         planned = answer.change && keepsPolling(answer.change.state) ? answer.change : undefined;
-        ended = answer.change ? resultOf(answer.change) : null;
-        if (!seeded) {
-          seeded = true;
-          if (answer.change?.state === 'failed') keepChange(answer.change);
-        }
         if (planned && !gone) nextRead = setTimeout(() => void read(), POLL_MS);
       },
       (error: unknown) => {
@@ -98,15 +94,55 @@
       regions.map((region) => ({ key: region.key, name: region.name, bytes: region.bytes ?? 0 })),
     );
 
-  // A failed rebuild keeps its change: it comes back as the draft on Review, so it can be applied again.
-  function keepChange(kept: RoadMapChange): void {
-    if (!served || (kept.added.length === 0 && kept.removed.length === 0)) return;
-    const again = loadedDraft(served.regions);
-    for (const region of kept.removed) again.remove(region.key);
-    for (const region of kept.added)
-      again.add({ ...region, bytes: 0, inside: null, replaces: [], can_add: true });
-    draft = again;
-    review(again);
+  /** The change not applied as a draft of the loaded regions: each added region as the list of regions answers it beside
+   * the loaded ones (its size, and the regions it replaces), the other removed regions marked Removing. */
+  async function keptDraft(kept: RoadMapChange): Promise<RegionDraft> {
+    const regions = served?.regions ?? [];
+    const again = loadedDraft(regions);
+    const loadedKeys = regions.map((region) => region.key);
+    const replaced: string[] = [];
+    for (const region of kept.added) {
+      const offer = await offerOf(region, loadedKeys);
+      replaced.push(...offer.replaces.map(({ key }) => key));
+      again.add(offer);
+    }
+    for (const region of kept.removed) if (!replaced.includes(region.key)) again.remove(region.key);
+    return again;
+  }
+
+  async function offerOf(
+    region: { key: string; name: string },
+    draftKeys: string[],
+  ): Promise<Offer> {
+    const found = await searchRegions(region.name, draftKeys).catch(() => []);
+    const answer = found.find((result) => result.key === region.key);
+    return answer
+      ? { ...answer, bytes: answer.bytes ?? 0, can_add: true }
+      : { ...region, bytes: 0, inside: null, replaces: [], can_add: true };
+  }
+
+  // "Try again": the kept change's regions planned once more, now (a refresh plans the refresh again).
+  async function tryAgain(): Promise<void> {
+    if (!change_) return;
+    const refresh = change_.added.length === 0 && change_.removed.length === 0;
+    await planChange(refresh ? undefined : (await keptDraft(change_)).keys());
+    appliedBytes = null;
+    clearChoice();
+    await read();
+  }
+
+  // "Edit changes": the kept change opens as the draft in Choose changes; the ended change stays until it is replaced.
+  async function editKept(): Promise<void> {
+    if (!change_) return;
+    draft = await keptDraft(change_);
+    choosing = true;
+  }
+
+  // "See road map" and "Discard changes": the planner closes the ended change (204); the map and the last change stay.
+  async function close(): Promise<void> {
+    await cancelChange();
+    clearChoice();
+    await read();
   }
 
   function clearChoice(): void {
@@ -288,32 +324,16 @@
       {piOffset}
       {cancel}
     />
-  {:else}
-    <!-- Done and Not applied: the slice 12c area until their own step (21-10) builds them. -->
-    <section aria-label="What is loaded">
-      {#if served.known}
-        <h2>Regions with roads</h2>
-        {@render regionList(served.regions)}
-        <p>Total: {sizeText(served.total_bytes)}</p>
-      {:else}
-        <p>Map coverage unknown</p>
-      {/if}
-    </section>
-    {#if served.map_date}
-      {@render mapDate(served.map_date, null)}
-    {/if}
-
-    {#if ended}
-      <section aria-label="Rebuild result" class={ended.kind}>
-        <p role={ended.kind === 'failed' ? 'alert' : 'status'}>{ended.text}</p>
-      </section>
-    {/if}
-    {#if unavailable}
-      <p role="status">{unavailable}</p>
-    {/if}
-    {#if phase === 'failed' && reviewing && !unavailable}
-      {@render reviewPhase()}
-    {/if}
+  {:else if (phase === 'done' || phase === 'failed') && change_}
+    <ChangeEndedPanel
+      change={change_}
+      {served}
+      {lastChange}
+      seeMap={close}
+      {tryAgain}
+      edit={() => void editKept()}
+      discard={close}
+    />
   {/if}
 {/if}
 
@@ -361,16 +381,6 @@
     flex: 1 1 10rem;
     min-width: 0;
     overflow-wrap: anywhere;
-  }
-  section[aria-label='Rebuild result'].failed {
-    border-color: var(--color-warning-fg);
-  }
-  section[aria-label='Rebuild result'] {
-    margin: var(--space-4) 0;
-    padding: var(--space-3);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-surface);
   }
   .actions {
     display: flex;

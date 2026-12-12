@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import datetime
 
-_AGAIN = "press Rebuild road map again"
+_AGAIN = 'press "Try again"'  # the button of Not applied (slice 12d, D559)
 _LATER = f"{_AGAIN} in a while"
 _CHECK = f"have a look at the Pi, then {_AGAIN}"
 
@@ -18,14 +18,14 @@ _TABLE: dict[str, tuple[str, str]] = {
     "memory": ("the Pi does not have enough memory", f"free some memory on the Pi and {_AGAIN}"),
     "routing_status": ("the road service of the Pi did not answer", _CHECK),
     "download": ("a download failed", _LATER),
-    "region_missing": ("the border file of a region was not found", f"change the regions and {_AGAIN}"),
+    "region_missing": ("the border file of a region was not found", 'press "Edit changes" and change the regions'),
     "merge": ("the regions could not be merged", _CHECK),
     "build": ("the map could not be built", _CHECK),
     "build_oom": ("the Pi ran out of memory building the map", f"free some memory on the Pi and {_AGAIN}"),
     "overrides": ("the road rules could not be applied", _CHECK),
     "promote": ("the new map could not be put in place", _CHECK),
     "switch": ("the new map did not start", _CHECK),
-    "bad_request": ("the planned change could not be read by the Pi", f"plan the change again and {_AGAIN}"),
+    "bad_request": ("the planned change could not be read by the Pi", _AGAIN),
     "interrupted": ("the Pi lost power or restarted during the rebuild", _AGAIN),
     "cancelled": ("you stopped it", f"{_AGAIN} when you want it"),  # D565: the owner's stop, the map is kept
 }
@@ -48,7 +48,9 @@ def failure_message(
         reason = f"the Pi has {free_gb} GB of free disk and needs {need_gb} GB"
     elif code == "memory" and have_gb is not None:
         reason = f"the Pi has only {have_gb} GB of memory, too little to rebuild the map"
-    back = "The previous road map is back" + ("" if map_date is None else f" (map data {_day(map_date)})")
+    # a stop (D565) never switched maps: the current one is kept; any other failure brought the previous one back
+    back = "Your current map is kept" if code == "cancelled" else "The previous road map is back"
+    back += "" if map_date is None else f" (map data {_day(map_date)})"
     kept_words = f" Your change is kept: {action}." if kept else ""
     return f"The rebuild didn't finish: {reason}. {back}; nothing is lost.{kept_words}"
 

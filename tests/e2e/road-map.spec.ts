@@ -1053,9 +1053,9 @@ const joined = (names: string[]): string =>
 const DONE_WORDS =
   "Road map rebuilt on 28 November at 02:56. Portugal added; 9 regions, map data 28 November 2026.";
 const DISK_WORDS =
-  "The rebuild didn't finish: the Pi has 18 GB of free disk and needs 25 GB. The previous road map is back (map data 27 November 2026); nothing is lost. Your change is kept: free some space and press Rebuild road map again.";
+  'The rebuild didn\'t finish: the Pi has 18 GB of free disk and needs 25 GB. The previous road map is back (map data 27 November 2026); nothing is lost. Your change is kept: free some space and press "Try again".';
 const POWER_WORDS =
-  "The rebuild didn't finish: the Pi lost power or restarted during the rebuild. The previous road map is back (map data 27 November 2026); nothing is lost. Your change is kept: press Rebuild road map again.";
+  'The rebuild didn\'t finish: the Pi lost power or restarted during the rebuild. The previous road map is back (map data 27 November 2026); nothing is lost. Your change is kept: press "Try again".';
 
 const ended = (
   state: "done" | "failed",
@@ -1069,8 +1069,38 @@ const ended = (
   removed: [],
   result: { code, message, finished_at: finishedAt },
 });
+// Done and Not applied (slice 12d, D559, D564, step 21-10): the result stays until Marco acts on it.
 const resultOfTheRebuild = (page: Page): Locator =>
   page.getByRole("region", { name: "Rebuild result" });
+const onTheStep = (page: Page): Locator =>
+  page
+    .getByRole("navigation", { name: "Road map steps" })
+    .locator('[aria-current="step"]');
+async function expectDone(page: Page, regions: number): Promise<void> {
+  await expect(onTheStep(page)).toHaveText("Done");
+  await expect(resultOfTheRebuild(page)).toContainText("Road map updated");
+  await expect(
+    resultOfTheRebuild(page)
+      .getByRole("list", { name: "Loaded regions" })
+      .getByRole("listitem"),
+  ).toHaveCount(regions);
+}
+async function expectNotApplied(page: Page, words: string): Promise<void> {
+  await expect(onTheStep(page)).toHaveText("Not applied");
+  await expect(resultOfTheRebuild(page)).toContainText("Changes not applied");
+  await expect(resultOfTheRebuild(page).getByRole("alert")).toHaveText(words);
+  await expect(resultOfTheRebuild(page)).toContainText(
+    "Your current map is untouched",
+  );
+  await expect(
+    resultOfTheRebuild(page).getByText("+ Portugal", { exact: true }),
+  ).toBeVisible();
+  await expect(resultOfTheRebuild(page).getByRole("button")).toHaveText([
+    "Try again",
+    "Edit changes",
+    "Discard changes",
+  ]);
+}
 
 // @US-30 @ui
 test("A successful rebuild shows the new regions and date everywhere", async ({
@@ -1094,11 +1124,26 @@ test("A successful rebuild shows the new regions and date everywhere", async ({
     ),
   ).toBeVisible();
   await expect(page.getByText("Map data: 28 November 2026")).toBeVisible();
-  // And the "Road map" screen says the rebuild is done
+  // And the "Road map" screen shows Done ("Road map updated") with the new regions and date until "See road map"
+  //     (the close answered 204 by the rewrite, after which the planner has no change)
+  await page.route(/\/api\/road-map\/change$/, (route) => {
+    if (route.request().method() !== "DELETE") return route.continue();
+    set((r) => ({ ...r, served: withPortugal(r) }));
+    return route.fulfill({ status: 204, body: "" });
+  });
   await header(page).getByRole("link", { name: "Road map" }).click();
-  await expect(resultOfTheRebuild(page)).toContainText(DONE_WORDS);
+  await expectDone(page, 9);
+  await expect(resultOfTheRebuild(page)).toContainText(
+    "Map data: 28 November 2026",
+  );
+  await openTheRoadMap(page);
+  await expectDone(page, 9);
+  await resultOfTheRebuild(page)
+    .getByRole("button", { name: "See road map" })
+    .click();
+  await expect(onTheStep(page)).toHaveText("Your map");
   await expect(loaded(page).getByRole("listitem")).toHaveCount(9);
-  await expect(page.getByText("Map data: 28 November 2026")).toBeVisible();
+  await expect(page.getByText(/^Map data: 28 November 2026/)).toBeVisible();
 });
 
 // @US-30 @ui @error
@@ -1121,15 +1166,10 @@ test("A failed rebuild brings the old map back and says why", async ({
   await expect(page.getByText("The road map is being rebuilt;")).toHaveCount(0);
   // When Marco opens "Road map"
   await header(page).getByRole("link", { name: "Road map" }).click();
-  // Then it says the rebuild failed, why, in plain words, and that the change is kept (never a code)
-  await expect(resultOfTheRebuild(page)).toContainText(DISK_WORDS);
-  // And the earlier map, its regions and its date are served, and the change can be rebuilt again
-  await expect(loaded(page).getByRole("listitem")).toHaveCount(8);
-  await expect(page.getByText(`Map data: ${OLD_DAY}`)).toBeVisible();
-  // (the kept change on Review since slice 12d, step 21-08, until Not applied is built in 21-10)
-  const review = page.getByRole("region", { name: "Review" });
-  await expect(review.getByText("+ Portugal", { exact: true })).toBeVisible();
-  await expect(review.getByRole("button", { name: "Apply now" })).toBeVisible();
+  // Then Not applied says the change was not applied, why, in plain words (never a code), with the earlier map's date,
+  // that the current map is untouched, and keeps the change with Try again, Edit changes and Discard changes
+  await expectNotApplied(page, DISK_WORDS);
+  await expect(resultOfTheRebuild(page)).toContainText(`map data ${OLD_DAY}`);
 });
 
 // @US-30 @ui @edge
@@ -1165,10 +1205,9 @@ test("A planned rebuild starts at its time and the result is there next morning"
   await page.clock.setFixedTime(Date.parse("2030-12-02T07:00:00Z"));
   await page.setViewportSize(AT_PHONE);
   await openTheRoadMap(page);
-  // Then it shows the result of that rebuild, and the rebuild is no longer waiting
-  await expect(resultOfTheRebuild(page)).toContainText(message);
+  // Then it shows the result of that rebuild (Done), and the rebuild is no longer waiting
+  await expectDone(page, 9);
   await expect(planned(page)).toHaveCount(0);
-  await expect(loaded(page).getByRole("listitem")).toHaveCount(9);
 });
 
 // @US-30 @ui @error @edge
@@ -1184,10 +1223,9 @@ test("A rebuild interrupted by a power cut ends with the old map served", async 
   }));
   // When Marco opens "Road map"
   await openTheRoadMap(page);
-  // Then the earlier map is served again and the result says the rebuild was interrupted, with the change kept
-  await expect(resultOfTheRebuild(page)).toContainText(POWER_WORDS);
-  await expect(loaded(page).getByRole("listitem")).toHaveCount(8);
-  await expect(page.getByText(`Map data: ${OLD_DAY}`)).toBeVisible();
+  // Then Not applied says the rebuild was interrupted and the earlier map is served again, with the change kept
+  await expectNotApplied(page, POWER_WORDS);
+  await expect(resultOfTheRebuild(page)).toContainText(`map data ${OLD_DAY}`);
   // And if the switch to the new map had already happened, the result says the rebuild is done and the new regions show
   set((r) => ({
     ...r,
@@ -1195,8 +1233,7 @@ test("A rebuild interrupted by a power cut ends with the old map served", async 
     change: ended("done", null, DONE_WORDS, "2026-11-28T01:56:00Z"),
   }));
   await openTheRoadMap(page);
-  await expect(resultOfTheRebuild(page)).toContainText(DONE_WORDS);
-  await expect(loaded(page).getByRole("listitem")).toHaveCount(9);
+  await expectDone(page, 9);
 });
 
 // "Marco picks now or a start time", "Marco picks a start time" and "A planned rebuild can be cancelled until it starts"

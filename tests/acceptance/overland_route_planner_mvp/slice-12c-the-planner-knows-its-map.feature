@@ -567,32 +567,34 @@ Feature: The planner knows its map
     Then "Plan the route" is disabled with the line "The road map is being rebuilt; planning is back at about 22:20."
     And the trip and the exports of earlier routes stay readable
 
+  # Rewritten by slice 12d (D568, step 21-10): the result is Done or Not applied, until Marco acts on it
+  # (slice-12d-road-map-workflow.feature), in this scenario and the three below.
   @US-30 @ui
   Scenario: A successful rebuild shows the new regions and date everywhere
     Given the rebuild ended well
     When Marco opens Build the trip
     Then "Roads loaded for" names the new regions and "Map data" the new date
-    And the "Road map" screen says the rebuild is done
+    And the "Road map" screen shows Done ("Road map updated") with the new regions and date until he presses "See road map"
 
   @US-30 @ui @error
   Scenario: A failed rebuild brings the old map back and says why
     Given the Pi has 18 GB of free disk and the rebuild needs 25 GB
     When Marco opens "Road map"
-    Then it says the rebuild failed, why, in plain words, and that the change is kept
-    And the earlier map, its regions and its date are served, and planning works
+    Then it shows Not applied: "Changes not applied", why, in plain words, and "Your current map is untouched"
+    And the change is kept with "Try again", "Edit changes" and "Discard changes", and planning works
 
   @US-30 @ui @edge
   Scenario: A planned rebuild starts at its time and the result is there next morning
     Given Marco planned a rebuild for 02:00 and closed the page
     When he opens "Road map" on his phone at 08:00
-    Then it shows the result of the rebuild that began at 02:00 and not before
+    Then it shows Done for the rebuild that began at 02:00 and not before
 
   @US-30 @ui @error @edge
   Scenario: A rebuild interrupted by a power cut ends with the old map served
     Given the rebuild was building when the Pi lost power and the Pi has restarted
     When Marco opens "Road map"
-    Then the earlier map is served again and the result says the rebuild was interrupted, with the change kept
-    And if the switch to the new map had already happened, the result says the rebuild is done and the new regions are shown
+    Then Not applied says the rebuild was interrupted and the earlier map is served again, with the change kept
+    And if the switch to the new map had already happened, Done says the road map is updated with the new regions
 
   @US-30 @driving_port @real-io @adapter-integration
   Scenario Outline: The planner shows the step the helper has reached
