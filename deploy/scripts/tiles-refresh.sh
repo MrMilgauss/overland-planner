@@ -26,7 +26,7 @@
 # a held lock exits 75 and logs nothing. Without it the eight EXTRACTS below are the default.
 # Under the helper (ROAD_MAP_PROGRESS=on, D562, D565, D570, D573) the progress note gets each step's start and, while the
 # fetch runs, the list's total and what has arrived in build/src (measured read-only at most every 15 s); the owner's stop
-# (stop.txt of the changes folder) is looked for before each step, by that download sampler and by a watcher beside the
+# (stop.txt of the changes folder naming ROAD_MAP_REQUESTED_AT, the request the helper runs) is looked for before each step, by that download sampler and by a watcher beside the
 # tile build (at most every 5 s), which stops the build container itself; the refresh then leaves through its exit path
 # with code=cancelled: the partial build goes, valhalla starts on the old tileset. The switch (seconds, atomic) is never
 # interrupted: a stop that arrives once it began is too late (the helper removes it when it finishes).
@@ -121,10 +121,14 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# stop_asked: the planner's stop.txt is in the changes folder (under the helper only). A check that fails is no stop.
+# stop_asked: the planner's stop.txt in the changes folder names the request this refresh runs (requested_at= equal to
+# ROAD_MAP_REQUESTED_AT; under the helper only). A stop naming another request, or a check that fails, is no stop.
 stop_asked() {
   [ "${ROAD_MAP_PROGRESS:-}" = on ] || return 1
-  changes_run '[ -f /vol/stop.txt ] && [ ! -L /vol/stop.txt ]' stop-check >/dev/null 2>&1
+  case ${ROAD_MAP_REQUESTED_AT:-} in '' | *[!0-9]*) return 1 ;; esac
+  # shellcheck disable=SC2016 # the script is expanded by the container's sh
+  changes_run '[ -f /vol/stop.txt ] && [ ! -L /vol/stop.txt ] && [ "$(head -c 64 /vol/stop.txt)" = "requested_at=$1" ]' \
+    stop-check "$ROAD_MAP_REQUESTED_AT" >/dev/null 2>&1
 }
 
 # cancel_if_asked: before each step: the owner's stop leaves through the exit path with code cancelled.

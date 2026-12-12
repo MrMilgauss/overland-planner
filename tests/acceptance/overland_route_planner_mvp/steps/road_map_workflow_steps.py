@@ -473,9 +473,16 @@ def then_the_result_has_its_start(world: PlannerWorld) -> None:
     assert int(started) <= int(finished), values
 
 
+def owners_stop(world: PlannerWorld) -> str:
+    """The planner's stop of the request waiting or running: it names that request (its requested_at= line)."""
+    folder = queue_dir(pi_of(world))
+    asked = next(folder / name for name in ("running.txt", "request.txt") if (folder / name).exists())
+    return next(line for line in asked.read_text().splitlines() if line.startswith("requested_at=")) + "\n"
+
+
 @given("the owner has asked to stop the rebuild")
 def given_the_owner_asked_to_stop(world: PlannerWorld) -> None:
-    (queue_dir(pi_of(world)) / "stop.txt").write_text("")
+    (queue_dir(pi_of(world)) / "stop.txt").write_text(owners_stop(world))
 
 
 BUILD_SECONDS = 60  # the stand-in tile build runs this long unless it is stopped
@@ -491,7 +498,7 @@ def given_the_owner_asks_to_stop_during_the_build(world: PlannerWorld) -> None:
     pi.rule(
         "docker",
         "-T valhalla-build",  # the tile build itself: every compose run of the refresh names the valhalla-build profile
-        write={"../overland_road-map/stop.txt": ""},
+        write={"../overland_road-map/stop.txt": owners_stop(world)},
         sleep=BUILD_SECONDS,
         passthrough=True,
         times=1,

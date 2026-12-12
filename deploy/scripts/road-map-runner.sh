@@ -5,9 +5,11 @@
 #
 # The changes folder is the volume overland_road-map, one writer per file (ADR-020 Amendment 1): the planner writes
 # request.txt, cancelled.txt, stop.txt, result-seen.txt and last-done.txt; this script writes helper-seen, running.txt,
-# result.txt (the refresh writes progress.txt and failure.txt). stop.txt (the owner's stop, D565, D570) is removed when a
-# request is taken and when it finishes, so an old stop never stops the next rebuild; a request taken with a stop there
-# ends state=failed code=cancelled without a refresh. result.txt says when the request was taken (started_at, D563).
+# result.txt (the refresh writes progress.txt and failure.txt). stop.txt (the owner's stop, D565, D570) names the request
+# it stops (requested_at=<epoch>): only a stop naming the request in progress is honoured, here and by the refresh
+# (ROAD_MAP_REQUESTED_AT). It is removed when a request is taken and when it finishes, and a stop that lands after that
+# (the owner pressed Cancel as the rebuild ended) names the old request, so it never stops the next rebuild; a request
+# taken with its own stop there ends state=failed code=cancelled without a refresh. result.txt says when the request was taken (started_at, D563).
 # Every touch of the volume is one short `docker run` of the pinned image (lib.sh changes_run: no network, uid 10001, no
 # capabilities, read-only root, caps, at most 60 s) that mounts only that volume, never the served map. Files that are not
 # plain are refused and never read, reads are capped (the request 64 KB), and nothing read is evaluated or sourced: the
@@ -64,7 +66,7 @@ touch helper-seen'
 
 # MODE read | running | take: the first line is the state (busy, gone, none, refused, ok, stopped), then the capped bytes of
 # the file. take renames request.txt to running.txt first: the rename fails when the planner cancelled it a moment ago; a
-# stop.txt there is removed and the state is stopped instead of ok.
+# stop.txt there is removed, and the state is stopped instead of ok when it names the request taken (its requested_at=).
 # shellcheck disable=SC2016
 READ_SH='cd /vol || exit 3
 case $1 in
@@ -77,7 +79,13 @@ case $1 in
     # two never leaves them beside the running one, where recovery would read them
     rm -f progress.txt failure.txt
     mv request.txt running.txt 2>/dev/null || { echo gone; exit 0; }
-    if [ -e stop.txt ] || [ -L stop.txt ]; then rm -f stop.txt; taken=stopped; fi
+    # only a stop naming this request is the owner'"'"'s word on it; any other (one that landed after the rebuild before
+    # ended) is removed
+    if [ -e stop.txt ] || [ -L stop.txt ]; then
+      if [ -f stop.txt ] && [ ! -L stop.txt ] && [ -f running.txt ] && [ ! -L running.txt ] &&
+        [ "$(head -c 64 stop.txt)" = "$(grep -m 1 "^requested_at=" running.txt)" ]; then taken=stopped; fi
+      rm -f stop.txt
+    fi
     name=running.txt ;;
   *) exit 2 ;;
 esac
@@ -409,6 +417,8 @@ trap 'rm -f "$REGIONS_FILE"' EXIT
 chmod 600 "$REGIONS_FILE"
 printf '%s\n' "$REGION_LINES" >"$REGIONS_FILE"
 export REGIONS_FILE
+ROAD_MAP_REQUESTED_AT=$REQUESTED_AT # the refresh honours only a stop naming this request
+export ROAD_MAP_REQUESTED_AT
 log_state taken
 ROAD_MAP_PROGRESS=on bash scripts/tiles-refresh.sh >.road-map-refresh.out 2>&1
 status=$?

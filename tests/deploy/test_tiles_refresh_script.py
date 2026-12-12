@@ -412,7 +412,9 @@ def test_every_call_stays_in_project_overland_and_nothing_is_pruned_or_taken_dow
 
 GB = 1_000_000_000
 LISTED = {"portugal": 3 * GB, "andorra": GB // 2}  # what the list says each region will download
-STOP = {"../overland_road-map/stop.txt": ""}  # the planner's stop, as a shim rule writes it (below the valhalla volume)
+REQUESTED_AT = "1700000000"  # the request the helper runs (ROAD_MAP_REQUESTED_AT)
+# the planner's stop of that request, as a shim rule writes it (below the valhalla volume)
+STOP = {"../overland_road-map/stop.txt": f"requested_at={REQUESTED_AT}\n"}
 LONG = 30  # seconds a stand-in step runs unless the refresh stops it
 
 
@@ -435,7 +437,7 @@ def reporting(pi: FakePi, **fetch: Any) -> dict[str, str]:
     writes = {f"road-map-meta/outlines/{k}.poly": f"border of {k}\n" for k in LISTED} | fetch.pop("write", {})
     pi.rule("docker", "valhalla-fetch", "download", write=writes, passthrough=True, times=1, **fetch)
     seams = {"ROAD_MAP_STOP_POLL": "1", "ROAD_MAP_SAMPLE_EVERY": "1"}
-    return {"REGIONS_FILE": str(path), "ROAD_MAP_PROGRESS": "on", **seams}
+    return {"REGIONS_FILE": str(path), "ROAD_MAP_PROGRESS": "on", "ROAD_MAP_REQUESTED_AT": REQUESTED_AT, **seams}
 
 
 def test_the_progress_note_carries_each_step_time_forward_in_order_and_the_download_figures_of_the_list(
@@ -527,6 +529,16 @@ def test_a_stop_ends_the_refresh_cancelled_with_the_old_tileset_served_and_nothi
     assert bool(built) is (where == "during the build")
     if where == "during the build":  # the build container itself is stopped, not only the compose client
         assert ["stop", "c0ffee"] in [c["argv"][:2] for c in serving.calls("docker")]
+
+
+def test_a_stop_naming_another_request_is_not_this_rebuilds_and_the_new_map_is_served(serving: FakePi) -> None:
+    """A stop of the rebuild before (it landed after that one ended) never stops this one."""
+    env = reporting(serving, write={"../overland_road-map/stop.txt": "requested_at=1600000000\n"})
+
+    result = serving.tiles_refresh(env=env)
+
+    assert result.returncode == 0, result.stderr[-400:]
+    assert pointers(serving)["routing.env"] == f"VALHALLA_TILESET={REFRESH_DATE}\n"
 
 
 def timeline_tail(pi: FakePi) -> list[str]:

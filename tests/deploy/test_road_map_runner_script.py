@@ -42,7 +42,8 @@ volume="$SHIM_HOME/volumes/overland_road-map"
 cat "$volume/running.txt" >"$PWD/running-during.txt"
 [ -z "${STUB_FAILURE:-}" ] || printf '%b' "$STUB_FAILURE" >"$volume/failure.txt"
 [ -z "${STUB_PROGRESS:-}" ] || printf '%b' "$STUB_PROGRESS" >"$volume/progress.txt"
-[ -z "${STUB_STOP:-}" ] || : >"$volume/stop.txt" # the owner asks to stop while the refresh runs
+printf '%s' "${ROAD_MAP_REQUESTED_AT:-}" >"$PWD/requested-at.txt"
+[ -z "${STUB_STOP:-}" ] || echo requested_at=1700000000 >"$volume/stop.txt" # the owner asks to stop while it runs
 [ -z "${STUB_DIE:-}" ] || kill -9 "$PPID" # the Pi loses power while the refresh runs
 exit "${STUB_EXIT:-0}"
 """
@@ -538,7 +539,7 @@ def test_every_ending_records_when_the_request_was_taken_no_later_than_when_it_f
 def test_a_request_taken_with_a_stop_waiting_ends_cancelled_without_a_refresh_and_the_stop_is_gone(pi: FakePi) -> None:
     stub_refresh(pi)
     put_request(pi, request_text())
-    (folder(pi) / "stop.txt").write_text("")
+    (folder(pi) / "stop.txt").write_text("requested_at=1700000000\n")  # the planner names the request it stops
 
     run_runner(pi)
 
@@ -556,3 +557,18 @@ def test_a_stop_that_came_too_late_to_stop_the_switch_is_removed_when_the_rebuil
 
     assert result_values(pi)["state"] == "done"
     assert not (folder(pi) / "stop.txt").exists(), "an old stop would stop the next rebuild"
+
+
+@pytest.mark.parametrize("stop", ["requested_at=1600000000\n", "", "requested_at=1700000000x\n"])
+def test_a_stop_naming_another_request_never_cancels_this_one_and_is_removed_at_take(pi: FakePi, stop: str) -> None:
+    """A stop that landed after the rebuild before ended (it names that request) is not the owner's word on this."""
+    stub_refresh(pi)
+    put_request(pi, request_text())
+    (folder(pi) / "stop.txt").write_text(stop)
+
+    run_runner(pi)
+
+    assert refresh_record(pi) is not None, "an old stop cancelled the owner's next request"
+    assert (pi.dir / "requested-at.txt").read_text() == "1700000000", "the refresh is not told which request it runs"
+    assert result_values(pi)["state"] == "done"
+    assert not (folder(pi) / "stop.txt").exists()

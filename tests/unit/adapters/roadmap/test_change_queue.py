@@ -546,6 +546,11 @@ def test_a_stop_is_written_only_while_a_rebuild_runs_and_touches_nothing_else(pr
         folder = Path(name)
         for file in present:
             (folder / file).write_text(f"{file}\n")
+        if "running.txt" in present:  # the request the helper took, as the planner wrote it
+            ChangeQueueDir(folder).queue(request(ITALY), added=[], removed=[])
+            os.replace(folder / "request.txt", folder / "running.txt")
+            if "request.txt" in present:
+                (folder / "request.txt").write_text("request.txt\n")
         before = folder_state(folder)
         asked = ChangeQueueDir(folder).stop()
         running = "running.txt" in present
@@ -554,9 +559,16 @@ def test_a_stop_is_written_only_while_a_rebuild_runs_and_touches_nothing_else(pr
             before,
             folder_state(folder),
             universe=set(FOLDER_FILES),
-            expected={"stop.txt": set_to("") if running else unchanged()},
+            # the stop names the request it stops: a stop landing after that rebuild ended never stops the next one
+            expected={"stop.txt": set_to(f"requested_at={int(NOW.timestamp())}\n") if running else unchanged()},
             strict=True,
         )
+
+
+def test_a_stop_of_a_rebuild_whose_request_cannot_be_read_writes_nothing(tmp_path: Path) -> None:
+    (tmp_path / "running.txt").write_text("not a request\n")  # nothing to name the stop by
+    assert ChangeQueueDir(tmp_path).stop() is False
+    assert names(tmp_path) == ["running.txt"]
 
 
 @settings(max_examples=30, deadline=None)

@@ -1,6 +1,7 @@
 """RoadMapChanges on the changes folder (D303, D310, D315): the planner's files, `request.txt`, `cancelled.txt`,
 `last-done.txt` (D563: the last result that ended well, copied there before a new request moves it aside), `stop.txt`
-(D565: written only while a rebuild runs) and `result-seen.txt` (D564: `finished_at` of the result the owner closed).
+(D565: written only while a rebuild runs, naming its request) and `result-seen.txt` (D564: `finished_at` of the result
+the owner closed).
 
 A request is written to a temporary file in the same folder, flushed to disk and renamed over `request.txt`, so the
 helper never sees half of it. Cancelling is a rename of `request.txt` to `cancelled.txt` (never a delete): the helper's
@@ -111,13 +112,15 @@ class ChangeQueueDir:
         return self._request_in(REQUEST)
 
     def stop(self) -> bool:
-        """Write `stop.txt` while `running.txt` is there. A stop racing the end of the rebuild is harmless: the runner
-        removes `stop.txt` at take and at finish."""
-        if not self.running():
+        """Write `stop.txt` naming the request `running.txt` holds (`requested_at=<epoch>`); False, writing nothing,
+        when no rebuild runs or its request cannot be read. The stop can race the end of that rebuild and land after
+        the helper removed the old one: the helper honours only a stop naming the request it runs and removes any
+        other, so a late stop never stops the next rebuild."""
+        running = self.running_request()
+        if running is None:
             return False
         try:
-            descriptor = os.open(self._directory / STOP, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
-            os.close(descriptor)
+            self._write_atomically(STOP, f"requested_at={int(running.requested_at.timestamp())}\n")
         except OSError as unwritable:
             raise ChangesUnavailableError(str(unwritable)) from unwritable
         return True
