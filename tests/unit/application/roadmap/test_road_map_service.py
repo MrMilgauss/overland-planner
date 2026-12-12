@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
+from typing import Any
 
 import pytest
 from hypothesis import given
@@ -165,6 +166,15 @@ def test_a_hint_that_matches_no_directory_is_an_unknown_map() -> None:
 
 
 # ------------------------------------------------------------------------------------- the catalogue (D306, D308)
+def pbf(key: str) -> str:
+    """The extract's address as the list gives it and the helper accepts it: named after the region's last key part."""
+    return f"https://dl.test/{key}-latest.osm.pbf"
+
+
+def poly(key: str) -> str:
+    return f"https://dl.test/{key}.poly"
+
+
 def square(west: float, south: float, east: float, north: float) -> Outline:
     ring = (Coordinate(south, west), Coordinate(south, east), Coordinate(north, east), Coordinate(north, west))
     return Outline(rings=(ring,))
@@ -175,13 +185,13 @@ class FakeCatalogue:
 
     def __init__(self) -> None:
         self.entries_ = (
-            CatalogueEntry("europe", "Europe", None, "u", "p"),
-            CatalogueEntry("italy", "Italy", "europe", "u", "p"),
-            CatalogueEntry("lombardy", "Lombardy", "italy", "u", "p"),
-            CatalogueEntry("spain", "Spain", "europe", "u", "p"),
-            CatalogueEntry("portugal", "Portugal", "europe", "u", "p"),
-            CatalogueEntry("us", "United States of America", None, "u", "p"),
-            CatalogueEntry("us/utah", "Utah", "us", "u", "p"),
+            CatalogueEntry("europe", "Europe", None, pbf("europe"), poly("europe")),
+            CatalogueEntry("italy", "Italy", "europe", pbf("italy"), poly("italy")),
+            CatalogueEntry("lombardy", "Lombardy", "italy", pbf("lombardy"), poly("lombardy")),
+            CatalogueEntry("spain", "Spain", "europe", pbf("spain"), poly("spain")),
+            CatalogueEntry("portugal", "Portugal", "europe", pbf("portugal"), poly("portugal")),
+            CatalogueEntry("us", "United States of America", None, pbf("us"), poly("us")),
+            CatalogueEntry("us/utah", "Utah", "us", pbf("us/utah"), poly("us/utah")),
         )
         self.sizes: dict[str, int | None] = {
             "lombardy": GB // 2,
@@ -392,8 +402,9 @@ def test_a_planned_change_keeps_the_whole_new_map_ready_and_answers_with_the_sum
         requested_at=CLOCK.now(),
         start_at=START,
         regions=(
-            RequestedRegion("italy", "Italy", "Europe", "u", "p", 2 * GB),  # served: its size from the record
-            RequestedRegion("portugal", "Portugal", "Europe", "u", "p", int(0.4 * GB)),
+            # served: its size from the record
+            RequestedRegion("italy", "Italy", "Europe", pbf("italy"), poly("italy"), 2 * GB),
+            RequestedRegion("portugal", "Portugal", "Europe", pbf("portugal"), poly("portugal"), int(0.4 * GB)),
         ),
     )
     assert changes.report == (["Portugal"], ["Spain"])
@@ -406,7 +417,7 @@ def test_a_change_with_no_start_asks_for_none() -> None:
     service.plan_change(["italy", "spain", "us/utah"])
     assert changes.request is not None and changes.request.start_at is None
     assert changes.request.regions[-1] == RequestedRegion(
-        "us/utah", "Utah", "United States of America", "u", "p", int(1.1 * GB)
+        "us/utah", "Utah", "United States of America", pbf("us/utah"), poly("us/utah"), int(1.1 * GB)
     )
 
 
@@ -446,27 +457,34 @@ def test_a_change_far_above_ten_gb_is_kept_pending_with_its_size() -> None:  # b
 
 
 @pytest.mark.parametrize(
-    ("key", "name", "parent_key", "address"),
+    "odd",
     [
-        ("Italy", "Italy", "europe", "u"),  # a key the helper would refuse
-        ("../italy", "Italy", "europe", "u"),
-        ("italy", "Ita\tly", "europe", "u"),  # a tab breaks the line
-        ("italy", "Ita\nly", "europe", "u"),
-        ("italy", "", "europe", "u"),
-        ("italy", "I" * 121, "europe", "u"),  # longer than 120 bytes
-        ("italy", "\u00e0" * 61, "europe", "u"),  # 122 bytes in 61 letters
-        ("italy", "Italy", "europe", "https://dl.test/../etc"),  # a path out of the download prefix
-        ("italy", "Italy", "europe", "https://dl.test/a\tb"),
+        {"key": "Italy"},  # a key the helper would refuse
+        {"key": "../italy"},
+        {"name": "Ita\tly"},  # a tab breaks the line
+        {"name": "Ita\nly"},
+        {"name": ""},
+        {"name": "I" * 121},  # longer than 120 bytes
+        {"name": "\u00e0" * 61},  # 122 bytes in 61 letters
+        {"pbf": "https://dl.test/../etc"},  # a path out of the download prefix
+        {"pbf": "https://dl.test/a\tb"},
+        {"pbf": "https://dl.test/a..b/italy-latest.osm.pbf"},  # the helper refuses `..` anywhere
+        {"pbf": "https://dl.test/x?y/italy-latest.osm.pbf"},  # not a character of a plain address
+        {"pbf": "https://dl.test/spain-latest.osm.pbf"},  # another region's extract
+        {"poly": "https://dl.test/spain.poly"},  # another region's border
+        {"size": 10**12},  # more than the twelve digits the helper reads
     ],
+    ids=lambda odd: ",".join(odd),
 )
-def test_a_region_the_helper_would_refuse_is_never_written(key: str, name: str, parent_key: str, address: str) -> None:
+def test_a_region_the_helper_would_refuse_is_never_written(odd: dict[str, Any]) -> None:
+    key = odd.get("key", "italy")
     catalogue = FakeCatalogue()
     catalogue.entries_ = (
-        CatalogueEntry("europe", "Europe", None, "u", "p"),
-        CatalogueEntry(key, name, parent_key, address, "p"),
+        CatalogueEntry("europe", "Europe", None, pbf("europe"), poly("europe")),
+        CatalogueEntry(key, odd.get("name", "Italy"), "europe", odd.get("pbf", pbf(key)), odd.get("poly", poly(key))),
     )
     catalogue.borders = {key: square(0, 0, 1, 1)}
-    catalogue.sizes = {key: GB}
+    catalogue.sizes = {key: odd.get("size", GB)}
     changes = FakeChanges()
     service = RoadMapService(FakeServedMap(None), FakeStore(listing()), catalogue, changes, CLOCK)
     with pytest.raises(Refusal) as refused:
@@ -475,11 +493,45 @@ def test_a_region_the_helper_would_refuse_is_never_written(key: str, name: str, 
     assert changes.request is None
 
 
+def many_regions(count: int, name_bytes: int = 8) -> FakeCatalogue:
+    """`count` regions side by side, none inside another, each named with `name_bytes` letters."""
+    catalogue = FakeCatalogue()
+    keys = [f"r-{i}" for i in range(count)]
+    catalogue.entries_ = tuple(
+        CatalogueEntry(key, f"{i:0{name_bytes}d}", None, pbf(key), poly(key)) for i, key in enumerate(keys)
+    )
+    catalogue.borders = {key: square(i, 0, i + 1, 1) for i, key in enumerate(keys)}
+    catalogue.sizes = dict.fromkeys(keys, GB)
+    return catalogue
+
+
+@pytest.mark.parametrize(("count", "name_bytes", "kept"), [(40, 8, True), (41, 8, False), (40, 120, False)])
+def test_a_change_the_helper_could_not_read_whole_is_refused_in_plain_words_and_never_written(
+    count: int, name_bytes: int, kept: bool
+) -> None:
+    """The helper reads at most 40 regions and an added/removed line of at most 4096 bytes (a sanity limit on the
+    request, not on its size: D574 stands); the planner refuses before writing what the helper would refuse."""
+    changes = FakeChanges()
+    service = RoadMapService(FakeServedMap(None), FakeStore(listing()), many_regions(count, name_bytes), changes, CLOCK)
+    keys = [f"r-{i}" for i in range(count)]
+    if kept:
+        service.plan_change(keys, START)
+        assert changes.request is not None and len(changes.request.regions) == count
+        return
+    with pytest.raises(Refusal) as refused:
+        service.plan_change(keys, START)
+    assert refused.value.code == "too_many_regions"
+    assert refused.value.message == (
+        "This change names too many regions for the Pi to read at once: change fewer regions at a time (at most 40)."
+    )
+    assert changes.request is None
+
+
 def test_a_name_of_120_bytes_and_a_parent_the_helper_accepts_are_written() -> None:
     catalogue = FakeCatalogue()
     catalogue.entries_ = (
-        CatalogueEntry("europe", "\u00e0" * 60, None, "u", "p"),
-        CatalogueEntry("europe/x-1", "X" * 120, "europe", "u", "p"),
+        CatalogueEntry("europe", "\u00e0" * 60, None, pbf("europe"), poly("europe")),
+        CatalogueEntry("europe/x-1", "X" * 120, "europe", pbf("europe/x-1"), poly("europe/x-1")),
     )
     catalogue.borders = {"europe/x-1": square(0, 0, 1, 1)}
     catalogue.sizes = {"europe/x-1": GB}
@@ -617,7 +669,7 @@ def test_refresh_asks_for_the_served_regions_through_preview_and_plan() -> None:
 
 def test_refresh_with_no_record_asks_for_the_seed_regions() -> None:
     catalogue = FakeCatalogue()
-    catalogue.entries_ = tuple(CatalogueEntry(key, key.title(), None, "u", "p") for key in SEED_REGION_KEYS)
+    catalogue.entries_ = tuple(CatalogueEntry(key, key.title(), None, pbf(key), poly(key)) for key in SEED_REGION_KEYS)
     catalogue.sizes = {key: GB // 10 for key in SEED_REGION_KEYS}
     catalogue.borders = {key: square(i * 3, 0, i * 3 + 1, 1) for i, key in enumerate(SEED_REGION_KEYS)}
     changes = FakeChanges()
@@ -678,8 +730,8 @@ def running_planner(
         requested_at=CLOCK.now(),
         start_at=None,
         regions=(
-            RequestedRegion("italy", "Italy", "Europe", "u", "p", 2 * GB),
-            RequestedRegion("portugal", "Portugal", "Europe", "u", "p", 3 * GB),
+            RequestedRegion("italy", "Italy", "Europe", pbf("italy"), poly("italy"), 2 * GB),
+            RequestedRegion("portugal", "Portugal", "Europe", pbf("portugal"), poly("portugal"), 3 * GB),
         ),
     )
     changes.note = None if step is None else RebuildProgress(step, step_at, build_started_at, began or {}, download)
@@ -783,9 +835,9 @@ ASKED = ChangeRequest(
     requested_at=CLOCK.now(),
     start_at=None,
     regions=(
-        RequestedRegion("italy", "Italy", "Europe", "u", "p", 2 * GB),
-        RequestedRegion("spain", "Spain", "Europe", "u", "p", int(1.5 * GB)),
-        RequestedRegion("portugal", "Portugal", "Europe", "u", "p", 3 * GB),
+        RequestedRegion("italy", "Italy", "Europe", pbf("italy"), poly("italy"), 2 * GB),
+        RequestedRegion("spain", "Spain", "Europe", pbf("spain"), poly("spain"), int(1.5 * GB)),
+        RequestedRegion("portugal", "Portugal", "Europe", pbf("portugal"), poly("portugal"), 3 * GB),
     ),
 )
 NOV_29 = NOV_27 + 2 * 86_400

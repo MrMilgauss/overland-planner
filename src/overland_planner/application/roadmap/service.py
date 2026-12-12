@@ -269,8 +269,18 @@ class _Chosen:
     served: ServedMapView
 
 
+# The helper's own limits on a request (road-map-runner.sh: KEY_PATTERN, plain_text, address_ok, NUMBER_PATTERN,
+# MAX_REGIONS, MAX_NOTE): a request past them is refused there as bad_request, so the planner never writes one. They are
+# sanity limits on what is written, not a maximum download size (D574).
 _KEY = re.compile(r"[a-z0-9-]+(/[a-z0-9-]+)?")
 _MAX_NAME_BYTES = 120
+_ADDRESS = re.compile(r"[A-Za-z0-9._/:-]+")
+_MAX_BYTES_DIGITS = 12
+MAX_REGIONS = 40
+_MAX_NAMES_LINE_BYTES = 4096
+_TOO_MANY = (
+    "This change names too many regions for the Pi to read at once: change fewer regions at a time (at most 40)."
+)
 
 
 def _readable_text(text: str) -> bool:
@@ -278,23 +288,38 @@ def _readable_text(text: str) -> bool:
     return text.isprintable() and 0 < len(text.encode("utf-8")) <= _MAX_NAME_BYTES
 
 
-def _plain_address(address: str) -> bool:
-    return address.isprintable() and ".." not in address.split("/") and bool(address)
+def _helper_address(address: str, file: str) -> bool:
+    """The helper's rule for an address: only the characters of a plain address, no `..` anywhere, and the file named
+    is the region's own (its origin is the list's, which the list of regions checks)."""
+    return _ADDRESS.fullmatch(address) is not None and ".." not in address and address.rsplit("/", 1)[-1] == file
 
 
 def _requested(chosen: _Chosen, key: str) -> RequestedRegion:
     """The region as the helper reads it, or a refusal when the list does not hold it or the helper would refuse it."""
     entry = chosen.by_key.get(key)
     parent = None if entry is None or entry.parent not in chosen.by_key else chosen.by_key[str(entry.parent)].name
+    file = key.rsplit("/", 1)[-1]
     if (
         entry is None
         or _KEY.fullmatch(key) is None
         or not _readable_text(entry.name)
         or (parent is not None and not _readable_text(parent))
-        or not (_plain_address(entry.pbf_url) and _plain_address(entry.poly_url))
+        or not _helper_address(entry.pbf_url, f"{file}-latest.osm.pbf")
+        or not _helper_address(entry.poly_url, f"{file}.poly")
+        or len(str(chosen.regions[key].bytes)) > _MAX_BYTES_DIGITS
     ):
         raise Refusal("unknown_region", f"{key} cannot be added to the road map", key=key)
     return RequestedRegion(key, entry.name, parent, entry.pbf_url, entry.poly_url, chosen.regions[key].bytes)
+
+
+def _check_readable_whole(request: ChangeRequest, summary: ChangeSummary) -> None:
+    """Refuse a change the helper could not read whole: more regions than it reads, or an added or removed line longer
+    than it reads (or holding a name it would refuse)."""
+    lines = (", ".join(ref.name for ref in refs) for refs in (summary.added, summary.removed))
+    if len(request.regions) > MAX_REGIONS or any(
+        len(line.encode("utf-8")) > _MAX_NAMES_LINE_BYTES or not line.isprintable() for line in lines
+    ):
+        raise Refusal("too_many_regions", _TOO_MANY)
 
 
 class RoadMapService:
@@ -392,8 +417,9 @@ class RoadMapService:
         """Keep the change ready for the helper and answer with its summary; the served map is left as it is (no keys:
         refresh the served regions). Raises `ChangesUnavailableError` when changes cannot be kept, `Refusal` for a
         change already waiting or running, a start outside two minutes to fourteen days ahead, a UTC day that already
-        has a map, no region at all, a region unknown, overlapping another, or one the helper would refuse to read (no
-        maximum download size, D574: only the Pi's disk check refuses for size), and `CatalogueUnavailableError` as
+        has a map, no region at all, a region unknown, overlapping another, or one the helper would refuse to read, and
+        a change the helper could not read whole (more than 40 regions, too many names to write down: no maximum
+        download size, D574: only the Pi's disk check refuses for size), and `CatalogueUnavailableError` as
         `preview_change` does. Nothing is written unless every check passed."""
         changes, clock = self._open_changes()
         if not self.rebuilds_set_up():
@@ -409,6 +435,7 @@ class RoadMapService:
         check_same_day(now if start_at is None else start_at, self._tileset_names())
         request = self._request(chosen, start_at, now)
         summary = self._summary(chosen)
+        _check_readable_whole(request, summary)
         changes.queue(request, [ref.name for ref in summary.added], [ref.name for ref in summary.removed])
         return summary
 

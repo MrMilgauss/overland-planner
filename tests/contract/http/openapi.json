@@ -5901,7 +5901,7 @@
                 }
               }
             },
-            "description": "validation_error, no_regions, unknown_region, overlaps_region, bad_start or same_day"
+            "description": "validation_error, no_regions, unknown_region, overlaps_region, too_many_regions, bad_start or same_day"
           },
           "503": {
             "content": {

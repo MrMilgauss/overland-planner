@@ -1160,7 +1160,9 @@ CATALOGUE_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
 CHANGE_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     422: {
         "model": ChangeRefusalEnvelope,
-        "description": "validation_error, no_regions, unknown_region, overlaps_region, bad_start or same_day",
+        "description": (
+            "validation_error, no_regions, unknown_region, overlaps_region, too_many_regions, bad_start or same_day"
+        ),
     },
     409: {"model": ErrorEnvelope, "description": "change_pending or rebuild_running"},
     503: {"model": ErrorEnvelope, "description": "changes_unavailable or region_catalogue_unavailable"},
