@@ -12,6 +12,7 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 from overland_planner.application.ports.clock import Clock
 from overland_planner.application.ports.region_catalogue import (
@@ -64,6 +65,10 @@ class ServedMapView:
     outlines: Mapping[str, Outline] = field(default_factory=dict, compare=False)
 
 
+# How DELETE of the change shown ended it (D564, D565): a waiting one cancelled, a running one asked to stop, an
+# ended one closed.
+ChangeEnding = Literal["cancelled", "stopping", "closed"]
+
 HELPER_FRESH = timedelta(minutes=5)  # one threshold (D315): the helper has looked less than this long ago
 PAUSED_STEPS = frozenset({"building", "switching"})  # only then is the engine stopped
 # The eight regions the map was first built from (D315): what "Refresh map data" asks for when the map has no record.
@@ -94,7 +99,7 @@ class CatalogueHit:
     name: str
     parent_name: str | None
     bytes: int | None  # None while the region service cannot say
-    in_map: bool  # served already, or part of a served region (the 12c screen, until 21-07)
+    in_map: bool  # served already, or part of a served region (still answered; the screen reads `inside`)
     inside: RegionRef | None  # the region of the changes holding it (D561)
     replaces: tuple[RegionRef, ...]  # the regions of the changes inside it, at any depth
     can_add: bool  # neither in the changes nor inside one of them
@@ -407,7 +412,7 @@ class RoadMapService:
         changes.queue(request, [ref.name for ref in summary.added], [ref.name for ref in summary.removed])
         return summary
 
-    def end_change(self) -> str | None:
+    def end_change(self) -> ChangeEnding | None:
         """End the change shown (D564, D565): a waiting one is cancelled ("cancelled"), a running one is asked to stop
         ("stopping": the helper's refresh does the stopping), an ended one is closed ("closed": the change is none from
         then on; the served map and the last change are never touched); None when there is nothing to end. Raises

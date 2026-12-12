@@ -102,7 +102,7 @@ class CatalogueRegionBody(BaseModel):
     """One region of the free list (D306): its key is the list's own id; the size is what its map data weighs, null
     while the region service cannot say. Beside the changes (D561): `inside` the region of the changes holding it,
     `replaces` the regions of the changes inside it at any depth, `can_add` when it is neither in them nor inside one;
-    `in_map` stays for the slice 12c screen."""
+    `in_map` (served already, or inside a served region) is still answered; the screen no longer reads it."""
 
     key: str
     name: str
@@ -121,8 +121,8 @@ class CatalogueRegionBody(BaseModel):
             parent_name=hit.parent_name,
             bytes=hit.bytes,
             in_map=hit.in_map,
-            inside=None if hit.inside is None else RegionRefBody(key=hit.inside.key, name=hit.inside.name),
-            replaces=[RegionRefBody(key=ref.key, name=ref.name) for ref in hit.replaces],
+            inside=None if hit.inside is None else RegionRefBody(**vars(hit.inside)),
+            replaces=[RegionRefBody(**vars(ref)) for ref in hit.replaces],
             can_add=hit.can_add,
         )
 
