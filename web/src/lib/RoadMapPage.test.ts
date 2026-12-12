@@ -55,6 +55,9 @@ interface World {
   previewFails?: boolean;
   knownRoads?: unknown;
   lastChange?: unknown;
+  /** The next read of the road map answers this many ms late, with the change as it was when it was asked. */
+  slowNext?: number;
+  catalogue?: Answer;
 }
 const RUNNING_AT = (step: string | null, stepsDone: number, back: string | null) => ({
   state: 'running',
@@ -91,11 +94,15 @@ function plan(
       if (url === '/api/known-roads' && world.knownRoads)
         return new Response(JSON.stringify(world.knownRoads));
       if (url === '/api/road-map' && world.readFails) return new Response('{}', { status: 503 });
-      if (url === '/api/road-map')
+      if (url === '/api/road-map') {
+        const change = world.change;
+        const late = world.slowNext;
+        world.slowNext = undefined;
+        if (late) await new Promise((resolve) => setTimeout(resolve, late));
         return new Response(
           JSON.stringify({
             served,
-            change: world.change,
+            change,
             last_change: world.lastChange ?? null,
             limits: world.limits ?? LIMITS,
             server_utc_offset_minutes: 60,
@@ -103,8 +110,11 @@ function plan(
             planning_back_at: world.back ?? null,
           }),
         );
+      }
       if (url.startsWith('/api/road-map/catalogue'))
-        return new Response(JSON.stringify({ results: [UTAH] }));
+        return world.catalogue
+          ? new Response(JSON.stringify(world.catalogue.body), { status: world.catalogue.status })
+          : new Response(JSON.stringify({ results: [UTAH] }));
       if (url === '/api/road-map/change' && init?.method === 'DELETE') {
         const answer = world.cancelled ?? { status: 204 };
         if (answer.status === 204) world.change = NO_CHANGE;
@@ -579,6 +589,33 @@ describe('Road map page', () => {
 
       expect(readsOf(calls)).toBe(3);
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('never lets a late answer undo a newer one, and keeps one poll going, not two', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const world: World = {
+        change: RUNNING_AT('downloading', 1, null),
+        cancelled: { status: 202 },
+      };
+      const calls = plan(SERVED, undefined, world);
+      render(RoadMapPage);
+      await vi.advanceTimersByTimeAsync(0);
+
+      world.slowNext = 5_000; // the 10-second read is asked while running and answers late
+      await vi.advanceTimersByTimeAsync(10_000);
+      world.change = NO_CHANGE; // meanwhile the rebuild ended
+      await fireEvent.click(
+        within(screen.getByRole('region', { name: 'Applying' })).getByRole('button', {
+          name: 'Cancel',
+        }),
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await loaded()).toBeVisible();
+
+      await vi.advanceTimersByTimeAsync(5_000); // the late answer, still saying running, arrives
+      expect(screen.queryByRole('region', { name: 'Applying' })).not.toBeInTheDocument();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(readsOf(calls)).toBe(3); // on open, the late one, the one after Cancel: no poll is left going
     });
 
     it('stops when the page is left', async () => {

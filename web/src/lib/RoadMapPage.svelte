@@ -63,18 +63,27 @@
   let insideOf = $state.raw<Record<string, string>>({});
   let asked = 0;
 
-  // The planner is asked once on open, and again every 10 seconds while a change is planned or running.
+  // The planner is asked once on open, and again every 10 seconds while a change is planned or running. Only the answer
+  // to the latest read is shown (an earlier one answering late never undoes it), and only that answer sets the one timer.
   let nextRead: ReturnType<typeof setTimeout> | undefined;
+  let latestRead = 0;
   let gone = false;
   onDestroy(() => {
     gone = true;
     clearTimeout(nextRead);
   });
 
+  function readAgainLater(): void {
+    clearTimeout(nextRead);
+    if (planned && !gone) nextRead = setTimeout(() => void read(), POLL_MS);
+  }
+
   function read(): Promise<void> {
     clearTimeout(nextRead);
+    const mine = ++latestRead;
     return readRoadMap().then(
       (answer) => {
+        if (mine !== latestRead) return;
         failure = '';
         now = Date.now();
         backAt = answer.planning_back_at;
@@ -84,12 +93,13 @@
         shownChange = answer.change;
         lastChange = answer.last_change ?? null;
         planned = answer.change && keepsPolling(answer.change.state) ? answer.change : undefined;
-        if (planned && !gone) nextRead = setTimeout(() => void read(), POLL_MS);
+        readAgainLater();
       },
       (error: unknown) => {
+        if (mine !== latestRead) return;
         failure = failureText(error);
         // a change that is planned or running goes on whatever one read says: the next read may answer
-        if (planned && !gone) nextRead = setTimeout(() => void read(), POLL_MS);
+        readAgainLater();
       },
     );
   }
