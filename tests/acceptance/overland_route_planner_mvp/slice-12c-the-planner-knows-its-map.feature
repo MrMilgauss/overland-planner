@@ -742,13 +742,8 @@ Feature: The planner knows its map
     Then the planner refuses it, because a change is already pending
     And the pending change still adds Portugal only
 
-  @US-31 @driving_port @error @edge
-  Scenario: A planned change cannot be cancelled once the helper has taken it
-    Given the road map was rebuilt from the app and the served map holds the eight regions, with map data of 27 November 2026
-    And the owner has planned the change adding Portugal for tonight at 02:00
-    And the helper has taken it
-    When the owner cancels it
-    Then the planner refuses saying the rebuild has already started
+  # D565, D568: "A planned change cannot be cancelled once the helper has taken it" retired by slice 12d (a running
+  # rebuild can be stopped: slice-12d-road-map-workflow.feature).
 
   @US-31 @driving_port @error
   Scenario: A rebuild is refused on a day that already has a map, with the next day and time it may run

@@ -1,5 +1,6 @@
-"""RoadMapChanges on the changes folder (D303, D310, D315): the planner's files, `request.txt`, `cancelled.txt` and
-`last-done.txt` (D563: the last result that ended well, copied there before a new request moves it aside).
+"""RoadMapChanges on the changes folder (D303, D310, D315): the planner's files, `request.txt`, `cancelled.txt`,
+`last-done.txt` (D563: the last result that ended well, copied there before a new request moves it aside), `stop.txt`
+(D565: written only while a rebuild runs) and `result-seen.txt` (D564: `finished_at` of the result the owner closed).
 
 A request is written to a temporary file in the same folder, flushed to disk and renamed over `request.txt`, so the
 helper never sees half of it. Cancelling is a rename of `request.txt` to `cancelled.txt` (never a delete): the helper's
@@ -37,6 +38,8 @@ HELPER_SEEN = "helper-seen"
 RESULT = "result.txt"
 PREVIOUS_RESULT = "previous-result.txt"
 LAST_DONE = "last-done.txt"
+STOP = "stop.txt"
+RESULT_SEEN = "result-seen.txt"
 UNAVAILABLE = ProbeResult(outcome="degraded-healthy", reason="road_map_changes_unavailable")
 _MAX_BYTES = 1_000_000
 _MAX_NOTE_BYTES = 4096  # the helper's notes are a few short lines
@@ -107,6 +110,34 @@ class ChangeQueueDir:
     def pending(self) -> ChangeRequest | None:
         return self._request_in(REQUEST)
 
+    def stop(self) -> bool:
+        """Write `stop.txt` while `running.txt` is there. A stop racing the end of the rebuild is harmless: the runner
+        removes `stop.txt` at take and at finish."""
+        if not self.running():
+            return False
+        try:
+            descriptor = os.open(self._directory / STOP, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+            os.close(descriptor)
+        except OSError as unwritable:
+            raise ChangesUnavailableError(str(unwritable)) from unwritable
+        return True
+
+    def close(self, finished_at: datetime) -> bool:
+        """Write the result's `finished_at` to `result-seen.txt` (temporary file, flushed, renamed over) when the result
+        there finished then; the result, the last done and the served map are never touched."""
+        ended = self._result_in(RESULT)
+        if ended is None or ended.finished_at != finished_at:
+            return False
+        try:
+            self._write_atomically(RESULT_SEEN, f"{int(finished_at.timestamp())}\n")
+        except OSError as unwritable:
+            raise ChangesUnavailableError(str(unwritable)) from unwritable
+        return True
+
+    def _closed(self, ended: RebuildResult) -> bool:
+        seen = _read_note(self._directory / RESULT_SEEN)
+        return seen is not None and seen.strip() == str(int(ended.finished_at.timestamp()))
+
     def running_request(self) -> ChangeRequest | None:
         return self._request_in(RUNNING)
 
@@ -125,7 +156,8 @@ class ChangeQueueDir:
             return None
 
     def result(self) -> RebuildResult | None:
-        return self._result_in(RESULT)
+        ended = self._result_in(RESULT)
+        return None if ended is None or self._closed(ended) else ended
 
     def _result_in(self, name: str) -> RebuildResult | None:
         raw = _read_note(self._directory / name)
@@ -143,13 +175,18 @@ class ChangeQueueDir:
         raw = _read_note(self._directory / RESULT)
         if raw is None or (found := _parsed(raw)) is None or found.state != "done":
             return
-        handle, temporary = tempfile.mkstemp(dir=self._directory, prefix=".last-done-", suffix=".tmp")
+        self._write_atomically(LAST_DONE, raw)
+
+    def _write_atomically(self, name: str, text: str) -> None:
+        """Written to a temporary file in the folder, flushed and renamed over `name`: never seen half-written."""
+        handle, temporary = tempfile.mkstemp(dir=self._directory, prefix=f".{name}-", suffix=".tmp")
         try:
             with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as written:
-                written.write(raw)
+                os.fchmod(handle, 0o644)  # the helper runs as another user
+                written.write(text)
                 written.flush()
                 os.fsync(written.fileno())
-            os.replace(temporary, self._directory / LAST_DONE)
+            os.replace(temporary, self._directory / name)
         except OSError:
             with contextlib.suppress(OSError):
                 os.unlink(temporary)

@@ -407,9 +407,29 @@ class RoadMapService:
         changes.queue(request, [ref.name for ref in summary.added], [ref.name for ref in summary.removed])
         return summary
 
-    def cancel_change(self) -> bool:
-        """Make the waiting change one the helper can no longer take; False when none is left to cancel."""
-        return self._changes is not None and self._changes.cancel()
+    def end_change(self) -> str | None:
+        """End the change shown (D564, D565): a waiting one is cancelled ("cancelled"), a running one is asked to stop
+        ("stopping": the helper's refresh does the stopping), an ended one is closed ("closed": the change is none from
+        then on; the served map and the last change are never touched); None when there is nothing to end. Raises
+        `Refusal` "too_late_to_stop" while the new map is being switched in (D573), writing nothing, and
+        `ChangesUnavailableError` when the folder cannot be written."""
+        changes = self._changes
+        if changes is None:
+            return None
+        if changes.cancel():
+            return "cancelled"
+        if changes.running():
+            progress = changes.progress()
+            if progress is not None and progress.step == "switching":
+                raise Refusal(
+                    "too_late_to_stop",
+                    "Too late to stop: the new map is being switched in and will be ready in a moment",
+                )
+            return "stopping" if changes.stop() else None
+        ended = self._ended_change()
+        if ended is None or ended.result is None:
+            return None
+        return "closed" if changes.close(ended.result.finished_at) else None
 
     def planned_change(self) -> PlannedChange | None:
         """The change waiting for the helper, or the one it is rebuilding, told against the map served now."""

@@ -1166,7 +1166,11 @@ CHANGE_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     503: {"model": ErrorEnvelope, "description": "changes_unavailable or region_catalogue_unavailable"},
 }
 CANCEL_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
-    409: {"model": ErrorEnvelope, "description": "change_not_pending (nothing waits for the helper)"},
+    202: {"description": "stopping: the helper is asked to stop the running rebuild (being stopped, not stopped yet)"},
+    409: {
+        "model": ErrorEnvelope,
+        "description": "change_not_pending (nothing to end) or too_late_to_stop (the new map is being switched in)",
+    },
     503: {"model": ErrorEnvelope, "description": "changes_unavailable"},
 }
 PREVIEW_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {

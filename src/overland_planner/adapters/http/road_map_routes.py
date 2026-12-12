@@ -2,7 +2,8 @@
 limits; `GET /api/road-map/catalogue?q=&draft=` searches the free list of regions by name (two letters at least), each
 answered beside the changes (`draft`, else the served regions: inside, replaces, can_add; D561);
 `POST /api/road-map/change/preview` summarises a change without writing it; `POST /api/road-map/change` keeps it ready
-for the helper and `DELETE /api/road-map/change` cancels it while the helper has not taken it;
+for the helper and `DELETE /api/road-map/change` ends the change shown: 204 a waiting one cancelled, 202 a running one
+asked to stop (409 `too_late_to_stop` while the new map is switched in), 204 an ended one closed (D564, D565, D573);
 `GET /api/projects/{id}/coverage` judges a trip against the served map. The roads the planner remembers (D352):
 `GET /api/known-roads` counts them, `DELETE /api/projects/{id}/known-roads` and `DELETE /api/known-roads` forget a
 trip's or every one, answering `{forgotten}`; 409 `plan_job_active` while any plan is being made."""
@@ -131,16 +132,18 @@ def road_map_routes(service: RoadMapService, coverage: CoverageService, known_ro
             return _catalogue_unavailable()
 
     @router.delete("/api/road-map/change", status_code=204, responses=CANCEL_ERROR_RESPONSES)
-    def cancel_change() -> Response:
+    def end_change() -> Response:
         try:
-            cancelled = service.cancel_change()
+            outcome = service.end_change()
         except ChangesUnavailableError:
             return _changes_unavailable()
-        if not cancelled:
+        except Refusal as refused:
+            return envelope(409, refused.code, refused.message)
+        if outcome is None:
             return envelope(
                 409, "change_not_pending", "No change is waiting: the rebuild has already started, or none was planned"
             )
-        return Response(status_code=204)
+        return Response(status_code=202 if outcome == "stopping" else 204)
 
     @router.get("/api/projects/{project_id}/coverage", responses=ERROR_RESPONSES)
     def trip_coverage(project_id: str) -> CoverageBody:

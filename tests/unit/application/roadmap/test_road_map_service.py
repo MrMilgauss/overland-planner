@@ -7,6 +7,7 @@ an unknown map, and keeps the last matched map while the engine says nothing.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
@@ -319,6 +320,8 @@ class FakeChanges:
         self.taken = False
         self.ended: RebuildResult | None = None
         self.kept_done: RebuildResult | None = None  # the last rebuild that ended well, kept through failed tries
+        self.stop_asked = False  # stop.txt, written only while a rebuild runs
+        self.closed: datetime | None = None  # result-seen.txt: the finished_at of the result the owner closed
 
     def waiting(self) -> bool:
         return self.request is not None
@@ -339,7 +342,7 @@ class FakeChanges:
         return self.seen
 
     def result(self) -> RebuildResult | None:
-        return self.ended
+        return None if self.ended is None or self.ended.finished_at == self.closed else self.ended
 
     def last_done(self) -> RebuildResult | None:
         return self.kept_done
@@ -354,6 +357,16 @@ class FakeChanges:
 
     def pending(self) -> ChangeRequest | None:
         return self.request
+
+    def stop(self) -> bool:
+        self.stop_asked = self.stop_asked or self.running()
+        return self.running()
+
+    def close(self, finished_at: datetime) -> bool:
+        if self.ended is None or self.ended.finished_at != finished_at:
+            return False
+        self.closed = finished_at
+        return True
 
     def probe(self) -> ProbeResult:
         return ProbeResult(outcome="ok")
@@ -508,14 +521,14 @@ def test_a_waiting_change_is_told_against_the_map_served_now_and_a_cancel_clears
         [("portugal", "Portugal")],
         [("spain", "Spain")],
     )
-    assert service.cancel_change() is True
+    assert service.end_change() == "cancelled"
     assert (service.planned_change(), changes.request) == (None, None)
-    assert service.cancel_change() is False
+    assert service.end_change() is None
 
 
 def test_nothing_waits_and_nothing_is_cancelled_without_a_place_to_keep_changes() -> None:
     service = RoadMapService(FakeServedMap(NOV_27), FakeStore(served_two_regions()))
-    assert (service.planned_change(), service.cancel_change()) == (None, False)
+    assert (service.planned_change(), service.end_change()) == (None, None)
 
 
 def test_a_region_containing_served_ones_is_refused_naming_every_one_of_them() -> None:
@@ -779,9 +792,12 @@ NOV_29 = NOV_27 + 2 * 86_400
 
 
 def ended_planner(
-    result: RebuildResult | None, engine: ServedId = NOV_27, kept: RebuildResult | None = None
+    result: RebuildResult | None,
+    engine: ServedId = NOV_27,
+    kept: RebuildResult | None = None,
+    changes: FakeChanges | None = None,
 ) -> RoadMapService:
-    changes = FakeChanges()
+    changes = FakeChanges() if changes is None else changes
     changes.ended, changes.kept_done = result, kept
     portugal = ServedRegion("portugal", "Portugal", "Europe", 3 * GB, square(2, 0, 3, 1))
     two = served_two_regions()
@@ -908,3 +924,69 @@ def test_no_rebuild_that_ended_well_or_no_place_for_changes_is_no_last_change() 
     # bypass: two absences, nothing to generate.
     assert last_change_of(None) == {"last_change": None}
     assert last_change_of(None, changes_port=False) == {"last_change": None}
+
+
+# --------------------------------------------------------- ending a change: cancel, stop or close (D564, D565, D573)
+def folder_of(changes: FakeChanges) -> dict[str, object]:
+    """What the planner may write in the helper's folder, as the port exposes it."""
+    return {"request": changes.request, "stop_asked": changes.stop_asked, "closed": changes.closed}
+
+
+FOLDER = {"request", "stop_asked", "closed"}
+DONE_NOV_29 = RebuildResult("done", ENDED, tileset="20261129", request=ASKED, added=("Portugal",))
+FAILED_DISK = RebuildResult("failed", ENDED, code="disk", free_gb=18, need_gb=25, request=ASKED, added=("Portugal",))
+
+
+def ending(situation: str) -> tuple[RoadMapService, FakeChanges]:
+    """A planner whose folder holds: a waiting change, a running one (at a step), an ended one, or nothing."""
+    if situation in STEPS:
+        changes = FakeChanges()
+        changes.running_asked, changes.note = ASKED, RebuildProgress(situation, BUILD_START)
+        return queued_planner(changes=changes)[:2]
+    if situation in ("failed", "done"):
+        changes = FakeChanges()
+        return ended_planner(FAILED_DISK if situation == "failed" else DONE_NOV_29, NOV_29, changes=changes), changes
+    service, changes, _ = queued_planner()
+    if situation == "waiting":
+        service.plan_change(["italy", "portugal"], START)
+    return service, changes
+
+
+@given(situation=st.sampled_from(["waiting", *STEPS[:3], "failed", "done", "nothing"]))
+def test_ending_a_change_cancels_a_waiting_one_stops_a_running_one_closes_an_ended_one_and_writes_only_that(
+    situation: str,
+) -> None:
+    service, changes = ending(situation)
+    before = folder_of(changes)
+    outcome = service.end_change()
+    expected_outcome, slot, value = {
+        "waiting": ("cancelled", "request", None),
+        "failed": ("closed", "closed", ENDED),
+        "done": ("closed", "closed", ENDED),
+        "nothing": (None, None, None),
+    }.get(situation, ("stopping", "stop_asked", True))
+    assert outcome == expected_outcome
+    expected = {} if slot is None else {slot: set_to(value)}
+    assert_state_delta(before, folder_of(changes), universe=FOLDER, expected=expected, strict=True)
+    if outcome == "closed":
+        assert service.planned_change() is None  # the change is answered none once closed
+
+
+def test_a_stop_while_the_new_map_is_switched_in_is_refused_as_too_late_and_writes_nothing() -> None:
+    # bypass: one step (switching) is the rule; the property above covers every other step.
+    service, changes = ending("switching")
+    before = folder_of(changes)
+    with pytest.raises(Refusal) as refused:
+        service.end_change()
+    assert refused.value.code == "too_late_to_stop"
+    assert "switched in" in refused.value.message and "ready in a moment" in refused.value.message
+    assert folder_of(changes) == before
+
+
+def test_an_ended_change_closed_shows_again_when_a_new_result_ends() -> None:
+    # bypass: a sequence of two results; the adapter's property covers any pair of finish times.
+    service, changes = ending("failed")
+    assert service.end_change() == "closed" and service.planned_change() is None
+    changes.ended = replace(FAILED_DISK, finished_at=ENDED + timedelta(hours=1))
+    shown = service.planned_change()
+    assert shown is not None and shown.state == "failed"

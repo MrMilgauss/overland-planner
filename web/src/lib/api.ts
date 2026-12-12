@@ -888,8 +888,10 @@ export function planChange(regionKeys?: string[], startAt?: string): Promise<Cha
   return call('/api/road-map/change', json('POST', body), 'Could not plan this change.');
 }
 
-/** Cancels the planned change (DELETE /api/road-map/change); refused in the planner's words once the helper took it. */
-export async function cancelChange(): Promise<void> {
+/** Ends the change shown (DELETE /api/road-map/change): a waiting one is cancelled and an ended one closed (204,
+ * 'ended'); a running one is asked to stop (202, 'stopping': being stopped, not stopped yet). Refused in the planner's
+ * words, e.g. while the new map is being switched in (409 too_late_to_stop). */
+export async function cancelChange(): Promise<'stopping' | 'ended'> {
   const failure = 'Could not cancel this change.';
   let response: Response;
   try {
@@ -897,7 +899,7 @@ export async function cancelChange(): Promise<void> {
   } catch {
     throw new PlannerError(failure);
   }
-  if (response.ok) return;
+  if (response.ok) return response.status === 202 ? 'stopping' : 'ended';
   const body: unknown = await response.json().catch(() => undefined);
   throw new PlannerError(messageFrom(body) ?? failure, response.status);
 }

@@ -577,13 +577,6 @@ def when_the_owner_cancels_it(world: PlannerWorld) -> None:
     rm.response = answer
 
 
-@given("the helper has taken it")
-def given_the_helper_has_taken_it(world: PlannerWorld) -> None:
-    """What the helper does first: rename the pending request to the running one (atomic, as D303)."""
-    changes = state(world).root / "changes"
-    (changes / "request.txt").rename(changes / "running.txt")
-
-
 # -- what the helper writes while it works (US-30)
 def helper_writes(world: PlannerWorld, step: str, step_at: str | None = None) -> None:
     rm = state(world)
@@ -870,18 +863,6 @@ def then_the_planner_refuses_it(world: PlannerWorld, reason: str) -> None:
         assert body.get("code") == code, f"the refusal is {body.get('code')!r}, not {code!r}"
     for word in words:
         assert word in str(body.get("message")), f"the refusal does not say {word!r}: {body.get('message')!r}"
-
-
-@then("the planner refuses saying the rebuild has already started")
-def then_the_cancel_is_refused(world: PlannerWorld) -> None:
-    response = state(world).response
-    assert response is not None and response.status_code == 409, (
-        f"the cancel answered {response and response.status_code}"
-    )
-    body = response.json()
-    assert body.get("code") == "change_not_pending", body
-    assert "already started" in str(body.get("message")), body
-    delta(world)
 
 
 @then(parsers.re(r"it names (?P<date>\d+ \w+ \d{4}) as the next day a rebuild may run"))

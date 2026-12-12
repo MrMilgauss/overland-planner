@@ -5829,8 +5829,11 @@
     },
     "/api/road-map/change": {
       "delete": {
-        "operationId": "cancel_change_api_road_map_change_delete",
+        "operationId": "end_change_api_road_map_change_delete",
         "responses": {
+          "202": {
+            "description": "stopping: the helper is asked to stop the running rebuild (being stopped, not stopped yet)"
+          },
           "204": {
             "description": "Successful Response"
           },
@@ -5842,7 +5845,7 @@
                 }
               }
             },
-            "description": "change_not_pending (nothing waits for the helper)"
+            "description": "change_not_pending (nothing to end) or too_late_to_stop (the new map is being switched in)"
           },
           "503": {
             "content": {
@@ -5855,7 +5858,7 @@
             "description": "changes_unavailable"
           }
         },
-        "summary": "Cancel Change"
+        "summary": "End Change"
       },
       "post": {
         "operationId": "plan_change_api_road_map_change_post",

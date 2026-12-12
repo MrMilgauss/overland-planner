@@ -27,6 +27,7 @@ _TABLE: dict[str, tuple[str, str]] = {
     "switch": ("the new map did not start", _CHECK),
     "bad_request": ("the planned change could not be read by the Pi", f"plan the change again and {_AGAIN}"),
     "interrupted": ("the Pi lost power or restarted during the rebuild", _AGAIN),
+    "cancelled": ("you stopped it", f"{_AGAIN} when you want it"),  # D565: the owner's stop, the map is kept
 }
 FAILURE_CODES = tuple(_TABLE)
 _GENERIC = ("something went wrong", _CHECK)

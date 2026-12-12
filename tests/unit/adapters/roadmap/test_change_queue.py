@@ -528,3 +528,55 @@ def test_the_last_done_answer_is_the_result_when_it_ended_well_else_the_kept_one
     kept = queue.last_done()
     assert kept is not None and (kept.state, kept.finished_at) == ("done", datetime.fromtimestamp(FINISHED, UTC))
     assert sorted(p.name for p in tmp_path.iterdir()) == ["last-done.txt", "previous-result.txt", "result.txt"]
+
+
+# ------------------------------------------------------------- stopping a running rebuild, closing an ended one (D564)
+FOLDER_FILES = ("request.txt", "running.txt", "result.txt", "last-done.txt", "stop.txt", "result-seen.txt")
+
+
+def folder_state(folder: Path) -> dict[str, object]:
+    """Every file of the folder by name, with its text: the planner may only ever add the one its outcome names."""
+    return {name: (folder / name).read_text() if (folder / name).exists() else None for name in FOLDER_FILES}
+
+
+@settings(max_examples=40, deadline=None)
+@given(present=st.sets(st.sampled_from(("request.txt", "running.txt", "result.txt", "last-done.txt"))))
+def test_a_stop_is_written_only_while_a_rebuild_runs_and_touches_nothing_else(present: set[str]) -> None:
+    with tempfile.TemporaryDirectory() as name:
+        folder = Path(name)
+        for file in present:
+            (folder / file).write_text(f"{file}\n")
+        before = folder_state(folder)
+        asked = ChangeQueueDir(folder).stop()
+        running = "running.txt" in present
+        assert asked is running
+        assert_state_delta(
+            before,
+            folder_state(folder),
+            universe=set(FOLDER_FILES),
+            expected={"stop.txt": set_to("") if running else unchanged()},
+            strict=True,
+        )
+
+
+@settings(max_examples=30, deadline=None)
+@given(state=st.sampled_from(["done", "failed"]), later=st.integers(min_value=1, max_value=10**6))
+def test_an_ended_change_closed_is_no_result_any_more_until_a_new_one_ends(state: str, later: int) -> None:
+    with tempfile.TemporaryDirectory() as name:
+        folder, queue = Path(name), ChangeQueueDir(Path(name))
+        write_result(folder, f"started_at={STARTED}", f"finished_at={FINISHED}", f"state={state}", "tileset=t1")
+        ended = queue.result()
+        assert ended is not None
+        before = {"files": folder_state(folder), "last_done": queue.last_done()}
+        assert queue.close(datetime.fromtimestamp(FINISHED + later, UTC)) is False  # not the result there: nothing
+        assert {"files": folder_state(folder), "last_done": queue.last_done()} == before
+        assert (queue.close(ended.finished_at), queue.close(ended.finished_at)) == (True, True)  # idempotent
+        after = {"files": folder_state(folder), "last_done": queue.last_done()}
+        files_expected = {"result-seen.txt": set_to(f"{FINISHED}\n")}
+        assert_state_delta(
+            before["files"], after["files"], universe=set(FOLDER_FILES), expected=files_expected, strict=True
+        )
+        assert (queue.result(), after["last_done"]) == (None, before["last_done"])  # the last change stays
+        write_result(folder, f"finished_at={FINISHED + later}", "state=failed", "code=disk")  # the next one ends
+        shown = queue.result()
+        assert shown is not None and shown.finished_at == datetime.fromtimestamp(FINISHED + later, UTC)

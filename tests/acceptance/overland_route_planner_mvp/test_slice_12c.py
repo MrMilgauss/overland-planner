@@ -338,12 +338,6 @@ def test_only_one_change_is_pending_at_a_time() -> None:
 
 
 @pytest.mark.driving_port
-@scenario(FEATURE, "A planned change cannot be cancelled once the helper has taken it")
-def test_a_planned_change_cannot_be_cancelled_once_the_helper_has_taken_it() -> None:
-    """A planned change cannot be cancelled once the helper has taken it."""
-
-
-@pytest.mark.driving_port
 @scenario(FEATURE, "A rebuild is refused on a day that already has a map, with the next day and time it may run")
 def test_a_rebuild_is_refused_on_a_day_that_already_has_a_map_with_the_next_day_and_time_it_may_run() -> None:
     """A rebuild is refused on a day that already has a map, with the next day and time it may run."""

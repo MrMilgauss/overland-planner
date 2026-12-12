@@ -238,7 +238,7 @@ def test_one_change_at_a_time_one_rebuild_a_day_a_start_in_its_window_and_refres
         second = client.post("/api/road-map/change", json={"region_keys": ["italy", "portugal"]})
         (tmp_path / "changes" / "request.txt").rename(tmp_path / "changes" / "running.txt")
         third = client.post("/api/road-map/change", json={"region_keys": ["italy", "portugal"]})
-        cancel = client.delete("/api/road-map/change")
+        stop = client.delete("/api/road-map/change")
     server.stop()
     midnight = (day + timedelta(days=1)).strftime("%Y-%m-%dT00:00:00Z")
     assert (same_day.status_code, same_day.json()["code"], same_day.json()["next_rebuild_from"]) == (
@@ -251,7 +251,8 @@ def test_one_change_at_a_time_one_rebuild_a_day_a_start_in_its_window_and_refres
     assert refresh.status_code == 201
     assert (second.status_code, second.json()["code"]) == (409, "change_pending")
     assert (third.status_code, third.json()["code"]) == (409, "rebuild_running")
-    assert (cancel.status_code, cancel.json()["code"]) == (409, "change_not_pending")
+    assert stop.status_code == 202  # a running rebuild is asked to stop (D565)
+    assert (tmp_path / "changes" / "stop.txt").exists()
 
 
 def test_without_a_helper_the_change_is_refused_503_and_nothing_is_written(data_dir: Path, tmp_path: Path) -> None:
@@ -307,3 +308,27 @@ def test_a_rebuild_that_stopped_for_lack_of_space_answers_failed_with_the_number
     assert change["result"]["code"] == "disk"
     assert "the Pi has 18 GB of free disk and needs 25 GB" in change["result"]["message"]
     assert [r["name"] for r in body["served"]["regions"]] == ["Italy"]
+
+
+def test_a_stop_while_switching_is_too_late_and_closing_an_ended_change_answers_none(
+    data_dir: Path, tmp_path: Path
+) -> None:
+    server = region_service()
+    changes = tmp_path / "changes"
+    with _planner(data_dir, tmp_path, f"{server.url}/index-v1-nogeom.json", {}) as client:
+        client.post("/api/road-map/change", json={"region_keys": ["italy", "portugal"]})
+        (changes / "request.txt").rename(changes / "running.txt")
+        (changes / "progress.txt").write_text(f"step=switching\nstep_at={int(datetime.now(UTC).timestamp())}\n")
+        too_late = client.delete("/api/road-map/change")
+        ended = (changes / "running.txt").read_text() + "finished_at=1795950000\nstate=failed\ncode=cancelled\n"
+        (changes / "running.txt").unlink()
+        (changes / "result.txt").write_text(ended)
+        failed = client.get("/api/road-map").json()
+        closed = client.delete("/api/road-map/change")
+        after = client.get("/api/road-map").json()
+    server.stop()
+    assert (too_late.status_code, too_late.json()["code"]) == (409, "too_late_to_stop")
+    assert not (changes / "stop.txt").exists()
+    assert failed["change"]["state"] == "failed" and "you stopped it" in failed["change"]["result"]["message"]
+    assert closed.status_code == 204 and after["change"]["state"] == "none"
+    assert (changes / "result-seen.txt").read_text() == "1795950000\n"

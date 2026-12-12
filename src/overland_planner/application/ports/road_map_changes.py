@@ -122,3 +122,13 @@ class RoadMapChanges(Probeable, Protocol):
         """The last rebuild that ended well: the result when it did, else the one kept when the next change was
         queued, else None. A failed try never replaces it (D563)."""
         ...
+
+    def stop(self) -> bool:
+        """Ask the helper to stop the rebuild it runs (`stop.txt`, written only while one runs); False when none runs.
+        The helper's refresh does the stopping: a stop asked is being stopped, never stopped (D565)."""
+        ...
+
+    def close(self, finished_at: datetime) -> bool:
+        """Note the ended change whose result finished at `finished_at` as seen (`result-seen.txt`): `result()` says
+        nothing of it from then on. False, and nothing written, when the result there is not that one (D564)."""
+        ...

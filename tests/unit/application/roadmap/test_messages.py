@@ -23,9 +23,9 @@ def failed(code: str | None, **kwargs: int | None) -> str:
 
 
 def test_every_failure_code_is_told_in_plain_words_with_the_previous_map_and_the_kept_change() -> None:
-    assert len(FAILURE_CODES) == 15
+    assert len(FAILURE_CODES) == 16
     sentences = {code: failed(code, free_gb=18, need_gb=25, have_gb=9) for code in FAILURE_CODES}
-    assert len(set(sentences.values())) == 15
+    assert len(set(sentences.values())) == 16
     for sentence in sentences.values():
         assert not FORBIDDEN.search(sentence), sentence
         assert sentence.startswith("The rebuild didn't finish")
@@ -90,3 +90,9 @@ def test_a_rebuild_that_ended_well_names_what_changed_the_count_and_the_dates(
     done = datetime(2026, 11, 27, 2, 56, tzinfo=UTC)
     sentence = success_message(finished_at=done, added=added, removed=removed, region_count=9, map_date=done)
     assert sentence == expected
+
+
+def test_a_rebuild_the_owner_stopped_says_so_and_that_the_map_is_kept_without_any_code_name() -> None:
+    sentence = failed("cancelled")
+    assert "you stopped it" in sentence and "The previous road map is back" in sentence
+    assert not any(code in sentence for code in FAILURE_CODES if "_" in code or code == "cancelled"), sentence
