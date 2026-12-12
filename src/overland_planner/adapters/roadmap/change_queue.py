@@ -76,12 +76,13 @@ class ChangeQueueDir:
                 written.write(text)
                 written.flush()
                 os.fsync(written.fileno())
-            self._start_afresh()
+            self._keep_if_done()  # a copy: harmless when the request below cannot be written
             os.replace(temporary, self._directory / REQUEST)
         except OSError as unwritable:
             with contextlib.suppress(OSError):
                 os.unlink(temporary)
             raise ChangesUnavailableError(str(unwritable)) from unwritable
+        self._start_afresh()  # only once the new request is safely there
         _sync_folder(self._directory)
 
     def waiting(self) -> bool:
@@ -91,12 +92,12 @@ class ChangeQueueDir:
         return (self._directory / RUNNING).exists()
 
     def _start_afresh(self) -> None:
-        """A new request: the last result is kept as the previous one (and as the last done when it ended well), a
-        cancel is forgotten."""
-        self._keep_if_done()
-        with contextlib.suppress(FileNotFoundError):
+        """A new request is written: the last result is kept as the previous one (copied as the last done before the
+        request was written, when it ended well), a cancel is forgotten. A move that fails leaves the old result shown
+        until the helper ends the new request: never an error, the request is kept."""
+        with contextlib.suppress(OSError):
             os.replace(self._directory / RESULT, self._directory / PREVIOUS_RESULT)
-        with contextlib.suppress(FileNotFoundError):
+        with contextlib.suppress(OSError):
             os.unlink(self._directory / CANCELLED)
 
     def cancel(self) -> bool:

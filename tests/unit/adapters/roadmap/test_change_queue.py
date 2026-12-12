@@ -188,6 +188,20 @@ def test_a_new_request_moves_the_last_result_aside_and_forgets_a_cancel(tmp_path
     assert (tmp_path / "previous-result.txt").read_text() == "status=failed\n"
 
 
+def test_a_request_that_cannot_be_written_leaves_the_last_result_and_the_cancel_where_they_were(tmp_path: Path) -> None:
+    (tmp_path / "result.txt").write_text("status=failed\n")
+    (tmp_path / "previous-result.txt").write_text("older\n")
+    (tmp_path / "cancelled.txt").write_text("old cancel\n")
+    (tmp_path / "request.txt").mkdir()  # the rename over request.txt fails
+    (tmp_path / "request.txt" / "inside").write_text("")
+    before = {name: (tmp_path / name).read_text() for name in ("result.txt", "previous-result.txt", "cancelled.txt")}
+    with pytest.raises(ChangesUnavailableError):
+        ChangeQueueDir(tmp_path).queue(request(ITALY), added=[], removed=[])
+    after = {name: (tmp_path / name).read_text() for name in before if (tmp_path / name).exists()}
+    assert after == before, "the last result was moved aside although no new request was written"
+    assert not [path.name for path in tmp_path.iterdir() if path.name.startswith(".")], "a temporary file is left"
+
+
 def test_the_folder_says_whether_a_request_waits_or_the_helper_runs_one(tmp_path: Path) -> None:
     queue = ChangeQueueDir(tmp_path)
     assert (queue.waiting(), queue.running()) == (False, False)
