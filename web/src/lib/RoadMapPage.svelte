@@ -11,6 +11,7 @@
   // changes" close the ended change on the planner, "Try again" plans the kept change's regions once more, "Edit
   // changes" opens them as the draft. The served list is never touched until a rebuild ends well.
   import {
+    PlannerError,
     endChange,
     failureText,
     planChange,
@@ -127,15 +128,22 @@
     return again;
   }
 
+  /** The region as the list of regions answers it beside `draftKeys`: its size and whether it may be added are the
+   * planner's. A search the planner refuses, a region it no longer lists, one it cannot size or may not add is
+   * refused in its words: the kept change is never opened, nor planned, with a region of unknown size. */
   async function offerOf(
     region: { key: string; name: string },
     draftKeys: string[],
   ): Promise<Offer> {
-    const found = await searchRegions(region.name, draftKeys).catch(() => []);
+    const found = await searchRegions(region.name, draftKeys);
     const answer = found.find((result) => result.key === region.key);
-    return answer
-      ? { ...answer, bytes: answer.bytes ?? 0, can_add: true }
-      : { ...region, bytes: 0, inside: null, replaces: [], can_add: true };
+    if (!answer) throw new PlannerError(`${region.name} is not in the list of regions any more`);
+    if (answer.bytes === null)
+      throw new PlannerError(
+        `The size of ${region.name} cannot be told right now - try again later`,
+      );
+    if (!answer.can_add) throw new PlannerError(`${region.name} cannot be added to these changes`);
+    return { ...answer, bytes: answer.bytes };
   }
 
   // "Try again": the kept change's regions planned once more, now (a refresh plans the refresh again). The road map is
@@ -340,7 +348,7 @@
       {lastChange}
       seeMap={close}
       {tryAgain}
-      edit={() => void editKept()}
+      edit={editKept}
       discard={close}
     />
   {/if}

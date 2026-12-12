@@ -810,6 +810,36 @@ describe('Road map page', () => {
       expect(await screen.findByRole('region', { name: 'Applying' })).toBeVisible();
     });
 
+    it.each([
+      [
+        {
+          status: 503,
+          body: { code: 'region_catalogue_unavailable', message: 'The list is down' },
+        },
+        'The list is down',
+      ],
+      [
+        { status: 200, body: { results: [{ ...UTAH, can_add: false }] } },
+        'Utah cannot be added to these changes',
+      ],
+    ])(
+      'never opens the kept change with a region it could not size or add, and says why (%#)',
+      async (catalogue, words) => {
+        const calls = plan(SERVED, undefined, { change: FAILED, catalogue });
+        render(RoadMapPage);
+
+        await press('Edit changes');
+
+        expect(await within(await result_of()).findByText(words)).toBeVisible();
+        expect(
+          screen.queryByRole('list', { name: 'Regions after the change' }),
+        ).not.toBeInTheDocument();
+        await press('Try again');
+        expect(await within(await result_of()).findAllByText(words)).not.toHaveLength(0);
+        expect(asked(calls)).toEqual([]); // nothing planned with a region of 0 bytes
+      },
+    );
+
     it('shows nothing of a cancelled change', async () => {
       plan(SERVED, undefined, {
         change: {

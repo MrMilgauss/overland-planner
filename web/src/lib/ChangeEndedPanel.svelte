@@ -33,7 +33,7 @@
     lastChange: LastRoadMapChange | null;
     seeMap: () => Promise<void>;
     tryAgain: () => Promise<void>;
-    edit: () => void;
+    edit: () => Promise<void>;
     discard: () => Promise<void>;
   } = $props();
 
@@ -96,7 +96,7 @@
         Try again
       </button>
       {#if lines.length > 0}
-        <button type="button" disabled={busy} onclick={edit}>Edit changes</button>
+        <button type="button" disabled={busy} onclick={() => act(edit)}>Edit changes</button>
       {/if}
       <button type="button" disabled={busy} onclick={() => act(discard)}>Discard changes</button>
     </div>
