@@ -107,8 +107,8 @@ def test_the_change_kept_for_the_helper_holds_france_and_not_the_four_french_reg
 
 
 @pytest.mark.driving_port
-@scenario(FEATURE, "With the usual limit of 8 GB, France in place of the four French regions is refused for its size")
-def test_with_the_usual_limit_of_8_gb_france_in_place_of_the_four_french_regions_is_refused_for_its_size() -> None:
+@scenario(FEATURE, "With a download limit of 8 GB, France in place of the four French regions is refused for its size")
+def test_with_a_download_limit_of_8_gb_france_in_place_of_the_four_french_regions_is_refused_for_its_size() -> None:
     """@US-27 @driving_port @error @D566"""
 
 
@@ -195,3 +195,8 @@ def test_a_rebuild_that_failed_records_when_it_began_too() -> None:
 @scenario(FEATURE, "The rebuild stops when the owner asks and the served map is unchanged")
 def test_the_rebuild_stops_when_the_owner_asks_and_the_served_map_is_unchanged() -> None:
     """@US-30 @script @offline @edge @D565"""
+
+
+@scenario(FEATURE, "The rebuild stops during the build when the owner asks and the served map is unchanged")
+def test_the_rebuild_stops_during_the_build_when_the_owner_asks_and_the_served_map_is_unchanged() -> None:
+    """@US-30 @script @offline @edge @D565 @D570 (added by the phase 21 roadmap review, D573)"""

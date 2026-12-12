@@ -34,6 +34,7 @@ the Thens judge the change with `assert_state_delta` through `delta`, and a refu
 from __future__ import annotations
 
 import re
+import time
 from datetime import UTC, datetime
 from typing import Any
 
@@ -494,6 +495,42 @@ def then_the_result_has_its_start(world: PlannerWorld) -> None:
 @given("the owner has asked to stop the rebuild")
 def given_the_owner_asked_to_stop(world: PlannerWorld) -> None:
     (queue_dir(pi_of(world)) / "stop.txt").write_text("")
+
+
+BUILD_SECONDS = 60  # the stand-in tile build runs this long unless it is stopped
+STOPPED_WITHIN_SECONDS = 30  # a build stopped by the owner ends well before it would have
+
+
+@given("the owner asks to stop the rebuild while the map is being built")
+def given_the_owner_asks_to_stop_during_the_build(world: PlannerWorld) -> None:
+    """D570 (review of roadmap phase 21, D573): the stop arrives once the tile build has begun. The stand-in build
+    writes the planner's `stop.txt` into the changes volume as it starts, then runs for a minute; only a refresh that
+    watches for the stop while the build runs ends before that. The tilesets present before are recorded."""
+    pi = pi_of(world)
+    pi.rule(
+        "docker",
+        "valhalla-build",
+        write={"../overland_road-map/stop.txt": ""},
+        sleep=BUILD_SECONDS,
+        passthrough=True,
+        times=1,
+    )
+    world.scratch["tilesets_before"] = sorted(p.name for p in (pi.volume / "tilesets").iterdir())
+    world.scratch["build_stop_from"] = time.monotonic()
+
+
+@then("the build was stopped before it ended and nothing of the new map is left")
+def then_the_build_was_stopped_early(world: PlannerWorld) -> None:
+    took = time.monotonic() - world.scratch["build_stop_from"]
+    assert took < STOPPED_WITHIN_SECONDS, (
+        f"the rebuild took {took:.0f} s: the build ran to its end instead of stopping when the owner asked"
+    )
+    pi = pi_of(world)
+    left = sorted(p.name for p in (pi.volume / "tilesets").iterdir())
+    assert left == world.scratch["tilesets_before"], f"tilesets before {world.scratch['tilesets_before']}, after {left}"
+    note = queue_dir(pi) / "progress.txt"
+    values = note_values(note.read_text()) if note.exists() else {}
+    assert values.get("step") != "switching" and "switching_at" not in values, f"the switch began: {values}"
 
 
 @then("the result says the rebuild was stopped by the owner")

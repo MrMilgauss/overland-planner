@@ -15,12 +15,13 @@
 #    app from the composition root, driven through its HTTP API in-process, with the fixture volume and changes folder
 #    under tmp_path; @real-io @adapter-integration read the helper's files as the helper writes them.
 #  - @script @offline: pytest-bdd on the real shell scripts under the tests/deploy seams, as slice 12c.
-#  - Tags: @US-n traces the story; @D559-@D569 the decision checked; @error / @edge / @infrastructure-failure mark error
+#  - Tags: @US-n traces the story; @D559-@D570 the decision checked; @error / @edge / @infrastructure-failure mark error
 #    and edge cases.
 #
 # Business language: the helper's notes, the files and the codes live in the step bodies. Figures are the fixture's
 # (slice 12c): the eight regions are 6.4 GB, Portugal 0.4 GB, France 3.5 GB, the four French regions 1.6 GB together;
-# so France in place of the four makes 8.3 GB, above the default limit of 8 GB (D566). "Today" is 28 November 2026 at
+# so France in place of the four makes 8.3 GB: allowed under the default limit of 10 GB (D571), refused where a scenario
+# sets the limit to 8 GB (D566; CI job 7's packaged planner keeps 8 GB for the Review refusal). "Today" is 28 November 2026 at
 # 21:00 UTC and the served map was built on 27 November 2026, unless a scenario says so. The sketch's own figures
 # ("6.7 GB -> 9.9 GB", "2.1 of 5.1 GB") are used where the test writes the figure itself.
 
@@ -235,8 +236,9 @@ Feature: Change the road map as one clear workflow
     And the change kept for the helper names France and none of the four French regions
 
   @US-27 @driving_port @error @D566
-  Scenario: With the usual limit of 8 GB, France in place of the four French regions is refused for its size
+  Scenario: With a download limit of 8 GB, France in place of the four French regions is refused for its size
     Given the road map was rebuilt from the app and the served map holds the eight regions, with map data of 27 November 2026
+    And the download limit is 8 GB
     When the owner plans the regions Italy, Spain, Switzerland, Austria and France to start now
     Then the planner refuses it for its size, 8.3 GB above the limit of 8 GB
     And nothing is pending
@@ -524,6 +526,15 @@ Feature: Change the road map as one clear workflow
     And the owner has asked to stop the rebuild
     When the helper runs
     Then the result says the rebuild was stopped by the owner
+    And the Pi still serves the map of 1 November
+
+  @US-30 @script @offline @edge @D565 @D570
+  Scenario: The rebuild stops during the build when the owner asks and the served map is unchanged
+    Given a Pi serving the map of 1 November and a request adding Portugal whose start time has come
+    And the owner asks to stop the rebuild while the map is being built
+    When the helper runs
+    Then the result says the rebuild was stopped by the owner
+    And the build was stopped before it ended and nothing of the new map is left
     And the Pi still serves the map of 1 November
 
   # ===================================== The sketch =====================================
