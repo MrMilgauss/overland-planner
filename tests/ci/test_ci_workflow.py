@@ -131,13 +131,13 @@ def test_test_python_builds_web_before_pytest_and_passes_pending_flags() -> None
     # slice 03 (step 06-13), slice 03b (step 07-13), slice 06a (step 09-11), slice 09 (step 10-06),
     # slice 12 (step 11-08), slice 12b (step 12-07), slice 12c (step 13-30), slice 04 (step 14-07),
     # slice 05 (step 15-07), slices 07 and 08 (step 16-09), slice stints (step 17-05), slice 06b (step 18-09),
-    # slice 10 (step 19-07), slice 11 (step 20-07).
+    # slice 10 (step 19-07), slice 11 (step 20-07), slice 12d (step 21-11).
     assert workflow["env"]["PENDING_FLAGS"] == (
         "--run-pending=slice-00b --run-pending=slice-01a --run-pending=slice-01b --run-pending=slice-02"
         " --run-pending=slice-03 --run-pending=slice-03b --run-pending=slice-06a --run-pending=slice-09"
         " --run-pending=slice-12 --run-pending=slice-12b --run-pending=slice-12c --run-pending=slice-04"
         " --run-pending=slice-05 --run-pending=slice-07 --run-pending=slice-08 --run-pending=slice-stints"
-        " --run-pending=slice-06b --run-pending=slice-10 --run-pending=slice-11"
+        " --run-pending=slice-06b --run-pending=slice-10 --run-pending=slice-11 --run-pending=slice-12d"
     )
     assert _index(job, "vite build") < _index(job, "df -T") < job["steps"].index(pytest_step)
     assert _index(job, "npm ci") <= _index(job, "vite build")
@@ -1788,6 +1788,38 @@ def test_slice_12d_screenshots_run_only_when_asked_and_never_change_the_road_map
     assert "expect(stopped).toEqual([])" in spec
     assert "process.env.PLANNER_BASIC_AUTH_USER" in spec and "process.env.PLANNER_BASIC_AUTH_PASSWORD" in spec
     assert not re.search(r"https?://|\b\d{1,3}(\.\d{1,3}){3}\b", spec)
+
+
+FEATURE_12D = "tests/acceptance/overland_route_planner_mvp/slice-12d-road-map-workflow.feature"
+
+
+# bypass: a tag line, a flag list, the e2e job and three spec files; no input space to generate over
+def test_slice_12d_is_enabled_in_ci_with_no_size_limit_and_no_test_left_pending() -> None:
+    """Step 21-11 (D574): the feature's tag line loses `@pending`; PENDING_FLAGS enables the slice with a 21-11
+    comment; every Playwright test of road-map-workflow.spec.ts and every Vitest example of roadMapDraft.test.ts runs;
+    job 7 sets no ROAD_MAP_MAX_GB, as the planner has no maximum download size any more."""
+    lines = (REPO_ROOT / FEATURE_12D).read_text().splitlines()
+    e2e = _job(_workflow(), "e2e")
+
+    assert [line for line in lines if line.startswith("@")] == ["@slice-12d"]
+    assert "--run-pending=slice-12d" in _workflow()["env"]["PENDING_FLAGS"].split()
+    assert "21-11 --run-pending=slice-12d" in (REPO_ROOT / ".github/workflows/ci.yml").read_text()
+    assert "test.fixme" not in (REPO_ROOT / "tests/e2e/road-map-workflow.spec.ts").read_text()
+    assert "it.skip" not in (REPO_ROOT / "web/src/lib/roadMapDraft.test.ts").read_text()
+    assert "ROAD_MAP_MAX_GB" not in yaml.safe_dump(e2e)
+
+
+# bypass: one spec file; no input space to generate over
+def test_slice_12d_screenshots_shoot_each_phase_at_three_widths_light_and_dark() -> None:
+    """Step 21-11 (D559): the Pi-gate shots are the six screens of the five phases (Done or Not applied the last), at
+    1440, 768 and 390 px, light and dark, under .data/e2e/slice-12d (gitignored); none is left pending."""
+    spec = (REPO_ROOT / "tests/e2e/slice-12d-screenshots.spec.ts").read_text()
+
+    for phase in ("your-map", "choose-changes", "review", "applying", "done", "not-applied"):
+        assert f'shoot(page, "{phase}"' in spec, phase
+    assert "test.fixme" not in spec
+    assert "chromium: [1440, 768, 390]" in spec and 'for (const scheme of ["light", "dark"] as const)' in spec
+    assert '"slice-12d")' in spec
 
 
 ROAD_MAP_FIXTURE_BUILDER = REPO_ROOT / ".github/scripts/build-road-map-fixture.py"

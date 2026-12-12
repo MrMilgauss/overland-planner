@@ -26,7 +26,7 @@
 # "Today" is 28 November 2026 at 21:00 UTC and the served map was built on 27 November 2026, unless a scenario says so.
 # The sketch's own figures ("6.7 GB -> 9.9 GB", "2.1 of 5.1 GB") are used where the test writes the figure itself.
 
-@slice-12d @pending
+@slice-12d
 Feature: Change the road map as one clear workflow
   As the owner, Marco wants the Road map screen to show one thing at a time - his map, the changes he is choosing,
   their cost, the rebuild under way, and how it ended - so that he never has to untangle a list, Remove buttons,

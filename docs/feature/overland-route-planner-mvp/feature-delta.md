@@ -9500,3 +9500,53 @@ dark, under `.data/e2e/slice-11/`. The one-time clean-up `tests/e2e/demo-cleanup
 **After 20-07 (2026-12-08 to 2026-12-09).** Refactor, adversarial review and its follow-ups, CI, deploy, the Pi gate
 and the one-time clean-up, in that order. Decisions D524-D558 as listed above; the archive is
 `docs/evolution/2026-12-09-overland-route-planner-mvp-slice-11.md`.
+
+## Wave: DELIVER / [REF] Slice 12d (2026-12-12)
+
+Steps 21-01 to 21-11, one commit each (hash after the step name; the execution-log commits are not listed). The gates
+(refactor, review, mutation, CI, deploy, Pi gate with the screenshots) are left to the orchestrator, after 21-11.
+
+| Step | What | Commit |
+|---|---|---|
+| 21-01 | Pi side: step times, download bytes, start time; the rebuild stops on the owner's request | `e80a207` |
+| 21-02 | The last change that ended well, kept through failed tries, with how long it took | `8ddea61` |
+| 21-03 | Containment beside the draft; no download size limit (D574) | `e32d3ce` |
+| 21-04 | A running change says when each step ended, when it should be ready, and the download figures | `be0832f` |
+| 21-05 | Ending a change: stop a running one, close an ended one | `80e46cf` |
+| 21-06 | Your map with the step bar, the draft model, the roads panel closed | `330b81a` |
+| 21-07 | Choose changes with the change bar, containment handled for Marco | `ecff52f` |
+| 21-08 | Review with cost, When, refusals and Refresh | `af71e12` |
+| 21-09 | Applying panel, locked screen, download bar, Cancel | `5afebaf` |
+| 21-10 | Done and Not applied, Try again, Edit, Discard | `1e9ac2f` |
+| 21-11 | Slice 12d blocking in CI, screenshots spec, docs as built | this step |
+
+**Deviations.**
+
+| Where | What |
+|---|---|
+| 21-02 | A region key in `last_change` is null when no map on the Pi still lists the removed region (the result keeps names only); `facade.py` exports `LastChange`; the 12c step "the Pi holds the maps of 1 November and 27 November" now serves the eight regions; the HTTP route test's expected body gains `last_change`. |
+| 21-06 | Outside its files: `known-roads.spec.ts` and `slice-05-screenshots.spec.ts` open the now closed roads panel; the DISTILL `beforeEach` of `road-map-workflow.spec.ts` passed no `testInfo` to `serveTheBaseMap` (fixed). |
+| 21-11 | "Using the planner" now lives in `docs/user-guide.md` (README links it since `546deff`): its Road map section was rewritten there and README.md is unchanged. `test_slice_12d.py` docstring no longer says `@pending`. |
+
+**21-11.** `@pending` removed from the feature's tag line (`@slice-12d`); no scenario words changed. `--run-pending=slice-12d`
+in PENDING_FLAGS with a 21-11 comment; pins in `tests/ci/test_ci_workflow.py` prove the tag line, the flag and its
+comment, no `test.fixme` in `road-map-workflow.spec.ts`, no `it.skip` in `roadMapDraft.test.ts`, and that job 7 sets no
+`ROAD_MAP_MAX_GB` (RED before the edit, GREEN after). The 31 bound tests block in job 2, but "The rebuild stops during
+the build when the owner asks..." (7 s), which runs in job 10 (`HEAVY_JOB_2`, since 21-01); the `@ui` tests in job 7 on
+chromium and webkit-iphone14; the 17 Vitest examples in the web job. The screenshots spec
+`tests/e2e/slice-12d-screenshots.spec.ts` skips itself unless `SLICE_12D_SCREENSHOTS` is set (never by a workflow,
+pinned) and shoots Your map, Choose changes (France in place of the four French regions, or Portugal on a Pi that
+already holds France), Review (the planner's preview, which writes nothing), Applying (a download at 2.1 of 5.1 GB),
+Done and Not applied (no room on the Pi's disk), at 1440, 768 and 390 px, light and dark, under `.data/e2e/slice-12d/`.
+Every phase is the planner's own answer with its change rewritten inside Playwright (W4), whatever the Pi is doing;
+every POST or DELETE of `/api/road-map/change` is aborted in the browser and fails the test, so it never changes the
+map. Docs: brief section 16 and ADR-020 Amendment 2 say there is no maximum download size, only the Pi's disk check
+before a rebuild (D574), and name the 12d additions; the user guide's Road map section describes the five phases.
+
+**Known follow-ups.**
+
+- On Applying opened on another device before the download starts, the download step reads "Download the map data"
+  without a size: the planner reports the size only while downloading.
+- "The rebuild is being stopped" shows only on the page that pressed Cancel; another device sees the rebuild running
+  until the helper ends it.
+- The 12c one-rebuild-a-day rule still refuses a second rebuild in the same UTC day (owner question open).

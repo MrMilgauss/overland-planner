@@ -108,9 +108,32 @@ trip** deletes it. A trip whose route is being planned is not deleted: the dialo
 
 ## The Road map screen
 
-The **Road map** screen says which regions the real-road map holds (**Regions with roads**) and lets the owner change
-them in the app: **Add a region** finds a region by name, **Pending changes** lists what the next rebuild will add or
-remove, and **Refresh map data** rebuilds the map with fresh data. Nothing changes until a rebuild is confirmed; the
-screen shows its progress and result. A trip with places outside the loaded regions shows a coverage warning.
-**Roads the planner remembers** lists, per trip, the roads it already worked out; **Forget all** clears them so the
-next plan asks the routing engine again.
+The **Road map** screen is where the owner chooses which regions the real-road map holds. It shows one step at a time;
+the bar at the top says which one: **Your map**, **Choose changes**, **Review**, **Applying** and, at the end, **Done**
+or **Not applied**.
+
+- **Your map** lists the loaded regions, their size, how old the map data is, and a line about the last change that
+  worked (for example "Last change: regions changed on 11 Dec, took 64 min"). **Change regions** starts a change;
+  **Refresh map data** rebuilds the same regions with fresh data. **Roads the planner remembers** is a closed panel
+  below: it lists, per trip, the roads the planner already worked out, and **Forget all** clears them so the next plan
+  asks the routing engine again.
+- **Choose changes** lists the regions as they will be after the change, each marked kept, removing or adding, with
+  **Remove** or **Undo** beside it, and **Add a region** to find one by name. Adding a country that holds regions you
+  already have (France holding Rhone-Alpes, for example) replaces them, and the screen says so. The bar at the bottom
+  counts the changes and the size before and after; **Discard** drops them, **Review changes** moves on. Nothing is
+  sent to the Pi while you choose.
+- **Review** lists what is added and removed, the size of the new map, about how long the rebuild takes and how long
+  planning is paused during it; the current map keeps working until the switch. Choose **Now** or **Tonight**, then
+  **Apply now** (or **Schedule for** the time). **Back to changes** keeps your choices. There is no maximum download
+  size: only the Pi checks, before it starts, that it has room on its disk.
+- **Applying** shows when the rebuild started and when it should be ready, its four steps (check room, download, build
+  with planning paused, switch), and how much of the download has arrived. Region changes are locked until it ends.
+  **Cancel** stops the rebuild at any step and keeps the current map, except during the switch at the very end, which
+  takes a few seconds and cannot be stopped: the change then finishes.
+- **Done** says the road map is updated, with the regions, the size, the new map date and how long it took; **See road
+  map** goes back to Your map. **Not applied** says the change did not happen and why, in plain words, and that your
+  current map is untouched. A change the Pi has no room for ends here, with how much disk is free and how much is
+  needed. Your change is kept: **Try again** asks for it once more, **Edit changes** goes back to Choose changes, and
+  **Discard changes** drops it.
+
+A trip with places outside the loaded regions shows a coverage warning.

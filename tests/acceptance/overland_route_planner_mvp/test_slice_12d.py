@@ -1,11 +1,10 @@
 """pytest-bdd binding: the slice 12d scenarios checked at the HTTP API and on the shell scripts (US-27, US-30, US-31
 reworked; D559, DISTILL D560-D569).
 
-The feature is `@slice-12d @pending`: `uv run pytest` skips it, `--run-pending=slice-12d` runs it RED. The DELIVER
-step that turns the slice GREEN removes `@pending` and adds `--run-pending=slice-12d` to PENDING_FLAGS
-(.github/workflows/ci.yml, pinned by tests/ci/test_ci_workflow.py), as slices 11 and 12c did. The `@ui` scenarios (the
-five phases, the step bar, the change bar, Review, the applying panel, Done and Not applied) are what the browser
-composes: they are checked by tests/e2e/road-map-workflow.spec.ts (Playwright, CI job 7), by
+The feature is `@slice-12d`: step 21-11 removed its `@pending` and added `--run-pending=slice-12d` to PENDING_FLAGS
+(.github/workflows/ci.yml, pinned by tests/ci/test_ci_workflow.py), as slices 11 and 12c did; `uv run pytest` runs it.
+The `@ui` scenarios (the five phases, the step bar, the change bar, Review, the applying panel, Done and Not applied)
+are what the browser composes: they are checked by tests/e2e/road-map-workflow.spec.ts (Playwright, CI job 7), by
 web/src/lib/roadMapDraft.test.ts (Vitest, `@vitest`) and by tests/e2e/slice-12d-screenshots.spec.ts (`@manual`), not
 bound here.
 
