@@ -17,16 +17,27 @@ export function mapDateText(isoDate: string): string {
   });
 }
 
-/** The keys the road map would hold: the loaded ones without those to be removed, then those to be added. */
-export function pendingKeys(loaded: string[], removed: string[], added: string[]): string[] {
-  return [...loaded.filter((key) => !removed.includes(key)), ...added];
+export const minutesText = (count: number): string => `${count} minute${count === 1 ? '' : 's'}`;
+
+/** Review's lines (D559): "+ Portugal" per added region, "− Austria" per removed one, and "− Rhone-Alpes (inside
+ * France)" for a removed region the changes replace with the region that contains it (`insideOf`: key to name). */
+export function reviewLines(
+  change: { added: { key: string; name: string }[]; removed: { key: string; name: string }[] },
+  insideOf: Record<string, string>,
+): string[] {
+  return [
+    ...change.added.map((region) => `+ ${region.name}`),
+    ...change.removed.map((region) =>
+      region.key in insideOf
+        ? `− ${region.name} (inside ${insideOf[region.key]})`
+        : `− ${region.name}`,
+    ),
+  ];
 }
 
-const minutesText = (count: number): string => `${count} minute${count === 1 ? '' : 's'}`;
-
-/** "about 58 minutes in all, of which about 41 without planning": the planner's figures, only worded. */
-export function estimateText(totalMinutes: number, pauseMinutes: number): string {
-  return `about ${minutesText(totalMinutes)} in all, of which about ${pauseMinutes} without planning`;
+/** The map after the change: "9 regions, 6.8 GB". */
+export function resultLine(count: number, bytes: number): string {
+  return `${count} region${count === 1 ? '' : 's'}, ${sizeText(bytes)}`;
 }
 
 /** The offset of a zone from UTC at an instant, in minutes ("GMT+05:30" is 330); the browser's zone when none is named. */
@@ -64,10 +75,15 @@ export function whenText(iso: string, piOffsetMinutes: number, timeZone?: string
   return `${clockTime(moment, timeZone)} on ${day}${piNote(moment, piOffsetMinutes, timeZone)}`;
 }
 
-/** What a "datetime-local" field holds (the browser's own time) as the UTC instant the planner is sent; null if empty. */
-export function startAtUtc(typed: string): string | null {
-  const moment = new Date(typed);
-  return typed === '' || Number.isNaN(moment.getTime()) ? null : moment.toISOString();
+/** "Tonight" at a time typed as "HH:MM": the next instant the browser's clock shows it after `now`, as the UTC instant
+ * the planner is sent; null while no time is typed. */
+export function tonightAt(time: string, now: number = Date.now()): string | null {
+  const typed = /^(\d{2}):(\d{2})$/.exec(time);
+  if (!typed) return null;
+  const moment = new Date(now);
+  moment.setHours(Number(typed[1]), Number(typed[2]), 0, 0);
+  if (moment.getTime() <= now) moment.setDate(moment.getDate() + 1);
+  return moment.toISOString();
 }
 
 const EVENING_FROM = 18; // a start from 18:00 on the same day, or before noon on the next, is "tonight"

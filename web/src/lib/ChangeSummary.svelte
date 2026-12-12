@@ -1,92 +1,115 @@
 <script lang="ts">
-  // What a pending road-map change costs, before it is applied (US-27 S5, US-31 S1, S2, S5): the regions added and
-  // removed, the size, the estimate with the part during which planning is paused, a region far from the others as
-  // information only, then the choice of now or a start time and the rebuild itself. When today's day already has a map the change is refused
-  // with the time the next rebuild may start. The planner's figures are only worded here; the choice is handed to the
-  // page as the UTC instant, or null for now.
+  // Review (slice 12d, D559, D574; US-27, US-31): the changes as "+" and "−" lines (a replaced region "inside" the one
+  // that replaces it), the map after them, then the planner's download size, time and planning pause for exactly these
+  // changes, and that the current map keeps working until the switch; for "Refresh map data", the same regions with
+  // fresh map data. There is no size limit (D574): only a day that already has a map, or a Pi without the helper,
+  // refuses, and then "Apply now" is not offered. When: "Now" or "Tonight" at a time; the main button says which. The
+  // planner's figures are only worded here; the choice is handed to the page as the UTC instant, or null for now.
   import type { ChangePreview, RoadMapLimits } from './api';
-  import { estimateText, sizeText, startAtUtc, whenText } from './roadMapView';
+  import {
+    minutesText,
+    resultLine,
+    reviewLines,
+    sizeText,
+    tonightAt,
+    whenText,
+  } from './roadMapView';
 
   let {
     summary,
+    regionCount,
+    refresh = false,
+    insideOf = {},
     limits,
     serverOffsetMinutes,
-    choose,
-    rebuild,
-    canRebuild = true,
+    apply,
+    back,
   }: {
     summary: ChangePreview;
+    /** How many regions the map holds after the change; null for a refresh of a map whose regions are unknown. */
+    regionCount: number | null;
+    /** "Refresh map data": the same regions, fresh map data; "Cancel" in place of "Back to changes". */
+    refresh?: boolean;
+    /** A removed region's key to the name of the added region it is inside. */
+    insideOf?: Record<string, string>;
     limits: RoadMapLimits;
     serverOffsetMinutes: number;
-    choose: (startAt: string | null) => void;
-    rebuild: () => void;
-    canRebuild?: boolean;
+    apply: (startAt: string | null) => void;
+    back: () => void;
   } = $props();
 
-  let later = $state(false);
-  let typed = $state('');
+  let tonight = $state(false);
+  let time = $state('02:00');
 
-  const names = (regions: { name: string }[]): string => regions.map((r) => r.name).join(', ');
-  const startAt = $derived(later ? startAtUtc(typed) : null);
-
-  function pick(atATime: boolean): void {
-    later = atATime;
-    choose(atATime ? startAtUtc(typed) : null);
-  }
-
-  function type(): void {
-    choose(startAtUtc(typed));
-  }
+  const startAt = $derived(tonight ? tonightAt(time) : null);
+  const refusal = $derived(
+    limits.next_rebuild_from
+      ? `The next rebuild can start from ${whenText(limits.next_rebuild_from, serverOffsetMinutes)}.`
+      : !limits.rebuilds_set_up
+        ? "Rebuilds aren't set up on the Pi yet"
+        : '',
+  );
 </script>
 
-<section aria-label="Size and time">
-  {#if summary.added.length > 0}<p>Adds {names(summary.added)}</p>{/if}
-  {#if summary.removed.length > 0}<p>Removes {names(summary.removed)}</p>{/if}
-  <p class="figure">Total download {sizeText(summary.total_bytes)}</p>
-  <p>
-    Estimate: {estimateText(summary.estimate.total_minutes, summary.estimate.pause_minutes)} (planning
-    is paused).
-  </p>
+<section aria-label="Review">
+  <h2>Review</h2>
+  {#if refresh}
+    <p class="figure">
+      {regionCount === null ? 'Same regions' : `Same ${regionCount} regions`}, fresh map data
+    </p>
+  {:else}
+    <ul aria-label="Changes">
+      {#each reviewLines(summary, insideOf) as line (line)}
+        <li>{line}</li>
+      {/each}
+    </ul>
+    <p class="figure">{resultLine(regionCount ?? 0, summary.total_bytes)}</p>
+  {/if}
+  <p>Download {sizeText(summary.total_bytes)}</p>
+  <p>Takes about {minutesText(summary.estimate.total_minutes)}</p>
+  <p>Planning is paused about {minutesText(summary.estimate.pause_minutes)}, near the end only</p>
+  <p class="muted">Your current map keeps working until the switch to the new one.</p>
   {#if summary.not_linked_note}
     <p role="status">{summary.not_linked_note}</p>
   {/if}
 
-  {#if limits.next_rebuild_from}
-    <p role="alert">
-      The next rebuild can start from {whenText(limits.next_rebuild_from, serverOffsetMinutes)}.
-    </p>
+  {#if refusal}
+    <p role="alert">{refusal}</p>
   {:else}
     <fieldset>
-      <legend>When to rebuild</legend>
+      <legend>When</legend>
       <label class="choice">
-        <input type="radio" name="when" checked={!later} onchange={() => pick(false)} />
-        Rebuild now
+        <input type="radio" name="when" checked={!tonight} onchange={() => (tonight = false)} />
+        Now
       </label>
       <label class="choice">
-        <input type="radio" name="when" checked={later} onchange={() => pick(true)} />
-        Start at a time
+        <input type="radio" name="when" checked={tonight} onchange={() => (tonight = true)} />
+        Tonight
       </label>
-      {#if later}
+      {#if tonight}
         <label class="choice">
           Start time
-          <input type="datetime-local" bind:value={typed} oninput={type} />
+          <input type="time" bind:value={time} />
         </label>
         {#if startAt}
-          <p>
-            Rebuild at {whenText(startAt, serverOffsetMinutes)}
-          </p>
+          <p>Starts at {whenText(startAt, serverOffsetMinutes)}</p>
         {/if}
       {/if}
     </fieldset>
-    <button
-      type="button"
-      class="primary"
-      disabled={!canRebuild || (later && startAt === null)}
-      onclick={rebuild}
-    >
-      Rebuild road map
-    </button>
   {/if}
+  <div class="actions">
+    {#if !refusal}
+      <button
+        type="button"
+        class="primary"
+        disabled={tonight && startAt === null}
+        onclick={() => apply(startAt)}
+      >
+        {tonight ? `Schedule for ${time}` : 'Apply now'}
+      </button>
+    {/if}
+    <button type="button" onclick={back}>{refresh ? 'Cancel' : 'Back to changes'}</button>
+  </div>
 </section>
 
 <style>
@@ -97,11 +120,25 @@
     border-radius: var(--radius-md);
     background: var(--color-surface);
   }
+  h2 {
+    margin: 0 0 var(--space-2);
+  }
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    overflow-wrap: anywhere;
+  }
   p {
     margin: var(--space-2) 0;
   }
   .figure {
     font-weight: 600;
+  }
+  .muted {
+    color: var(--color-text-muted);
   }
   fieldset {
     margin: var(--space-3) 0;
@@ -118,6 +155,12 @@
     align-items: center;
     gap: var(--space-2);
     min-height: var(--target-min);
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
   }
   [role='alert'] {
     padding: var(--space-2) var(--space-3);

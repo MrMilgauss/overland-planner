@@ -503,77 +503,211 @@ test("A region inside a region of the changes shows where it is and cannot be ad
   await expect(rhone.getByRole("button")).toHaveCount(0);
 });
 
+// The names of the regions the planner was asked about: the served ones by their key, and France from the list.
+async function namesOfKeys(page: Page, keys: string[]): Promise<string[]> {
+  const { served } = (await (
+    await page.request.get("/api/road-map")
+  ).json()) as { served: { regions: { key: string; name: string }[] } };
+  const { results } = (await (
+    await page.request.get("/api/road-map/catalogue?q=France")
+  ).json()) as { results: { key: string; name: string }[] };
+  const named = new Map(
+    [...served.regions, ...results].map((region) => [region.key, region.name]),
+  );
+  return keys.map((key) => named.get(key) ?? key).sort();
+}
+
 // @US-27 @ui @error @D561
-test.fixme("The cost of France asked of the planner holds France and not the four French regions", async ({
+test("The cost of France asked of the planner holds France and not the four French regions", async ({
   page,
 }) => {
+  await page.setViewportSize(AT_LAPTOP);
   // Given Marco has added France in place of the four French regions
+  await chooseChanges(page);
+  await addFromSearch(page, "France");
+  await expect(rowOf(page, "France")).toContainText("Adding");
   // When he presses "Review changes"
+  const asked = page.waitForRequest(
+    (request) =>
+      request.url().endsWith("/api/road-map/change/preview") &&
+      request.method() === "POST",
+  );
+  await changeBar(page).getByRole("button", { name: "Review changes" }).click();
   // Then the regions the planner was asked about are Italy, Spain, Switzerland, Austria and France
   //      (the body of POST /api/road-map/change/preview read with page.waitForRequest)
+  const { region_keys: keys } = (await asked).postDataJSON() as {
+    region_keys: string[];
+  };
+  expect(await namesOfKeys(page, keys)).toEqual([
+    "Austria",
+    "France",
+    "Italy",
+    "Spain",
+    "Switzerland",
+  ]);
   // And Review lists "+ France" and, for each of the four French regions, "− <region> (inside France)"
-  void page;
+  await expect(
+    review(page).getByText("+ France", { exact: true }),
+  ).toBeVisible();
+  for (const name of FRENCH)
+    await expect(
+      review(page).getByText(`− ${name} (inside France)`, { exact: true }),
+    ).toBeVisible();
 });
 
 // ============================================================================================ Review
+const review = (page: Page): Locator =>
+  page.getByRole("region", { name: "Review" });
+
+// Marco has added Portugal to the changes and presses "Review changes".
+async function reviewPortugal(page: Page): Promise<void> {
+  await chooseChanges(page);
+  await addFromSearch(page, "Portugal");
+  await expect(rowOf(page, "Portugal")).toContainText("Adding");
+  await changeBar(page).getByRole("button", { name: "Review changes" }).click();
+}
+
+// No control that changes the regions is on the screen.
+async function expectNoEditing(page: Page): Promise<void> {
+  for (const name of ["Change regions", "Refresh map data", /^Remove /])
+    await expect(page.getByRole("button", { name })).toHaveCount(0);
+  await expect(
+    page.getByRole("form", { name: "Search for a region" }),
+  ).toHaveCount(0);
+}
+
 // @US-27 @US-31 @ui @D559
-test.fixme("Review shows the planner's size and time for exactly the changes", async ({
+test("Review shows the planner's size and time for exactly the changes", async ({
   page,
 }) => {
+  await page.setViewportSize(AT_LAPTOP);
   // Given Marco has added Portugal to the changes
   // When he presses "Review changes"
+  await reviewPortugal(page);
   // Then the step bar marks "Review"
+  await expectPhase(page, "Review");
   // And Review lists "+ Portugal" and the result "9 regions, 6.8 GB"
+  await expect(
+    review(page).getByText("+ Portugal", { exact: true }),
+  ).toBeVisible();
+  await expect(review(page)).toContainText("9 regions, 6.8 GB");
   // And it shows the download size, "Takes about 58 minutes" and that planning is paused about 41 minutes near the end only
+  await expect(review(page)).toContainText("Download 6.8 GB");
+  await expect(review(page)).toContainText("Takes about 58 minutes");
+  await expect(review(page)).toContainText(
+    "Planning is paused about 41 minutes, near the end only",
+  );
   // And it says the current map keeps working until the switch
+  await expect(review(page)).toContainText(
+    "Your current map keeps working until the switch",
+  );
   // And When offers "Now" or "Tonight" at a time, with "Apply now" as the main action and "Back to changes"
-  void page;
+  await expect(review(page).getByRole("radio", { name: "Now" })).toBeChecked();
+  await expect(
+    review(page).getByRole("radio", { name: "Tonight" }),
+  ).toBeVisible();
+  await expect(
+    review(page).getByRole("button", { name: "Apply now" }),
+  ).toHaveClass(/primary/);
+  await expect(
+    review(page).getByRole("button", { name: "Back to changes" }),
+  ).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
 // @US-27 @ui @edge @D559
-test.fixme("Back to changes keeps the changes", async ({ page }) => {
+test("Back to changes keeps the changes", async ({ page }) => {
+  await page.setViewportSize(AT_LAPTOP);
   // Given Marco is on Review with Portugal added
+  await reviewPortugal(page);
+  await expectPhase(page, "Review");
   // When he presses "Back to changes"
+  await review(page).getByRole("button", { name: "Back to changes" }).click();
   // Then Portugal is still marked "Adding" and the change bar reads "1 change · 6.4 GB → 6.8 GB"
-  void page;
+  await expectPhase(page, "Choose changes");
+  await expect(rowOf(page, "Portugal")).toContainText("Adding");
+  await expect(changeBar(page)).toContainText("1 change · 6.4 GB → 6.8 GB");
 });
 
 // @US-31 @ui @D559
-test.fixme("Refresh map data goes straight to Review", async ({ page }) => {
+test("Refresh map data goes straight to Review", async ({ page }) => {
+  await page.setViewportSize(AT_LAPTOP);
   // Given Marco is on "Your map" with the eight regions loaded
+  await openTheRoadMap(page);
+  await expect(
+    page.getByRole("list", { name: "Loaded regions" }).getByRole("listitem"),
+  ).toHaveCount(8);
   // When he presses "Refresh map data"
+  await page.getByRole("button", { name: "Refresh map data" }).click();
   // Then Review reads "Same 8 regions, fresh map data" with its size and time
+  await expectPhase(page, "Review");
+  await expect(review(page)).toContainText("Same 8 regions, fresh map data");
+  await expect(review(page)).toContainText("Download 6.4 GB");
+  await expect(review(page)).toContainText(/Takes about \d+ minutes/);
   // And "Cancel" brings him back to "Your map"
-  void page;
+  await review(page).getByRole("button", { name: "Cancel" }).click();
+  await expectPhase(page, "Your map");
+  await expect(
+    page.getByRole("list", { name: "Loaded regions" }).getByRole("listitem"),
+  ).toHaveCount(8);
 });
 
+// Marco chooses "Tonight" at the time and presses "Schedule for <time>".
+async function scheduleTonight(page: Page, time: string): Promise<void> {
+  await review(page).getByRole("radio", { name: "Tonight" }).check();
+  await review(page).getByLabel("Start time").fill(time);
+  await review(page)
+    .getByRole("button", { name: `Schedule for ${time}` })
+    .click();
+}
+
 // @US-31 @ui @D559
-test.fixme("Scheduling for tonight shows the planned change with its start time and Cancel", async ({
+test("Scheduling for tonight shows the planned change with its start time and Cancel", async ({
   page,
 }, testInfo) => {
   test.skip(
     testInfo.project.name !== "chromium",
     "writes a real change into the folder both projects share",
   );
+  await page.setViewportSize(AT_LAPTOP);
   // Given Marco is on Review with Portugal added
+  await reviewPortugal(page);
   // When he chooses "Tonight" at 02:00 and presses "Schedule for 02:00"
+  await scheduleTonight(page, "02:00");
   // Then the step bar marks "Applying" and the panel says the change starts at 02:00
+  await expectPhase(page, "Applying");
+  await expect(page.getByText(/planned for .*02:00/)).toBeVisible();
   // And it offers "Cancel" and no way to change regions
-  void page;
+  await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
+  await expectNoEditing(page);
 });
 
 // @US-31 @ui @edge @D559
-test.fixme("Cancelling a planned change returns to Your map with nothing changed", async ({
+test("Cancelling a planned change returns to Your map with nothing changed", async ({
   page,
 }, testInfo) => {
   test.skip(
     testInfo.project.name !== "chromium",
     "writes a real change into the folder both projects share",
   );
+  await page.setViewportSize(AT_LAPTOP);
   // Given Marco has scheduled Portugal for tonight at 02:00
+  await reviewPortugal(page);
+  await scheduleTonight(page, "02:00");
+  await expectPhase(page, "Applying");
   // When he presses "Cancel"
+  await page.getByRole("button", { name: "Cancel" }).click();
   // Then the step bar marks "Your map" with the eight regions loaded and nothing is planned
-  void page;
+  await expectPhase(page, "Your map");
+  await expect(
+    page.getByRole("list", { name: "Loaded regions" }).getByRole("listitem"),
+  ).toHaveCount(8);
+  await expect(page.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+  const { change } = (await (
+    await page.request.get("/api/road-map")
+  ).json()) as { change: { state: string } };
+  expect(["none", "cancelled"]).toContain(change.state);
+  expect(await servedNames(page)).not.toContain("Portugal");
 });
 
 // ============================================================================================ Applying

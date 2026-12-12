@@ -3,16 +3,16 @@
   // shows what is loaded (count and size, the map date with its age, the last change, the regions read-only, or "Map
   // coverage unknown" before the first rebuild from the app) with "Change regions" and "Refresh map data", and the roads
   // the planner remembers in their own closed panel. Choose changes (RegionDraftList) holds the changes in a draft and asks
-  // the planner nothing until "Review changes". The later phases still show the slice 12c area until their own steps build
-  // them: the changes as a pending choice held here, the preview with the choice's size and time, the plan and its
-  // result; the served list is never touched until a rebuild ends well.
+  // the planner nothing until "Review changes". Review (ChangeSummary) shows the planner's size and time for exactly the
+  // draft's regions, or for "Refresh map data" the same regions, and plans it now or tonight; "Back to changes" keeps the
+  // draft. Applying, Done and Not applied still show the slice 12c area until their own steps build them; the served list
+  // is never touched until a rebuild ends well.
   import {
     cancelChange,
     failureText,
     planChange,
     previewChange,
     readRoadMap,
-    type CatalogueRegion,
     type ChangePreview,
     type LastRoadMapChange,
     type RoadMapChange,
@@ -23,14 +23,12 @@
   import KnownRoadsBox from './KnownRoadsBox.svelte';
   import RebuildProgress from './RebuildProgress.svelte';
   import RegionDraftList from './RegionDraftList.svelte';
-  import RegionSearch from './RegionSearch.svelte';
   import RoadMapStepBar from './RoadMapStepBar.svelte';
   import { ageText, lastChangeText, RegionDraft } from './roadMapDraft';
   import { onDestroy } from 'svelte';
   import {
     keepsPolling,
     mapDateText,
-    pendingKeys,
     phaseOf,
     plannedText,
     POLL_MS,
@@ -40,8 +38,6 @@
 
   let served = $state<ServedRoadMap['served'] | undefined>();
   let failure = $state('');
-  let removed = $state<string[]>([]);
-  let added = $state<CatalogueRegion[]>([]);
   let summary = $state<ChangePreview | undefined>();
   let limits = $state<RoadMapLimits | undefined>();
   let piOffset = $state(0);
@@ -57,7 +53,10 @@
   let choosing = $state(false);
   let reviewing = $state(false);
   let draft = $state.raw<RegionDraft | undefined>();
-  let startAt: string | null = null;
+  // What Review asks the planner about and plans: exactly the draft's regions (none for "Refresh map data"), and the
+  // removed regions the draft replaces with the region holding them.
+  let reviewKeys = $state.raw<string[] | undefined>();
+  let insideOf = $state.raw<Record<string, string>>({});
   let seeded = false;
   let asked = 0;
 
@@ -98,154 +97,110 @@
   }
   read();
 
-  // A failed rebuild keeps its change: it comes back as the pending choice, so "Rebuild road map" can be pressed again.
+  /** A draft of the loaded regions, nothing changed yet. */
+  const loadedDraft = (regions: ServedRoadMap['served']['regions']): RegionDraft =>
+    new RegionDraft(
+      regions.map((region) => ({ key: region.key, name: region.name, bytes: region.bytes ?? 0 })),
+    );
+
+  // A failed rebuild keeps its change: it comes back as the draft on Review, so it can be applied again.
   function keepChange(kept: RoadMapChange): void {
-    if (kept.added.length === 0 && kept.removed.length === 0) return;
-    removed = kept.removed.map((region) => region.key);
-    added = kept.added.map((region) => ({
-      key: region.key,
-      name: region.name,
-      parent_name: null,
-      bytes: null,
-      inside: null,
-      replaces: [],
-      can_add: true,
-    }));
-    change();
+    if (!served || (kept.added.length === 0 && kept.removed.length === 0)) return;
+    const again = loadedDraft(served.regions);
+    for (const region of kept.removed) again.remove(region.key);
+    for (const region of kept.added)
+      again.add({ ...region, bytes: 0, inside: null, replaces: [], can_add: true });
+    draft = again;
+    review(again);
   }
 
   function clearChoice(): void {
-    removed = [];
-    added = [];
     choosing = false;
     reviewing = false;
-    draft = undefined;
-  }
-
-  const phase = $derived(
-    phaseOf({ change: change_ }, { choosing, reviewing: refreshing || reviewing }),
-  );
-
-  // "Change regions": a draft of the loaded regions, nothing changed yet.
-  function chooseChanges(): void {
-    if (!served) return;
-    draft = new RegionDraft(
-      served.regions.map((region) => ({
-        key: region.key,
-        name: region.name,
-        bytes: region.bytes ?? 0,
-      })),
-    );
-    choosing = true;
-  }
-
-  // "Review changes": the draft becomes the choice the planner is asked about (its size and time), the first request of
-  // the whole workflow.
-  function reviewChanges(): void {
-    if (!draft) return;
-    const after = draft.keys();
-    removed = servedKeys.filter((key) => !after.includes(key));
-    added = draft
-      .rows()
-      .filter((row) => row.mark.kind === 'adding')
-      .map(({ region }) => ({
-        ...region,
-        parent_name: null,
-        inside: null,
-        replaces: [],
-        can_add: true,
-      }));
-    choosing = false;
-    reviewing = true;
-    change();
-  }
-
-  // Why no change is offered: the planner says so (no folder for changes, or a helper not seen for five minutes).
-  const unavailable = $derived(
-    !limits
-      ? ''
-      : !limits.changes_available
-        ? "Changing the road map isn't available right now"
-        : !limits.rebuilds_set_up
-          ? "Rebuilds aren't set up on the Pi yet"
-          : '',
-  );
-
-  const addedKeys = $derived(added.map((region) => region.key));
-  // a rebuild needs a region to hold: removing every region is refused by the planner, so it is not offered
-  const leavesNone = $derived(
-    served !== undefined &&
-      served.known &&
-      pendingKeys(
-        served.regions.map((region) => region.key),
-        removed,
-        addedKeys,
-      ).length === 0,
-  );
-  const servedKeys = $derived(served?.regions.map((region) => region.key) ?? []);
-
-  async function check(keys: string[]): Promise<void> {
-    const mine = ++asked;
-    refusal = '';
-    if (removed.length === 0 && added.length === 0 && !refreshing) {
-      summary = undefined;
-      startAt = null;
-      return;
-    }
-    try {
-      const preview = await previewChange(refreshing && keys.length === 0 ? undefined : keys);
-      if (mine !== asked) return;
-      summary = preview; // no maximum download size (D574): only the Pi's disk check refuses for size
-    } catch (error) {
-      if (mine === asked) {
-        refusal = failureText(error);
-        summary = undefined; // the size and time of this choice were never shown: no rebuild until a preview succeeds
-        startAt = null;
-      }
-    }
-  }
-
-  function change(): void {
-    if (served) check(pendingKeys(servedKeys, removed, addedKeys));
-  }
-
-  function addRegion(region: CatalogueRegion): void {
-    if (!addedKeys.includes(region.key)) added = [...added, region];
-    change();
-  }
-
-  function dropAddition(key: string): void {
-    added = added.filter((region) => region.key !== key);
-    change();
-  }
-
-  // "Refresh map data": the same regions again, asked and shown as a change made by hand.
-  function refresh(): void {
-    refreshing = true;
-    check([]);
-  }
-
-  function dropRefresh(): void {
     refreshing = false;
+    draft = undefined;
+    reviewKeys = undefined;
+    insideOf = {};
     summary = undefined;
     refusal = '';
   }
 
-  // Only the planner knows whether this change may be kept; its refusal is shown as it words it.
-  async function rebuild(): Promise<void> {
+  const phase = $derived(phaseOf({ change: change_ }, { choosing, reviewing }));
+
+  // "Change regions": a draft of the loaded regions, nothing changed yet.
+  function chooseChanges(): void {
+    if (!served) return;
+    draft = loadedDraft(served.regions);
+    choosing = true;
+  }
+
+  // "Review changes": the planner is asked the size and time of exactly the draft's regions, the first request of the
+  // whole workflow; the draft is kept for "Back to changes".
+  function review(changes: RegionDraft): void {
+    reviewKeys = changes.keys();
+    insideOf = Object.fromEntries(
+      changes
+        .rows()
+        .flatMap(({ region, mark }) => (mark.kind === 'replaced' ? [[region.key, mark.by]] : [])),
+    );
+    choosing = false;
+    reviewing = true;
+    check(reviewKeys);
+  }
+
+  function reviewChanges(): void {
+    if (draft) review(draft);
+  }
+
+  // "Back to changes": the draft as it was; "Cancel" of a refresh: back to Your map.
+  function back(): void {
+    if (refreshing || !draft) {
+      clearChoice();
+      return;
+    }
+    reviewing = false;
+    choosing = true;
+    summary = undefined;
     refusal = '';
-    const asRefresh = refreshing && removed.length === 0 && added.length === 0;
-    const keys = pendingKeys(servedKeys, removed, addedKeys);
+  }
+
+  // Why no change is offered: the planner has no folder for changes (a Pi without the helper is refused on Review).
+  const unavailable = $derived(
+    limits && !limits.changes_available ? "Changing the road map isn't available right now" : '',
+  );
+
+  async function check(keys: string[] | undefined): Promise<void> {
+    const mine = ++asked;
+    refusal = '';
+    summary = undefined;
     try {
-      await planChange(asRefresh ? undefined : keys, startAt ?? undefined);
+      const preview = await previewChange(keys);
+      if (mine !== asked) return;
+      summary = preview; // no maximum download size (D574): only the Pi's disk check refuses for size
+    } catch (error) {
+      if (mine === asked) refusal = failureText(error); // no figures shown: nothing to apply
+    }
+  }
+
+  // "Refresh map data": straight to Review with the same regions.
+  function refresh(): void {
+    refreshing = true;
+    reviewing = true;
+    reviewKeys = undefined;
+    insideOf = {};
+    check(undefined);
+  }
+
+  // Only the planner knows whether this change may be kept; its refusal is shown as it words it.
+  async function apply(startAt: string | null): Promise<void> {
+    refusal = '';
+    try {
+      await planChange(reviewKeys, startAt ?? undefined);
     } catch (error) {
       refusal = failureText(error);
       return;
     }
     clearChoice();
-    refreshing = false;
-    summary = undefined;
-    startAt = null;
     cancelRefusal = '';
     await read();
   }
@@ -328,32 +283,19 @@
     <KnownRoadsBox />
   {:else if phase === 'choose' && draft}
     <RegionDraftList {draft} discard={clearChoice} review={reviewChanges} />
+  {:else if phase === 'review'}
+    {@render reviewPhase()}
   {:else}
-    {#if served.known}
-      <section aria-label="What is loaded">
+    <!-- Applying, Done and Not applied: the slice 12c area until their own steps (21-09, 21-10) build them. -->
+    <section aria-label="What is loaded">
+      {#if served.known}
         <h2>Regions with roads</h2>
-        <ul aria-label="Loaded regions">
-          {#each served.regions as region (region.key)}
-            {@const going = removed.includes(region.key)}
-            <li>
-              <span class="where">{where(region.name, region.parent_name, region.bytes)}</span>
-              {#if going}<span class="tag">to be removed</span>{/if}
-            </li>
-          {/each}
-        </ul>
+        {@render regionList(served.regions)}
         <p>Total: {sizeText(served.total_bytes)}</p>
-        {#if !unavailable}{@render refreshButton()}{/if}
-      </section>
-    {:else}
-      <section aria-label="What is loaded">
+      {:else}
         <p>Map coverage unknown</p>
-        <p class="muted">
-          The map was built before the app kept the regions of a map, so they cannot be listed.
-          Refreshing the map data builds the same regions again.
-        </p>
-        {#if !unavailable}{@render refreshButton()}{/if}
-      </section>
-    {/if}
+      {/if}
+    </section>
     {#if served.map_date}
       {@render mapDate(served.map_date, null)}
     {/if}
@@ -385,58 +327,34 @@
         {/if}
       </section>
     {/if}
-
-    {#if !unavailable}
-      {#if refreshing}
-        <section aria-label="Refresh">
-          <p>
-            The map data of the same regions is fetched again.
-            <button type="button" onclick={dropRefresh}>Don't refresh</button>
-          </p>
-        </section>
-      {/if}
-      {#if served.known && added.length > 0}
-        <section aria-label="Changes to apply">
-          <h2>Pending changes</h2>
-          <ul aria-label="Pending changes">
-            {#each added as region (region.key)}
-              <li>
-                <span class="where">{where(region.name, region.parent_name, region.bytes)}</span>
-                <span class="tag">to be added</span>
-                <button
-                  type="button"
-                  aria-label={`Don't add ${region.name}`}
-                  onclick={() => dropAddition(region.key)}
-                >
-                  Don't add
-                </button>
-              </li>
-            {/each}
-          </ul>
-        </section>
-      {/if}
-      {#if summary && limits}
-        <ChangeSummary
-          {summary}
-          {limits}
-          serverOffsetMinutes={piOffset}
-          choose={(chosen) => (startAt = chosen)}
-          {rebuild}
-          canRebuild={!leavesNone}
-        />
-      {/if}
-      {#if refusal}
-        <p role="alert">{refusal}</p>
-      {/if}
-      {#if served.known}
-        <section aria-label="Find a region">
-          <h2>Add a region</h2>
-          <RegionSearch draft={pendingKeys(servedKeys, removed, addedKeys)} add={addRegion} />
-        </section>
-      {/if}
+    {#if phase === 'failed' && reviewing && !unavailable}
+      {@render reviewPhase()}
     {/if}
   {/if}
 {/if}
+
+{#snippet reviewPhase()}
+  {#if summary && limits}
+    <ChangeSummary
+      {summary}
+      regionCount={reviewKeys?.length ?? (served?.known ? served.regions.length : null)}
+      refresh={refreshing}
+      {insideOf}
+      {limits}
+      serverOffsetMinutes={piOffset}
+      {apply}
+      {back}
+    />
+  {:else if !refusal}
+    <p>Asking the planner what this costs...</p>
+  {/if}
+  {#if refusal}
+    <p role="alert">{refusal}</p>
+    {#if !summary}
+      <button type="button" onclick={back}>{refreshing ? 'Cancel' : 'Back to changes'}</button>
+    {/if}
+  {/if}
+{/snippet}
 
 <style>
   h2 {
@@ -459,13 +377,6 @@
     flex: 1 1 10rem;
     min-width: 0;
     overflow-wrap: anywhere;
-  }
-  .tag {
-    padding: 0 var(--space-2);
-    border-radius: var(--radius-pill);
-    background: var(--color-warning-bg);
-    color: var(--color-warning-fg);
-    font-size: var(--text-sm);
   }
   section[aria-label='Rebuild result'].failed {
     border-color: var(--color-warning-fg);

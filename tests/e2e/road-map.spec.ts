@@ -157,8 +157,9 @@ async function changeRegions(page: Page): Promise<void> {
 test.use({ timezoneId: "Europe/Rome" });
 
 // The helper's folder (ROAD_MAP_CHANGES_DIR of the planner): a fresh "helper-seen" is the helper being set up, and a real
-// POST writes request.txt there. Both projects run at the same time against the one planner and the one folder, so only
-// the tests that really write a change run on chromium (`needsTheFolder`), which leaves the folder as it found it;
+// POST writes request.txt there. Both projects run at the same time against the one planner and the one folder, so a
+// test that really writes a change runs on chromium only and leaves the folder as it found it (since slice 12d those
+// are in road-map-workflow.spec.ts);
 // "helper-seen" is written before each test and never removed (the helper's absence is set with `answerWith`).
 const CHANGES_DIR = join(process.env.ROAD_MAP_FIXTURE_DIR ?? "", "changes");
 const WRITTEN = ["request.txt", "cancelled.txt", "running.txt"];
@@ -169,102 +170,13 @@ test.afterEach(({}, testInfo) => {
   if (testInfo.project.name !== "chromium") return;
   for (const note of WRITTEN) rmSync(join(CHANGES_DIR, note), { force: true });
 });
-const needsTheFolder = (testInfo: TestInfo): void =>
-  test.skip(
-    testInfo.project.name !== "chromium",
-    "writes a real change into the folder both projects share",
-  );
-
-// A start time for the real planner that never depends on today's date: five days ahead (the planner takes two minutes
-// to fourteen days) at 02:00 in Milan, as the "datetime-local" field holds it, so never on the fixture map's day.
-function fiveDaysAhead(): string {
-  const day = new Date(Date.now() + 5 * 86_400_000).toLocaleDateString(
-    "sv-SE",
-    { timeZone: "Europe/Rome" },
-  );
-  return `${day}T02:00`;
-}
-
 const planned = (page: Page): Locator =>
   page.getByRole("region", { name: "Planned rebuild" });
-
-// Marco picks a start time in the summary and presses "Rebuild road map".
-async function rebuildAt(page: Page, typed: string): Promise<void> {
-  const summary = page.getByRole("region", { name: "Size and time" });
-  await summary.getByRole("radio", { name: "Start at a time" }).check();
-  await summary.getByLabel("Start time").fill(typed);
-  await summary.getByRole("button", { name: "Rebuild road map" }).click();
-}
 
 interface Real {
   served: { regions: { key: string }[] };
   change: Record<string, unknown>;
   limits: Record<string, unknown>;
-}
-
-// The real planner with a real change in the folder, except that the UTC day has no map yet whatever date the run
-// happens on (the fixture map is dated 27 November 2026 and today's day would refuse the choice of a start). Unlike
-// `answerWith`, the handler reads the planner's answer afresh for every GET, because the change it must show is the one
-// this test's own real POST has just written; it still only fulfills with that answer, changed in one field.
-async function dayHasNoMap(page: Page): Promise<void> {
-  await page.route(/\/api\/road-map$/, async (route) => {
-    if (route.request().method() !== "GET") return route.continue();
-    const real = (await (
-      await page.request.get("/api/road-map")
-    ).json()) as Real;
-    return route.fulfill({
-      json: { ...real, limits: { ...real.limits, next_rebuild_from: null } },
-    });
-  });
-}
-
-// For a plan that must not reach the folder (the fixture's map is dated 27 November 2026, and the planner refuses a
-// same-day rebuild with "now" on that very day): the planner's real answers are read once (the road map, the cost of
-// adding Portugal), the planner's POST is fulfilled with that cost and from then on the road map shows the plan.
-// Returns what the browser sent.
-async function planOnPaper(
-  page: Page,
-  piOffsetMinutes: number,
-): Promise<{ start_at?: string | null; region_keys?: string[] }[]> {
-  const real = (await (await page.request.get("/api/road-map")).json()) as Real;
-  const found = (await (
-    await page.request.get("/api/road-map/catalogue?q=Portugal")
-  ).json()) as { results: { key: string; name: string }[] };
-  const portugal = found.results.find((r) => r.name === "Portugal")!.key;
-  const cost = await (
-    await page.request.post("/api/road-map/change/preview", {
-      data: {
-        region_keys: [...real.served.regions.map((r) => r.key), portugal],
-      },
-    })
-  ).json();
-  let change = real.change;
-  const sent: { start_at?: string | null; region_keys?: string[] }[] = [];
-  await page.route(/\/api\/road-map$/, (route) =>
-    route.request().method() === "GET"
-      ? route.fulfill({
-          json: {
-            ...real,
-            change,
-            limits: { ...real.limits, next_rebuild_from: null },
-            server_utc_offset_minutes: piOffsetMinutes,
-          },
-        })
-      : route.continue(),
-  );
-  await page.route(/\/api\/road-map\/change$/, (route) => {
-    if (route.request().method() !== "POST") return route.continue();
-    const body = route.request().postDataJSON();
-    sent.push(body);
-    change = {
-      state: "planned",
-      start_at: body.start_at ?? null,
-      added: cost.added,
-      removed: [],
-    };
-    return route.fulfill({ status: 201, json: cost });
-  });
-  return sent;
 }
 
 interface RoadMapAnswer {
@@ -310,19 +222,6 @@ async function addRegion(
   await form.getByRole("button", { name: "Search", exact: true }).click();
   await form.getByRole("button", { name: `Add ${name}` }).click();
 }
-
-const noSidewaysScrollAndBigTargets = async (page: Page): Promise<void> => {
-  await page.setViewportSize(AT_PHONE);
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-  ).toBe(true);
-  for (const button of await page.getByRole("button").all()) {
-    if (!(await button.isVisible())) continue;
-    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  }
-};
 
 // @US-27 @ui @edge
 test("Before the first rebuild from the app the screen says the regions are unknown", async ({
@@ -391,14 +290,7 @@ test("A region is added by searching the free list of regions by name", async ({
   ).json()) as Served;
   expect(served.regions).toHaveLength(8);
   expect(served.regions.map((region) => region.name)).not.toContain("Utah");
-  // And on Review the screen says Utah is not linked by land to the other regions, as information only
-  await reviewChanges(page);
-  await expect(loaded(page).getByRole("listitem")).toHaveCount(8);
-  await expect(loaded(page)).not.toContainText("Utah");
-  await expect(page.getByRole("status")).toContainText(
-    "Utah is not linked by land to your other regions",
-  );
-  // At 390 px: no sideways scroll, targets of 44 px, the form in the page flow
+  // At 390 px, while choosing: no sideways scroll, targets of 44 px, the form in the page flow
   await page.setViewportSize(AT_PHONE);
   expect(
     await page.evaluate(
@@ -412,34 +304,30 @@ test("A region is added by searching the free list of regions by name", async ({
   expect(await form.evaluate((node) => getComputedStyle(node).position)).toBe(
     "static",
   );
+  // And on Review the screen says Utah is not linked by land to the other regions, as information only
+  await reviewChanges(page);
+  const review = page.getByRole("region", { name: "Review" });
+  await expect(review.getByText("+ Utah", { exact: true })).toBeVisible();
+  await expect(review.getByRole("status")).toContainText(
+    "Utah is not linked by land to your other regions",
+  );
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(review.getByRole("button", { name: "Apply now" })).toBeVisible();
+  // Review fits the phone too: no sideways scroll, targets of 44 px
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  for (const button of await review.getByRole("button").all())
+    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 });
 
 // "A region is removed as a pending change" retired by slice 12d (D568, step 21-07): replaced by "Removing a region marks
 // it and the change bar counts it" in road-map-workflow.spec.ts.
 
-// @US-27 @ui
-test("Size and time are shown before applying", async ({ page }) => {
-  await page.setViewportSize(AT_LAPTOP);
-  await answerRoadMapWith(page, null, 60);
-  // Given Marco has added Portugal
-  await openTheRoadMap(page);
-  await changeRegions(page);
-  await addRegion(page, "Portugal", "Portugal");
-  await reviewChanges(page);
-  // Then the screen shows "Total download 6.8 GB", about 58 minutes in all and about 41 without planning
-  const summary = page.getByRole("region", { name: "Size and time" });
-  await expect(summary).toContainText("Total download 6.8 GB");
-  await expect(summary).toContainText("about 58 minutes in all");
-  await expect(summary).toContainText("about 41 without planning");
-  await expect(summary).toContainText("Estimate");
-  await expect(summary).toContainText("Adds Portugal");
-  // And "Rebuild road map" is offered, and the loaded regions are still the eight
-  await expect(
-    summary.getByRole("button", { name: "Rebuild road map" }),
-  ).toBeVisible();
-  await expect(loaded(page).getByRole("listitem")).toHaveCount(8);
-  await noSidewaysScrollAndBigTargets(page);
-});
+// "Size and time are shown before applying" retired by slice 12d (D568, step 21-08): replaced by "Review shows the
+// planner's size and time for exactly the changes" in road-map-workflow.spec.ts.
 
 // @US-28 @ui
 test("Build the trip shows the regions and the map date", async ({
@@ -1206,12 +1094,10 @@ test("A failed rebuild brings the old map back and says why", async ({
   // And the earlier map, its regions and its date are served, and the change can be rebuilt again
   await expect(loaded(page).getByRole("listitem")).toHaveCount(8);
   await expect(page.getByText(`Map data: ${OLD_DAY}`)).toBeVisible();
-  await expect(
-    page.getByRole("list", { name: "Pending changes" }),
-  ).toContainText("Portugal");
-  await expect(
-    page.getByRole("button", { name: "Rebuild road map" }),
-  ).toBeVisible();
+  // (the kept change on Review since slice 12d, step 21-08, until Not applied is built in 21-10)
+  const review = page.getByRole("region", { name: "Review" });
+  await expect(review.getByText("+ Portugal", { exact: true })).toBeVisible();
+  await expect(review.getByRole("button", { name: "Apply now" })).toBeVisible();
 });
 
 // @US-30 @ui @edge
@@ -1281,85 +1167,10 @@ test("A rebuild interrupted by a power cut ends with the old map served", async 
   await expect(loaded(page).getByRole("listitem")).toHaveCount(9);
 });
 
-// @US-31 @ui
-test("Marco picks now or a start time", async ({ page }) => {
-  await page.setViewportSize(AT_LAPTOP);
-  const sent = await planOnPaper(page, 60);
-  // Given a pending change adds Portugal
-  await openTheRoadMap(page);
-  await changeRegions(page);
-  await addRegion(page, "Portugal", "Portugal");
-  await reviewChanges(page);
-  // When he chooses "Rebuild now"
-  const summary = page.getByRole("region", { name: "Size and time" });
-  const now = summary.getByRole("radio", { name: "Rebuild now" });
-  await expect(now).toBeChecked();
-  await expect(
-    summary.getByRole("radio", { name: "Start at a time" }),
-  ).not.toBeChecked();
-  await expect(summary.getByLabel("Start time")).toBeHidden();
-  await summary.getByRole("button", { name: "Rebuild road map" }).click();
-  // Then the rebuild is waiting to start within a minute (the plan was sent without a start time)
-  await expect(planned(page)).toContainText("Waiting to start within a minute");
-  expect(sent).toHaveLength(1);
-  expect(sent[0].start_at ?? null).toBeNull();
-});
-
-// @US-31 @ui
-test("Marco picks a start time", async ({ page }) => {
-  await page.setViewportSize(AT_LAPTOP);
-  // The planner's clock is on UTC while Marco's browser is on Milan time
-  const sent = await planOnPaper(page, 0);
-  await page.clock.setFixedTime(Date.parse("2030-12-01T20:00:00Z"));
-  // Given a pending change adds Portugal
-  await openTheRoadMap(page);
-  await changeRegions(page);
-  await addRegion(page, "Portugal", "Portugal");
-  await reviewChanges(page);
-  // When he chooses tonight 02:00 (here 2 December 2030, 02:00 in Milan; the browser's clock says it is 21:00 the evening before)
-  const summary = page.getByRole("region", { name: "Size and time" });
-  await summary.getByRole("radio", { name: "Start at a time" }).check();
-  await summary.getByLabel("Start time").fill("2030-12-02T02:00");
-  // Then the screen says when the rebuild would start, in his time, and "(Pi time)" because the Pi's zone differs
-  await expect(summary).toContainText(
-    "Rebuild at 02:00 on 2 December (Pi time)",
-  );
-  await summary.getByRole("button", { name: "Rebuild road map" }).click();
-  // And, once planned, says "Rebuild planned for" that time; the planner got it as UTC
-  await expect(planned(page)).toContainText(
-    "Rebuild planned for tonight 02:00 (Pi time)",
-  );
-  expect(sent.map((p) => p.start_at)).toEqual(["2030-12-02T01:00:00.000Z"]);
-});
-
-// @US-31 @ui @edge
-test("A planned rebuild can be cancelled until it starts", async ({
-  page,
-}, testInfo) => {
-  needsTheFolder(testInfo);
-  await page.setViewportSize(AT_LAPTOP);
-  await dayHasNoMap(page);
-  // Given a rebuild is planned for tonight 02:00 (here five days ahead for the real planner, so it takes it on any date;
-  // the browser's clock says it is 21:00 the evening before)
-  const start = fiveDaysAhead();
-  await page.clock.setFixedTime(
-    Date.parse(`${start}:00+01:00`) - 5 * 3_600_000,
-  );
-  await openTheRoadMap(page);
-  await changeRegions(page);
-  await addRegion(page, "Portugal", "Portugal");
-  await reviewChanges(page);
-  await rebuildAt(page, start);
-  await expect(planned(page)).toContainText(
-    "Rebuild planned for tonight 02:00",
-  );
-  // When Marco cancels it at 22:00
-  await planned(page).getByRole("button", { name: "Cancel" }).click();
-  // Then nothing is pending and the loaded regions and map date are unchanged
-  await expect(planned(page)).toHaveCount(0);
-  await expect(loaded(page).getByRole("listitem")).toHaveCount(8);
-  await expect(page.getByText("Map data: 27 November 2026")).toBeVisible();
-});
+// "Marco picks now or a start time", "Marco picks a start time" and "A planned rebuild can be cancelled until it starts"
+// retired by slice 12d (D568, step 21-08): replaced by Review's When ("Now", "Tonight"), "Scheduling for tonight shows
+// the planned change with its start time and Cancel" and "Cancelling a planned change returns to Your map with nothing
+// changed" in road-map-workflow.spec.ts.
 
 // @US-31 @ui @edge @error
 test("A rebuild cannot be cancelled once it has started", async ({ page }) => {
@@ -1383,60 +1194,15 @@ test("A rebuild cannot be cancelled once it has started", async ({ page }) => {
   await expect(planned(page)).toContainText("Rebuild planned for");
 });
 
-// @US-31 @ui @edge @error
-test("Refresh map data is the same workflow", async ({ page }) => {
-  await page.setViewportSize(AT_LAPTOP);
-  await dayHasNoMap(page);
-  // Given the road map has the eight regions and Marco is on the "Road map" screen
-  await openTheRoadMap(page);
-  const total = (await page.getByText(/^8 regions · /).innerText()).replace(
-    "8 regions · ",
-    "",
-  );
-  // When he presses "Refresh map data" with the same regions
-  await page.getByRole("button", { name: "Refresh map data" }).click();
-  // Then the screen shows its size and time and offers "Rebuild now" or a start time
-  const summary = page.getByRole("region", { name: "Size and time" });
-  await expect(summary).toContainText(`Total download ${total}`);
-  await expect(summary).toContainText("Estimate");
-  await expect(
-    summary.getByRole("radio", { name: "Rebuild now" }),
-  ).toBeVisible();
-  await expect(
-    summary.getByRole("radio", { name: "Start at a time" }),
-  ).toBeVisible();
-  await expect(loaded(page).getByRole("listitem")).toHaveCount(8);
-});
-
-// @US-31 @ui @edge @error
-test("While a change is pending or running a second change is refused", async ({
-  page,
-}, testInfo) => {
-  needsTheFolder(testInfo);
-  await page.setViewportSize(AT_LAPTOP);
-  await dayHasNoMap(page);
-  // Given a refresh of the map data is pending
-  await openTheRoadMap(page);
-  await page.getByRole("button", { name: "Refresh map data" }).click();
-  await rebuildAt(page, fiveDaysAhead());
-  await expect(planned(page)).toContainText("Rebuild planned for 02:00");
-  // When Marco tries to add another region
-  await addRegion(page, "Portugal", "Portugal");
-  await rebuildAt(page, fiveDaysAhead());
-  // Then the second change is refused until the first is applied or cancelled
-  await expect(page.getByRole("alert")).toContainText(
-    "A change is already planned: apply or cancel it before planning another",
-  );
-  await expect(
-    planned(page).getByRole("button", { name: "Cancel" }),
-  ).toBeVisible();
-});
+// "Refresh map data is the same workflow" retired by slice 12d (D568, step 21-08): replaced by "Refresh map data goes
+// straight to Review" in road-map-workflow.spec.ts. "While a change is pending or running a second change is refused"
+// retired with it (D568): Review no longer sits beside a planned change, and "Nothing can be edited while a change is
+// planned for tonight / running" (road-map-workflow.spec.ts, step 21-09) replaces it.
 
 // @US-31 @ui @edge @error
 test("One rebuild a day, counted by the kept map, with the next time shown", async ({
   page,
-}, testInfo) => {
-  needsTheFolder(testInfo);
+}) => {
   await page.setViewportSize(AT_LAPTOP);
   // Given a rebuild ended well on 27 November 2026 UTC and Marco is in Milan (the Pi's clock is on Milan time too)
   await answerRoadMapWith(page, "2026-11-28T00:00:00Z", 60);
@@ -1445,15 +1211,18 @@ test("One rebuild a day, counted by the kept map, with the next time shown", asy
   await changeRegions(page);
   await addRegion(page, "Portugal", "Portugal");
   await reviewChanges(page);
-  // Then the screen refuses it and says the next rebuild can start from 01:00 on 28 November
-  const summary = page.getByRole("region", { name: "Size and time" });
-  await expect(summary.getByRole("alert")).toContainText(
+  // Then Review refuses it and says the next rebuild can start from 01:00 on 28 November, with "Apply now" not offered
+  const review = page.getByRole("region", { name: "Review" });
+  await expect(review.getByRole("alert")).toContainText(
     "The next rebuild can start from 01:00 on 28 November.",
   );
-  await expect(summary).not.toContainText("Pi time");
+  await expect(review).not.toContainText("Pi time");
+  await expect(review.getByRole("button", { name: "Apply now" })).toHaveCount(
+    0,
+  );
   await expect(
-    summary.getByRole("button", { name: "Rebuild road map" }),
-  ).toHaveCount(0);
+    review.getByRole("button", { name: "Back to changes" }),
+  ).toBeVisible();
   // And a rebuild that failed before the switch to the new map leaves no map that day, so it does not use the day up
   // And a rebuild that failed after the switch keeps its map and does use the day up
   // (both are the planner's count of the kept maps, checked in the acceptance steps of US-31)
@@ -1471,16 +1240,17 @@ test("Without the helper the screen says rebuilds are not set up", async ({
   }));
   // When Marco opens "Road map" and tries to apply a change
   await openTheRoadMap(page);
-  // Then the screen says rebuilds are not set up on the Pi and refuses the change
-  await expect(
-    page.getByText("Rebuilds aren't set up on the Pi yet"),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Refresh map data" }),
-  ).toHaveCount(0);
-  await expect(page.getByLabel("Region name")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^Remove / })).toHaveCount(0);
+  await page.getByRole("button", { name: "Refresh map data" }).click();
+  // Then Review says rebuilds are not set up on the Pi and "Apply now" is not offered
+  const review = page.getByRole("region", { name: "Review" });
+  await expect(review.getByRole("alert")).toContainText(
+    "Rebuilds aren't set up on the Pi yet",
+  );
+  await expect(review.getByRole("button", { name: "Apply now" })).toHaveCount(
+    0,
+  );
   // And the loaded regions and the page's other functions are unchanged
+  await review.getByRole("button", { name: "Cancel" }).click();
   await expect(loaded(page).getByRole("listitem")).toHaveCount(8);
   await header(page).getByRole("link", { name: "Projects" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

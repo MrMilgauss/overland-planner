@@ -57,10 +57,8 @@ Feature: The planner knows its map
   # "A region is removed as a pending change" retired by slice 12d (D568, step 21-07): replaced by "Removing a region
   # marks it and the change bar counts it" (slice-12d-road-map-workflow.feature), in Choose changes.
 
-  @US-27 @ui
-  Scenario: Size and time are shown before applying
-    Given Marco has added Portugal
-    Then the screen shows "Total download 6.8 GB", about 58 minutes in all and about 41 without planning
+  # "Size and time are shown before applying" retired by slice 12d (D568, step 21-08): replaced by "Review shows the
+  # planner's size and time for exactly the changes" (slice-12d-road-map-workflow.feature).
 
   @US-27 @driving_port
   Scenario: The planner names the regions and the date of the served map
@@ -669,23 +667,10 @@ Feature: The planner knows its map
 
   # ===================== US-31 Start the rebuild now or at a time, cancel before it starts =====================
 
-  @US-31 @ui
-  Scenario: Marco picks now or a start time
-    Given a pending change adds Portugal
-    When he chooses "Rebuild now"
-    Then the rebuild is waiting to start within a minute
-
-  @US-31 @ui
-  Scenario: Marco picks a start time
-    Given a pending change adds Portugal
-    When he chooses tonight 02:00
-    Then the screen says "Rebuild planned for tonight 02:00"
-
-  @US-31 @ui @edge
-  Scenario: A planned rebuild can be cancelled until it starts
-    Given a rebuild is planned for tonight 02:00
-    When Marco cancels it at 22:00
-    Then nothing is pending and the loaded regions and map date are unchanged
+  # "Marco picks now or a start time", "Marco picks a start time" and "A planned rebuild can be cancelled until it
+  # starts" retired by slice 12d (D568, step 21-08): replaced by Review's When ("Now", "Tonight"), "Scheduling for tonight
+  # shows the planned change with its start time and Cancel" and "Cancelling a planned change returns to Your map with
+  # nothing changed" (slice-12d-road-map-workflow.feature).
 
   @US-31 @ui @edge @error
   Scenario: A rebuild cannot be cancelled once it has started
@@ -693,23 +678,16 @@ Feature: The planner knows its map
     When Marco presses "Cancel" at 02:01
     Then the screen says it has already started and the rebuild goes on
 
-  @US-31 @ui @edge @error
-  Scenario: Refresh map data is the same workflow
-    Given the road map has the eight regions and Marco is on the "Road map" screen
-    When he presses "Refresh map data" with the same regions
-    Then the screen shows its size and time and offers "Rebuild now" or a start time
-
-  @US-31 @ui @edge @error
-  Scenario: While a change is pending or running a second change is refused
-    Given a refresh of the map data is pending
-    When Marco tries to add another region
-    Then the second change is refused until the first is applied or cancelled
+  # "Refresh map data is the same workflow" retired by slice 12d (D568, step 21-08): replaced by "Refresh map data goes
+  # straight to Review". "While a change is pending or running a second change is refused" retired with it (D568): no
+  # change can be chosen beside a planned one; "Nothing can be edited while a change is <state>" replaces it
+  # (slice-12d-road-map-workflow.feature).
 
   @US-31 @ui @edge @error
   Scenario: One rebuild a day, counted by the kept map, with the next time shown
     Given a rebuild ended well on 27 November 2026 UTC and Marco is in Milan
     When he tries to start another the same UTC day
-    Then the screen refuses it and says the next rebuild can start from 01:00 on 28 November
+    Then Review refuses it, says the next rebuild can start from 01:00 on 28 November and does not offer "Apply now"
     And a rebuild that failed before the switch to the new map leaves no map that day, so it does not use the day up
     And a rebuild that failed after the switch keeps its map and does use the day up
 
@@ -717,7 +695,7 @@ Feature: The planner knows its map
   Scenario: Without the helper the screen says rebuilds are not set up
     Given the helper is not installed on the Pi
     When Marco opens "Road map" and tries to apply a change
-    Then the screen says rebuilds are not set up on the Pi and refuses the change
+    Then Review says rebuilds are not set up on the Pi and does not offer "Apply now"
     And the loaded regions and the page's other functions are unchanged
 
   @US-31 @driving_port @edge

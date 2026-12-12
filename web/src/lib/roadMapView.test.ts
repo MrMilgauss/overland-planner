@@ -1,20 +1,20 @@
 // The words of the Road map screen (US-27): sizes in decimal GB as Geofabrik and the planner count them, the map's
-// day in UTC, and the keys of the choice a pending change makes. Pure functions, table cases.
+// day in UTC, Review's lines and the instant of "Tonight" at a time (slice 12d). Pure functions, table cases.
 // bypass: no Hypothesis in the web stack (EXEMPT FROM PARADIGM, step 03-10); one table per behaviour.
 import { describe, expect, it } from 'vitest';
 import {
-  estimateText,
   mapDateText,
   keepsPolling,
   pausedLine,
-  pendingKeys,
   phaseOf,
   plannedText,
   remainingText,
+  resultLine,
   resultOf,
+  reviewLines,
   sizeText,
-  startAtUtc,
   stepMarks,
+  tonightAt,
   whenText,
 } from './roadMapView';
 
@@ -40,21 +40,28 @@ describe('road map view words', () => {
     expect(mapDateText(iso)).toBe(words);
   });
 
+  // Review (D559): a "+" line per added region, a "−" line per removed one, "(inside <region>)" when it is replaced.
   it.each([
-    [['italy', 'spain'], [], [], ['italy', 'spain']],
-    [['italy', 'spain'], ['spain'], [], ['italy']],
-    [['italy', 'spain'], [], ['us/utah'], ['italy', 'spain', 'us/utah']],
-    [['italy', 'spain'], ['italy'], ['us/utah'], ['spain', 'us/utah']],
-  ])('keeps %j without %j and with %j: %j', (loaded, removed, added, wanted) => {
-    expect(pendingKeys(loaded, removed, added)).toEqual(wanted);
+    [[{ key: 'portugal', name: 'Portugal' }], [], {}, ['+ Portugal']],
+    [[], [{ key: 'austria', name: 'Austria' }], {}, ['− Austria']],
+    [
+      [{ key: 'france', name: 'France' }],
+      [
+        { key: 'austria', name: 'Austria' },
+        { key: 'rhone-alpes', name: 'Rhone-Alpes' },
+      ],
+      { 'rhone-alpes': 'France' },
+      ['+ France', '− Austria', '− Rhone-Alpes (inside France)'],
+    ],
+  ])('lists added %j and removed %j (replaced %j) as %j', (added, removed, insideOf, lines) => {
+    expect(reviewLines({ added, removed }, insideOf)).toEqual(lines);
   });
 
   it.each([
-    [58, 41, 'about 58 minutes in all, of which about 41 without planning'],
-    [55, 38, 'about 55 minutes in all, of which about 38 without planning'],
-    [1, 1, 'about 1 minute in all, of which about 1 without planning'],
-  ])('words the estimate %s and %s minutes', (total, pause, words) => {
-    expect(estimateText(total, pause)).toBe(words);
+    [9, 6_800_000_000, '9 regions, 6.8 GB'],
+    [1, 2_200_000_000, '1 region, 2.2 GB'],
+  ])('says the map after the change of %s regions and %s bytes as %s', (count, bytes, words) => {
+    expect(resultLine(count, bytes)).toBe(words);
   });
 
   // The instant is read in the browser's zone; "(Pi time)" only when that zone's offset differs from the Pi's.
@@ -71,15 +78,18 @@ describe('road map view words', () => {
     expect(whenText(iso, piOffset, zone)).toBe(words);
   });
 
+  // "Tonight" at a time (D559): the next time the browser's clock shows it, as the UTC instant the planner is sent.
   it.each([
-    ['Europe/Rome', '2026-11-28T02:00', '2026-11-28T01:00:00.000Z'],
-    ['America/New_York', '2026-11-28T02:00', '2026-11-28T07:00:00.000Z'],
-    ['Europe/Rome', '', null],
-  ])('reads a start typed in %s as %s: %s UTC', (zone, typed, utc) => {
+    ['Europe/Rome', '2030-12-01T20:00:00Z', '02:00', '2030-12-02T01:00:00.000Z'],
+    ['Europe/Rome', '2030-12-02T00:30:00Z', '02:00', '2030-12-02T01:00:00.000Z'],
+    ['Europe/Rome', '2030-12-01T20:00:00Z', '23:30', '2030-12-01T22:30:00.000Z'],
+    ['America/New_York', '2030-12-01T20:00:00Z', '02:00', '2030-12-02T07:00:00.000Z'],
+    ['Europe/Rome', '2030-12-01T20:00:00Z', '', null],
+  ])('in %s at %s, tonight at %s is %s UTC', (zone, now, time, utc) => {
     const before = process.env.TZ;
     process.env.TZ = zone;
     try {
-      expect(startAtUtc(typed)).toBe(utc);
+      expect(tonightAt(time, Date.parse(now))).toBe(utc);
     } finally {
       if (before === undefined) delete process.env.TZ;
       else process.env.TZ = before;
