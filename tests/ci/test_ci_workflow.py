@@ -1772,6 +1772,22 @@ def test_the_live_06a_scenarios_delete_their_own_demo_projects_and_never_any_oth
         assert f"{live}the_demo_projects_are_deleted_afterwards: None)" in module, live
 
 
+# bypass: one spec file and the workflow text; no input space to generate over
+def test_slice_12d_screenshots_run_only_when_asked_and_never_change_the_road_map() -> None:
+    """DISTILL slice 12d (D560): the Pi-gate screenshots of the five Road map phases skip themselves unless
+    SLICE_12D_SCREENSHOTS is set, which CI never sets; every change of the road map is aborted in the browser and the
+    test fails if one is tried; the address comes from PLANNER_URL and the household password from env vars only."""
+    spec = (REPO_ROOT / "tests/e2e/slice-12d-screenshots.spec.ts").read_text()
+    workflows = "".join(path.read_text() for path in (REPO_ROOT / ".github/workflows").glob("*.yml"))
+
+    assert "test.skip(!process.env.SLICE_12D_SCREENSHOTS" in spec
+    assert "SLICE_12D_SCREENSHOTS" not in workflows
+    assert "page.route(/\\/api\\/road-map\\/change$/" in spec and "route.abort()" in spec
+    assert "expect(stopped).toEqual([])" in spec
+    assert "process.env.PLANNER_BASIC_AUTH_USER" in spec and "process.env.PLANNER_BASIC_AUTH_PASSWORD" in spec
+    assert not re.search(r"https?://|\b\d{1,3}(\.\d{1,3}){3}\b", spec)
+
+
 ROAD_MAP_FIXTURE_BUILDER = REPO_ROOT / ".github/scripts/build-road-map-fixture.py"
 
 

@@ -718,3 +718,29 @@ uv run python -m pytest tests/acceptance -q --co
 | 11-25 | Once the plan has ended the trip can be deleted (the end of the plan is now a Given) | MISSING_FUNCTIONALITY | unchanged: the chained Given meets 404 for the first delete (20-05) |
 
 The "files he imported stay" Then of 11-21 is not reached until 20-05 (the delete fails first). The stint totals Vitest example is `it.skip` (1 skipped in `stintLayout.test.ts`).
+
+## Slice 12d (2026-12-12, DISTILL D560-D569)
+
+On the Mac, pytest and Vitest only (no Playwright run, D560):
+
+```
+uv run pytest tests/acceptance/overland_route_planner_mvp/test_slice_12d.py --run-pending=slice-12d -q
+  -> 27 failed (all AssertionError at a Then), 4 passed (guards, D569), 0 errors; about 17 s
+uv run pytest tests/acceptance/overland_route_planner_mvp/test_slice_12c.py tests/acceptance/overland_route_planner_mvp/test_slice_12d.py -q
+  -> 138 passed, 31 skipped (slice 12d pending); 12c unchanged with france.poly added
+npx vitest run src/lib/roadMapDraft.test.ts   -> 17 skipped;   npm run check   -> 0 errors, 0 warnings
+```
+
+| Scenarios | Class | Where it fails and why |
+|---|---|---|
+| The planner names the last change ...; A change of regions that ended well ...; ... recorded before the planner kept start times ...; A map never changed from the app ...; A change that was not applied does not replace ...; Two tries ... still leave the last change ... | MISSING_FUNCTIONALITY | the road map answer has no `last_change` (D563) |
+| A region that contains regions of the changes ...; ... two levels above ...; ... inside a region the changes add ...; ... inside a loaded region ...; ... a loaded region the changes remove can be added | MISSING_FUNCTIONALITY | the search answer has no `inside` / `replaces` / `can_add` (D561) |
+| A search beside changes that name a region the list does not hold is refused | MISSING_FUNCTIONALITY | 200: the `draft` is not read yet (D561) |
+| A running download says how much has arrived ...; ... past its expected size ...; A download note that cannot be read ...; Outside the download ... (checking, building) | MISSING_FUNCTIONALITY | the planner does not know the note's download lines (it drops the note: step unknown) and the change has no `download` (D562) |
+| Each step that has ended says when ...; A note from before the step times ... | MISSING_FUNCTIONALITY | the running change has no `steps`, `started_at`, `ready_about` (D562) |
+| A running rebuild can be stopped, and the current map stays | MISSING_FUNCTIONALITY | 409 `change_not_pending`, no stop asked (D565) |
+| Discarding a change that was not applied ...; Once Marco has seen that a rebuild ended well ... | MISSING_FUNCTIONALITY | 409 `change_not_pending`, an ended change cannot be closed (D564) |
+| The rebuild notes when each step began; ... the download's expected size ... | MISSING_FUNCTIONALITY | the progress note has `step`, `step_at`, `serving`, `new`, `build_started_at` only (D562) |
+| A finished rebuild records when the helper took it; A rebuild that failed records when it began too | MISSING_FUNCTIONALITY | the result has no `started_at` (D563) |
+| The rebuild stops when the owner asks ... | MISSING_FUNCTIONALITY | the rebuild ignores the stop and ends `state=done` (D565) |
+| Replacing the four French regions with France costs France's download; The change kept for the helper holds France and not the four; With the usual limit of 8 GB ... refused for its size; Try again plans the change that was not applied once more | GUARD, green today (D569) | containment authority, the size limit and the retry are built (slice 12c) |

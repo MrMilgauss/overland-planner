@@ -1,0 +1,465 @@
+// Slice 12d, change the road map as one clear workflow (US-27, US-30, US-31 reworked; D559): the Playwright @ui
+// scenarios of tests/acceptance/overland_route_planner_mvp/slice-12d-road-map-workflow.feature, one test per scenario
+// (one per outline row), named after it (DISTILL D560). Every test is `test.fixme` until the DELIVER step that builds
+// its phase; the Gherkin lines are kept in each body as its plan. The @vitest scenarios are
+// web/src/lib/roadMapDraft.test.ts; the sketch check is slice-12d-screenshots.spec.ts.
+//
+// Runs in CI job 7 on chromium (1440 x 900 set per test) and webkit-iphone14 (390 px) against the packaged planner on
+// PLANNER_URL with the slice 12c fixture volume (ROAD_MAP_FIXTURE_DIR: the eight regions, 6.4 GB, map data of
+// 27 November 2026; the region service stand-in .github/scripts/fake-geofabrik.py, which serves france.poly since 12d).
+// As road-map.spec.ts: a test that writes a real change into the shared changes folder runs on chromium only and
+// leaves the folder as it found it; the helper's notes (running.txt, progress.txt, result.txt) are written by the test
+// itself, as the acceptance steps write them (PINs of steps/road_map_workflow_steps.py); states the packaged planner
+// cannot reach (a rebuild ended well on a map it does not serve, the clock of "15 days old") are rewritten inside
+// Playwright with `answerWith` (waiver W4: the real answer read once, the handler only fulfills it).
+//
+// The screens (owner sketch "Road map workflow - proposal", D559; names DELIVER may change with the component):
+// - a step bar `navigation "Road map steps"` with five items, the current one `aria-current="step"`: "Your map",
+//   "Choose changes", "Review", "Applying", "Done" (or "Not applied");
+// - Your map: `list "Loaded regions"` (read-only), the line "Last change: ...", buttons "Change regions" (main) and
+//   "Refresh map data", and below it the closed `details` "Roads the planner remembers · N" (KnownRoadsBox);
+// - Choose changes: `list "Regions after the change"`, each row's mark ("Kept", "Removing", "Adding",
+//   "Replaced by <region>") and its "Remove <region>" or "Undo <region>" button; `form "Add a region"`; the sticky
+//   `region "Change bar"` with its text, "Discard" and "Review changes";
+// - Review: `region "Review"` with "+ <region>" and "− <region>" lines, the result line, "Takes about", the planning
+//   pause, the sentence that the current map keeps working, radios "Now" and "Tonight", "Apply now" or
+//   "Schedule for HH:MM", "Back to changes"; a refusal is `role="alert"`;
+// - Applying: `region "Applying"` with "Started HH:MM · ready about HH:MM", four `listitem`s of `list "Rebuild steps"`,
+//   the download's `progressbar` with its text, "Region changes are locked until this finishes.", "Cancel";
+// - Done: "Road map updated", "See road map"; Not applied: "Changes not applied", "Your current map is untouched",
+//   "Try again", "Edit changes", "Discard changes".
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { serveTheBaseMap } from "./blankTile";
+
+const AT_LAPTOP = { width: 1440, height: 900 };
+const AT_PHONE = { width: 390, height: 844 };
+const GB = 1_000_000_000;
+
+test.use({ timezoneId: "Europe/Rome" });
+
+const CHANGES_DIR = join(process.env.ROAD_MAP_FIXTURE_DIR ?? "", "changes");
+const WRITTEN = [
+  "request.txt",
+  "cancelled.txt",
+  "running.txt",
+  "progress.txt",
+  "result.txt",
+  "previous-result.txt",
+  "result-seen.txt",
+  "stop.txt",
+];
+test.beforeEach(async ({ page }) => {
+  writeFileSync(join(CHANGES_DIR, "helper-seen"), "");
+  await serveTheBaseMap(page);
+});
+test.afterEach(({}, testInfo) => {
+  if (testInfo.project.name !== "chromium") return;
+  for (const note of WRITTEN) rmSync(join(CHANGES_DIR, note), { force: true });
+});
+
+// ============================================================================================ helpers
+const stepBar = (page: Page): Locator =>
+  page.getByRole("navigation", { name: "Road map steps" });
+const changeBar = (page: Page): Locator =>
+  page.getByRole("region", { name: "Change bar" });
+const draftList = (page: Page): Locator =>
+  page.getByRole("list", { name: "Regions after the change" });
+
+async function openTheRoadMap(page: Page): Promise<void> {
+  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Road map" })
+    .click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Road map" }),
+  ).toBeVisible();
+}
+
+async function expectPhase(page: Page, phase: string): Promise<void> {
+  await expect(stepBar(page).locator('[aria-current="step"]')).toHaveText(
+    phase,
+  );
+}
+
+function rowOf(page: Page, name: string): Locator {
+  return draftList(page).getByRole("listitem").filter({ hasText: name });
+}
+
+// The helper's notes as the helper writes them (D562, D563 PINs), for the phases the packaged planner cannot reach.
+function helperIsRunning(note: Record<string, string | number>): void {
+  writeFileSync(
+    join(CHANGES_DIR, "progress.txt"),
+    Object.entries(note)
+      .map(([key, value]) => `${key}=${value}\n`)
+      .join(""),
+  );
+}
+
+// Referenced by the bodies DELIVER writes; kept so the widths and figures are decided once.
+void AT_LAPTOP;
+void AT_PHONE;
+void GB;
+void changeBar;
+void rowOf;
+void expectPhase;
+void openTheRoadMap;
+void helperIsRunning;
+
+// ============================================================================================ Your map
+// @US-27 @ui @D559 @D563
+test.fixme("Your map shows what is loaded, how old it is and the last change", async ({
+  page,
+}) => {
+  await page.setViewportSize(AT_LAPTOP);
+  // Given the served map holds the eight regions, 6.4 GB, with map data of 27 November 2026
+  // And the last change was a refresh of the map data that ended on 27 November 2026 after 88 minutes  (W4: last_change)
+  // And today is 12 December 2026  (page.clock.setFixedTime)
+  // When Marco opens "Road map"
+  // Then the step bar marks "Your map"
+  // And he reads "8 regions · 6.4 GB" and "Map data: 27 November 2026 · 15 days old"
+  // And he reads "Last change: refreshed on 27 Nov, took 88 min"
+  // And the eight regions are listed with no Remove button
+  // And the main action is "Change regions", with "Refresh map data" beside it
+});
+
+// @US-27 @ui @edge @D559
+test.fixme("The roads the planner remembers are in their own closed panel below the regions", async ({
+  page,
+}) => {
+  // Given the planner remembers roads from earlier plans  (as known-roads.spec.ts: one planned trip)
+  // When Marco opens "Road map"
+  // Then a closed panel "Roads the planner remembers" with their number sits below the regions
+  // And opening it shows the roads and "Forget" as before
+  void page;
+});
+
+// ============================================================================================ Choose changes
+// @US-27 @ui @D559
+test.fixme("Choose changes lists the regions after the change, with nothing changed yet", async ({
+  page,
+}) => {
+  // Given Marco is on "Your map" with the eight regions loaded
+  // When he presses "Change regions"
+  // Then the step bar marks "Choose changes"
+  // And each of the eight regions is marked "Kept" with a Remove button
+  // And "Add a region" is beside the list
+  // And the change bar reads "No changes · 6.4 GB" and "Review changes" cannot be pressed
+  void page;
+});
+
+// @US-27 @ui @D559
+test.fixme("Removing a region marks it and the change bar counts it", async ({
+  page,
+}) => {
+  // Given Marco is choosing changes to the eight regions
+  // When he removes Austria
+  // Then Austria is marked "Removing" with an Undo button
+  // And the change bar reads "1 change · 6.4 GB → 5.7 GB" and "Review changes" can be pressed
+  // And nothing has been sent to the Pi  (no POST or DELETE to /api/road-map/change seen by page.on("request"))
+  void page;
+});
+
+// @US-27 @ui @edge @D559
+test.fixme("The last region cannot be removed", async ({ page }) => {
+  // Given Marco is choosing changes and has removed every region but Italy
+  // When he looks at the row of Italy
+  // Then Italy has no Remove button
+  void page;
+});
+
+// @US-27 @ui @edge @D559
+test.fixme("Discard drops the changes and the map is as it was", async ({
+  page,
+}) => {
+  // Given Marco has removed Austria from the changes
+  // When he presses "Discard"
+  // Then the step bar marks "Your map" with the eight regions loaded
+  // And nothing has been sent to the Pi
+  void page;
+});
+
+// @US-27 @ui @phone @edge @D559
+test.fixme("On a phone the change bar stays in view", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "webkit-iphone14", "the phone only");
+  // Given Marco is choosing changes on his phone with Portugal added
+  // When he scrolls to the end of the list
+  // Then the change bar is still in view, nothing scrolls sideways and every button is at least 44 px high
+  void page;
+});
+
+// ============================================================================================ containment
+// @US-27 @ui @D559 @D561
+test.fixme("Adding France replaces the four French regions and says why", async ({
+  page,
+}) => {
+  // Given Marco is choosing changes to the eight regions
+  // When he adds France from "Add a region"
+  // Then France is marked "Adding"
+  // And Rhone-Alpes, Provence Alpes-Cote-d'Azur, Languedoc-Roussillon and Midi-Pyrenees are each marked "Replaced by France"
+  // And one line says France contains them, so they are replaced
+  // And the change bar reads "5 changes · 6.4 GB → 8.3 GB"
+  void page;
+});
+
+// @US-27 @ui @edge @D561
+test.fixme("Undoing France brings the four French regions back", async ({
+  page,
+}) => {
+  // Given Marco has added France in place of the four French regions
+  // When he undoes France
+  // Then the four French regions are marked "Kept" again
+  // And the change bar reads "No changes · 6.4 GB"
+  void page;
+});
+
+// @US-27 @ui @edge @D561
+test.fixme("A region inside a region of the changes shows where it is and cannot be added", async ({
+  page,
+}) => {
+  // Given Marco has added France in place of the four French regions
+  // When he searches "Rhone" in "Add a region"
+  // Then "Rhone-Alpes" shows "In France" and has no Add button
+  void page;
+});
+
+// @US-27 @ui @error @D561
+test.fixme("The cost of France asked of the planner holds France and not the four French regions", async ({
+  page,
+}) => {
+  // Given Marco has added France in place of the four French regions
+  // When he presses "Review changes"
+  // Then the regions the planner was asked about are Italy, Spain, Switzerland, Austria and France
+  //      (the body of POST /api/road-map/change/preview read with page.waitForRequest)
+  // And Review lists "+ France" and, for each of the four French regions, "− <region> (inside France)"
+  void page;
+});
+
+// ============================================================================================ Review
+// @US-27 @US-31 @ui @D559
+test.fixme("Review shows the planner's size and time for exactly the changes", async ({
+  page,
+}) => {
+  // Given Marco has added Portugal to the changes
+  // When he presses "Review changes"
+  // Then the step bar marks "Review"
+  // And Review lists "+ Portugal" and the result "9 regions, 6.8 GB"
+  // And it shows the download size, "Takes about 58 minutes" and that planning is paused about 41 minutes near the end only
+  // And it says the current map keeps working until the switch
+  // And When offers "Now" or "Tonight" at a time, with "Apply now" as the main action and "Back to changes"
+  void page;
+});
+
+// @US-27 @ui @error @D566
+test.fixme("A change above the download limit is refused on Review with the size", async ({
+  page,
+}) => {
+  // Given Marco has added France in place of the four French regions  (job 7's planner keeps the limit of 8 GB)
+  // When he presses "Review changes"
+  // Then Review says "The download would be 8.3 GB and the limit is 8 GB."
+  // And "Apply now" cannot be pressed and "Back to changes" can
+  void page;
+});
+
+// @US-27 @ui @edge @D559
+test.fixme("Back to changes keeps the changes", async ({ page }) => {
+  // Given Marco is on Review with Portugal added
+  // When he presses "Back to changes"
+  // Then Portugal is still marked "Adding" and the change bar reads "1 change · 6.4 GB → 6.8 GB"
+  void page;
+});
+
+// @US-31 @ui @D559
+test.fixme("Refresh map data goes straight to Review", async ({ page }) => {
+  // Given Marco is on "Your map" with the eight regions loaded
+  // When he presses "Refresh map data"
+  // Then Review reads "Same 8 regions, fresh map data" with its size and time
+  // And "Cancel" brings him back to "Your map"
+  void page;
+});
+
+// @US-31 @ui @D559
+test.fixme("Scheduling for tonight shows the planned change with its start time and Cancel", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "chromium",
+    "writes a real change into the folder both projects share",
+  );
+  // Given Marco is on Review with Portugal added
+  // When he chooses "Tonight" at 02:00 and presses "Schedule for 02:00"
+  // Then the step bar marks "Applying" and the panel says the change starts at 02:00
+  // And it offers "Cancel" and no way to change regions
+  void page;
+});
+
+// @US-31 @ui @edge @D559
+test.fixme("Cancelling a planned change returns to Your map with nothing changed", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "chromium",
+    "writes a real change into the folder both projects share",
+  );
+  // Given Marco has scheduled Portugal for tonight at 02:00
+  // When he presses "Cancel"
+  // Then the step bar marks "Your map" with the eight regions loaded and nothing is planned
+  void page;
+});
+
+// ============================================================================================ Applying
+// @US-30 @ui @D559 @D562
+test.fixme("Apply now locks the screen and shows the applying panel", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "chromium",
+    "writes a real change into the folder both projects share",
+  );
+  // Given Marco is on Review with Portugal added
+  // When he presses "Apply now"  (the fixture map's day refuses "now": dayHasNoMap as road-map.spec.ts)
+  // Then the step bar marks "Applying"
+  // And the panel says when it started and when it should be ready, what is being applied, and
+  //     "You can close this page; the Pi carries on"
+  // And it lists four steps: check room, download 6.8 GB, build with planning paused, and switch
+  // And it says "Region changes are locked until this finishes." with "Cancel" and "Cancelling keeps your current map"
+  void page;
+});
+
+// @US-30 @ui @D559 @D562
+test.fixme("A running download shows how much has arrived of how much is expected", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "chromium",
+    "writes the helper's notes into the folder both projects share",
+  );
+  // Given the Pi is downloading the change adding Portugal and 2.1 GB of 5.1 GB have arrived
+  //       (running.txt from a real POST renamed, progress.txt: step=downloading, checking_at, downloading_at,
+  //        download_done_bytes=2100000000, download_total_bytes=5100000000)
+  // When Marco opens "Road map"
+  // Then the download step reads "2.1 of 5.1 GB · 41 %" with a bar at 41 %  (progressbar aria-valuenow 41)
+  // And the check step shows the time it ended
+  void page;
+});
+
+// @US-30 @ui @edge @D562
+test.fixme("During the build the current step shows the minutes left", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "chromium",
+    "writes the helper's notes into the folder both projects share",
+  );
+  // Given the Pi is building the change adding Portugal and planning is back in about 31 minutes
+  // When Marco opens "Road map"
+  // Then the build step reads "about 31 minutes left"
+  // And the check and download steps show the times they ended
+  void page;
+});
+
+// @US-30 @ui @edge @D562
+test.fixme("Closing the page and coming back shows the same applying panel", async ({
+  page,
+}) => {
+  // Given the Pi is downloading the change adding Portugal and 2.1 GB of 5.1 GB have arrived  (W4 on the phone)
+  // And Marco has closed the page
+  // When he opens "Road map" again on his phone
+  // Then the applying panel shows the download's progress
+  void page;
+});
+
+// @US-30 @US-31 @ui @error @D559
+for (const state of ["planned for tonight", "running"])
+  test.fixme(`Nothing can be edited while a change is ${state}`, async ({
+    page,
+  }) => {
+    // Given a change adding Portugal is <state>  (W4: the road map's `change`)
+    // When Marco opens "Road map"
+    // Then there is no "Change regions", "Refresh map data", Remove or "Add a region" on the screen
+    void page;
+  });
+
+// @US-30 @ui @edge @D565
+test.fixme("Cancelling while applying keeps the current map", async ({
+  page,
+}) => {
+  // Given the Pi is downloading the change adding Portugal and 2.1 GB of 5.1 GB have arrived  (W4)
+  // When Marco presses "Cancel"  (the DELETE answered 202 by the rewrite)
+  // Then the panel says the rebuild is being stopped and the current map is kept
+  void page;
+});
+
+// ============================================================================================ Done / Not applied
+// @US-30 @ui @D559 @D563
+test.fixme("Done says the road map is updated", async ({ page }) => {
+  // Given the rebuild adding Portugal ended well after 64 minutes  (W4: change done, last_change, the nine regions)
+  // When Marco opens "Road map"
+  // Then the step bar marks "Done" and he reads "Road map updated"
+  // And he reads the nine regions, 6.8 GB, the new map date and "took 64 min"
+  // And "See road map" opens "Your map" with the nine regions
+  void page;
+});
+
+// @US-30 @ui @error @D559
+test.fixme("A failed rebuild says the change was not applied, why, and keeps it", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "chromium",
+    "writes the helper's result into the folder both projects share",
+  );
+  // Given the rebuild adding Portugal failed because the disk had 18 GB free and needed 25 GB
+  //       (result.txt: state=failed, code=disk, free_gb=18, need_gb=25, the request lines)
+  // When Marco opens "Road map"
+  // Then he reads "Changes not applied", the reason in words with the two figures, and "Your current map is untouched"
+  // And the change adding Portugal is shown with "Try again", "Edit changes" and "Discard changes"
+  void page;
+});
+
+// @US-30 @ui @error @D559
+test.fixme("Try again plans the same change again", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "chromium",
+    "writes a real change into the folder both projects share",
+  );
+  // Given the rebuild adding Portugal failed because the disk had 18 GB free and needed 25 GB
+  // When Marco presses "Try again"
+  // Then the planner is asked for the same regions as before and the applying panel is shown
+  void page;
+});
+
+// @US-30 @ui @edge @D559
+test.fixme("Edit changes opens the kept change for choosing", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "chromium",
+    "writes the helper's result into the folder both projects share",
+  );
+  // Given the rebuild adding Portugal failed because the disk had 18 GB free and needed 25 GB
+  // When Marco presses "Edit changes"
+  // Then the step bar marks "Choose changes" with Portugal marked "Adding"
+  void page;
+});
+
+// @US-30 @ui @edge @D564
+test.fixme("Discard changes returns to Your map with the map untouched", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "chromium",
+    "writes the helper's result into the folder both projects share",
+  );
+  // Given the rebuild adding Portugal failed because the disk had 18 GB free and needed 25 GB
+  // When Marco presses "Discard changes"
+  // Then the step bar marks "Your map" with the eight regions and the last change as before
+  // And opening "Road map" again does not show the failure
+  void page;
+});

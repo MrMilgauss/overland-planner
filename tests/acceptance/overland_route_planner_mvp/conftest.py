@@ -29,6 +29,7 @@ from tests.acceptance.overland_route_planner_mvp.steps.platform_steps import *  
 from tests.acceptance.overland_route_planner_mvp.steps.retrace_steps import *  # noqa: F403
 from tests.acceptance.overland_route_planner_mvp.steps.road_map_script_steps import *  # noqa: F403
 from tests.acceptance.overland_route_planner_mvp.steps.road_map_steps import *  # noqa: F403
+from tests.acceptance.overland_route_planner_mvp.steps.road_map_workflow_steps import *  # noqa: F403
 from tests.acceptance.overland_route_planner_mvp.steps.routing_steps import *  # noqa: F403
 from tests.acceptance.overland_route_planner_mvp.steps.stints_steps import *  # noqa: F403
 from tests.acceptance.overland_route_planner_mvp.steps.trip_workflow_steps import *  # noqa: F403
