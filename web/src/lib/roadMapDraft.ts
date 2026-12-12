@@ -2,7 +2,7 @@
  * change, each Kept, Removing, Adding or "Replaced by <region>", and the words of the change bar, the download and the
  * idle screen. Nothing here talks to the planner: the containment of a search result (`inside`, `replaces`) is the
  * planner's answer (D561), so the draft never holds a set the planner's region check would refuse. */
-import { sizeText } from './roadMapView';
+import { sizeText, tookText } from './roadMapView';
 
 const GB = 1_000_000_000;
 
@@ -160,10 +160,19 @@ const listText = (names: string[]): string =>
 
 const gbText = (bytes: number): string => (bytes / GB).toFixed(1);
 
+/** How much of the download has arrived, in whole percent; null when the Pi gave no figures. */
+export function downloadPercent(
+  doneBytes: number | null,
+  totalBytes: number | null,
+): number | null {
+  if (doneBytes === null || !totalBytes) return null;
+  return Math.round((doneBytes / totalBytes) * 100);
+}
+
 /** "2.1 of 5.1 GB · 41 %"; "Downloading" when the Pi gave no figures. */
 export function downloadText(doneBytes: number | null, totalBytes: number | null): string {
-  if (doneBytes === null || !totalBytes) return 'Downloading';
-  const percent = Math.round((doneBytes / totalBytes) * 100);
+  const percent = downloadPercent(doneBytes, totalBytes);
+  if (doneBytes === null || totalBytes === null || percent === null) return 'Downloading';
   return `${gbText(doneBytes)} of ${gbText(totalBytes)} GB · ${percent} %`;
 }
 
@@ -186,7 +195,6 @@ export function lastChangeText(last: LastChange, timeZone?: string): string {
     timeZone,
   });
   const words = `Last change: ${what} on ${day}`;
-  if (last.started_at === null) return words;
-  const minutes = Math.round((Date.parse(last.finished_at) - Date.parse(last.started_at)) / 60_000);
-  return `${words}, took ${minutes} min`;
+  const took = tookText(last);
+  return took === '' ? words : `${words}, ${took}`;
 }

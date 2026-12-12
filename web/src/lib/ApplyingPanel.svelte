@@ -6,7 +6,7 @@
   // Cancel the planner refuses with too_late_to_stop says the same. Every figure is the planner's answer; only the
   // minutes left are counted from the clock (12c rule).
   import { PlannerError, failureText, type RoadMapChange } from './api';
-  import { downloadText } from './roadMapDraft';
+  import { downloadPercent, downloadText } from './roadMapDraft';
   import {
     applyingSteps,
     plannedText,
@@ -47,9 +47,7 @@
   const lines = $derived(reviewLines(change, {}));
   const download = $derived(change.download ?? null);
   const percent = $derived(
-    download && download.total_bytes > 0
-      ? Math.round((download.done_bytes / download.total_bytes) * 100)
-      : null,
+    downloadPercent(download?.done_bytes ?? null, download?.total_bytes ?? null),
   );
 
   function label(step: RebuildStep): string {
