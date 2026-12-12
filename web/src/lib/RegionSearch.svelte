@@ -5,7 +5,7 @@
   // inside a region of them reads "In <region>", one already in them is marked, and neither can be added; Add hands the
   // region to the page, and the form stays.
   import { failureText, searchRegions, type CatalogueRegion } from './api';
-  import { sizeText } from './roadMapView';
+  import { regionLine } from './roadMapView';
 
   let { draft, add }: { draft: string[]; add: (region: CatalogueRegion) => void } = $props();
 
@@ -17,11 +17,6 @@
   let searched = $state('');
   let problem = $state('');
   let busy = $state(false);
-
-  const label = (region: CatalogueRegion): string =>
-    [region.name, region.parent_name, sizeText(region.bytes)]
-      .filter((part) => part !== null && part !== '')
-      .join(', ');
 
   async function search(event: SubmitEvent): Promise<void> {
     event.preventDefault();
@@ -57,7 +52,7 @@
     <ul aria-label="Search results">
       {#each results as region (region.key)}
         <li>
-          <span class="where">{label(region)}</span>
+          <span class="where">{regionLine(region.name, region.parent_name, region.bytes)}</span>
           {#if region.inside}
             <span class="tag">In {region.inside.name}</span>
           {:else if !region.can_add}

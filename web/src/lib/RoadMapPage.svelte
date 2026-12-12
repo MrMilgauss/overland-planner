@@ -31,7 +31,14 @@
   import RoadMapStepBar from './RoadMapStepBar.svelte';
   import { ageText, lastChangeText, RegionDraft, type Offer } from './roadMapDraft';
   import { onDestroy } from 'svelte';
-  import { keepsPolling, mapDateText, phaseOf, POLL_MS, sizeText } from './roadMapView';
+  import {
+    keepsPolling,
+    mapDateText,
+    phaseOf,
+    POLL_MS,
+    regionLine,
+    regionsText,
+  } from './roadMapView';
 
   let served = $state<ServedRoadMap['served'] | undefined>();
   let failure = $state('');
@@ -244,13 +251,6 @@
       await read();
     }
   }
-
-  /** "8 regions · 6.4 GB". */
-  const regionsText = (count: number, bytes: number): string =>
-    `${count} ${count === 1 ? 'region' : 'regions'} · ${sizeText(bytes)}`;
-
-  const where = (name: string, parent: string | null, bytes: number | null): string =>
-    [name, parent, sizeText(bytes)].filter((part) => part !== null && part !== '').join(', ');
 </script>
 
 <h1>Road map</h1>
@@ -262,7 +262,9 @@
 {#snippet regionList(regions: NonNullable<typeof served>['regions'])}
   <ul aria-label="Loaded regions">
     {#each regions as region (region.key)}
-      <li><span class="where">{where(region.name, region.parent_name, region.bytes)}</span></li>
+      <li>
+        <span class="where">{regionLine(region.name, region.parent_name, region.bytes)}</span>
+      </li>
     {/each}
   </ul>
 {/snippet}

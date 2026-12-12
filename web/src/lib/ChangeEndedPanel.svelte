@@ -10,7 +10,14 @@
     type RoadMapChange,
     type ServedRoadMap,
   } from './api';
-  import { mapDateText, resultOf, reviewLines, sizeText, tookText } from './roadMapView';
+  import {
+    mapDateText,
+    regionLine,
+    regionsText,
+    resultOf,
+    reviewLines,
+    tookText,
+  } from './roadMapView';
 
   let {
     change,
@@ -49,21 +56,15 @@
       busy = false;
     }
   }
-
-  const where = (name: string, parent: string | null, bytes: number | null): string =>
-    [name, parent, sizeText(bytes)].filter((part) => part !== null && part !== '').join(', ');
 </script>
 
 <section aria-label="Rebuild result" class={done ? 'done' : 'failed'}>
   {#if done}
     <h2>Road map updated</h2>
-    <p>
-      {served.regions.length}
-      {served.regions.length === 1 ? 'region' : 'regions'} · {sizeText(served.total_bytes)}
-    </p>
+    <p>{regionsText(served.regions.length, served.total_bytes)}</p>
     <ul aria-label="Loaded regions">
       {#each served.regions as region (region.key)}
-        <li>{where(region.name, region.parent_name, region.bytes)}</li>
+        <li>{regionLine(region.name, region.parent_name, region.bytes)}</li>
       {/each}
     </ul>
     {#if served.map_date}

@@ -35,6 +35,18 @@ export function reviewLines(
   ];
 }
 
+/** "Austria, Europe, 2.2 GB": a region with its parent (when it has one) and its size. */
+export function regionLine(name: string, parentName: string | null, bytes: number | null): string {
+  return [name, parentName, sizeText(bytes)]
+    .filter((part) => part !== null && part !== '')
+    .join(', ');
+}
+
+/** The map's regions and size: "8 regions · 6.4 GB". */
+export function regionsText(count: number, bytes: number): string {
+  return `${count} ${count === 1 ? 'region' : 'regions'} · ${sizeText(bytes)}`;
+}
+
 /** The map after the change: "9 regions, 6.8 GB". */
 export function resultLine(count: number, bytes: number): string {
   return `${count} region${count === 1 ? '' : 's'}, ${sizeText(bytes)}`;
