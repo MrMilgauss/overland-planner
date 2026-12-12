@@ -247,12 +247,29 @@ class ChangeResultBody(BaseModel):
     finished_at: datetime
 
 
+class StepEndedBody(BaseModel):
+    step: Literal["checking", "downloading", "building", "switching"]
+    ended_at: datetime | None
+
+
+class DownloadFiguresBody(BaseModel):
+    done_bytes: int
+    total_bytes: int
+
+
 class RoadMapChangeBody(BaseModel):
-    """The change the helper waits for or works on; `start_at` and the regions are those of a planned change."""
+    """The change the helper waits for or works on; `start_at` and the regions are those of a planned change. A running
+    one says when it began (`started_at`, when checking began), when it should be ready (`ready_about`, the estimate's
+    total after that), when each of the four steps ended (`ended_at` null while not ended or not known) and, only while
+    downloading, how much has arrived of how much is expected (`download`, done never above total) (D562)."""
 
     state: Literal["none", "planned", "running", "done", "failed", "cancelled"]
     step: Literal["checking", "downloading", "building", "switching"] | None = None
     steps_done: int = 0
+    started_at: datetime | None = None
+    ready_about: datetime | None = None
+    steps: list[StepEndedBody] = []
+    download: DownloadFiguresBody | None = None
     start_at: datetime | None = None
     added: list[RegionRefBody] = []
     removed: list[RegionRefBody] = []
@@ -266,6 +283,10 @@ class RoadMapChangeBody(BaseModel):
             state=planned.state,  # type: ignore[arg-type]
             step=planned.step,  # type: ignore[arg-type]
             steps_done=planned.steps_done,
+            started_at=planned.started_at,
+            ready_about=planned.ready_about,
+            steps=[StepEndedBody(step=s.step, ended_at=s.ended_at) for s in planned.steps],  # type: ignore[arg-type]
+            download=None if planned.download is None else DownloadFiguresBody(**vars(planned.download)),
             start_at=planned.start_at,
             added=[RegionRefBody(**vars(r)) for r in planned.added],
             removed=[RegionRefBody(**vars(r)) for r in planned.removed],

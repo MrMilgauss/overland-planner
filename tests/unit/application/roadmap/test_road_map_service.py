@@ -29,6 +29,7 @@ from overland_planner.domain.roadmap.outline import Outline
 from overland_planner.domain.roadmap.region_choice import Refusal
 from overland_planner.domain.roadmap.served_map import ServedId, TilesetEntry
 from tests.common.fakes import FakeClock
+from tests.common.state_delta import assert_state_delta, set_to, unchanged
 
 BORDER = Outline(rings=((Coordinate(0, 0), Coordinate(0, 1), Coordinate(1, 0)),))
 GB = 10**9
@@ -653,7 +654,11 @@ BUILD_START = datetime(2026, 11, 29, 3, 10, tzinfo=UTC)
 
 
 def running_planner(
-    step: str | None, step_at: datetime = BUILD_START, build_started_at: datetime | None = None
+    step: str | None,
+    step_at: datetime = BUILD_START,
+    build_started_at: datetime | None = None,
+    began: dict[str, datetime] | None = None,
+    download: tuple[int, int] | None = None,
 ) -> RoadMapService:
     changes = FakeChanges()
     changes.running_asked = ChangeRequest(
@@ -664,7 +669,7 @@ def running_planner(
             RequestedRegion("portugal", "Portugal", "Europe", "u", "p", 3 * GB),
         ),
     )
-    changes.note = None if step is None else RebuildProgress(step, step_at, build_started_at)
+    changes.note = None if step is None else RebuildProgress(step, step_at, build_started_at, began or {}, download)
     service, _, _ = queued_planner(changes=changes)
     return service
 
@@ -689,6 +694,62 @@ def test_planning_is_back_after_the_estimate_counted_from_the_start_of_the_build
     change = running_planner("switching", switching_at, build_started_at=BUILD_START).planned_change()
     assert change is not None and change.planning_paused
     assert change.planning_back_at == BUILD_START + timedelta(minutes=30)
+
+
+def told(change: object) -> dict[str, object]:
+    """The running change as the owner sees it (port-level slots of `planned_change`)."""
+    return {
+        "step": change.step,  # type: ignore[attr-defined]
+        "steps_done": change.steps_done,  # type: ignore[attr-defined]
+        "planning_back_at": change.planning_back_at,  # type: ignore[attr-defined]
+        "started_at": change.started_at,  # type: ignore[attr-defined]
+        "ready_about": change.ready_about,  # type: ignore[attr-defined]
+        "steps": tuple((s.step, s.ended_at) for s in change.steps),  # type: ignore[attr-defined]
+        "download": None if change.download is None else (change.download.done_bytes, change.download.total_bytes),  # type: ignore[attr-defined]
+    }
+
+
+TOLD = {"step", "steps_done", "planning_back_at", "started_at", "ready_about", "steps", "download"}
+NOT_ENDED = tuple((step, None) for step in STEPS)
+
+
+@given(
+    reached=st.integers(min_value=0, max_value=3),
+    gaps=st.lists(st.integers(min_value=0, max_value=600), min_size=4, max_size=4),
+    figures=st.none() | st.tuples(st.integers(0, 10**15), st.integers(0, 10**15)),
+)
+def test_a_running_change_says_when_each_step_ended_when_it_is_ready_and_never_more_arrived_than_expected(
+    reached: int, gaps: list[int], figures: tuple[int, int] | None
+) -> None:
+    step = STEPS[reached]
+    times = [BUILD_START + timedelta(minutes=sum(gaps[: i + 1])) for i in range(reached + 1)]
+    build = times[2] if reached >= 2 else None
+    before = told(running_planner(step, times[-1], build).planned_change())  # a note from before 12d: the step only
+    began = dict(zip(STEPS, times, strict=False))
+    after = told(running_planner(step, times[-1], build, began=began, download=figures).planned_change())
+    shown = None if figures is None or step != "downloading" else (min(figures), figures[1])
+    assert_state_delta(
+        before,
+        after,
+        universe=TOLD,
+        expected={
+            "step": unchanged(),
+            "steps_done": unchanged(),
+            "planning_back_at": unchanged(),
+            "started_at": set_to(times[0]),
+            # 5 GB to build: the estimate's total is round(8.2 x 5 + 2.5) = 44 minutes from when checking began
+            "ready_about": set_to(times[0] + timedelta(minutes=44)),
+            "steps": set_to(tuple((s, times[i + 1] if i < reached else None) for i, s in enumerate(STEPS))),
+            "download": unchanged() if shown is None else set_to(shown),
+        },
+        strict=True,
+    )
+    assert before["steps"] == NOT_ENDED and before["started_at"] is None and before["download"] is None
+    ended = [s for s, at in after["steps"] if at is not None]  # type: ignore[union-attr]
+    assert ended == list(STEPS[: len(ended)])  # the ended steps are a prefix of the four
+    if after["download"] is not None:
+        done, total = after["download"]  # type: ignore[misc]
+        assert step == "downloading" and 0 <= done <= total
 
 
 def test_a_rebuild_that_says_nothing_about_its_step_is_running_and_pauses_nothing() -> None:

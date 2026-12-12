@@ -70,6 +70,10 @@ def test_the_served_map_is_named_with_its_regions_and_its_date(data_dir: Path, t
             "state": "none",
             "step": None,
             "steps_done": 0,
+            "started_at": None,  # of a running change only (D562)
+            "ready_about": None,
+            "steps": [],
+            "download": None,
             "start_at": None,
             "added": [],
             "removed": [],

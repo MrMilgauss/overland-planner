@@ -808,6 +808,16 @@ export interface RoadMapChange {
    * how many steps are done. */
   step?: string | null;
   steps_done?: number;
+  /** Of a running rebuild: when it began (checking) and when it should be ready (the estimate's total after that);
+   * null for a note from before the Pi said its step times. */
+  started_at?: string | null;
+  ready_about?: string | null;
+  /** The four steps in order (checking, downloading, building, switching), each with when it ended (null while not
+   * ended or not known). */
+  steps?: { step: string; ended_at: string | null }[];
+  /** Only while downloading and when the Pi noted both: how much has arrived of how much is expected (done never above
+   * total). */
+  download?: { done_bytes: number; total_bytes: number } | null;
   start_at: string | null;
   added: { key: string; name: string }[];
   removed: { key: string; name: string }[];

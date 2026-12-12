@@ -149,6 +149,22 @@ class ChangeResult:
 
 
 @dataclass(frozen=True)
+class StepEnded:
+    """A step of a running rebuild and when it ended (None while it has not, or when the helper did not say)."""
+
+    step: str
+    ended_at: datetime | None
+
+
+@dataclass(frozen=True)
+class DownloadFigures:
+    """How much of the download has arrived of how much is expected; never more arrived than expected (D562)."""
+
+    done_bytes: int
+    total_bytes: int
+
+
+@dataclass(frozen=True)
 class PlannedChange:
     """The change waiting for the helper, against the map served now."""
 
@@ -162,6 +178,30 @@ class PlannedChange:
     planning_paused: bool = False
     planning_back_at: datetime | None = None
     result: ChangeResult | None = None
+    started_at: datetime | None = None  # of a running rebuild: when checking began (D562)
+    ready_about: datetime | None = None
+    steps: tuple[StepEnded, ...] = ()
+    download: DownloadFigures | None = None
+
+
+def _steps_ended(progress: RebuildProgress | None) -> tuple[StepEnded, ...]:
+    """The four steps in order, each ended when the next one began; only steps before the one the rebuild is in can
+    have ended, and none after the first whose end is not known (the ended steps are always the first ones)."""
+    reached = 0 if progress is None else STEPS.index(progress.step)
+    ends: list[datetime | None] = []
+    for index in range(len(STEPS)):
+        known = not ends or ends[-1] is not None
+        ends.append(progress.began.get(STEPS[index + 1]) if progress and index < reached and known else None)
+    return tuple(StepEnded(step, end) for step, end in zip(STEPS, ends, strict=True))
+
+
+def _download_shown(progress: RebuildProgress | None) -> DownloadFigures | None:
+    """The download's figures only while downloading, never more arrived than expected (the note is the helper's
+    word)."""
+    if progress is None or progress.step != "downloading" or progress.download is None:
+        return None
+    done, total = progress.download
+    return DownloadFigures(min(done, total), total)
 
 
 def _date(epoch: int | None) -> datetime | None:
@@ -390,10 +430,12 @@ class RoadMapService:
     def _as_running(planned: PlannedChange, request: ChangeRequest, progress: RebuildProgress | None) -> PlannedChange:
         """The change as the helper is rebuilding it: its step, and when planning is back if the engine is stopped."""
         paused = progress is not None and progress.step in PAUSED_STEPS
+        took = estimate(sum(region.bytes for region in request.regions))
         back = None
         if progress is not None and paused:
-            pause = estimate(sum(region.bytes for region in request.regions)).pause_minutes
-            back = (progress.build_started_at or progress.step_at) + timedelta(minutes=pause)
+            back = (progress.build_started_at or progress.step_at) + timedelta(minutes=took.pause_minutes)
+        began = {} if progress is None else progress.began
+        started = began.get(STEPS[0])
         return replace(
             planned,
             state="running",
@@ -401,6 +443,10 @@ class RoadMapService:
             steps_done=0 if progress is None else STEPS.index(progress.step),
             planning_paused=paused,
             planning_back_at=back,
+            started_at=started,
+            ready_about=None if started is None else started + timedelta(minutes=took.total_minutes),
+            steps=_steps_ended(progress),
+            download=_download_shown(progress),
         )
 
     def _told_against_served(self, request: ChangeRequest) -> PlannedChange:

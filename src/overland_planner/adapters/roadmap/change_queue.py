@@ -40,13 +40,16 @@ LAST_DONE = "last-done.txt"
 UNAVAILABLE = ProbeResult(outcome="degraded-healthy", reason="road_map_changes_unavailable")
 _MAX_BYTES = 1_000_000
 _MAX_NOTE_BYTES = 4096  # the helper's notes are a few short lines
-_PROGRESS_KEYS = frozenset({"step", "step_at", "serving", "new", "build_started_at"})
+_STEP_TIMES = tuple(f"{step}_at" for step in STEPS)  # when each step began (21-01, D562)
+_DOWNLOAD_KEYS = ("download_done_bytes", "download_total_bytes")
+_PROGRESS_KEYS = frozenset({"step", "step_at", "serving", "new", "build_started_at", *_STEP_TIMES, *_DOWNLOAD_KEYS})
 _REQUEST_KEYS = frozenset({"schema", "requested_at", "start_at", "added", "removed"})  # and `region`, which repeats
 _RESULT_KEYS = frozenset({"started_at", "finished_at", "state", "code", "free_gb", "need_gb", "have_gb", "tileset"})
 _CODE = re.compile(r"[a-z_]{1,32}")
 _TILESET = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
 _NUMBER = re.compile(r"\d{1,6}")
 _EPOCH = re.compile(r"\d{1,12}")
+_BYTES = re.compile(r"\d{1,15}")
 _FIELDS = 6  # key, name, parent name, pbf address, poly address, bytes
 
 
@@ -113,8 +116,10 @@ class ChangeQueueDir:
             step, step_at = values["step"], int(values["step_at"])
             started = values.get("build_started_at")
             build_started_at = None if started is None else _instant(started)
-            return (
-                RebuildProgress(step, datetime.fromtimestamp(step_at, UTC), build_started_at) if step in STEPS else None
+            if step not in STEPS:
+                return None
+            return RebuildProgress(
+                step, datetime.fromtimestamp(step_at, UTC), build_started_at, _began_of(values), _download_of(values)
             )
         except (KeyError, ValueError, OverflowError, OSError):
             return None
@@ -252,6 +257,18 @@ def _result_of(text: str) -> RebuildResult | None:
         removed=_names_of(values.get("removed")),
         started_at=None if started is None else _instant(started),
     )
+
+
+def _began_of(values: dict[str, str]) -> dict[str, datetime]:
+    """When each step began, as the helper noted it; a time that is not a number is not given (the step stays)."""
+    times = {step: values.get(key, "") for step, key in zip(STEPS, _STEP_TIMES, strict=True)}
+    return {step: _instant(time) for step, time in times.items() if _EPOCH.fullmatch(time)}
+
+
+def _download_of(values: dict[str, str]) -> tuple[int, int] | None:
+    """(done, total) bytes when the helper noted both as numbers, else None (the step stays)."""
+    done, total = (values.get(key, "") for key in _DOWNLOAD_KEYS)
+    return (int(done), int(total)) if _BYTES.fullmatch(done) and _BYTES.fullmatch(total) else None
 
 
 def _instant(epoch_seconds: str) -> datetime:

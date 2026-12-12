@@ -557,6 +557,24 @@
         "title": "DiagnosticsResource",
         "type": "object"
       },
+      "DownloadFiguresBody": {
+        "properties": {
+          "done_bytes": {
+            "title": "Done Bytes",
+            "type": "integer"
+          },
+          "total_bytes": {
+            "title": "Total Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "done_bytes",
+          "total_bytes"
+        ],
+        "title": "DownloadFiguresBody",
+        "type": "object"
+      },
       "ErrorEnvelope": {
         "description": "Every non-2xx answer under /api (D183).",
         "properties": {
@@ -3115,7 +3133,7 @@
         "type": "object"
       },
       "RoadMapChangeBody": {
-        "description": "The change the helper waits for or works on; `start_at` and the regions are those of a planned change.",
+        "description": "The change the helper waits for or works on; `start_at` and the regions are those of a planned change. A running\none says when it began (`started_at`, when checking began), when it should be ready (`ready_about`, the estimate's\ntotal after that), when each of the four steps ended (`ended_at` null while not ended or not known) and, only while\ndownloading, how much has arrived of how much is expected (`download`, done never above total) (D562).",
         "properties": {
           "added": {
             "default": [],
@@ -3124,6 +3142,28 @@
             },
             "title": "Added",
             "type": "array"
+          },
+          "download": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DownloadFiguresBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ready_about": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ready About"
           },
           "removed": {
             "default": [],
@@ -3155,6 +3195,18 @@
             ],
             "title": "Start At"
           },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
           "state": {
             "enum": [
               "none",
@@ -3183,6 +3235,14 @@
               }
             ],
             "title": "Step"
+          },
+          "steps": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/StepEndedBody"
+            },
+            "title": "Steps",
+            "type": "array"
           },
           "steps_done": {
             "default": 0,
@@ -3573,6 +3633,38 @@
           "bytes"
         ],
         "title": "ServedRegionBody",
+        "type": "object"
+      },
+      "StepEndedBody": {
+        "properties": {
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "step": {
+            "enum": [
+              "checking",
+              "downloading",
+              "building",
+              "switching"
+            ],
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step",
+          "ended_at"
+        ],
+        "title": "StepEndedBody",
         "type": "object"
       },
       "StintFileResource": {

@@ -17,6 +17,7 @@ from hypothesis import strategies as st
 from overland_planner.adapters.roadmap.change_queue import ChangeQueueDir
 from overland_planner.application.ports.probe import ProbeResult
 from overland_planner.application.ports.road_map_changes import (
+    STEPS,
     ChangeRequest,
     ChangesUnavailableError,
     RequestedRegion,
@@ -272,6 +273,90 @@ def hostile(folder: Path, kind: str) -> None:
 )
 def test_a_note_that_is_not_plain_and_strict_says_nothing_and_never_fails(tmp_path: Path, kind: str) -> None:
     hostile(tmp_path, kind)
+    assert ChangeQueueDir(tmp_path).progress() is None
+
+
+def as_the_script_writes(step: str, began: list[int], figures: tuple[int, int] | None) -> str:
+    """progress.txt as deploy/scripts/lib.sh `progress` writes it since 21-01: the step, the times of the steps so far,
+    and the download's figures once noted (`download_total_bytes` then `download_done_bytes`)."""
+    at = began[STEPS.index(step)]
+    lines = [f"step={step}", f"step_at={at}", "serving=20261127", "new=20261128"]
+    lines += [f"build_started_at={began[2]}"] if step in ("building", "switching") else []
+    lines += [f"{name}_at={time}" for name, time in zip(STEPS, began, strict=False)]
+    if figures is not None:
+        lines += [f"download_total_bytes={figures[1]}", f"download_done_bytes={figures[0]}"]
+    return "\n".join(lines) + "\n"
+
+
+BYTES = st.integers(min_value=0, max_value=10**15 - 1)
+
+
+def read_back(queue: ChangeQueueDir) -> dict[str, object]:
+    found = queue.progress()
+    if found is None:
+        return {"step": None, "began": None, "download": None}
+    return {"step": found.step, "began": dict(found.began), "download": found.download}
+
+
+@settings(max_examples=50, deadline=None)
+@given(
+    reached=st.integers(min_value=0, max_value=3),
+    gaps=st.lists(st.integers(min_value=0, max_value=7200), min_size=4, max_size=4),
+    figures=st.none() | st.tuples(BYTES, BYTES),
+)
+def test_a_note_as_the_script_writes_it_gives_its_step_its_times_and_its_figures(
+    reached: int, gaps: list[int], figures: tuple[int, int] | None
+) -> None:
+    began = [int(NOW.timestamp()) + sum(gaps[: i + 1]) for i in range(reached + 1)]
+    with tempfile.TemporaryDirectory() as name:
+        folder = Path(name)
+        queue = ChangeQueueDir(folder)
+        (folder / "progress.txt").write_text(f"step={STEPS[reached]}\nstep_at={began[-1]}\nserving=1\nnew=2\n")
+        before = read_back(queue)  # a 12c note: the step only
+        (folder / "progress.txt").write_text(as_the_script_writes(STEPS[reached], began, figures))
+        assert_state_delta(
+            before,
+            read_back(queue),
+            universe={"step", "began", "download"},
+            expected={
+                "step": unchanged(),
+                "began": set_to({s: datetime.fromtimestamp(t, UTC) for s, t in zip(STEPS, began, strict=False)}),
+                "download": set_to(figures) if figures is not None else unchanged(),
+            },
+            strict=True,
+        )
+
+
+@pytest.mark.parametrize(
+    ("lines", "began", "download"),
+    [
+        (["download_total_bytes=-1;rm", "download_done_bytes=lots"], {"checking"}, None),
+        (["download_total_bytes=5100000000"], {"checking"}, None),
+        (["download_total_bytes=5100000000", "download_done_bytes=1" + "0" * 15], {"checking"}, None),
+        (
+            ["download_total_bytes=5100000000", "download_done_bytes=2100000000"],
+            {"checking"},
+            (2_100_000_000, 5_100_000_000),
+        ),
+        (["downloading_at=soon"], {"checking"}, None),
+    ],
+)
+def test_a_figure_or_time_that_is_not_a_number_is_not_given_and_the_step_stays(
+    tmp_path: Path, lines: list[str], began: set[str], download: tuple[int, int] | None
+) -> None:
+    at = int(NOW.timestamp())
+    (tmp_path / "progress.txt").write_text(
+        "\n".join(["step=downloading", f"step_at={at}", f"checking_at={at}", *lines]) + "\n"
+    )
+    found = ChangeQueueDir(tmp_path).progress()
+    assert found is not None and found.step == "downloading"
+    assert (set(found.began), found.download) == (began, download)
+
+
+@pytest.mark.parametrize("key", ["checking_at", "download_done_bytes"])
+def test_a_note_naming_a_new_key_twice_says_nothing(tmp_path: Path, key: str) -> None:
+    at = int(NOW.timestamp())
+    (tmp_path / "progress.txt").write_text(f"step=downloading\nstep_at={at}\n{key}={at}\n{key}={at}\n")
     assert ChangeQueueDir(tmp_path).progress() is None
 
 

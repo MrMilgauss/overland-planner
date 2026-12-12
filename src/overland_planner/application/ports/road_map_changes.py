@@ -7,8 +7,8 @@ evaluates, runs or deletes anything: the helper owns every other file of the fol
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
 
@@ -44,11 +44,15 @@ STEPS = ("checking", "downloading", "building", "switching")
 @dataclass(frozen=True)
 class RebuildProgress:
     """The step the helper says the rebuild is in, when that step began, and (from the building step on) when the
-    build began: the pause of the planning counts from there, whatever step the rebuild has moved on to."""
+    build began: the pause of the planning counts from there, whatever step the rebuild has moved on to. `began` holds
+    when each step the helper names began (none for a note from before 12d); `download` is (done_bytes, total_bytes)
+    as the helper noted them, None when it noted none or not both as numbers (D562). Both are the helper's word."""
 
     step: str
     step_at: datetime
     build_started_at: datetime | None = None
+    began: Mapping[str, datetime] = field(default_factory=dict)
+    download: tuple[int, int] | None = None
 
 
 @dataclass(frozen=True)
