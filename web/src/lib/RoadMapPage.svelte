@@ -52,7 +52,7 @@
   // The download Review gave for the change just applied (the planner gives its size again only while downloading).
   let appliedBytes = $state<number | null>(null);
   let refreshing = $state(false);
-  let change_ = $state<RoadMapChange | undefined>();
+  let shownChange = $state<RoadMapChange | undefined>(); // the planner's change, whatever its state
   let lastChange = $state<LastRoadMapChange | null>(null);
   let choosing = $state(false);
   let reviewing = $state(false);
@@ -81,7 +81,7 @@
         served = answer.served;
         limits = answer.limits;
         piOffset = answer.server_utc_offset_minutes;
-        change_ = answer.change;
+        shownChange = answer.change;
         lastChange = answer.last_change ?? null;
         planned = answer.change && keepsPolling(answer.change.state) ? answer.change : undefined;
         if (planned && !gone) nextRead = setTimeout(() => void read(), POLL_MS);
@@ -130,9 +130,9 @@
 
   // "Try again": the kept change's regions planned once more, now (a refresh plans the refresh again).
   async function tryAgain(): Promise<void> {
-    if (!change_) return;
-    const refresh = change_.added.length === 0 && change_.removed.length === 0;
-    await planChange(refresh ? undefined : (await keptDraft(change_)).keys());
+    if (!shownChange) return;
+    const refresh = shownChange.added.length === 0 && shownChange.removed.length === 0;
+    await planChange(refresh ? undefined : (await keptDraft(shownChange)).keys());
     appliedBytes = null;
     clearChoice();
     await read();
@@ -140,8 +140,8 @@
 
   // "Edit changes": the kept change opens as the draft in Choose changes; the ended change stays until it is replaced.
   async function editKept(): Promise<void> {
-    if (!change_) return;
-    draft = await keptDraft(change_);
+    if (!shownChange) return;
+    draft = await keptDraft(shownChange);
     choosing = true;
   }
 
@@ -163,7 +163,7 @@
     refusal = '';
   }
 
-  const phase = $derived(phaseOf({ change: change_ }, { choosing, reviewing }));
+  const phase = $derived(phaseOf({ change: shownChange }, { choosing, reviewing }));
 
   // "Change regions": a draft of the loaded regions, nothing changed yet.
   function chooseChanges(): void {
@@ -174,20 +174,17 @@
 
   // "Review changes": the planner is asked the size and time of exactly the draft's regions, the first request of the
   // whole workflow; the draft is kept for "Back to changes".
-  function review(changes: RegionDraft): void {
-    reviewKeys = changes.keys();
+  function review(): void {
+    if (!draft) return;
+    reviewKeys = draft.keys();
     insideOf = Object.fromEntries(
-      changes
+      draft
         .rows()
         .flatMap(({ region, mark }) => (mark.kind === 'replaced' ? [[region.key, mark.by]] : [])),
     );
     choosing = false;
     reviewing = true;
     check(reviewKeys);
-  }
-
-  function reviewChanges(): void {
-    if (draft) review(draft);
   }
 
   // "Back to changes": the draft as it was; "Cancel" of a refresh: back to Your map.
@@ -255,20 +252,6 @@
 
 <h1>Road map</h1>
 
-{#snippet refreshButton()}
-  <button type="button" onclick={refresh}>Refresh map data</button>
-{/snippet}
-
-{#snippet regionList(regions: NonNullable<typeof served>['regions'])}
-  <ul aria-label="Loaded regions">
-    {#each regions as region (region.key)}
-      <li>
-        <span class="where">{regionLine(region.name, region.parent_name, region.bytes)}</span>
-      </li>
-    {/each}
-  </ul>
-{/snippet}
-
 {#snippet mapDate(isoDate: string, age: string | null)}
   <p>
     <span>Map data: {mapDateText(isoDate)}</span>{#if age}<span>{` · ${age}`}</span>{/if}
@@ -299,7 +282,13 @@
         <p>{lastChangeText(lastChange)}</p>
       {/if}
       {#if served.known}
-        {@render regionList(served.regions)}
+        <ul aria-label="Loaded regions">
+          {#each served.regions as region (region.key)}
+            <li>
+              <span class="where">{regionLine(region.name, region.parent_name, region.bytes)}</span>
+            </li>
+          {/each}
+        </ul>
       {/if}
       {#if unavailable}
         <p role="status">{unavailable}</p>
@@ -308,13 +297,13 @@
           {#if served.known}
             <button type="button" class="primary" onclick={chooseChanges}> Change regions </button>
           {/if}
-          {@render refreshButton()}
+          <button type="button" onclick={refresh}>Refresh map data</button>
         </div>
       {/if}
     </section>
     <KnownRoadsBox />
   {:else if phase === 'choose' && draft}
-    <RegionDraftList {draft} discard={clearChoice} review={reviewChanges} />
+    <RegionDraftList {draft} discard={clearChoice} {review} />
   {:else if phase === 'review'}
     {@render reviewPhase()}
   {:else if phase === 'applying' && planned}
@@ -326,9 +315,9 @@
       {piOffset}
       {cancel}
     />
-  {:else if (phase === 'done' || phase === 'failed') && change_}
+  {:else if (phase === 'done' || phase === 'failed') && shownChange}
     <ChangeEndedPanel
-      change={change_}
+      change={shownChange}
       {served}
       {lastChange}
       seeMap={close}
