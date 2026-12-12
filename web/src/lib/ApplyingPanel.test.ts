@@ -112,14 +112,16 @@ describe('Applying', () => {
     ).toEqual(['Cancel']);
   });
 
-  it('says the rebuild is being stopped and the current map kept when Cancel is answered 202', async () => {
+  it('says the rebuild is being stopped, without promising the stop, when Cancel is answered 202', async () => {
     const { panel, cancel } = show(DOWNLOADING);
 
     await fireEvent.click(within(panel).getByRole('button', { name: 'Cancel' }));
 
     expect(cancel).toHaveBeenCalledOnce();
     expect(
-      await within(panel).findByText('The rebuild is being stopped. Your current map is kept.'),
+      await within(panel).findByText(
+        'Stopping the rebuild... If the new map is already being switched in, it will finish.',
+      ),
     ).toBeVisible();
     expect(within(panel).queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
   });

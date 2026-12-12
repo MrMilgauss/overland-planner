@@ -364,7 +364,10 @@ describe('Road map page', () => {
   });
 
   it.each([
-    [{ status: 202 }, 'The rebuild is being stopped. Your current map is kept.'],
+    [
+      { status: 202 },
+      'Stopping the rebuild... If the new map is already being switched in, it will finish.',
+    ],
     [
       {
         status: 409,

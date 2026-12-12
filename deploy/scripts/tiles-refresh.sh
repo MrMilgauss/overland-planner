@@ -405,9 +405,11 @@ planner_compose --profile valhalla-build run --rm -T -v "$PWD/valhalla/valhalla.
   mv /custom_files/valhalla.json.new /custom_files/valhalla.json' overrides >&2 ||
   fail_stage overrides "applying valhalla.overrides.json failed"
 
-# 4. Promote, switch, check (never interrupted by a stop: from here on it is too late).
-cancel_if_asked
+# 4. Promote, switch, check (never interrupted by a stop: from here on it is too late). The note says switching first
+# (from then on the planner refuses a stop as too late), then the stop is looked for a last time: a stop the planner
+# accepted before that word was written is always honoured.
 progress switching
+cancel_if_asked
 # shellcheck disable=SC2016 # the script is expanded by the container's sh
 volume_sh rw 'set -e; name=$1; shift; part="/vol/tilesets/.$name.partial"
     [ ! -e "/vol/tilesets/$name" ] || exit 1

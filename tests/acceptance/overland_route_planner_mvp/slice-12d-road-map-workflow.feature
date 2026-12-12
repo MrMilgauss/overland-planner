@@ -320,7 +320,7 @@ Feature: Change the road map as one clear workflow
   Scenario: Cancelling while applying keeps the current map
     Given the Pi is downloading the change adding Portugal and 2.1 GB of 5.1 GB have arrived
     When Marco presses "Cancel"
-    Then the panel says the rebuild is being stopped and the current map is kept
+    Then the panel says the rebuild is being stopped, and that a new map already being switched in will finish
 
   @US-30 @ui @vitest @D562
   Scenario Outline: The download reads what has arrived of what is expected

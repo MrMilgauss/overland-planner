@@ -531,6 +531,20 @@ def test_a_stop_ends_the_refresh_cancelled_with_the_old_tileset_served_and_nothi
         assert ["stop", "c0ffee"] in [c["argv"][:2] for c in serving.calls("docker")]
 
 
+def test_a_stop_that_lands_as_the_switch_is_announced_is_still_honoured_and_the_old_map_served(serving: FakePi) -> None:
+    """The planner refuses a stop once the note says switching: a stop that came before that word was written is the
+    owner's, so the last look for it comes after the word, never before."""
+    before = pointers(serving)
+    env = reporting(serving)
+    serving.rule("docker", "progress switching", write=STOP, passthrough=True, times=1)
+
+    result = serving.tiles_refresh(env=env)
+
+    assert result.returncode == 1, result.stderr[-400:]
+    assert (changes(serving) / "failure.txt").read_text() == "code=cancelled\n"
+    assert pointers(serving) == before and tilesets(serving) == [OLDER, KEPT, SERVED]
+
+
 def test_a_stop_naming_another_request_is_not_this_rebuilds_and_the_new_map_is_served(serving: FakePi) -> None:
     """A stop of the rebuild before (it landed after that one ended) never stops this one."""
     env = reporting(serving, write={"../overland_road-map/stop.txt": "requested_at=1600000000\n"})

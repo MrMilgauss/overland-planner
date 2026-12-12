@@ -998,9 +998,9 @@ test("Cancelling while applying keeps the current map", async ({ page }) => {
       : route.continue(),
   );
   await applying(page).getByRole("button", { name: "Cancel" }).click();
-  // Then the panel says the rebuild is being stopped and the current map is kept
+  // Then the panel says the rebuild is being stopped, never that the stop is sure (the switch may finish)
   await expect(applying(page)).toContainText(
-    "The rebuild is being stopped. Your current map is kept.",
+    "Stopping the rebuild... If the new map is already being switched in, it will finish.",
   );
   await expect(
     applying(page).getByRole("button", { name: "Cancel" }),

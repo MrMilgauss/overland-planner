@@ -35,7 +35,9 @@
   } = $props();
 
   const TOO_LATE = 'Too late to cancel: the new map is ready in a moment.';
-  const STOPPING = 'The rebuild is being stopped. Your current map is kept.';
+  // Never promises the stop: one that reaches the Pi just as the new map is switched in comes too late (D573).
+  const STOPPING =
+    'Stopping the rebuild... If the new map is already being switched in, it will finish.';
 
   let stopping = $state(false);
   let refusedTooLate = $state(false);
