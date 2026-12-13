@@ -9,7 +9,7 @@ primary action each: **Your map** (what is loaded) → **Choose changes** (a dra
 **Applying** (locked, progress) → **Done** or **Not applied**. A step bar shows where they are.
 
 Approved sketch (owner, 2026-12-12, "Green light"): claude.ai artifact "Road map workflow — proposal",
-https://claude.ai/artifact/YCNqdJawkCppEZGqTG2zym. The screens below follow it.
+<https://claude.ai/artifact/YCNqdJawkCppEZGqTG2zym>. The screens below follow it.
 
 ## IN
 
