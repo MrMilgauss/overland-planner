@@ -20,7 +20,7 @@ from tests.acceptance.overland_route_planner_mvp.steps.road_map_fakes import reg
 from tests.common.workspace import workspace_data_dir
 
 SQUARE = "square\n1\n 0.0 0.0\n 0.0 1.0\n 1.0 1.0\n 1.0 0.0\nEND\nEND\n"
-BUILT = 1_768_478_400  # 2026-01-15 12:00 UTC: a past day, so no test meets "a rebuild already ran today"
+BUILT = 1_768_478_400  # 2026-01-15 12:00 UTC
 
 
 @pytest.fixture
@@ -82,7 +82,6 @@ def test_the_served_map_is_named_with_its_regions_and_its_date(data_dir: Path, t
         "last_change": None,  # no rebuild ended well from the app (D563)
         "limits": {
             "changes_available": False,
-            "next_rebuild_from": None,
             "helper_seen_at": None,
             "rebuilds_set_up": False,
         },
@@ -218,17 +217,10 @@ def test_changes_that_cannot_be_kept_are_unavailable_everywhere(data_dir: Path, 
     assert (refused.status_code, refused.json()["code"]) == (503, "changes_unavailable")
 
 
-def test_one_change_at_a_time_one_rebuild_a_day_a_start_in_its_window_and_refresh(
-    data_dir: Path, tmp_path: Path
-) -> None:
+def test_one_change_at_a_time_a_start_in_its_window_and_refresh(data_dir: Path, tmp_path: Path) -> None:
     server = region_service()
     now = datetime.now(UTC)
-    day = now + timedelta(days=3)
-    taken = day.strftime("%Y%m%d")
-    (tmp_path / "tilesets").mkdir(exist_ok=True)
     with _planner(data_dir, tmp_path, f"{server.url}/index-v1-nogeom.json", {}) as client:
-        (tmp_path / "tilesets" / taken).mkdir()  # a map of that day, the leftover of a failed switch
-        same_day = client.post("/api/road-map/change", json={"region_keys": ["italy"], "start_at": day.isoformat()})
         too_soon = client.post(
             "/api/road-map/change",
             json={"region_keys": ["italy"], "start_at": (now + timedelta(minutes=1)).isoformat()},
@@ -240,12 +232,6 @@ def test_one_change_at_a_time_one_rebuild_a_day_a_start_in_its_window_and_refres
         third = client.post("/api/road-map/change", json={"region_keys": ["italy", "portugal"]})
         stop = client.delete("/api/road-map/change")
     server.stop()
-    midnight = (day + timedelta(days=1)).strftime("%Y-%m-%dT00:00:00Z")
-    assert (same_day.status_code, same_day.json()["code"], same_day.json()["next_rebuild_from"]) == (
-        422,
-        "same_day",
-        midnight,
-    )
     assert (too_soon.status_code, too_soon.json()["code"]) == (422, "bad_start")
     assert refresh_cost.status_code == 200 and refresh_cost.json()["added"] == refresh_cost.json()["removed"] == []
     assert refresh.status_code == 201

@@ -155,37 +155,6 @@
         "title": "ChangePreviewRequest",
         "type": "object"
       },
-      "ChangeRefusalEnvelope": {
-        "description": "A refused change: `same_day` also says from when the next rebuild may start (the next UTC midnight).",
-        "properties": {
-          "code": {
-            "title": "Code",
-            "type": "string"
-          },
-          "message": {
-            "title": "Message",
-            "type": "string"
-          },
-          "next_rebuild_from": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next Rebuild From"
-          }
-        },
-        "required": [
-          "code",
-          "message"
-        ],
-        "title": "ChangeRefusalEnvelope",
-        "type": "object"
-      },
       "ChangeResultBody": {
         "description": "How a rebuild ended, in the planner's words: `code` names a known failure (None for success), `message` is\nthe sentence to show.",
         "properties": {
@@ -3274,18 +3243,6 @@
             ],
             "title": "Helper Seen At"
           },
-          "next_rebuild_from": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next Rebuild From"
-          },
           "rebuilds_set_up": {
             "title": "Rebuilds Set Up",
             "type": "boolean"
@@ -5897,11 +5854,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ChangeRefusalEnvelope"
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             },
-            "description": "validation_error, no_regions, unknown_region, overlaps_region, too_many_regions, bad_start or same_day"
+            "description": "validation_error, no_regions, unknown_region, overlaps_region, too_many_regions or bad_start"
           },
           "503": {
             "content": {

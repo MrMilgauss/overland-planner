@@ -180,30 +180,6 @@ interface Real {
   limits: Record<string, unknown>;
 }
 
-interface RoadMapAnswer {
-  limits: { next_rebuild_from: string | null };
-  server_utc_offset_minutes: number;
-}
-
-// The planner's real answer, except that the day has no map yet (or has one, with the next time to start) and the Pi's
-// clock is on the given offset: whether today's UTC day already holds a map depends on the date the run happens on.
-async function answerRoadMapWith(
-  page: Page,
-  nextRebuildFrom: string | null,
-  piOffsetMinutes: number,
-): Promise<void> {
-  await answerWith<RoadMapAnswer>(
-    page,
-    /\/api\/road-map$/,
-    "/api/road-map",
-    (real) => ({
-      ...real,
-      limits: { ...real.limits, next_rebuild_from: nextRebuildFrom },
-      server_utc_offset_minutes: piOffsetMinutes,
-    }),
-  );
-}
-
 // Choose changes (slice 12d, step 21-07): nothing is asked of the planner until "Review changes" in the change bar.
 async function reviewChanges(page: Page): Promise<void> {
   await page
@@ -1249,34 +1225,8 @@ test("A rebuild interrupted by a power cut ends with the old map served", async 
 // retired with it (D568): Review no longer sits beside a planned change, and "Nothing can be edited while a change is
 // planned for tonight / running" (road-map-workflow.spec.ts, step 21-09) replaces it.
 
-// @US-31 @ui @edge @error
-test("One rebuild a day, counted by the kept map, with the next time shown", async ({
-  page,
-}) => {
-  await page.setViewportSize(AT_LAPTOP);
-  // Given a rebuild ended well on 27 November 2026 UTC and Marco is in Milan (the Pi's clock is on Milan time too)
-  await answerRoadMapWith(page, "2026-11-28T00:00:00Z", 60);
-  // When he tries to start another the same UTC day
-  await openTheRoadMap(page);
-  await changeRegions(page);
-  await addRegion(page, "Portugal", "Portugal");
-  await reviewChanges(page);
-  // Then Review refuses it and says the next rebuild can start from 01:00 on 28 November, with "Apply now" not offered
-  const review = page.getByRole("region", { name: "Review" });
-  await expect(review.getByRole("alert")).toContainText(
-    "The next rebuild can start from 01:00 on 28 November.",
-  );
-  await expect(review).not.toContainText("Pi time");
-  await expect(review.getByRole("button", { name: "Apply now" })).toHaveCount(
-    0,
-  );
-  await expect(
-    review.getByRole("button", { name: "Back to changes" }),
-  ).toBeVisible();
-  // And a rebuild that failed before the switch to the new map leaves no map that day, so it does not use the day up
-  // And a rebuild that failed after the switch keeps its map and does use the day up
-  // (both are the planner's count of the kept maps, checked in the acceptance steps of US-31)
-});
+// "One rebuild a day, counted by the kept map, with the next time shown" retired by slice 12d (D576): there is no limit
+// of one rebuild a day; Review offers "Apply now" at any time unless rebuilds are not set up.
 
 // @US-31 @ui @error
 test("Without the helper the screen says rebuilds are not set up", async ({

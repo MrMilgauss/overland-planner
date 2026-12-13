@@ -68,14 +68,12 @@ REFUSALS: dict[str, tuple[str | None, list[str]]] = {
     "it contains Rhone-Alpes, which is already in the map": ("overlaps_region", ["Rhone-Alpes"]),
     "that region is not in the catalogue": ("unknown_region", []),
     "a change is already pending": ("change_pending", []),
-    "a map was built today": ("same_day", []),
     "the start time is not valid": ("bad_start", []),
     "changes are not available": ("changes_unavailable", []),
     "rebuilds are not set up on the Pi": ("rebuilds_not_set_up", ["not set up"]),
 }
 FAILURES = {  # what the owner is told a rebuild stopped for -> the failure code the helper writes (D303, D314)
     "a deploy kept the Pi busy for half an hour": "locked",
-    "a map was already built that day": "date",
     "the disk was too small": "disk",
     "the memory was too small": "memory",
     "the road service of the Pi did not answer": "routing_status",
@@ -491,13 +489,6 @@ def given_marco_has_asked(world: PlannerWorld) -> None:
     road_map(world)
 
 
-@given(parsers.re(r"a new map of (?P<day>\d+ \w+) was left behind by a switch that failed"))
-def given_a_map_was_left_behind(world: PlannerWorld, day: str) -> None:
-    folder = state(world).root / "tilesets" / tileset_of(day)
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / "valhalla_tiles.tar").write_text("half switched\n")
-
-
 # -- the change (a Given when it is already pending, a When when the owner does it now)
 CHANGE = (
     r"the owner (?:has planned|plans) the change adding (?P<added>[A-Za-z' -]+?)"
@@ -863,14 +854,6 @@ def then_the_planner_refuses_it(world: PlannerWorld, reason: str) -> None:
         assert body.get("code") == code, f"the refusal is {body.get('code')!r}, not {code!r}"
     for word in words:
         assert word in str(body.get("message")), f"the refusal does not say {word!r}: {body.get('message')!r}"
-
-
-@then(parsers.re(r"it names (?P<date>\d+ \w+ \d{4}) as the next day a rebuild may run"))
-def then_it_names_the_next_day(world: PlannerWorld, date: str) -> None:
-    response = state(world).response
-    assert response is not None, "the planner was not asked"
-    body = response.json()
-    assert str(body.get("next_rebuild_from", ""))[:10] == when_at(date).strftime("%Y-%m-%d"), body
 
 
 @then("the planner keeps it pending")

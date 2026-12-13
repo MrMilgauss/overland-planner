@@ -194,16 +194,45 @@ def test_a_planner_that_does_not_answer_is_a_note_not_a_refusal(serving: FakePi)
     assert last_log(serving)["result"] == "ok"
 
 
-def refusal_cases() -> list[Any]:
-    def existing_dir(pi: FakePi) -> None:
-        (pi.volume / "tilesets" / REFRESH_DATE).mkdir()
-
-    def is_served(pi: FakePi) -> None:
+def taken(pi: FakePi, how: str) -> str:
+    """A map of the refresh's UTC day already there (D576): served, kept for rollback, or left by a failed switch.
+    Answers what routing.env names before the refresh."""
+    folder = pi.volume / "tilesets" / REFRESH_DATE
+    folder.mkdir()
+    (folder / "valhalla_tiles.tar").write_text(f"tiles {REFRESH_DATE}\n")
+    (folder / "timezones.sqlite").write_text(f"time zones of {SERVED}\n")
+    if how == "served":
         (pi.dir / "routing.env").write_text(f"VALHALLA_TILESET={REFRESH_DATE}\n")
-
-    def is_rollback(pi: FakePi) -> None:
+        (pi.shim_home / "status_by_tileset.json").write_text(json.dumps({REFRESH_DATE: OLD_MODIFIED}))
+        return REFRESH_DATE
+    if how == "rollback":
         (pi.dir / "routing.env.prev").write_text(f"VALHALLA_TILESET={REFRESH_DATE}\n")
+    return SERVED
 
+
+@pytest.mark.parametrize("how", ["served", "rollback", "left_by_a_failed_switch"])
+def test_a_second_refresh_the_same_utc_day_is_built_beside_the_first_and_served(serving: FakePi, how: str) -> None:
+    was_served = taken(serving, how)
+    first = (serving.volume / "tilesets" / REFRESH_DATE / "valhalla_tiles.tar").read_text()
+
+    result = serving.tiles_refresh()
+
+    assert result.returncode == 0, result.stderr
+    second = f"{REFRESH_DATE}-2"
+    assert pointers(serving) == {
+        "routing.env": f"VALHALLA_TILESET={second}\n",
+        "routing.env.prev": f"VALHALLA_TILESET={was_served}\n",
+    }
+    assert {f.name: f.read_text() for f in (serving.volume / "tilesets" / second).iterdir() if f.name in BUILT} == {
+        name: BUILT[name] for name in TILES_FILES
+    }
+    assert sorted({was_served, second}) == tilesets(serving)  # the new and the previous one stay, the others go
+    if was_served == REFRESH_DATE:
+        assert (serving.volume / "tilesets" / REFRESH_DATE / "valhalla_tiles.tar").read_text() == first
+    assert (last_log(serving)["tileset"], last_log(serving)["result"]) == (second, "ok")
+
+
+def refusal_cases() -> list[Any]:
     def no_routing(pi: FakePi) -> None:
         (pi.dir / "routing.env").unlink()
 
@@ -214,9 +243,6 @@ def refusal_cases() -> list[Any]:
         (pi.dir / ".env").write_text((pi.dir / ".env").read_text() + "VALHALLA_BUILD_MEM=12g\n")
 
     return [
-        pytest.param(existing_dir, {}, 12, "already exists", id="existing_target"),
-        pytest.param(is_served, {}, 12, "not overwritten", id="target_is_served"),
-        pytest.param(is_rollback, {}, 12, "not overwritten", id="target_is_rollback"),
         pytest.param(no_routing, {}, 12, "make tiles-seed", id="no_routing_env"),
         pytest.param(low_disk, {}, 12, "disk", id="disk"),
         pytest.param(lambda pi: None, {}, 9, "MemAvailable", id="memory_below_cap_plus_1g"),

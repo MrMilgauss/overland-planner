@@ -25,27 +25,29 @@ def mutating_compose(pi: FakePi) -> list[list[str]]:
     return [c["argv"] for c in pi.calls("docker") if c["argv"][:1] == ["compose"] and MUTATING_VERBS & set(c["argv"])]
 
 
-def two_tilesets(pi: FakePi) -> None:
+def two_tilesets(pi: FakePi, previous: str = PREVIOUS_SET) -> None:
     (pi.dir / "routing.env").write_text(CURRENT_ROUTING)
-    (pi.dir / "routing.env.prev").write_text(PREVIOUS_ROUTING)
-    for name in (CURRENT_SET, PREVIOUS_SET):
+    (pi.dir / "routing.env.prev").write_text(f"VALHALLA_TILESET={previous}\n")
+    for name in (CURRENT_SET, previous):
         (pi.volume / "tilesets" / name).mkdir(parents=True)
 
 
-def test_rollback_swaps_the_pointers_starts_valhalla_checks_status_and_logs_one_line(pi: FakePi) -> None:
-    two_tilesets(pi)
+@pytest.mark.parametrize("previous", [PREVIOUS_SET, f"{PREVIOUS_SET}-2"], ids=["first_of_its_day", "second_of_its_day"])
+def test_rollback_swaps_the_pointers_starts_valhalla_checks_status_and_logs_one_line(pi: FakePi, previous: str) -> None:
+    """A second refresh the same UTC day names its tileset DAY-2 (D576): it is rolled back to as any other."""
+    two_tilesets(pi, previous)
 
     result = pi.tiles_rollback()
 
     assert result.returncode == 0, result.stderr
-    assert (pi.dir / "routing.env").read_text() == PREVIOUS_ROUTING
+    assert (pi.dir / "routing.env").read_text() == f"VALHALLA_TILESET={previous}\n"
     assert (pi.dir / "routing.env.prev").read_text() == CURRENT_ROUTING
     (up,) = mutating_compose(pi)
     assert up[-1] == "valhalla" and "up" in up and "--wait" in up and "--profile" in up
     (status,) = [c["argv"] for c in pi.calls("docker") if "exec" in c["argv"]]
     assert status[-1] == "http://127.0.0.1:8002/status"
     (line,) = pi.tiles_log()
-    assert (line["action"], line["tileset"], line["result"]) == ("rollback", PREVIOUS_SET, "ok")
+    assert (line["action"], line["tileset"], line["result"]) == ("rollback", previous, "ok")
 
 
 @pytest.mark.parametrize("with_record", [False, True])

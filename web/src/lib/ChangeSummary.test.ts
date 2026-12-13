@@ -29,7 +29,6 @@ const FRANCE: ChangePreview = {
   not_linked_note: null,
 };
 const LIMITS: RoadMapLimits = {
-  next_rebuild_from: null,
   changes_available: true,
   rebuilds_set_up: true,
   helper_seen_at: null,
@@ -116,22 +115,12 @@ describe('Review', () => {
     expect(within(review).getByRole('button', { name: 'Apply now' })).toBeVisible();
   });
 
-  it.each([
-    [
-      'a day that already has a map',
-      { ...LIMITS, next_rebuild_from: '2026-11-28T00:00:00Z' },
-      'The next rebuild can start from 01:00 on 28 November.',
-    ],
-    [
-      'no helper on the Pi',
-      { ...LIMITS, rebuilds_set_up: false },
-      "Rebuilds aren't set up on the Pi yet",
-    ],
-  ])('refuses on %s and offers no "Apply now", only "Back to changes"', (_why, limits, words) => {
-    process.env.TZ = 'Europe/Rome';
-    const { review } = show({ limits });
+  it('refuses while no helper is on the Pi and offers no "Apply now", only "Back to changes"', () => {
+    const { review } = show({ limits: { ...LIMITS, rebuilds_set_up: false } });
 
-    expect(within(review).getByRole('alert')).toHaveTextContent(words);
+    expect(within(review).getByRole('alert')).toHaveTextContent(
+      "Rebuilds aren't set up on the Pi yet",
+    );
     expect(within(review).queryByRole('button', { name: 'Apply now' })).not.toBeInTheDocument();
     expect(within(review).queryByRole('radio')).not.toBeInTheDocument();
     expect(within(review).getByRole('button', { name: 'Back to changes' })).toBeVisible();

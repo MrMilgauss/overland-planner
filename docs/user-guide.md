@@ -125,7 +125,8 @@ or **Not applied**.
 - **Review** lists what is added and removed, the size of the new map, about how long the rebuild takes and how long
   planning is paused during it; the current map keeps working until the switch. Choose **Now** or **Tonight**, then
   **Apply now** (or **Schedule for** the time). **Back to changes** keeps your choices. There is no maximum download
-  size: only the Pi checks, before it starts, that it has room on its disk.
+  size: only the Pi checks, before it starts, that it has room on its disk. There is no daily limit either: you can
+  rebuild as often as you like, one change at a time.
 - **Applying** shows when the rebuild started and when it should be ready, its four steps (check room, download, build
   with planning paused, switch), and how much of the download has arrived. Region changes are locked until it ends.
   **Cancel** stops the rebuild at any step and keeps the current map, except during the switch at the very end, which

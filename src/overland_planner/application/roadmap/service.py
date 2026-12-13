@@ -39,7 +39,6 @@ from overland_planner.domain.roadmap.region_choice import (
     CatalogRegion,
     Refusal,
     RegionChoice,
-    check_same_day,
     check_start_window,
 )
 from overland_planner.domain.roadmap.served_map import ServedId, select_served
@@ -404,9 +403,6 @@ class RoadMapService:
     def _keys_or_refresh(self, region_keys: Sequence[str] | None) -> Sequence[str]:
         return self.refresh_keys() if region_keys is None else region_keys
 
-    def _tileset_names(self) -> list[str]:
-        return [entry.name for entry in self._store.listing().entries]
-
     def preview_change(self, region_keys: Sequence[str] | None) -> ChangeSummary:
         """The summary of making the map hold exactly these regions; writes nothing. Only the border of a region not
         served is fetched, and only the size of a region not served is asked. Raises `Refusal` for no region, a region
@@ -416,11 +412,11 @@ class RoadMapService:
     def plan_change(self, region_keys: Sequence[str] | None, start_at: datetime | None = None) -> ChangeSummary:
         """Keep the change ready for the helper and answer with its summary; the served map is left as it is (no keys:
         refresh the served regions). Raises `ChangesUnavailableError` when changes cannot be kept, `Refusal` for a
-        change already waiting or running, a start outside two minutes to fourteen days ahead, a UTC day that already
-        has a map, no region at all, a region unknown, overlapping another, or one the helper would refuse to read, and
-        a change the helper could not read whole (more than 40 regions, too many names to write down: no maximum
-        download size, D574: only the Pi's disk check refuses for size), and `CatalogueUnavailableError` as
-        `preview_change` does. Nothing is written unless every check passed."""
+        change already waiting or running, a start outside two minutes to fourteen days ahead (a day that already has
+        a map is no reason, D576), no region at all, a region unknown, overlapping another, or one the helper would
+        refuse to read, and a change the helper could not read whole (more than 40 regions, too many names to write
+        down: no maximum download size, D574: only the Pi's disk check refuses for size), and
+        `CatalogueUnavailableError` as `preview_change` does. Nothing is written unless every check passed."""
         changes, clock = self._open_changes()
         if not self.rebuilds_set_up():
             raise Refusal("rebuilds_not_set_up", "Rebuilds are not set up on the Pi yet")
@@ -432,7 +428,6 @@ class RoadMapService:
         chosen = self._choose(self._keys_or_refresh(region_keys))
         if start_at is not None:
             check_start_window(start_at, now)
-        check_same_day(now if start_at is None else start_at, self._tileset_names())
         request = self._request(chosen, start_at, now)
         summary = self._summary(chosen)
         _check_readable_whole(request, summary)
@@ -585,17 +580,6 @@ class RoadMapService:
         """Whether the helper looked less than five minutes ago (no mark, no helper)."""
         seen = self.helper_seen_at()
         return seen is not None and self._clock is not None and self._clock.now() - seen < HELPER_FRESH
-
-    def next_rebuild_from(self) -> datetime | None:
-        """When the next rebuild may start when today's UTC day already has a map, None when it may start now."""
-        if self._clock is None:
-            return None
-        try:
-            check_same_day(self._clock.now(), self._tileset_names())
-        except Refusal as refused:
-            when = refused.details.get("next_rebuild_from")
-            return when if isinstance(when, datetime) else None
-        return None
 
     def utc_offset_minutes(self) -> int:
         """The offset of the planner's own clock from UTC, in minutes (the page's "(Pi time)" note)."""

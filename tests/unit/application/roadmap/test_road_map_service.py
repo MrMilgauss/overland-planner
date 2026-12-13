@@ -591,7 +591,7 @@ def test_a_region_containing_served_ones_is_refused_naming_every_one_of_them() -
     assert changes.request is None
 
 
-# ------------------------------------------------------------ one change, one rebuild a day, a start window (D305)
+# ------------------------------------------------- one change at a time, any day (D576), a start window (D305)
 def test_a_second_change_is_refused_while_one_waits_or_runs_and_writes_nothing() -> None:
     service, changes, _ = queued_planner()
     service.plan_change(["italy", "portugal"], START)
@@ -632,30 +632,18 @@ def day_service(*directories: str) -> tuple[RoadMapService, FakeChanges]:
     return service, changes
 
 
-@pytest.mark.parametrize(
-    ("directories", "start", "refused_from"),
-    [
-        (["20261127"], None, None),  # a start now is the 28th UTC: only the 27th has a map
-        (["20261127", "20261128"], None, datetime(2026, 11, 29, tzinfo=UTC)),  # a leftover of a failed switch
-        (["20261127", "20261129"], START, datetime(2026, 11, 30, tzinfo=UTC)),
-        (["20261127"], datetime(2026, 11, 29, 0, 30, tzinfo=timezone(timedelta(hours=1))), None),  # 28th UTC: free
-    ],
+@given(
+    days=st.sets(st.integers(min_value=-3, max_value=3), max_size=4),
+    start=st.sampled_from([None, START, datetime(2026, 11, 29, 0, 30, tzinfo=timezone(timedelta(hours=1)))]),
 )
-def test_one_rebuild_a_utc_day_counted_by_the_directories_of_the_volume(
-    directories: list[str], start: datetime | None, refused_from: datetime | None
-) -> None:
-    service, changes = day_service(*directories)
-    if refused_from is None:
-        service.plan_change(["italy", "portugal"], start)
-        assert changes.request is not None
-        return
-    with pytest.raises(Refusal) as refused:
-        service.plan_change(["italy", "portugal"], start)
-    assert (refused.value.code, refused.value.details, changes.request) == (
-        "same_day",
-        {"next_rebuild_from": refused_from},
-        None,
-    )
+def test_a_rebuild_is_planned_whatever_maps_the_volume_holds_that_day(days: set[int], start: datetime | None) -> None:
+    """D576: no limit of one rebuild a day: maps of the start's UTC day (served, previous or a leftover of a failed
+    switch) never refuse a change."""
+    moment = CLOCK.now() if start is None else start
+    directories = {"20261127"} | {(moment + timedelta(days=d)).astimezone(UTC).strftime("%Y%m%d") for d in days}
+    service, changes = day_service(*sorted(directories))
+    service.plan_change(["italy", "portugal"], start)
+    assert changes.request is not None and changes.request.start_at == start
 
 
 # ------------------------------------------------------------------------- Refresh map data (D315)

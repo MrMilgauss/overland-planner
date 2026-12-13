@@ -13,7 +13,6 @@ _CHECK = f"have a look at the Pi, then {_AGAIN}"
 # code -> (what stopped it, what to do about it); sentences with numbers are built in `_reason`.
 _TABLE: dict[str, tuple[str, str]] = {
     "locked": ("the Pi was busy with another job for half an hour", _LATER),
-    "date": ("a road map was already built today", f"{_AGAIN} tomorrow"),
     "disk": ("the Pi does not have enough free disk", "free some space and " + _AGAIN),
     "memory": ("the Pi does not have enough memory", f"free some memory on the Pi and {_AGAIN}"),
     "routing_status": ("the road service of the Pi did not answer", _CHECK),

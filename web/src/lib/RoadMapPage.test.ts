@@ -32,7 +32,6 @@ const UTAH = {
   can_add: true,
 };
 const LIMITS = {
-  next_rebuild_from: null,
   changes_available: true,
   rebuilds_set_up: true,
   helper_seen_at: '2026-11-27T12:00:00Z',

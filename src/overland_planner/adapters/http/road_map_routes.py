@@ -55,11 +55,8 @@ _CONFLICTS = {"change_pending", "rebuild_running"}
 
 
 def _refused(refused: Refusal) -> JSONResponse:
-    """422 for a change the rules refuse, 409 while another is waiting or running; same_day names when to retry."""
+    """422 for a change the rules refuse, 409 while another is waiting or running, 503 while rebuilds are not set up."""
     body: dict[str, object] = {"code": refused.code, "message": refused.message}
-    when = refused.details.get("next_rebuild_from")
-    if isinstance(when, datetime):
-        body["next_rebuild_from"] = _utc(when).strftime("%Y-%m-%dT%H:%M:%SZ")
     if refused.code == "rebuilds_not_set_up":
         return JSONResponse(body, status_code=503)
     return JSONResponse(body, status_code=409 if refused.code in _CONFLICTS else 422)
@@ -87,7 +84,6 @@ def road_map_routes(service: RoadMapService, coverage: CoverageService, known_ro
             last_change=LastChangeBody.of(service.last_change()),
             limits=RoadMapLimitsBody(
                 changes_available=service.changes_available(),
-                next_rebuild_from=service.next_rebuild_from(),
                 helper_seen_at=service.helper_seen_at(),
                 rebuilds_set_up=service.rebuilds_set_up(),
             ),

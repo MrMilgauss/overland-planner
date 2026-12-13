@@ -1,11 +1,12 @@
-"""The rules of a road-map change (D305, D315): no overlap, same day, start window, land groups; no size limit (D574).
-The one containment authority (D561): what a region is beside a chosen set, so the screen never sends a set refused."""
+"""The rules of a road-map change (D305, D315): no overlap, start window, land groups; no size limit (D574), and a map
+already built that day never refuses one (D576). The one containment authority (D561): what a region is beside a
+chosen set, so the screen never sends a set refused."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 from overland_planner.domain.roadmap.coverage import RoadMapCoverage
 from overland_planner.domain.roadmap.estimate import Estimate, estimate
@@ -114,11 +115,3 @@ def check_start_window(start: datetime, now: datetime) -> None:
     """A start is acceptable from two minutes to fourteen days after now, both ends included."""
     if not now + MIN_LEAD <= start <= now + MAX_LEAD:
         raise Refusal("bad_start", "the start must be between 2 minutes and 14 days from now")
-
-
-def check_same_day(start: datetime, directory_names: list[str]) -> None:
-    """One rebuild a UTC day: refuse a start whose UTC date names a directory (served, previous or leftover)."""
-    day = start.astimezone(UTC).date()
-    if day.strftime("%Y%m%d") in directory_names:
-        next_midnight = datetime(day.year, day.month, day.day, tzinfo=UTC) + timedelta(days=1)
-        raise Refusal("same_day", "a rebuild already ran on that day", next_rebuild_from=next_midnight)

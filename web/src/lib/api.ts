@@ -825,9 +825,9 @@ export interface RoadMapChange {
   result?: { code: string | null; message: string; finished_at: string } | null;
 }
 
-/** What the planner allows: when the next rebuild may run when today's UTC day has a map (no maximum size, D574). */
+/** What the planner allows: changes at all, and rebuilds while the helper looks (no maximum size, D574; no daily
+ * limit, D576). */
 export interface RoadMapLimits {
-  next_rebuild_from: string | null;
   changes_available: boolean;
   rebuilds_set_up: boolean;
   helper_seen_at: string | null;
@@ -884,7 +884,7 @@ export function previewChange(regionKeys?: string[]): Promise<ChangePreview> {
 }
 
 /** Keeps the change ready for the helper (POST /api/road-map/change): no keys is "Refresh map data", no start time is
- * "now"; the planner's refusals (a change waiting or running, a day with a map, no helper) keep its words. */
+ * "now"; the planner's refusals (a change waiting or running, no helper) keep its words. */
 export function planChange(regionKeys?: string[], startAt?: string): Promise<ChangePreview> {
   const body = {
     ...(regionKeys === undefined ? {} : { region_keys: regionKeys }),

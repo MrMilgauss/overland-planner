@@ -9551,4 +9551,21 @@ before a rebuild (D574), and name the 12d additions; the user guide's Road map s
   without a size: the planner reports the size only while downloading.
 - "The rebuild is being stopped" shows only on the page that pressed Cancel; another device sees the rebuild running
   until the helper ends it.
-- The 12c one-rebuild-a-day rule still refuses a second rebuild in the same UTC day (owner question open).
+- ~~The 12c one-rebuild-a-day rule still refuses a second rebuild in the same UTC day (owner question open).~~
+  Answered by D576 and removed: see "D576 follow-up" below.
+
+**D576 follow-up (2026-12-13).** The owner removed the limit of one rebuild a UTC day, as D574 removed the size limit.
+Planner: `check_same_day` and the `same_day` refusal, `RoadMapService.next_rebuild_from()`, `limits.next_rebuild_from`
+and the `ChangeRefusalEnvelope` of the change answers (now `ErrorEnvelope`; OpenAPI regenerated), and the `date`
+failure words ("already built today") are gone. Pi: `tiles-refresh.sh` no longer refuses a tileset name that is
+served, kept for rollback or present: the day's first map is `YYYYMMDD`, a second one the same UTC day the first free
+`YYYYMMDD-2` ... `-99` (nothing is ever overwritten; the prune and `tiles-rollback.sh` take the suffix). One pending or
+running change still blocks a second request, only one rebuild runs at a time (the lock), and the disk check stays.
+Web: Review shows no next-start alert; Apply now is offered unless rebuilds are not set up (`api.ts`,
+`ChangeSummary.svelte`). Retired: 12c @ui "One rebuild a day, counted by the kept map, with the next time shown"
+(feature, `road-map.spec.ts`, the ChangeSummary Vitest row), 12c "A rebuild is refused on a day that already has a
+map...", "A new map left behind by a failed switch uses the day up", "A rebuild that failed before the switch leaves no
+map..." and the failure row "a map was already built that day" (feature, bindings, steps); replaced by "A rebuild is
+planned on a day that already has a map". New: a Hypothesis unit test (any maps of the start's day, the change is
+planned), the refresh script on a day already served, kept or left behind (built as `-2` and served), the rollback to a
+`-2` tileset. Docs: user guide, brief section 16, ADR-020 Amendment 3.

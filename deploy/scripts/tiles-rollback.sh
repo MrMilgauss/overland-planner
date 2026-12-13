@@ -63,7 +63,8 @@ TARGET=$(env_value routing.env.prev VALHALLA_TILESET)
 [ -n "$TARGET" ] || refuse "no previous tileset (routing.env.prev is missing or empty)"
 case $TARGET in
   [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) ;;
-  *) refuse "routing.env.prev names '$TARGET', not an 8-digit tileset" ;;
+  [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[1-9] | [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[1-9][0-9]) ;; # D576
+  *) refuse "routing.env.prev names '$TARGET', not a tileset of a date (YYYYMMDD or YYYYMMDD-N)" ;;
 esac
 present=0
 volume_has_dir "tilesets/$TARGET" || present=$?

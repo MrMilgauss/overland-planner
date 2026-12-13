@@ -645,7 +645,6 @@ Feature: The planner knows its map
     Examples:
       | reason                                                  |
       | a deploy kept the Pi busy for half an hour              |
-      | a map was already built that day                        |
       | the disk was too small                                  |
       | the memory was too small                                |
       | the road service of the Pi did not answer               |
@@ -685,13 +684,8 @@ Feature: The planner knows its map
   # change can be chosen beside a planned one; "Nothing can be edited while a change is <state>" replaces it
   # (slice-12d-road-map-workflow.feature).
 
-  @US-31 @ui @edge @error
-  Scenario: One rebuild a day, counted by the kept map, with the next time shown
-    Given a rebuild ended well on 27 November 2026 UTC and Marco is in Milan
-    When he tries to start another the same UTC day
-    Then Review refuses it, says the next rebuild can start from 01:00 on 28 November and does not offer "Apply now"
-    And a rebuild that failed before the switch to the new map leaves no map that day, so it does not use the day up
-    And a rebuild that failed after the switch keeps its map and does use the day up
+  # "One rebuild a day, counted by the kept map, with the next time shown" retired by slice 12d (D576): there is no
+  # limit of one rebuild a day; Review offers "Apply now" at any time unless rebuilds are not set up.
 
   @US-31 @ui @error
   Scenario: Without the helper the screen says rebuilds are not set up
@@ -718,28 +712,14 @@ Feature: The planner knows its map
   # D565, D568: "A planned change cannot be cancelled once the helper has taken it" retired by slice 12d (a running
   # rebuild can be stopped: slice-12d-road-map-workflow.feature).
 
-  @US-31 @driving_port @error
-  Scenario: A rebuild is refused on a day that already has a map, with the next day and time it may run
-    Given the road map was rebuilt from the app and the served map holds the eight regions, with map data of 27 November 2026
-    And today is 27 November 2026 at 21:00 UTC
-    When the owner plans the change adding Portugal to start now
-    Then the planner refuses it, because a map was built today
-    And it names 28 November 2026 as the next day a rebuild may run
-
-  @US-31 @driving_port @error @edge
-  Scenario: A new map left behind by a failed switch uses the day up
-    Given the road map was rebuilt from the app and the served map holds the eight regions, with map data of 27 November 2026
-    And a new map of 28 November was left behind by a switch that failed
-    And today is 28 November 2026 at 21:00 UTC
-    When the owner plans the change adding Portugal to start now
-    Then the planner refuses it, because a map was built today
-    And it names 29 November 2026 as the next day a rebuild may run
+  # "A rebuild is refused on a day that already has a map, with the next day and time it may run", "A new map left
+  # behind by a failed switch uses the day up" and "A rebuild that failed before the switch leaves no map, so the day
+  # is not used up" retired by slice 12d (D576: no limit of one rebuild a day); the scenario below replaces them.
 
   @US-31 @driving_port @edge
-  Scenario: A rebuild that failed before the switch leaves no map, so the day is not used up
-    Given the road map was rebuilt from the app and the served map holds the eight regions, with map data of 27 November 2026
+  Scenario: A rebuild is planned on a day that already has a map
+    Given the road map was rebuilt from the app and the served map holds the eight regions, with map data of 28 November 2026
     And today is 28 November 2026 at 21:00 UTC
-    And a rebuild adding Portugal ended because the disk was too small
     When the owner plans the change adding Portugal to start now
     Then the planner keeps it pending
 

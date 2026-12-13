@@ -6,7 +6,7 @@ Driving port: the pure RegionChoice and check functions. Test Budget: 9 behavior
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from hypothesis import given
@@ -18,7 +18,6 @@ from overland_planner.domain.roadmap.region_choice import (
     CatalogRegion,
     Refusal,
     RegionChoice,
-    check_same_day,
     check_start_window,
 )
 from tests.common.state_delta import assert_state_delta, unchanged
@@ -195,25 +194,3 @@ def test_the_start_window_runs_from_two_minutes_to_fourteen_days(offset):
         with pytest.raises(Refusal) as refused:
             check_start_window(start, NOW)
         assert refused.value.code == "bad_start"
-
-
-@given(
-    start=st.datetimes(
-        datetime(2026, 1, 2),
-        datetime(2027, 12, 30),
-        timezones=st.sampled_from([UTC, timezone(timedelta(hours=11)), timezone(timedelta(hours=-9))]),
-    ),
-    shift=st.integers(-2, 2),
-)
-def test_a_start_on_the_date_of_any_directory_is_refused_until_the_next_utc_midnight(start, shift):
-    day = start.astimezone(UTC).date()
-    names = [(day + timedelta(days=shift)).strftime("%Y%m%d"), "20250101"]
-    if shift != 0:
-        check_same_day(start, names)
-        return
-    with pytest.raises(Refusal) as refused:
-        check_same_day(start, names)
-    assert refused.value.code == "same_day"
-    assert refused.value.details["next_rebuild_from"] == datetime(day.year, day.month, day.day, tzinfo=UTC) + timedelta(
-        days=1
-    )

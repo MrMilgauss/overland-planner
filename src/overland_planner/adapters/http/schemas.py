@@ -50,12 +50,6 @@ class ErrorEnvelope(BaseModel):
     message: str
 
 
-class ChangeRefusalEnvelope(ErrorEnvelope):
-    """A refused change: `same_day` also says from when the next rebuild may start (the next UTC midnight)."""
-
-    next_rebuild_from: datetime | None = None
-
-
 class MapConfig(BaseModel):
     """What the web needs to draw its maps (ADR-004): the Terrain raster tile address, its credit and the deepest zoom,
     the light base map's style address and credit (Amendment 1), and whether place search is offered."""
@@ -324,7 +318,6 @@ class LastChangeBody(BaseModel):
 
 class RoadMapLimitsBody(BaseModel):
     changes_available: bool
-    next_rebuild_from: datetime | None = None
     helper_seen_at: datetime | None = None
     rebuilds_set_up: bool
 
@@ -1159,10 +1152,8 @@ CATALOGUE_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
 }
 CHANGE_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     422: {
-        "model": ChangeRefusalEnvelope,
-        "description": (
-            "validation_error, no_regions, unknown_region, overlaps_region, too_many_regions, bad_start or same_day"
-        ),
+        "model": ErrorEnvelope,
+        "description": "validation_error, no_regions, unknown_region, overlaps_region, too_many_regions or bad_start",
     },
     409: {"model": ErrorEnvelope, "description": "change_pending or rebuild_running"},
     503: {"model": ErrorEnvelope, "description": "changes_unavailable or region_catalogue_unavailable"},

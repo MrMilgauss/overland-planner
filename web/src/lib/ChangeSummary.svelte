@@ -2,8 +2,8 @@
   // Review (slice 12d, D559, D574; US-27, US-31): the changes as "+" and "−" lines (a replaced region "inside" the one
   // that replaces it), the map after them, then the planner's download size, time and planning pause for exactly these
   // changes, and that the current map keeps working until the switch; for "Refresh map data", the same regions with
-  // fresh map data. There is no size limit (D574): only a day that already has a map, or a Pi without the helper,
-  // refuses, and then "Apply now" is not offered. When: "Now" or "Tonight" at a time; the main button says which. The
+  // fresh map data. There is no size limit (D574) and no daily limit (D576): only a Pi without the helper refuses,
+  // and then "Apply now" is not offered. When: "Now" or "Tonight" at a time; the main button says which. The
   // planner's figures are only worded here; the choice is handed to the page as the UTC instant, or null for now.
   import type { ChangePreview, RoadMapLimits } from './api';
   import {
@@ -42,13 +42,7 @@
   let time = $state('02:00');
 
   const startAt = $derived(tonight ? tonightAt(time) : null);
-  const refusal = $derived(
-    limits.next_rebuild_from
-      ? `The next rebuild can start from ${whenText(limits.next_rebuild_from, serverOffsetMinutes)}.`
-      : !limits.rebuilds_set_up
-        ? "Rebuilds aren't set up on the Pi yet"
-        : '',
-  );
+  const refusal = $derived(limits.rebuilds_set_up ? '' : "Rebuilds aren't set up on the Pi yet");
 </script>
 
 <section aria-label="Review">

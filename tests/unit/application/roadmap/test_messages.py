@@ -28,9 +28,9 @@ def failed(code: str | None, **kwargs: int | None) -> str:
 
 
 def test_every_failure_code_is_told_in_plain_words_with_the_previous_map_and_the_kept_change() -> None:
-    assert len(FAILURE_CODES) == 16
+    assert len(FAILURE_CODES) == 15
     sentences = {code: failed(code, free_gb=18, need_gb=25, have_gb=9) for code in FAILURE_CODES}
-    assert len(set(sentences.values())) == 16
+    assert len(set(sentences.values())) == 15
     for code, sentence in sentences.items():
         assert not FORBIDDEN.search(sentence), sentence
         assert sentence.startswith("The rebuild didn't finish")

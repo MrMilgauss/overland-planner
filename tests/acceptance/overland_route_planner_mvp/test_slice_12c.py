@@ -338,21 +338,9 @@ def test_only_one_change_is_pending_at_a_time() -> None:
 
 
 @pytest.mark.driving_port
-@scenario(FEATURE, "A rebuild is refused on a day that already has a map, with the next day and time it may run")
-def test_a_rebuild_is_refused_on_a_day_that_already_has_a_map_with_the_next_day_and_time_it_may_run() -> None:
-    """A rebuild is refused on a day that already has a map, with the next day and time it may run."""
-
-
-@pytest.mark.driving_port
-@scenario(FEATURE, "A new map left behind by a failed switch uses the day up")
-def test_a_new_map_left_behind_by_a_failed_switch_uses_the_day_up() -> None:
-    """A new map left behind by a failed switch uses the day up."""
-
-
-@pytest.mark.driving_port
-@scenario(FEATURE, "A rebuild that failed before the switch leaves no map, so the day is not used up")
-def test_a_rebuild_that_failed_before_the_switch_leaves_no_map_so_the_day_is_not_used_up() -> None:
-    """A rebuild that failed before the switch leaves no map, so the day is not used up."""
+@scenario(FEATURE, "A rebuild is planned on a day that already has a map")
+def test_a_rebuild_is_planned_on_a_day_that_already_has_a_map() -> None:
+    """D576: no limit of one rebuild a day."""
 
 
 @pytest.mark.driving_port

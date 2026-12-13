@@ -4,8 +4,9 @@
 #
 #   cd ~/apps/overland-planner && bash scripts/tiles-refresh.sh
 #
-#  1 preflight, read-only: routing.env exists (make tiles-seed came first); the new tileset is named by the UTC date and
-#    is neither served (routing.env), kept for rollback (routing.env.prev) nor already in the volume; disk free >= 25 GB;
+#  1 preflight, read-only: routing.env exists (make tiles-seed came first); the new tileset is named by the UTC date, or
+#    when that name is served (routing.env), kept for rollback (routing.env.prev) or already in the volume, by the date
+#    and the first free -2, -3 ... -99 (any number of rebuilds a day, D576: nothing is overwritten); disk free >= 25 GB;
 #    MemAvailable >= build cap + 1 GiB; the planner's /api/diagnostics is asked (a note when it does not answer)
 #  2 while valhalla serves: valhalla-fetch (the only service with egress) downloads the eight Geofabrik extracts into
 #    build/src and default_speeds.json into build/ (the build has no network and would fail without it), and merges the
@@ -13,7 +14,7 @@
 #    The time-zone db is carried over from the serving tileset into build/ (the build has no network and cannot download it)
 #  3 valhalla stopped, valhalla-build makes the tiles under its cap, the deltas of valhalla/valhalla.overrides.json are
 #    applied to the built valhalla.json with jq inside the Valhalla image
-#  4 promote the five tileset files to tilesets/<YYYYMMDD>/ (with SHA256SUMS), build/ deleted; routing.env -> routing.env.prev, new pointer,
+#  4 promote the five tileset files to tilesets/<YYYYMMDD[-N]>/ (with SHA256SUMS), build/ deleted; routing.env -> routing.env.prev, new pointer,
 #    valhalla started and waited for, /status read (version 3.9.1)
 #  5 only then: every tileset but the new and the previous one is deleted; tiles.log gets `ok`
 # Any failure before 4 starts valhalla again on the old tileset (routing.env untouched); a failed switch restores
@@ -38,7 +39,8 @@ cd "$(dirname "$0")/.." || exit 1
 # shellcheck source=deploy/scripts/lib.sh disable=SC1091 # followed by make lint-ci; the pre-commit hook gets no -x
 . scripts/lib.sh
 
-NEW=${TILES_DATE:-$(date -u +%Y%m%d)}
+DAY=${TILES_DATE:-$(date -u +%Y%m%d)}
+NEW=$DAY # the first free name of DAY, chosen in the preflight
 GEOFABRIK=https://download.geofabrik.de
 SPEEDS_URL=https://raw.githubusercontent.com/OpenStreetMapSpeeds/schema/master/default_speeds.json
 EXTRACTS=(europe/italy-latest europe/spain-latest europe/switzerland-latest europe/austria-latest europe/france/rhone-alpes-latest
@@ -271,20 +273,27 @@ if [ -n "${REGIONS_FILE:-}" ]; then
   fi
 fi
 [ -n "$current" ] || refuse "no routing.env: nothing is served yet, run make tiles-seed first" routing_status
-case $NEW in
+case $DAY in
   [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) ;;
-  *) refuse "the new tileset name must be 8 digits (YYYYMMDD), got '$NEW'" date ;;
+  *) refuse "the new tileset name must be 8 digits (YYYYMMDD), got '$DAY'" date ;;
 esac
-if [ "$NEW" = "$current" ] || [ "$NEW" = "$previous" ]; then
-  refuse "tileset $NEW is served or kept for rollback; a served or rollback tileset is not overwritten" date
-fi
-present=0
-volume_has_dir "tilesets/$NEW" || present=$?
-case $present in
-  0) refuse "tilesets/$NEW already exists; one refresh a day at most, nothing is overwritten" date ;;
-  1) ;;
-  *) refuse "cannot inspect the volume $VALHALLA_VOLUME (docker did not answer); nothing was changed" routing_status ;;
-esac
+# A served, rollback or present tileset is never overwritten: a second refresh the same UTC day takes DAY-2, -3 ...
+taken=2
+while [ "$NEW" = "$current" ] || [ "$NEW" = "$previous" ] || {
+  present=0
+  volume_has_dir "tilesets/$NEW" || present=$?
+  case $present in
+    0) true ;;
+    1) false ;;
+    *) refuse "cannot inspect the volume $VALHALLA_VOLUME (docker did not answer); nothing was changed" routing_status ;;
+  esac
+}; do
+  [ "$taken" -le 99 ] || refuse "tilesets $DAY to $DAY-99 are all taken; nothing was changed" date
+  NEW=$DAY-$taken
+  taken=$((taken + 1))
+done
+# shellcheck disable=SC2034 # read by progress of lib.sh: followed by make lint-ci; the pre-commit hook gets no -x
+PROGRESS_NEW=$NEW
 root=${DOCKER_ROOT:-/var/lib/docker}
 [ -d "$root" ] || root=$HOME
 free_kb=$(df -Pk "$root" 2>/dev/null | awk 'NR == 2 { print $4 }')
@@ -452,7 +461,8 @@ volume_sh rw 'for d in /vol/tilesets/*; do
     name=${d##*/}
     case $name in
       "$1" | "$2") ;;
-      [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) echo "tiles-refresh: deleting tileset $name" >&2; rm -rf "$d" ;;
+      [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9] | [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9]*)
+        echo "tiles-refresh: deleting tileset $name" >&2; rm -rf "$d" ;;
     esac
   done' prune-tilesets "$NEW" "$current" >&2 || say "tiles-refresh: old tilesets could not be deleted (nothing is lost)"
 record ok
