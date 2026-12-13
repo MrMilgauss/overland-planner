@@ -313,6 +313,34 @@ progress() {
   return 0
 }
 
+# note_downloads speed BYTES_PER_SECOND | note_downloads kept KEY...: the refresh's note for the planner, downloads.txt
+# of the changes folder (D578, D579): the measured speed of the last download (`speed_bytes_per_second=`, first line)
+# and the regions whose download is kept on the Pi (`kept=<key>`, one line each). Each call replaces its own part and
+# carries the other. A no-op unless ROAD_MAP_PROGRESS=on; a number above 0 and region keys only, anything else writes
+# nothing; a write that fails is one warning, it never changes the outcome.
+note_downloads() {
+  [ "${ROAD_MAP_PROGRESS:-}" = on ] || return 0
+  local fact pattern='^[a-z0-9-]+(/[a-z0-9-]+)?$'
+  case ${1:-} in
+    speed) case ${2:-} in '' | 0 | *[!0-9]*) return 0 ;; esac ;;
+    kept) for fact in "${@:2}"; do [[ $fact =~ $pattern ]] || return 0; done ;;
+    *) return 0 ;;
+  esac
+  # shellcheck disable=SC2016 # the script is expanded by the container's sh
+  changes_run 'set -e; cd /vol; kind=$1; shift
+    [ -f downloads.txt ] && [ ! -L downloads.txt ] && note=$(head -c 4096 downloads.txt) || note=
+    { if [ "$kind" = speed ]; then
+        printf "speed_bytes_per_second=%s\n" "$1"
+        printf "%s\n" "$note" | grep -E "^kept=[a-z0-9/-]{1,64}\$" || true
+      else
+        printf "%s\n" "$note" | grep -m 1 -E "^speed_bytes_per_second=[1-9][0-9]{0,11}\$" || true
+        for key in "$@"; do printf "kept=%s\n" "$key"; done
+      fi; } >.downloads.tmp
+    mv .downloads.tmp downloads.txt' downloads "$@" >&2 ||
+    say "the downloads note could not be written for '$1' (the refresh carries on)"
+  return 0
+}
+
 # ---- tilesets (06a-ops: make tiles-seed, make spike-cleanup; D92, D166, D178, D237; ADR-013 Amendment 3) -------------
 
 VALHALLA_VOLUME=overland_valhalla-data

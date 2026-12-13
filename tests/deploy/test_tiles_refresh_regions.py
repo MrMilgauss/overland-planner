@@ -8,6 +8,9 @@ from __future__ import annotations
 import fcntl
 import hashlib
 import json
+import re
+import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -178,8 +181,11 @@ def test_the_record_matches_the_list_line_for_line_and_travels_with_its_borders_
         ],
     }
     assert sorted(p.name for p in (folder / "outlines").iterdir()) == ["italy.poly", "us-utah.poly"]
+    assert (folder / "data-date.txt").read_text().strip().isdigit()  # the date of its oldest region data (D578)
     sums = sum_lines(folder)
-    assert sorted(sums) == sorted([*TILES_FILES, "road-map.json", "outlines/italy.poly", "outlines/us-utah.poly"])
+    assert sorted(sums) == sorted(
+        [*TILES_FILES, "road-map.json", "data-date.txt", "outlines/italy.poly", "outlines/us-utah.poly"]
+    )
     assert all(hashlib.sha256((folder / name).read_bytes()).hexdigest() == digest for name, digest in sums.items())
     assert not (serving.volume / "road-map-meta" / "road-map.json").exists()  # it moved, it was not copied
 
@@ -362,3 +368,199 @@ def test_a_progress_write_that_fails_is_one_warning_and_the_refresh_still_succee
     assert result.returncode == 0, result.stderr[-400:]
     assert serving.tiles_log()[-1]["result"] == "ok"
     assert result.stderr.count("progress could not be written") >= 1
+
+
+# ------------------------------------------- slice 12d follow-up (D578): a change of regions downloads only the added
+# Each region's download and border are kept in extracts/ of the volume after a rebuild that ended well, with a record
+# (key, address, bytes, date); a change of regions (ROAD_MAP_REUSE=on, the helper's word) uses them again and fetches
+# only the rest; a refresh fetches every region fresh. Two rebuilds the same pinned day make 20270201 then 20270201-2.
+SECOND = f"{REFRESH_DATE}-2"
+THIRD = f"{REFRESH_DATE}-3"
+
+
+def address(key: str) -> str:
+    return f"{HOST}/{key}-latest.osm.pbf"
+
+
+def rebuild(
+    pi: FakePi, rows: list[tuple[str, float]], borders: list[str], sleep: int = 0, **env: str
+) -> subprocess.CompletedProcess[str]:
+    """One rebuild on the list `rows` (key, GB) whose download leaves the borders of `borders` (what it fetched)."""
+    path = pi.root / "regions.tsv"
+    path.write_text("".join(f"{k}\t{k.title()}\t\t{address(k)}\t{HOST}/{k}.poly\t{int(gb * GB)}\n" for k, gb in rows))
+    pi.rule(
+        "docker",
+        "valhalla-fetch",
+        "download",
+        write={f"road-map-meta/outlines/{outline_name(k)}": f"border of {k}\n" for k in borders},
+        passthrough=True,
+        times=1,
+        **({"sleep": sleep} if sleep else {}),
+    )
+    # each new map answers its own /status date, so the switch to it is seen
+    dates = {SERVED: "1790000000", REFRESH_DATE: "1793560001", SECOND: "1793560002", THIRD: "1793560003"}
+    (pi.shim_home / "status_by_tileset.json").write_text(json.dumps(dates))
+    return pi.tiles_refresh(env={"REGIONS_FILE": str(path), **env})
+
+
+def kept(pi: FakePi) -> dict[str, dict[str, str]]:
+    """The kept downloads: per region file name, its record and its extract's and border's text."""
+    folder = pi.volume / "extracts"
+    if not folder.is_dir():
+        return {}
+    return {
+        record.stem: note(record)
+        | {
+            "extract": (folder / f"{record.stem}.osm.pbf").read_text(),
+            "border": (folder / f"{record.stem}.poly").read_text(),
+        }
+        for record in sorted(folder.glob("*.txt"))
+    }
+
+
+def fetched(pi: FakePi) -> list[str]:
+    """The extracts the last download fetched, in order."""
+    runs = [c["argv"] for c in pi.calls("docker") if "valhalla-fetch" in c["argv"] and "download" in c["argv"]]
+    pairs = runs[-1][runs[-1].index("download") + 1 :]
+    return [url for url in pairs[1::2] if url.endswith(".osm.pbf")]
+
+
+def test_a_rebuild_keeps_each_region_s_download_and_border_with_a_record_of_its_address_size_and_date(
+    serving: FakePi,  # noqa: F811
+) -> None:
+    before = int(time.time())
+
+    result = rebuild(serving, [("italy", 1), ("us/utah", 1)], ["italy", "us/utah"])
+
+    assert result.returncode == 0, result.stderr[-400:]
+    found = kept(serving)
+    assert sorted(found) == ["italy", "us-utah"]
+    for key, name in (("italy", "italy"), ("us/utah", "us-utah")):
+        assert {k: v for k, v in found[name].items() if k != "date"} == {
+            "key": key,
+            "address": address(key),
+            "bytes": str(len("extract\n")),
+            "extract": "extract\n",
+            "border": f"border of {key}\n",
+        }
+        assert before - 5 <= int(found[name]["date"]) <= int(time.time()) + 5
+    assert sorted(p.name for p in (serving.volume / "extracts").iterdir()) == sorted(
+        f"{n}.{ext}" for n in ("italy", "us-utah") for ext in ("osm.pbf", "poly", "txt")
+    )  # nothing half-kept is left beside them
+
+
+def test_a_change_of_regions_downloads_only_the_added_region_and_drops_the_removed_one_once_the_new_map_serves(
+    serving: FakePi,  # noqa: F811
+) -> None:
+    rebuild(serving, [("italy", 2), ("spain", 1.5)], ["italy", "spain"])
+    record = serving.volume / "extracts" / "italy.txt"
+    record.write_text(re.sub(r"date=\d+", "date=1790000000", record.read_text()))  # Italy's data is older
+    italy = kept(serving)["italy"]
+    progress = {"ROAD_MAP_PROGRESS": "on"}
+
+    result = rebuild(serving, [("italy", 2), ("portugal", 0.4)], ["portugal"], ROAD_MAP_REUSE="on", **progress)
+
+    assert result.returncode == 0, result.stderr[-400:]
+    assert fetched(serving) == [address("portugal")]
+    assert json.loads((serving.shim_home / "merged.json").read_text()) == ["2.osm.pbf", "kept-1.osm.pbf"]
+    assert note(changes_dir(serving) / "progress.txt")["download_total_bytes"] == str(int(0.4 * GB))
+    folder = serving.volume / "tilesets" / SECOND
+    assert [r["key"] for r in json.loads((folder / "road-map.json").read_text())["regions"]] == ["italy", "portugal"]
+    assert (folder / "outlines" / "italy.poly").read_text() == "border of italy\n"  # the kept border
+    assert (folder / "data-date.txt").read_text() == "1790000000\n"  # the map's date is its oldest region data
+    after = kept(serving)
+    assert sorted(after) == ["italy", "portugal"] and after["italy"] == italy  # Spain left the map, Italy untouched
+    assert (changes_dir(serving) / "downloads.txt").read_text().count("kept=") == 2
+    assert "kept=italy\n" in (changes_dir(serving) / "downloads.txt").read_text()
+
+
+@pytest.mark.parametrize("fault", ["extract missing", "extract of another size", "another address", "border missing"])
+def test_a_kept_download_that_is_missing_or_does_not_match_its_record_is_downloaded_again(
+    serving: FakePi,  # noqa: F811
+    fault: str,
+) -> None:
+    rebuild(serving, [("italy", 2), ("spain", 1.5)], ["italy", "spain"])
+    folder = serving.volume / "extracts"
+    if fault == "extract missing":
+        (folder / "italy.osm.pbf").unlink()
+    elif fault == "extract of another size":
+        (folder / "italy.osm.pbf").write_text("half an extract\n")
+    elif fault == "another address":
+        record = folder / "italy.txt"
+        record.write_text(record.read_text().replace(address("italy"), f"{HOST}/old/italy-latest.osm.pbf"))
+    else:
+        (folder / "italy.poly").unlink()
+
+    result = rebuild(
+        serving, [("italy", 2), ("spain", 1.5), ("portugal", 0.4)], ["italy", "portugal"], ROAD_MAP_REUSE="on"
+    )
+
+    assert result.returncode == 0, result.stderr[-400:]
+    assert fetched(serving) == [address("italy"), address("portugal")]
+    restored = kept(serving)["italy"]
+    assert (restored["address"], restored["bytes"], restored["extract"]) == (address("italy"), "8", "extract\n")
+
+
+def test_refreshing_map_data_downloads_every_region_again_and_keeps_the_fresh_files(serving: FakePi) -> None:  # noqa: F811
+    rebuild(serving, [("italy", 2), ("spain", 1.5)], ["italy", "spain"])
+    folder = serving.volume / "extracts"
+    (folder / "italy.osm.pbf").write_text("old\n")  # an older download that still matches its record
+    (folder / "italy.txt").write_text((folder / "italy.txt").read_text().replace("bytes=8", "bytes=4"))
+
+    result = rebuild(serving, [("italy", 2), ("spain", 1.5)], ["italy", "spain"])
+
+    assert result.returncode == 0, result.stderr[-400:]
+    assert fetched(serving) == [address("italy"), address("spain")]
+    assert (kept(serving)["italy"]["extract"], kept(serving)["italy"]["bytes"]) == ("extract\n", "8")
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        {"args_contain": ["-T valhalla-build"], "exit": 1},
+        {"args_contain": ["valhalla-fetch", "merge"], "exit": 1},  # after the download
+    ],
+    ids=["build fails", "merge fails"],
+)
+def test_a_change_that_fails_leaves_every_kept_download_and_the_next_try_reuses_them(
+    serving: FakePi,  # noqa: F811
+    failure: dict,
+) -> None:
+    rebuild(serving, [("italy", 2), ("spain", 1.5)], ["italy", "spain"])
+    before = kept(serving)
+    serving.rule(
+        "docker", *failure["args_contain"], **{k: v for k, v in failure.items() if k != "args_contain"}, times=1
+    )
+
+    failed = rebuild(serving, [("italy", 2), ("portugal", 0.4)], ["portugal"], ROAD_MAP_REUSE="on")
+
+    assert failed.returncode == 1
+    assert kept(serving) == before and not (serving.volume / "extracts" / ".new").exists()
+    again = rebuild(serving, [("italy", 2), ("portugal", 0.4)], ["portugal"], ROAD_MAP_REUSE="on")
+    assert again.returncode == 0, again.stderr[-400:]
+    assert fetched(serving) == [address("portugal")]
+
+
+@pytest.mark.parametrize(("reuse", "starts"), [("on", True), ("", False)], ids=["change of regions", "refresh"])
+def test_the_disk_needed_counts_what_is_downloaded_and_the_build_but_not_the_kept_files(
+    serving: FakePi,  # noqa: F811
+    reuse: str,
+    starts: bool,
+) -> None:
+    rebuild(serving, [("italy", 6), ("spain", 2)], ["italy", "spain"])
+    disk(serving, 30)  # a change: 3.9 x 1 GB downloaded + 2.9 x 8 GB kept = 27.1 GB; a refresh: 3.9 x 9 GB = 35.1 GB
+
+    result = rebuild(serving, [("italy", 6), ("spain", 2), ("portugal", 1)], ["portugal"], ROAD_MAP_REUSE=reuse)
+
+    assert (result.returncode == 0) is starts, result.stderr[-400:]
+    assert starts or "only 30 GB free (need 35 GB)" in result.stderr
+
+
+def test_the_measured_download_speed_and_the_kept_regions_are_noted_for_the_planner(serving: FakePi) -> None:  # noqa: F811
+    result = rebuild(serving, [("italy", 2)], ["italy"], sleep=1, ROAD_MAP_PROGRESS="on")
+
+    assert result.returncode == 0, result.stderr[-400:]
+    written = (changes_dir(serving) / "downloads.txt").read_text().splitlines()
+    speed = int(written[0].removeprefix("speed_bytes_per_second="))
+    assert 2 * GB // 6 <= speed <= 2 * GB  # 2 GB over the download's whole seconds (at least one)
+    assert written[1:] == ["kept=italy"]

@@ -43,6 +43,7 @@ cat "$volume/running.txt" >"$PWD/running-during.txt"
 [ -z "${STUB_FAILURE:-}" ] || printf '%b' "$STUB_FAILURE" >"$volume/failure.txt"
 [ -z "${STUB_PROGRESS:-}" ] || printf '%b' "$STUB_PROGRESS" >"$volume/progress.txt"
 printf '%s' "${ROAD_MAP_REQUESTED_AT:-}" >"$PWD/requested-at.txt"
+printf '%s' "${ROAD_MAP_REUSE:-}" >"$PWD/reuse.txt"
 [ -z "${STUB_STOP:-}" ] || echo requested_at=1700000000 >"$volume/stop.txt" # the owner asks to stop while it runs
 [ -z "${STUB_DIE:-}" ] || kill -9 "$PPID" # the Pi loses power while the refresh runs
 exit "${STUB_EXIT:-0}"
@@ -104,6 +105,25 @@ def test_a_due_request_is_taken_and_the_refresh_is_called_once_with_its_regions(
         + "\n"
     )
     assert not list(pi.dir.glob(".road-map-regions*")), "the regions file is not left behind"
+
+
+@pytest.mark.parametrize(
+    ("added", "removed", "reuse"),
+    [("Italy, Utah", "", "on"), ("", "Spain", "on"), ("Portugal", "Spain", "on"), ("", "", "")],
+    ids=["adds", "removes", "adds and removes", "refresh"],
+)
+def test_a_change_of_regions_asks_the_refresh_to_use_the_kept_downloads_again_and_a_refresh_does_not(
+    pi: FakePi, added: str, removed: str, reuse: str
+) -> None:
+    """D578: the request is a refresh when it adds and removes nothing (as the planner's last change says), else a
+    change of regions, whose refresh fetches only what it has not kept."""
+    stub_refresh(pi)
+    put_request(pi, request_text().replace("added=Italy, Utah\nremoved=\n", f"added={added}\nremoved={removed}\n"))
+
+    run_runner(pi)
+
+    assert refresh_record(pi) is not None
+    assert (pi.dir / "reuse.txt").read_text() == reuse
 
 
 def test_a_rebuild_that_ended_well_leaves_a_result_with_the_request_copied(pi: FakePi) -> None:

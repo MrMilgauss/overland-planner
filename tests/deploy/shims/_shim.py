@@ -251,8 +251,10 @@ def _docker(argv: list[str], record: dict[str, Any]) -> None:
 def _compose_run(argv: list[str]) -> None:
     """`compose run` of the one-shot map-data services: their effect on the `build` subpath of the fake volume.
 
-    valhalla-fetch: a download run leaves one extract per URL in build/src and default_speeds.json in build/ (the file
-    the build service sees as /custom_files/default_speeds.json), a merge run leaves build/alps.osm.pbf.
+    valhalla-fetch: a download run (`download DESTINATION ADDRESS...`) leaves an 8-byte extract at each .osm.pbf
+    destination below /work (build/src) and default_speeds.json in build/ (the file the build service sees as
+    /custom_files/default_speeds.json); a merge run notes the src/*.osm.pbf it was given in `$SHIM_HOME/merged.json`
+    and leaves build/alps.osm.pbf.
     valhalla-build (the image's own entrypoint, not an `--entrypoint sh` run): needs build/alps.osm.pbf as the only
     *.pbf below build/ and leaves the four tileset files it makes in build/ (/custom_files). It has no network:
     without the default_speeds.json that valhalla-fetch put there it fails, as the image does when it must download
@@ -265,11 +267,15 @@ def _compose_run(argv: list[str]) -> None:
     joined = " ".join(argv)
     if "valhalla-fetch" in argv and "curl" in joined:
         (build / "src").mkdir(exist_ok=True)
-        for url in (arg for arg in argv if arg.endswith(".osm.pbf")):
-            (build / "src" / url.rsplit("/", 1)[-1]).write_text("extract\n")
+        pairs = argv[argv.index("download") + 1 :] if "download" in argv else []
+        for destination in pairs[0::2]:  # curl -o DESTINATION: only what lands below /work (build/) is the shim's
+            if destination.startswith("/work/") and destination.endswith(".osm.pbf"):
+                (build / destination.removeprefix("/work/")).write_text("extract\n")
         if "default_speeds.json" in joined:
             (build / "default_speeds.json").write_text("downloaded default_speeds.json\n")
     elif "valhalla-fetch" in argv and "osmium merge" in joined:
+        # the extracts the merge was given (src/*.osm.pbf), kept for the tests beside calls.jsonl
+        (HOME / "merged.json").write_text(json.dumps(sorted(p.name for p in (build / "src").glob("*.osm.pbf"))))
         (build / "alps.osm.pbf").write_text("merged\n")
     elif "valhalla-build" in argv and "--entrypoint" not in argv:
         others = [p for p in build.rglob("*.pbf") if p != build / "alps.osm.pbf"]

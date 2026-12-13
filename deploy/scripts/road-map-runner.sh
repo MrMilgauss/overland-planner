@@ -21,7 +21,9 @@
 #   4 start_at in the future -> left alone; else the request is taken by renaming request.txt to running.txt (the
 #     planner cancels by renaming the same file: the rename that wins decides), read again and validated again
 #   5 the regions file (mode 600, six tab-separated fields per line) is written and tiles-refresh.sh runs on it with
-#     ROAD_MAP_PROGRESS=on (its own output goes to .road-map-refresh.out, never to the log); then
+#     ROAD_MAP_PROGRESS=on, and ROAD_MAP_REUSE=on when the request adds or removes a region (a change of regions uses
+#     the kept downloads of the regions that stay; a refresh, adding and removing nothing, fetches every region: D578)
+#     (its own output goes to .road-map-refresh.out, never to the log); then
 #       exit 0   result.txt state=done, running.txt removed
 #       exit 75  the Pi was busy (.deploy.lock): running.txt goes back to request.txt, unchanged, and the next minute
 #                tries again; the first 75 is kept in locked-since.txt (this script's own file, epoch seconds) and after
@@ -166,14 +168,17 @@ region_ok() {
   [[ $bytes =~ $NUMBER_PATTERN ]]
 }
 
-# validate_request TEXT: exactly the lines the planner writes. Sets START_AT (empty: none), REQUESTED_AT and REGION_LINES.
+# validate_request TEXT: exactly the lines the planner writes. Sets START_AT (empty: none), REQUESTED_AT, REGION_LINES and
+# REUSE (on for a change of regions, one that adds or removes a region; empty for a refresh, which adds and removes
+# nothing: D578, as the planner's last change tells them apart).
 START_AT=
 REQUESTED_AT=
 REGION_LINES=
 SEEN_KEYS=
+REUSE=
 validate_request() {
   local line count=0 regions=0 requested=no added=no removed=no started=no
-  START_AT='' REGION_LINES='' SEEN_KEYS=''
+  START_AT='' REGION_LINES='' SEEN_KEYS='' REUSE=''
   while IFS= read -r line; do
     count=$((count + 1))
     [ "$count" -le "$MAX_LINES" ] || return 1
@@ -190,10 +195,12 @@ validate_request() {
         started=yes START_AT=${line#*=} ;;
       added=*)
         [ "$added" = no ] && plain_text "${line#*=}" "$MAX_NOTE" || return 1
-        added=yes ;;
+        added=yes
+        [ -z "${line#*=}" ] || REUSE=on ;;
       removed=*)
         [ "$removed" = no ] && plain_text "${line#*=}" "$MAX_NOTE" || return 1
-        removed=yes ;;
+        removed=yes
+        [ -z "${line#*=}" ] || REUSE=on ;;
       region=*)
         regions=$((regions + 1))
         [ "$regions" -le "$MAX_REGIONS" ] && region_ok "${line#*=}" || return 1
@@ -418,7 +425,8 @@ chmod 600 "$REGIONS_FILE"
 printf '%s\n' "$REGION_LINES" >"$REGIONS_FILE"
 export REGIONS_FILE
 ROAD_MAP_REQUESTED_AT=$REQUESTED_AT # the refresh honours only a stop naming this request
-export ROAD_MAP_REQUESTED_AT
+ROAD_MAP_REUSE=$REUSE                # a change of regions uses the kept downloads again; a refresh fetches all (D578)
+export ROAD_MAP_REQUESTED_AT ROAD_MAP_REUSE
 log_state taken
 ROAD_MAP_PROGRESS=on bash scripts/tiles-refresh.sh >.road-map-refresh.out 2>&1
 status=$?

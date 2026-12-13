@@ -488,9 +488,9 @@ def test_the_progress_note_carries_each_step_time_forward_in_order_and_the_downl
     assert all(t.isdigit() for t in times) and times == sorted(times, key=int), note
     assert (note["step"], note["step_at"], note["new"]) == ("switching", times[3], REFRESH_DATE)  # the 12c lines stay
     assert note["download_total_bytes"] == str(sum(LISTED.values()))
-    # what arrived is measured, never taken from the list: the shim leaves an 8-byte file per .osm.pbf argument
+    # what arrived is measured, never taken from the list: the shim leaves an 8-byte file per .osm.pbf destination
     (fetch,) = [c["argv"] for c in serving.calls("docker") if "valhalla-fetch" in c["argv"] and "download" in c["argv"]]
-    assert note["download_done_bytes"] == str(len("extract\n") * sum(a.endswith(".osm.pbf") for a in fetch)), note
+    assert note["download_done_bytes"] == str(len("extract\n") * sum(a.startswith("/work/src/") for a in fetch)), note
 
 
 def hook(pi: FakePi, *args: str) -> subprocess.CompletedProcess[str]:

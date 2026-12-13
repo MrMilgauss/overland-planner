@@ -31,6 +31,17 @@
 # tile build (at most every 5 s), which stops the build container itself; the refresh then leaves through its exit path
 # with code=cancelled: the partial build goes, valhalla starts on the old tileset. The switch (seconds, atomic) is never
 # interrupted: a stop that arrives once it began is too late (the helper removes it when it finishes).
+# Kept downloads (D578): with REGIONS_FILE, each region's .osm.pbf and .poly are kept after a rebuild that ended well in
+# extracts/ of the volume (<file>.osm.pbf, <file>.poly and <file>.txt, its record: key=, address=, bytes=, date=, the
+# extract's Last-Modified), until the region leaves the map (removed only once the new map serves) or a fresh download
+# replaces it. With ROAD_MAP_REUSE=on (the helper's word for a change of regions) a region whose kept files are there,
+# plain, of the recorded size and from the request's address is not downloaded again (hard-linked into build/src);
+# anything else is. Without it (a refresh, or by hand) every region is fetched fresh. The disk needed is then
+# max(25 GB, 3.9 x what is downloaded + 2.9 x what is kept). A new download waits in extracts/.new until the switch
+# passed; a failed or cancelled run deletes only that, so the next try still finds the kept ones. The new tileset gets
+# data-date.txt, the date of its oldest region data (what the planner shows as the map's date). Under the helper the
+# refresh notes for the planner (lib.sh note_downloads) the measured speed of a download of 100 MB or more and, after a
+# rebuild that ended well, the kept regions. One download at a time, never in parallel (Geofabrik asks so).
 # The planner is never touched. Seams for the offline tests: TILES_DATE (the UTC date), MEMINFO (/proc/meminfo),
 # DOCKER_ROOT (the disk checked), ROAD_MAP_STOP_POLL and ROAD_MAP_SAMPLE_EVERY (the watcher's and the sampler's seconds).
 set -uo pipefail
@@ -48,7 +59,12 @@ EXTRACTS=(europe/italy-latest europe/spain-latest europe/switzerland-latest euro
 MIN_FREE_KB=$((25 * 1024 * 1024))
 REGIONS=()    # key, pbf address, poly address per region (REGIONS_FILE only)
 REGION_FIELDS=()    # name, parent name, bytes per region, in the same order (the record's)
-DOWNLOAD_BYTES=0
+DOWNLOAD_BYTES=0  # what is downloaded: the list's bytes of the regions not kept
+REUSE=${ROAD_MAP_REUSE:-} # on: a change of regions, whose kept downloads are used again (D578)
+KEPT_AT=()        # per region (REGIONS_FILE only): the date of its kept download when it is used again, else empty
+DATA_AT=()        # per region: the date of its map data
+REUSED_BYTES=0    # the list's bytes of the regions kept
+MEASURED_FROM=100000000 # a download this big or bigger says how fast the line is (D579)
 NEED_GB=25
 MERGE_MIN_KB=$((7 * 1024 * 1024))
 MODIFIED=
@@ -114,6 +130,11 @@ on_exit() {
       volume_sh rw 'rm -rf "/vol/tilesets/.$1.partial"' drop-promote "$NEW" >&2 ||
         say "tiles-refresh: tilesets/.$NEW.partial could not be deleted"
     fi
+    if [ -n "${REGIONS_FILE:-}" ]; then
+      # the new downloads were never kept: the kept ones stay as they were, for the next try (D578)
+      volume_sh rw 'rm -rf /vol/extracts/.new' drop-new >&2 ||
+        say "tiles-refresh: extracts/.new could not be deleted (the next refresh deletes it)"
+    fi
     if [ "$POINTERS_BACKED_UP" = yes ]; then
       restore_routing || say "tiles-refresh: routing.env could not be restored; check routing.env and routing.env.prev"
     fi
@@ -146,10 +167,11 @@ cancel_if_asked() {
   refuse "the owner asked to stop the rebuild; nothing was changed" cancelled
 }
 
-# arrived_bytes: what has arrived in build/src, read-only (the download itself is never touched).
+# arrived_bytes: what has arrived in build/src, read-only (the download itself is never touched); the kept downloads
+# linked there (kept-<n>.osm.pbf) did not arrive.
 arrived_bytes() {
   # shellcheck disable=SC2016 # the script is expanded by the container's sh
-  volume_sh ro 'find /vol/build/src -type f -exec ls -ln {} + 2>/dev/null | awk "{ s += \$5 } END { printf \"%.0f\n\", s }"' \
+  volume_sh ro 'find /vol/build/src -type f ! -name "kept-*" -exec ls -ln {} + 2>/dev/null | awk "{ s += \$5 } END { printf \"%.0f\n\", s }"' \
     arrived 2>/dev/null
 }
 
@@ -230,9 +252,73 @@ read_regions() {
     case $bytes in '' | *[!0-9]*) refuse "region $key: the download size is not a number of bytes" download ;; esac
     REGIONS+=("$key" "$pbf" "$poly")
     REGION_FIELDS+=("$name" "$parent" "$bytes")
+    KEPT_AT+=("")
     DOWNLOAD_BYTES=$((DOWNLOAD_BYTES + bytes))
   done <"$REGIONS_FILE"
   [ "${#REGIONS[@]}" -gt 0 ] || refuse "the regions file lists no region" download
+}
+
+# The kept downloads that can be used again: per FILE ADDRESS pair, "FILE DATE" when extracts/FILE.osm.pbf and its
+# record are plain files, its border is not empty, and the record names that address and the extract's size.
+# shellcheck disable=SC2016 # the script is expanded by the container's sh
+KEPT_SH='d=/vol/extracts
+while [ $# -ge 2 ]; do
+  name=$1 address=$2
+  shift 2
+  f="$d/$name.osm.pbf" record="$d/$name.txt"
+  [ -f "$f" ] && [ ! -L "$f" ] && [ -f "$record" ] && [ ! -L "$record" ] && [ -s "$d/$name.poly" ] || continue
+  size=$(ls -ln "$f" | awk "{ print \$5 }")
+  grep -qxF "address=$address" "$record" && grep -qxF "bytes=$size" "$record" || continue
+  date=$(sed -n "s/^date=\([0-9]\{1,12\}\)\$/\1/p" "$record" | head -n 1)
+  [ -z "$date" ] || echo "$name $date"
+done'
+
+# file_of KEY: the file name of a region in the volume (us/utah -> us-utah), as its border.
+file_of() { printf '%s' "${1//\//-}"; }
+
+# find_kept: a change of regions uses again each kept download that can be: its date goes to KEPT_AT and its bytes from
+# DOWNLOAD_BYTES to REUSED_BYTES. A check that fails keeps nothing: every region is downloaded.
+find_kept() {
+  local args=() found name date i
+  for ((i = 0; i < ${#REGIONS[@]}; i += 3)); do args+=("$(file_of "${REGIONS[i]}")" "${REGIONS[i + 1]}"); done
+  found=$(volume_sh ro "$KEPT_SH" kept-check "${args[@]}" 2>/dev/null) || found=
+  while read -r name date; do
+    case $date in '' | *[!0-9]*) continue ;; esac
+    for ((i = 0; i < ${#REGIONS[@]}; i += 3)); do
+      [ "$(file_of "${REGIONS[i]}")" = "$name" ] && [ -z "${KEPT_AT[i / 3]}" ] || continue
+      KEPT_AT[i / 3]=$date
+      DOWNLOAD_BYTES=$((DOWNLOAD_BYTES - REGION_FIELDS[i + 2]))
+      REUSED_BYTES=$((REUSED_BYTES + REGION_FIELDS[i + 2]))
+    done
+  done <<<"$found"
+}
+
+# data_dates: DATA_AT, the date of each region's map data: a kept one's from its record, a fresh one's Last-Modified (its
+# file's date, curl -R), or when the download began if that cannot be read.
+data_dates() {
+  local numbers=() found n date i
+  for ((i = 0; i < ${#REGIONS[@]}; i += 3)); do
+    DATA_AT[i / 3]=${KEPT_AT[i / 3]:-$fetch_began}
+    [ -n "${KEPT_AT[i / 3]}" ] || numbers+=("$((i / 3 + 1))")
+  done
+  [ "${#numbers[@]}" -gt 0 ] || return 0
+  # shellcheck disable=SC2016 # the script is expanded by the container's sh
+  found=$(volume_sh ro 'for n in "$@"; do printf "%s %s\n" "$n" "$(stat -c %Y "/vol/build/src/$n.osm.pbf")"; done' \
+    data-dates "${numbers[@]}" 2>/dev/null) || return 0
+  while read -r n date; do
+    case $n in '' | *[!0-9]*) continue ;; esac
+    case $date in '' | *[!0-9]*) continue ;; esac
+    DATA_AT[n - 1]=$date
+  done <<<"$found"
+}
+
+# oldest_data: the date of the oldest region data of the new map (what the planner shows as its date).
+oldest_data() {
+  local date oldest=
+  for date in "${DATA_AT[@]}"; do
+    if [ -z "$oldest" ] || [ "$date" -lt "$oldest" ]; then oldest=$date; fi
+  done
+  printf '%s' "$oldest"
 }
 
 # region_record: the record of the map's regions (schema 1, what the planner reads), one region per REGIONS_FILE line.
@@ -252,6 +338,49 @@ region_record() {
   printf ']}'
 }
 
+# The new map serves: each new download (extracts/.new) replaces the region's kept one, with its record (key, address,
+# bytes, date); the files of a region that left the map go; the keys kept are printed. Arguments: FILE KEY ADDRESS DATE
+# per region of the map.
+# shellcheck disable=SC2016 # the script is expanded by the container's sh
+KEEP_SH='d=/vol/extracts
+mkdir -p "$d"
+names=" "
+while [ $# -ge 4 ]; do
+  name=$1 key=$2 address=$3 date=$4
+  shift 4
+  names="$names$name "
+  [ -f "$d/.new/$name.osm.pbf" ] || continue
+  mv "$d/.new/$name.osm.pbf" "$d/$name.osm.pbf" && mv "$d/.new/$name.poly" "$d/$name.poly" || continue
+  size=$(ls -ln "$d/$name.osm.pbf" | awk "{ print \$5 }")
+  printf "key=%s\naddress=%s\nbytes=%s\ndate=%s\n" "$key" "$address" "$size" "$date" >"$d/.$name.txt" &&
+    mv "$d/.$name.txt" "$d/$name.txt"
+done
+for f in "$d"/*; do
+  [ -f "$f" ] || continue
+  name=${f##*/}
+  name=${name%.txt}
+  name=${name%.poly}
+  name=${name%.osm.pbf}
+  case $names in *" $name "*) ;; *) rm -f "$f" ;; esac
+done
+rm -rf "$d/.new"
+for f in "$d"/*.txt; do [ -f "$f" ] && sed -n "s/^key=//p" "$f" | head -n 1; done
+true'
+
+# keep_downloads: after the switch, the downloads of the new map are kept (D578) and the planner is told which regions
+# are; a failure is one warning (the new map serves all the same; the next change downloads what is not kept).
+keep_downloads() {
+  local args=() kept i
+  for ((i = 0; i < ${#REGIONS[@]}; i += 3)); do
+    args+=("$(file_of "${REGIONS[i]}")" "${REGIONS[i]}" "${REGIONS[i + 1]}" "${DATA_AT[i / 3]:-0}")
+  done
+  if ! kept=$(volume_sh rw "$KEEP_SH" keep-downloads "${args[@]}"); then
+    say "tiles-refresh: the downloads could not all be kept (the next change downloads them again)"
+  fi
+  # shellcheck disable=SC2086 # one region key per word
+  note_downloads kept $kept
+}
+
 # 1. Preflight.
 exec 9>>.deploy.lock
 if ! flock -n 9; then
@@ -266,10 +395,13 @@ PROGRESS_SERVING=$current PROGRESS_NEW=$NEW
 progress checking
 if [ -n "${REGIONS_FILE:-}" ]; then
   read_regions
-  # 3.9 x the download (decimal GB, as the list counts them), never below 25 GB
-  if [ $((DOWNLOAD_BYTES * 39 / 10)) -gt $((25 * 1024 * 1024 * 1024)) ]; then
-    MIN_FREE_KB=$((DOWNLOAD_BYTES * 39 / 10 / 1024))
-    NEED_GB=$((DOWNLOAD_BYTES * 39 / 10 / 1000000000))
+  [ "$REUSE" != on ] || find_kept
+  # 3.9 x what is downloaded and 2.9 x what is kept (it is on the disk already; its merge and tiles are not), in decimal
+  # GB as the list counts them, never below 25 GB
+  need_bytes=$((DOWNLOAD_BYTES * 39 / 10 + REUSED_BYTES * 29 / 10))
+  if [ "$need_bytes" -gt $((25 * 1024 * 1024 * 1024)) ]; then
+    MIN_FREE_KB=$((need_bytes / 1024))
+    NEED_GB=$((need_bytes / 1000000000))
   fi
 fi
 [ -n "$current" ] || refuse "no routing.env: nothing is served yet, run make tiles-seed first" routing_status
@@ -321,8 +453,9 @@ GUARD=on
 progress downloading
 [ "$DOWNLOAD_BYTES" -eq 0 ] || progress download 0 "$DOWNLOAD_BYTES"
 say "tiles-refresh: tileset $NEW; downloading and merging while the old tileset serves"
-# road-map-meta/ is emptied on every run: a leftover of a failed run never reaches the record
-PREPARE_SH='rm -rf /vol/build /vol/road-map-meta && mkdir -p /vol/build/src /vol/road-map-meta/outlines'
+# road-map-meta/ and the downloads waiting in extracts/.new are emptied on every run: a leftover of a failed run never
+# reaches the record or the kept downloads
+PREPARE_SH='rm -rf /vol/build /vol/road-map-meta /vol/extracts/.new && mkdir -p /vol/build/src /vol/road-map-meta/outlines'
 # shellcheck disable=SC2016 # the script is expanded by the container's sh
 volume_sh rw "$PREPARE_SH" prepare-build >&2 ||
   fail_stage download "cannot prepare build/ in the volume"
@@ -331,31 +464,48 @@ volume_sh rw "$PREPARE_SH" prepare-build >&2 ||
 volume_sh rw 'test -s "/vol/tilesets/$1/timezones.sqlite" && cp "/vol/tilesets/$1/timezones.sqlite" /vol/build/timezones.sqlite' \
   carry-timezones "$current" >&2 ||
   fail_stage download "tilesets/$current/timezones.sqlite is missing or empty; the build has no network to download it"
-# The download is a list of DESTINATION ADDRESS pairs: the borders first (a 404 stops the refresh before anything is
-# stopped), then default_speeds.json, then the extracts. A refused pair names its destination on stderr.
-pairs=()
-if [ -n "${REGIONS_FILE:-}" ]; then
-  for ((i = 0; i < ${#REGIONS[@]}; i += 3)); do
-    pairs+=("/meta/outlines/${REGIONS[i]//\//-}.poly" "${REGIONS[i + 2]}")
-  done
+# A kept download used again is hard-linked into build/src as kept-<n>.osm.pbf (the kept file is never moved: a failed run
+# leaves it as it was) and its border copied beside the ones the download brings.
+reused=()
+for ((i = 0; i < ${#REGIONS[@]}; i += 3)); do
+  [ -z "${KEPT_AT[i / 3]}" ] || reused+=("$(file_of "${REGIONS[i]}")" "$((i / 3 + 1))")
+done
+if [ "${#reused[@]}" -gt 0 ]; then
+  # shellcheck disable=SC2016 # the script is expanded by the container's sh
+  volume_sh rw 'set -e; while [ $# -ge 2 ]; do
+      ln "/vol/extracts/$1.osm.pbf" "/vol/build/src/kept-$2.osm.pbf"
+      cp "/vol/extracts/$1.poly" "/vol/road-map-meta/outlines/$1.poly"
+      shift 2
+    done' link-kept "${reused[@]}" >&2 || fail_stage download "the kept downloads could not be used"
 fi
+# The download is a list of DESTINATION ADDRESS pairs: the borders first (a 404 stops the refresh before anything is
+# stopped), then default_speeds.json, then the extracts, one after the other (never in parallel). A refused pair names
+# its destination on stderr. -R gives each file the server's Last-Modified: the date of its map data.
+pairs=()
+for ((i = 0; i < ${#REGIONS[@]}; i += 3)); do
+  [ -n "${KEPT_AT[i / 3]}" ] || pairs+=("/meta/outlines/$(file_of "${REGIONS[i]}").poly" "${REGIONS[i + 2]}")
+done
 pairs+=(/work/default_speeds.json "$SPEEDS_URL")
 if [ -n "${REGIONS_FILE:-}" ]; then
-  for ((i = 0; i < ${#REGIONS[@]}; i += 3)); do pairs+=("/work/src/$((i / 3 + 1)).osm.pbf" "${REGIONS[i + 1]}"); done
+  for ((i = 0; i < ${#REGIONS[@]}; i += 3)); do
+    [ -n "${KEPT_AT[i / 3]}" ] || pairs+=("/work/src/$((i / 3 + 1)).osm.pbf" "${REGIONS[i + 1]}")
+  done
 else
   for extract in "${EXTRACTS[@]}"; do pairs+=("/work/src/${extract##*/}.osm.pbf" "$GEOFABRIK/$extract.osm.pbf"); done
 fi
 fetch_err=$(mktemp) || fail_stage download "cannot make a temporary file"
 watch_beside valhalla-fetch "$SAMPLE_EVERY" "$DOWNLOAD_BYTES"
+fetch_began=$(date +%s)
 # shellcheck disable=SC2016 # the script is expanded by the container's sh
 planner_compose --profile valhalla-build run --rm -T valhalla-fetch sh -c 'set -e
   apt-get update -qq && apt-get install -y -qq --no-install-recommends curl ca-certificates
   while [ $# -gt 0 ]; do
     echo "tiles-refresh: downloading $2" >&2
-    curl -fL --retry 3 -o "$1" "$2" || { echo "tiles-refresh: not fetched: $1" >&2; exit 22; }
+    curl -fL -R --retry 3 -o "$1" "$2" || { echo "tiles-refresh: not fetched: $1" >&2; exit 22; }
     shift 2
   done' download "${pairs[@]}" >&2 2>"$fetch_err"
 fetch_status=$?
+fetch_seconds=$(($(date +%s) - fetch_began))
 end_watch
 cat "$fetch_err" >&2
 if [ "$fetch_status" -ne 0 ]; then
@@ -371,15 +521,23 @@ if [ "$fetch_status" -ne 0 ]; then
 fi
 rm -f "$fetch_err"
 [ "$DOWNLOAD_BYTES" -eq 0 ] || progress download "$(arrived_bytes)" "$DOWNLOAD_BYTES"
+# the line's speed, from the list's bytes over the whole download (D579)
+if [ "$DOWNLOAD_BYTES" -ge "$MEASURED_FROM" ] && [ "$fetch_seconds" -gt 0 ]; then
+  note_downloads speed $((DOWNLOAD_BYTES / fetch_seconds))
+fi
 if [ -n "${REGIONS_FILE:-}" ]; then
-  # the record of the regions: written by this refresh only, from the list, once the borders it names are there
+  data_dates
+  # the record of the regions: written by this refresh only, from the list, once the borders it names are there; beside
+  # it the date of the map's oldest region data
   outlines=()
-  for ((i = 0; i < ${#REGIONS[@]}; i += 3)); do outlines+=("${REGIONS[i]//\//-}.poly"); done
+  for ((i = 0; i < ${#REGIONS[@]}; i += 3)); do outlines+=("$(file_of "${REGIONS[i]}").poly"); done
   # shellcheck disable=SC2016 # the script is expanded by the container's sh
-    volume_sh rw 'set -e; record=$1; shift
+    volume_sh rw 'set -e; record=$1; date=$2; shift 2
       for f in "$@"; do [ -s "/vol/road-map-meta/outlines/$f" ] || { echo "tiles-refresh: border not saved: $f" >&2; exit 1; }; done
+      printf "%s\n" "$date" >/vol/road-map-meta/data-date.txt
       printf "%s\n" "$record" >/vol/road-map-meta/road-map.json.partial
-      mv /vol/road-map-meta/road-map.json.partial /vol/road-map-meta/road-map.json' write-record "$(region_record)" "${outlines[@]}" >&2 ||
+      mv /vol/road-map-meta/road-map.json.partial /vol/road-map-meta/road-map.json' write-record "$(region_record)" \
+      "$(oldest_data)" "${outlines[@]}" >&2 ||
     fail_stage download "the record of the regions could not be written (a border file is missing)"
 fi
 available_kb=$(mem_available_kb)
@@ -398,8 +556,21 @@ if [ "$merge_status" -ne 0 ]; then
   cancel_if_asked # the watcher stopped the merge
   fail_stage merge "the merge failed"
 fi
-# The scripted image may build from every *.pbf it finds: only the merged file stays.
-volume_sh rw 'rm -rf /vol/build/src' drop-src >&2 || fail_stage merge "cannot delete the extracts"
+# The scripted image may build from every *.pbf it finds: only the merged file stays. The new downloads wait in
+# extracts/.new (with their borders) to be kept once the new map serves; the kept ones' links go.
+fresh=()
+for ((i = 0; i < ${#REGIONS[@]}; i += 3)); do
+  [ -n "${KEPT_AT[i / 3]}" ] || fresh+=("$(file_of "${REGIONS[i]}")" "$((i / 3 + 1))")
+done
+# shellcheck disable=SC2016 # the script is expanded by the container's sh
+volume_sh rw 'set -e
+  if [ $# -gt 0 ]; then mkdir -p /vol/extracts/.new; fi
+  while [ $# -ge 2 ]; do
+    mv "/vol/build/src/$2.osm.pbf" "/vol/extracts/.new/$1.osm.pbf"
+    cp "/vol/road-map-meta/outlines/$1.poly" "/vol/extracts/.new/$1.poly"
+    shift 2
+  done
+  rm -rf /vol/build/src' drop-src ${fresh[@]+"${fresh[@]}"} >&2 || fail_stage merge "cannot delete the extracts"
 
 # 3. Stop serving, build, apply the overrides.
 cancel_if_asked
@@ -434,6 +605,9 @@ volume_sh rw 'set -e; name=$1; shift; part="/vol/tilesets/.$name.partial"
     if [ -f /vol/road-map-meta/road-map.json ]; then
       mv /vol/road-map-meta/road-map.json "$part/road-map.json"; mv /vol/road-map-meta/outlines "$part/outlines"
       set -- "$@" road-map.json
+      if [ -f /vol/road-map-meta/data-date.txt ]; then
+        mv /vol/road-map-meta/data-date.txt "$part/data-date.txt"; set -- "$@" data-date.txt
+      fi
       for o in "$part"/outlines/*.poly; do set -- "$@" "outlines/${o##*/}"; done
     fi
     (cd "$part" && sha256sum "$@" >SHA256SUMS)
@@ -465,6 +639,7 @@ volume_sh rw 'for d in /vol/tilesets/*; do
         echo "tiles-refresh: deleting tileset $name" >&2; rm -rf "$d" ;;
     esac
   done' prune-tilesets "$NEW" "$current" >&2 || say "tiles-refresh: old tilesets could not be deleted (nothing is lost)"
+[ -z "${REGIONS_FILE:-}" ] || keep_downloads
 record ok
 say "tiles-refresh: ok: valhalla $VALHALLA_VERSION serves tileset $NEW (tileset_last_modified $MODIFIED; rollback tileset $current)"
 say "tiles-refresh: next: make contract-live, then one make acceptance-pi (D95)"
