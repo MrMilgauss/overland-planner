@@ -26,3 +26,6 @@ coverage.xml
 
 # The Pi's address and login (template: deploy/pi.env.example).
 deploy/pi.env
+# nWave config (keep .nwave/config.json trackable)
+.nwave/*
+!.nwave/config.json
