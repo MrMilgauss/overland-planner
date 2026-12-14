@@ -112,7 +112,8 @@ The **Road map** screen is where the owner chooses which regions the real-road m
 the bar at the top says which one: **Your map**, **Choose changes**, **Review**, **Applying** and, at the end, **Done**
 or **Not applied**.
 
-- **Your map** lists the loaded regions, their size, how old the map data is, and a line about the last change that
+- **Your map** lists the loaded regions, their size, how old the map data is (the date of its oldest region data,
+  since a region kept from an earlier rebuild is not downloaded again), and a line about the last change that
   worked (for example "Last change: regions changed on 11 Dec, took 64 min"). **Change regions** starts a change;
   **Refresh map data** rebuilds the same regions with fresh data. **Roads the planner remembers** is a closed panel
   below: it lists, per trip, the roads the planner already worked out, and **Forget all** clears them so the next plan
@@ -122,12 +123,16 @@ or **Not applied**.
   already have (France holding Rhone-Alpes, for example) replaces them, and the screen says so. The bar at the bottom
   counts the changes and the size before and after; **Discard** drops them, **Review changes** moves on. Nothing is
   sent to the Pi while you choose.
-- **Review** lists what is added and removed, the size of the new map, about how long the rebuild takes and how long
-  planning is paused during it; the current map keeps working until the switch. Choose **Now** or **Tonight**, then
+- **Review** lists what is added and removed, the size of the new map, how much will be downloaded, about how long
+  the rebuild takes and how long planning is paused during it; the current map keeps working until the switch. The Pi
+  keeps the download of each region it has, so a change downloads only the regions you add (adding France downloads
+  France, not every region again); **Refresh map data** downloads every region fresh. The time counts the download at
+  the speed the Pi's last download had. Choose **Now** or **Tonight**, then
   **Apply now** (or **Schedule for** the time). **Back to changes** keeps your choices. There is no maximum download
   size: only the Pi checks, before it starts, that it has room on its disk. There is no daily limit either: you can
   rebuild as often as you like, one change at a time.
-- **Applying** shows when the rebuild started and when it should be ready, its four steps (check room, download, build
+- **Applying** shows when the rebuild started and when it should be ready (once the download runs, from the speed it
+  really has), its four steps (check room, download, build
   with planning paused, switch), and how much of the download has arrived. Region changes are locked until it ends.
   **Cancel** stops the rebuild at any step and keeps the current map, except during the switch at the very end, which
   takes a few seconds and cannot be stopped: the change then finishes.

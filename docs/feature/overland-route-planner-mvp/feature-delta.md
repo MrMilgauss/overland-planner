@@ -9549,8 +9549,9 @@ before a rebuild (D574), and name the 12d additions; the user guide's Road map s
 
 **Known follow-ups.**
 
-- On Applying opened on another device before the download starts, the download step reads "Download the map data"
-  without a size: the planner reports the size only while downloading.
+- ~~On Applying opened on another device before the download starts, the download step reads "Download the map data"
+  without a size: the planner reports the size only while downloading.~~ Answered by the D578/D579 follow-up: the
+  planner gives the change's `download_bytes`.
 - "The rebuild is being stopped" shows only on the page that pressed Cancel; another device sees the rebuild running
   until the helper ends it.
 - ~~The 12c one-rebuild-a-day rule still refuses a second rebuild in the same UTC day (owner question open).~~
@@ -9571,3 +9572,20 @@ map..." and the failure row "a map was already built that day" (feature, binding
 planned on a day that already has a map". New: a Hypothesis unit test (any maps of the start's day, the change is
 planned), the refresh script on a day already served, kept or left behind (built as `-2` and served), the rollback to a
 `-2` tileset. Docs: user guide, brief section 16, ADR-020 Amendment 3.
+
+**D578/D579 follow-up (2026-12-13).** A change of regions downloads only the regions it adds; the time follows the
+measured download speed. Pi: `road-map-runner.sh` passes `ROAD_MAP_REUSE=on` when the request adds or removes a region
+(both empty is a refresh); `tiles-refresh.sh` reuses a kept download whose record matches (address, size) and
+downloads the rest, stages fresh downloads in `extracts/.new` and keeps them (with a record of key, address, bytes and
+Last-Modified date) only after the switch and prune, drops the files of regions that left the map, counts kept files
+in the disk check at 2.9 x (downloads at 3.9 x), writes `data-date.txt` (oldest region data) in the tileset and notes
+`downloads.txt` (kept keys, the last download's bytes a second) for the planner (`note_downloads` in `lib.sh`). A failed
+or stopped rebuild leaves the kept files as they were. Planner: `ChangeQueueDir.downloads()` (strict), `download_bytes`
+in the summary and the planned or running change (OpenAPI regenerated), the estimate (pause 6 x map GB; total 7.1 x
+map GB + 2.5 + the download at the last measured speed, 0.7 MB/s by default) and 'ready about' (before bytes arrive:
+start + estimate; while they arrive: now + the rest at the running speed + the rest of the rebuild); the map date is
+`data-date.txt` when it reads well. Web: Review's and Applying's "Download" are the planner's `download_bytes`.
+Scenarios: new "Adding a region downloads only that region", "Refreshing map data downloads every region" (@script)
+and "The time to ready follows the measured download speed"; the France scenario now downloads 3.5 GB for an 8.3 GB
+map (145 minutes at 0.7 MB/s); the 12c totals follow the default speed (213, 234 and 200 minutes; pauses unchanged).
+Docs: user guide, brief section 16, ADR-020 Amendment 4.
