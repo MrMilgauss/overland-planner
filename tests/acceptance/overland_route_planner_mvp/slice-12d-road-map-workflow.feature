@@ -15,7 +15,7 @@
 #    app from the composition root, driven through its HTTP API in-process, with the fixture volume and changes folder
 #    under tmp_path; @real-io @adapter-integration read the helper's files as the helper writes them.
 #  - @script @offline: pytest-bdd on the real shell scripts under the tests/deploy seams, as slice 12c.
-#  - Tags: @US-n traces the story; @D559-@D575 the decision checked; @error / @edge / @infrastructure-failure mark error
+#  - Tags: @US-n traces the story; @D559-@D579 the decision checked; @error / @edge / @infrastructure-failure mark error
 #    and edge cases.
 #
 # Business language: the helper's notes, the files and the codes live in the step bodies. Figures are the fixture's
@@ -221,12 +221,13 @@ Feature: Change the road map as one clear workflow
     When the owner searches the catalogue for "France" with the changes holding Italy and Atlantis
     Then the planner refuses the search and says Atlantis is not a known region
 
-  @US-27 @driving_port @D561
+  @US-27 @driving_port @D561 @D578 @D579
   Scenario: Replacing the four French regions with France costs France's download
     Given the road map was rebuilt from the app and the served map holds the eight regions, with map data of 27 November 2026
+    And the Pi keeps the downloads of the eight regions
     When the owner asks what the regions Italy, Spain, Switzerland, Austria and France would cost
     Then the summary adds France and removes Languedoc-Roussillon, Midi-Pyrenees, Provence Alpes-Cote-d'Azur and Rhone-Alpes
-    And the summary says 8.3 GB to download, planning paused about 50 minutes and the rebuild about 71 minutes
+    And the summary says 3.5 GB to download for a map of 8.3 GB, planning paused about 50 minutes and the rebuild about 145 minutes
 
   @US-27 @driving_port @real-io @adapter-integration @D561 @D574
   Scenario: The change kept for the helper holds France and not the four French regions
@@ -382,7 +383,25 @@ Feature: Change the road map as one clear workflow
     And the rebuild began at 21:00 UTC, checked until 21:01 UTC and downloaded until 21:40 UTC
     When Marco asks the planner what road map it serves
     Then checking ended at 21:01 UTC and downloading at 21:40 UTC, and building and switching have not ended
-    And the change began at 21:00 UTC and should be ready about 21:58 UTC
+    And the change began at 21:00 UTC and should be ready about 22:21 UTC
+
+  @US-30 @driving_port @real-io @adapter-integration @D579
+  Scenario Outline: The time to ready follows the measured download speed
+    Given the road map was rebuilt from the app and the served map holds the eight regions, with map data of 27 November 2026
+    And the Pi keeps the downloads of the eight regions and last downloaded at 1 MB/s
+    And the helper has started a rebuild adding Portugal and is downloading
+    And the rebuild began at 20:30 UTC and checked until 20:31 UTC
+    And the helper notes <arrived> GB of the 0.4 GB download have arrived
+    When Marco asks the planner what road map it serves
+    Then the change began at 20:30 UTC and should be ready about <ready> UTC
+
+    # The rest of the rebuild of the 6.8 GB map is 7.1 x 6.8 + 2.5 = 51 minutes. Before any byte arrives, Portugal's
+    # 0.4 GB at the last measured 1 MB/s is 7 minutes after the start; once bytes arrive, what is left of it goes at the
+    # speed it has had since downloading began (0.2 GB in the 29 minutes to now, 21:00: 29 minutes more).
+    Examples:
+      | arrived | ready |
+      | 0       | 21:27 |
+      | 0.2     | 22:20 |
 
   @US-30 @driving_port @real-io @adapter-integration @edge @D562
   Scenario: A note from before the step times gives the step without its times
@@ -521,6 +540,22 @@ Feature: Change the road map as one clear workflow
     Then the result says the rebuild was stopped by the owner
     And the build was stopped before it ended and nothing of the new map is left
     And the Pi still serves the map of 1 November
+
+  @US-27 @script @offline @D578
+  Scenario: Adding a region downloads only that region
+    Given a Pi serving a map of the eight regions made from the app, with their downloads kept
+    And the owner's change adding Portugal is due
+    When the helper runs
+    Then the rebuild ended well and only Portugal was downloaded
+    And the Pi keeps the downloads of the nine regions
+
+  @US-31 @script @offline @D578
+  Scenario: Refreshing map data downloads every region
+    Given a Pi serving a map of the eight regions made from the app, with their downloads kept
+    And the owner's refresh of the map data is due
+    When the helper runs
+    Then the rebuild ended well and every one of the eight regions was downloaded again
+    And the Pi keeps the downloads of the eight regions
 
   # ===================================== The sketch =====================================
 

@@ -74,6 +74,16 @@ class RebuildResult:
     started_at: datetime | None = None
 
 
+@dataclass(frozen=True)
+class KeptDownloads:
+    """What the helper's refresh notes of its downloads (D578, D579): the regions whose download the Pi keeps (a change
+    of regions downloads only the others) and the speed of its last download in bytes a second (None while none was
+    measured). Nothing kept and no speed when the note is missing or not strictly the refresh's lines."""
+
+    kept: frozenset[str] = frozenset()
+    speed_bytes_per_second: int | None = None
+
+
 class RoadMapChanges(Probeable, Protocol):
     def available(self) -> bool:
         """Whether a change can be kept right now (the place exists and may be written)."""
@@ -126,6 +136,10 @@ class RoadMapChanges(Probeable, Protocol):
     def stop(self) -> bool:
         """Ask the helper to stop the rebuild it runs (`stop.txt`, written only while one runs); False when none runs.
         The helper's refresh does the stopping: a stop asked is being stopped, never stopped (D565)."""
+        ...
+
+    def downloads(self) -> KeptDownloads:
+        """What the Pi keeps of its downloads and how fast it last downloaded; nothing and None when it never said."""
         ...
 
     def close(self, finished_at: datetime) -> bool:

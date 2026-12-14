@@ -7,6 +7,7 @@ an unknown map, and keeps the last matched map while the engine says nothing.
 
 from __future__ import annotations
 
+import math
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
@@ -20,6 +21,7 @@ from overland_planner.application.ports.region_catalogue import CatalogueEntry, 
 from overland_planner.application.ports.road_map_changes import (
     STEPS,
     ChangeRequest,
+    KeptDownloads,
     RebuildProgress,
     RebuildResult,
     RequestedRegion,
@@ -278,7 +280,9 @@ def test_adding_a_region_summarises_figures_and_fetches_only_its_border() -> Non
     assert [(r.key, r.name) for r in summary.added] == [("portugal", "Portugal")]
     assert summary.removed == ()
     assert summary.total_bytes == int(3.9 * GB)  # 2 + 1.5 served, 0.4 asked of the list
-    assert (summary.total_minutes, summary.pause_minutes) == (34, 23)  # D305: round(8.2 x 3.9 + 2.5), round(6 x 3.9)
+    # no word from the Pi of what it keeps: every region is downloaded, at Geofabrik's 0.7 MB/s (D578, D579)
+    assert summary.download_bytes == int(3.9 * GB)
+    assert (summary.total_minutes, summary.pause_minutes) == (123, 23)  # round(7.1 x 3.9 + 2.5 + 92.9), round(6 x 3.9)
     assert summary.land_groups == (("Italy", "Portugal", "Spain"),)
     assert summary.not_linked_note is None
     assert catalogue.fetched == ["portugal"]
@@ -290,6 +294,26 @@ def test_removing_a_region_names_it_and_fetches_nothing() -> None:
     assert ([r.key for r in summary.added], [r.name for r in summary.removed]) == ([], ["Spain"])
     assert summary.total_bytes == 2 * GB
     assert catalogue.fetched == []
+
+
+@pytest.mark.parametrize(
+    ("keys", "download_gb", "total"),
+    [
+        (["italy", "spain", "portugal"], 0.4, 37),  # a change: only Portugal; 7.1 x 3.9 + 2.5 + 6.7 minutes at 1 MB/s
+        (None, 3.5, 86),  # "Refresh map data": every region fresh; 7.1 x 3.5 + 2.5 + 58.3 minutes
+        (["italy"], 0, 17),  # Spain removed: nothing to download
+    ],
+    ids=["adds Portugal", "refresh", "removes Spain"],
+)
+def test_the_summary_downloads_what_the_pi_does_not_keep_at_the_speed_it_last_measured(
+    keys: list[str] | None, download_gb: float, total: int
+) -> None:
+    """D578, D579: the Pi keeps the downloads of Italy and Spain and last downloaded at 1 MB/s."""
+    changes = FakeChanges()
+    changes.downloads_note = KeptDownloads(frozenset({"italy", "spain"}), 1_000_000)
+    service, _, _ = queued_planner(changes=changes)
+    summary = service.preview_change(keys)
+    assert (summary.download_bytes, summary.total_minutes) == (int(download_gb * GB), total)
 
 
 def test_a_region_far_from_the_others_is_a_note_and_not_a_refusal() -> None:
@@ -332,6 +356,10 @@ class FakeChanges:
         self.kept_done: RebuildResult | None = None  # the last rebuild that ended well, kept through failed tries
         self.stop_asked = False  # stop.txt, written only while a rebuild runs
         self.closed: datetime | None = None  # result-seen.txt: the finished_at of the result the owner closed
+        self.downloads_note = KeptDownloads()  # downloads.txt: nothing kept, no speed measured yet
+
+    def downloads(self) -> KeptDownloads:
+        return self.downloads_note
 
     def waiting(self) -> bool:
         return self.request is not None
@@ -387,11 +415,11 @@ START = datetime(2026, 11, 29, 2, 0, tzinfo=UTC)
 
 
 def queued_planner(
-    catalogue: FakeCatalogue | None = None, changes: FakeChanges | None = None
+    catalogue: FakeCatalogue | None = None, changes: FakeChanges | None = None, clock: FakeClock = CLOCK
 ) -> tuple[RoadMapService, FakeChanges, FakeCatalogue]:
     catalogue = catalogue or FakeCatalogue()
     changes = FakeChanges() if changes is None else changes
-    service = RoadMapService(FakeServedMap(NOV_27), FakeStore(served_two_regions()), catalogue, changes, CLOCK)
+    service = RoadMapService(FakeServedMap(NOV_27), FakeStore(served_two_regions()), catalogue, changes, clock)
     return service, changes, catalogue
 
 
@@ -712,8 +740,11 @@ def running_planner(
     build_started_at: datetime | None = None,
     began: dict[str, datetime] | None = None,
     download: tuple[int, int] | None = None,
+    note: KeptDownloads | None = None,
+    clock: FakeClock = CLOCK,
 ) -> RoadMapService:
     changes = FakeChanges()
+    changes.downloads_note = note or KeptDownloads()
     changes.running_asked = ChangeRequest(
         requested_at=CLOCK.now(),
         start_at=None,
@@ -723,7 +754,7 @@ def running_planner(
         ),
     )
     changes.note = None if step is None else RebuildProgress(step, step_at, build_started_at, began or {}, download)
-    service, _, _ = queued_planner(changes=changes)
+    service, _, _ = queued_planner(changes=changes, clock=clock)
     return service
 
 
@@ -790,8 +821,11 @@ def test_a_running_change_says_when_each_step_ended_when_it_is_ready_and_never_m
             "steps_done": unchanged(),
             "planning_back_at": unchanged(),
             "started_at": set_to(times[0]),
-            # 5 GB to build: the estimate's total is round(8.2 x 5 + 2.5) = 44 minutes from when checking began
-            "ready_about": set_to(times[0] + timedelta(minutes=44)),
+            # 5 GB to build and, nothing kept, 5 GB to download at 0.7 MB/s: round(7.1 x 5 + 2.5 + 119.0) = 157 minutes
+            # from when checking began; once the build began, when planning is back (D579)
+            "ready_about": set_to(
+                times[0] + timedelta(minutes=157) if reached < 2 else times[2] + timedelta(minutes=30)
+            ),
             "steps": set_to(tuple((s, times[i + 1] if i < reached else None) for i, s in enumerate(STEPS))),
             "download": unchanged() if shown is None else set_to(shown),
         },
@@ -803,6 +837,50 @@ def test_a_running_change_says_when_each_step_ended_when_it_is_ready_and_never_m
     if after["download"] is not None:
         done, total = after["download"]  # type: ignore[misc]
         assert step == "downloading" and 0 <= done <= total
+
+
+DOWNLOADING_AT = BUILD_START + timedelta(minutes=1)
+
+
+@given(
+    step=st.sampled_from(["checking", "downloading"]),
+    speed=st.integers(min_value=100_000, max_value=50_000_000),
+)
+def test_before_bytes_arrive_the_change_is_ready_after_its_download_at_the_last_measured_speed(
+    step: str, speed: int
+) -> None:
+    """D578, D579: the Pi keeps Italy's download, so only Portugal's 3 GB is downloaded, at the speed last measured."""
+    began = {"checking": BUILD_START} | ({"downloading": DOWNLOADING_AT} if step == "downloading" else {})
+    note = KeptDownloads(frozenset({"italy"}), speed)
+    change = running_planner(step, began[step], began=began, note=note).planned_change()
+    assert change is not None and change.download_bytes == 3 * GB
+    minutes = 7.1 * 5 + 2.5 + 3 * GB / speed / 60
+    assert change.ready_about == BUILD_START + timedelta(minutes=math.floor(minutes + 0.5))
+
+
+@given(
+    done_gb=st.integers(min_value=1, max_value=29).map(lambda tenths: tenths / 10),
+    elapsed_minutes=st.integers(min_value=1, max_value=600),
+)
+def test_while_bytes_arrive_the_change_is_ready_after_the_rest_at_the_speed_measured_so_far(
+    done_gb: float, elapsed_minutes: int
+) -> None:
+    """The running download's own speed (what arrived over the time since downloading began) gives the rest of it; the
+    last measured speed (here 1 MB/s) no longer counts."""
+    now = DOWNLOADING_AT + timedelta(minutes=elapsed_minutes)
+    began = {"checking": BUILD_START, "downloading": DOWNLOADING_AT}
+    done = int(done_gb * GB)
+    change = running_planner(
+        "downloading",
+        DOWNLOADING_AT,
+        began=began,
+        download=(done, 3 * GB),
+        note=KeptDownloads(frozenset({"italy"}), 1_000_000),
+        clock=FakeClock(now),
+    ).planned_change()
+    rest_of_download = (3 * GB - done) / (done / (elapsed_minutes * 60)) / 60
+    assert change is not None
+    assert change.ready_about == now + timedelta(minutes=math.floor(rest_of_download + 7.1 * 5 + 2.5 + 0.5))
 
 
 def test_a_rebuild_that_says_nothing_about_its_step_is_running_and_pauses_nothing() -> None:

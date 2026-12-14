@@ -8,6 +8,7 @@ memory, and a restarted planner falls back to the tileset the rebuild's progress
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -24,6 +25,7 @@ from overland_planner.application.ports.road_map_changes import (
     STEPS,
     ChangeRequest,
     ChangesUnavailableError,
+    KeptDownloads,
     RebuildProgress,
     RebuildResult,
     RequestedRegion,
@@ -33,7 +35,12 @@ from overland_planner.application.ports.served_map import ServedMap
 from overland_planner.application.ports.tileset_store import TilesetListing, TilesetStore
 from overland_planner.application.roadmap.messages import FAILURE_CODES, failure_message, success_message
 from overland_planner.domain.roadmap.coverage import RoadMapCoverage
-from overland_planner.domain.roadmap.estimate import estimate
+from overland_planner.domain.roadmap.estimate import (
+    DEFAULT_BYTES_PER_SECOND,
+    download_minutes,
+    estimate,
+    rest_minutes,
+)
 from overland_planner.domain.roadmap.outline import Outline
 from overland_planner.domain.roadmap.region_choice import (
     CatalogRegion,
@@ -112,11 +119,15 @@ class RegionRef:
 
 @dataclass(frozen=True)
 class ChangeSummary:
-    """What a chosen set of regions would cost and change, before anything is written (D305, D308)."""
+    """What a chosen set of regions would cost and change, before anything is written (D305, D308): `total_bytes` is the
+    map after the change, `download_bytes` what the Pi downloads for it (D578: every region for a refresh, else the
+    regions whose download it does not keep), and the minutes count that download at the speed it last measured
+    (D579)."""
 
     added: tuple[RegionRef, ...]
     removed: tuple[RegionRef, ...]
     total_bytes: int
+    download_bytes: int
     total_minutes: int
     pause_minutes: int
     land_groups: tuple[tuple[str, ...], ...]  # region names, one tuple per group linked by land
@@ -186,6 +197,7 @@ class PlannedChange:
     ready_about: datetime | None = None
     steps: tuple[StepEnded, ...] = ()
     download: DownloadFigures | None = None
+    download_bytes: int | None = None  # what the Pi downloads for it (D578), None when its request cannot be read
 
 
 def _steps_ended(progress: RebuildProgress | None) -> tuple[StepEnded, ...]:
@@ -206,6 +218,11 @@ def _download_shown(progress: RebuildProgress | None) -> DownloadFigures | None:
         return None
     done, total = progress.download
     return DownloadFigures(min(done, total), total)
+
+
+def _minutes(minutes: float) -> timedelta:
+    """Whole minutes, a half rounded up (as the estimate's figures)."""
+    return timedelta(minutes=math.floor(minutes + 0.5))
 
 
 def _date(epoch: int | None) -> datetime | None:
@@ -407,7 +424,7 @@ class RoadMapService:
         """The summary of making the map hold exactly these regions; writes nothing. Only the border of a region not
         served is fetched, and only the size of a region not served is asked. Raises `Refusal` for no region, a region
         unknown or overlapping another, `CatalogueUnavailableError` when the list, a size or a border cannot be had."""
-        return self._summary(self._choose(self._keys_or_refresh(region_keys)))
+        return self._summary(self._choose(self._keys_or_refresh(region_keys)), self._downloads())
 
     def plan_change(self, region_keys: Sequence[str] | None, start_at: datetime | None = None) -> ChangeSummary:
         """Keep the change ready for the helper and answer with its summary; the served map is left as it is (no keys:
@@ -429,7 +446,7 @@ class RoadMapService:
         if start_at is not None:
             check_start_window(start_at, now)
         request = self._request(chosen, start_at, now)
-        summary = self._summary(chosen)
+        summary = self._summary(chosen, self._downloads())
         _check_readable_whole(request, summary)
         changes.queue(request, [ref.name for ref in summary.added], [ref.name for ref in summary.removed])
         return summary
@@ -475,19 +492,22 @@ class RoadMapService:
             return planned
         return self._as_running(planned, request, progress)
 
-    @staticmethod
     def _as_running(
-        planned: PlannedChange, request: ChangeRequest | None, progress: RebuildProgress | None
+        self, planned: PlannedChange, request: ChangeRequest | None, progress: RebuildProgress | None
     ) -> PlannedChange:
-        """The change as the helper is rebuilding it: its step, and when planning is back if the engine is stopped
-        (not known, nor when it is ready, without the request's size)."""
+        """The change as the helper is rebuilding it: its step, when planning is back if the engine is stopped and when
+        it should be ready (neither known without the request's size)."""
         paused = progress is not None and progress.step in PAUSED_STEPS
-        took = None if request is None else estimate(sum(region.bytes for region in request.regions))
+        map_bytes = None if request is None else sum(region.bytes for region in request.regions)
         back = None
-        if progress is not None and paused and took is not None:
-            back = (progress.build_started_at or progress.step_at) + timedelta(minutes=took.pause_minutes)
+        if progress is not None and paused and map_bytes is not None:
+            pause = estimate(map_bytes, 0).pause_minutes
+            back = (progress.build_started_at or progress.step_at) + timedelta(minutes=pause)
         began = {} if progress is None else progress.began
         started = began.get(STEPS[0])
+        ready = None
+        if started is not None and progress is not None and map_bytes is not None:
+            ready = back if paused else self._ready_about(progress, started, map_bytes, planned.download_bytes or 0)
         return replace(
             planned,
             state="running",
@@ -496,19 +516,42 @@ class RoadMapService:
             planning_paused=paused,
             planning_back_at=back,
             started_at=started,
-            ready_about=None if started is None or took is None else started + timedelta(minutes=took.total_minutes),
+            ready_about=ready,
             steps=_steps_ended(progress),
             download=_download_shown(progress),
         )
 
+    def _ready_about(self, progress: RebuildProgress, started: datetime, map_bytes: int, download: int) -> datetime:
+        """Before the build (D579): while bytes arrive, now plus the rest of the download at the speed it has had so
+        far and the rest of the rebuild; before that, the start plus the download at the speed last measured and the
+        rest."""
+        rest = rest_minutes(map_bytes)
+        now = self._now()
+        downloading_at = progress.began.get("downloading")
+        arrived = progress.download if progress.step == "downloading" else None
+        if arrived is not None and arrived[0] > 0 and downloading_at is not None and now > downloading_at:
+            done, total = arrived
+            speed = done / (now - downloading_at).total_seconds()
+            return now + _minutes(download_minutes(max(total - done, 0), speed) + rest)
+        last = self._downloads().speed_bytes_per_second or DEFAULT_BYTES_PER_SECOND
+        return started + _minutes(download_minutes(download, last) + rest)
+
+    def _downloads(self) -> KeptDownloads:
+        return KeptDownloads() if self._changes is None else self._changes.downloads()
+
     def _told_against_served(self, request: ChangeRequest) -> PlannedChange:
         served = {region.key: region.name for region in self.served().regions}
         kept = {region.key for region in request.regions}
+        added = tuple(RegionRef(region.key, region.name) for region in request.regions if region.key not in served)
+        removed = tuple(RegionRef(key, name) for key, name in sorted(served.items()) if key not in kept)
+        # D578: a refresh (nothing added or removed) downloads every region, a change only those the Pi does not keep
+        downloaded = frozenset() if not (added or removed) else self._downloads().kept
         return PlannedChange(
             requested_at=request.requested_at,
             start_at=request.start_at,
-            added=tuple(RegionRef(region.key, region.name) for region in request.regions if region.key not in served),
-            removed=tuple(RegionRef(key, name) for key, name in sorted(served.items()) if key not in kept),
+            added=added,
+            removed=removed,
+            download_bytes=sum(region.bytes for region in request.regions if region.key not in downloaded),
         )
 
     def _ended_change(self) -> PlannedChange | None:
@@ -619,7 +662,7 @@ class RoadMapService:
         return _Chosen(self._catalogue, choice, regions, by_key, served)
 
     @staticmethod
-    def _summary(chosen: _Chosen) -> ChangeSummary:
+    def _summary(chosen: _Chosen, downloads: KeptDownloads) -> ChangeSummary:
         choice, regions, served = chosen.choice, chosen.regions, chosen.served
         outlines = {
             key: served.outlines[key] if key in served.outlines else chosen.catalogue.outline_of(chosen.by_key[key])
@@ -631,11 +674,12 @@ class RoadMapService:
                 (tuple(sorted(names[key] for key in group)) for group in choice.land_groups(outlines)),
             )
         )
-        figures = choice.estimate()
+        figures = choice.estimate(downloads.kept, downloads.speed_bytes_per_second or DEFAULT_BYTES_PER_SECOND)
         return ChangeSummary(
             added=tuple(RegionRef(key, names[key]) for key in sorted(choice.added)),
             removed=tuple(RegionRef(key, names[key]) for key in sorted(choice.removed)),
             total_bytes=choice.total_bytes,
+            download_bytes=choice.download_bytes(downloads.kept),
             total_minutes=figures.total_minutes,
             pause_minutes=figures.pause_minutes,
             land_groups=groups,

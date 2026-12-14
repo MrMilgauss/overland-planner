@@ -98,7 +98,7 @@ def test_a_search_beside_changes_that_name_a_region_the_list_does_not_hold_is_re
 @pytest.mark.driving_port
 @scenario(FEATURE, "Replacing the four French regions with France costs France's download")
 def test_replacing_the_four_french_regions_with_france_costs_france_s_download() -> None:
-    """@US-27 @driving_port @D561"""
+    """@US-27 @driving_port @D561 @D578 @D579"""
 
 
 @pytest.mark.driving_port
@@ -135,6 +135,12 @@ def test_outside_the_download_no_download_figures_are_given() -> None:
 @scenario(FEATURE, "Each step that has ended says when, and the change says when it should be ready")
 def test_each_step_that_has_ended_says_when_and_the_change_says_when_it_should_be_ready() -> None:
     """@US-30 @driving_port @real-io @adapter-integration @D562"""
+
+
+@pytest.mark.driving_port
+@scenario(FEATURE, "The time to ready follows the measured download speed")
+def test_the_time_to_ready_follows_the_measured_download_speed() -> None:
+    """@US-30 @driving_port @real-io @adapter-integration @D579"""
 
 
 @pytest.mark.driving_port
@@ -190,6 +196,16 @@ def test_a_rebuild_that_failed_records_when_it_began_too() -> None:
 @scenario(FEATURE, "The rebuild stops when the owner asks and the served map is unchanged")
 def test_the_rebuild_stops_when_the_owner_asks_and_the_served_map_is_unchanged() -> None:
     """@US-30 @script @offline @edge @D565"""
+
+
+@scenario(FEATURE, "Adding a region downloads only that region")
+def test_adding_a_region_downloads_only_that_region() -> None:
+    """@US-27 @script @offline @D578"""
+
+
+@scenario(FEATURE, "Refreshing map data downloads every region")
+def test_refreshing_map_data_downloads_every_region() -> None:
+    """@US-31 @script @offline @D578"""
 
 
 @pytest.mark.heavy_property  # about 7 s at profile ci on the Mac (the watcher's 5 s poll, D370): job 10

@@ -1,7 +1,9 @@
 """TilesetStore on the road-map volume (D301, D310, D314): the listing of `ROAD_MAP_DIR`, data only, no matching.
 
-Each directory holds `valhalla_tiles.tar` (its mtime is the map date), `road-map.json` (schema 1, strict, written
-only by the refresh) and `outlines/<file>.poly`, read only when the record names the file. A missing volume, a missing,
+Each directory holds `valhalla_tiles.tar` (its mtime matches the engine's map, and is the map date of a map from
+before D578), `road-map.json` (schema 1, strict, written only by the refresh), `outlines/<file>.poly`, read only when
+the record names the file, and, from D578 on, `data-date.txt` (one epoch: the date of its oldest region data, which may
+be a download kept from an earlier rebuild): the map date when it reads well. A missing volume, a missing,
 truncated or unknown-schema record, or a record naming a missing outline is a directory without a record (unknown map,
 not an error); an outline that exists and is not a border marks the directory `damaged`, which the probe reports as
 `road_map_unreadable`. A missing mount is not degraded. Records are read again only when a file's mtime or size changes.
@@ -23,6 +25,8 @@ from overland_planner.domain.roadmap.served_map import TilesetEntry
 
 RECORD = "road-map.json"
 TAR = "valhalla_tiles.tar"
+DATA_DATE = "data-date.txt"
+_EPOCH = re.compile(r"\d{1,12}\n?")
 OUTLINES = "outlines"
 _OUTLINE_FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.poly")
 _SERVING = re.compile(r"serving=([0-9A-Za-z][0-9A-Za-z._-]*)")
@@ -114,7 +118,7 @@ class TilesetDirReader:
 
 def _signature(folder: Path) -> tuple[int, ...]:
     stamps: list[int] = []
-    for path in (folder / TAR, folder / RECORD, folder / OUTLINES):
+    for path in (folder / TAR, folder / RECORD, folder / OUTLINES, folder / DATA_DATE):
         try:
             seen = path.stat()
             stamps.extend((seen.st_mtime_ns, seen.st_size))
@@ -130,9 +134,22 @@ def _mtime(path: Path) -> int | None:
         return None
 
 
+def _data_date(folder: Path) -> int | None:
+    """The date of the map's oldest region data, when `data-date.txt` is a plain file holding one epoch."""
+    path = folder / DATA_DATE
+    try:
+        if _mtime(path) is None or path.stat().st_size > 64:
+            return None
+        text = path.read_text(encoding="ascii")
+    except (OSError, UnicodeDecodeError):
+        return None
+    return int(text) if _EPOCH.fullmatch(text) else None
+
+
 def _read_folder(folder: Path) -> _Read:
     tar_mtime, record_mtime = _mtime(folder / TAR), _mtime(folder / RECORD)
-    built_at = tar_mtime if tar_mtime is not None else record_mtime or 0
+    data_date = _data_date(folder)
+    built_at = data_date if data_date is not None else tar_mtime if tar_mtime is not None else record_mtime or 0
     try:
         regions = _regions(folder)
     except _Damaged:

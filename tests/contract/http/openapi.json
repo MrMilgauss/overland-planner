@@ -188,7 +188,7 @@
         "type": "object"
       },
       "ChangeSummaryBody": {
-        "description": "What a change would cost and alter, before it is written (D305, D308); a region far from the others is a\n`not_linked_note`, never a refusal.",
+        "description": "What a change would cost and alter, before it is written (D305, D308); a region far from the others is a\n`not_linked_note`, never a refusal. `total_bytes` is the map after the change, `download_bytes` what the Pi\ndownloads for it (D578: every region for a refresh, else those whose download it does not keep); the estimate's\ntotal counts that download at the speed the Pi last measured (D579).",
         "properties": {
           "added": {
             "items": {
@@ -196,6 +196,10 @@
             },
             "title": "Added",
             "type": "array"
+          },
+          "download_bytes": {
+            "title": "Download Bytes",
+            "type": "integer"
           },
           "estimate": {
             "$ref": "#/components/schemas/EstimateBody"
@@ -234,6 +238,7 @@
           "added",
           "removed",
           "total_bytes",
+          "download_bytes",
           "estimate",
           "land_groups",
           "not_linked_note"
@@ -3102,7 +3107,7 @@
         "type": "object"
       },
       "RoadMapChangeBody": {
-        "description": "The change the helper waits for or works on; `start_at` and the regions are those of a planned change. A running\none says when it began (`started_at`, when checking began), when it should be ready (`ready_about`, the estimate's\ntotal after that), when each of the four steps ended (`ended_at` null while not ended or not known) and, only while\ndownloading, how much has arrived of how much is expected (`download`, done never above total) (D562).",
+        "description": "The change the helper waits for or works on; `start_at` and the regions are those of a planned change. A running\none says when it began (`started_at`, when checking began), when it should be ready (`ready_about`: before the\ndownload's bytes arrive, the start plus the download at the speed last measured and the rest of the rebuild; while\nthey arrive, now plus the rest at the speed they have had; from the build on, when planning is back: D579), when\neach of the four steps ended (`ended_at` null while not ended or not known) and, only while downloading, how much\nhas arrived of how much is expected (`download`, done never above total) (D562). `download_bytes` is what the Pi\ndownloads for a planned or running change (D578), null when there is none or its request cannot be read.",
         "properties": {
           "added": {
             "default": [],
@@ -3121,6 +3126,17 @@
                 "type": "null"
               }
             ]
+          },
+          "download_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Download Bytes"
           },
           "ready_about": {
             "anyOf": [

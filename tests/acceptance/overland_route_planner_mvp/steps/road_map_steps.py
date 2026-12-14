@@ -8,9 +8,10 @@ live here, in the step bodies, and are read only by the `@real-io @adapter-integ
 
 What the steps pin where DESIGN (D308, "Driving ports") names fields but leaves a spelling open is marked PIN: the
 catalogue answer is a list of `{key, name, parent_name, bytes, in_map}`; the preview/summary answer carries
-`added`, `removed`, `total_bytes`, `estimate{total_minutes, pause_minutes}`, `land_groups[{regions}]` and
-`not_linked_note`; a map of unknown coverage still gives `served.map_date`; a change refused for lack of a helper is
-a 503 `rebuilds_not_set_up` (D315). DELIVER adjusts a PIN with the route in the same commit.
+`added`, `removed`, `total_bytes`, `download_bytes` (D578), `estimate{total_minutes, pause_minutes}`,
+`land_groups[{regions}]` and `not_linked_note`; a map of unknown coverage still gives `served.map_date`; a change
+refused for lack of a helper is a 503 `rebuilds_not_set_up` (D315). DELIVER adjusts a PIN with the route in the same
+commit.
 
 Mandate 8: the steps that change what the owner can see (a change planned or cancelled) compare the view
 `{road_map.regions, road_map.map_date, road_map.change_state}` before and after with `assert_state_delta`.
@@ -784,17 +785,21 @@ def then_the_eight_and_the_date_stay(world: PlannerWorld, date: str) -> None:
 
 @then(
     parsers.re(
-        r"the summary says (?P<gb>[\d.]+) GB to download, planning paused about (?P<pause>\d+) minutes and the rebuild about (?P<total>\d+) minutes"  # noqa: E501
+        r"the summary says (?P<gb>[\d.]+) GB to download(?: for a map of (?P<map_gb>[\d.]+) GB)?,"
+        r" planning paused about (?P<pause>\d+) minutes and the rebuild about (?P<total>\d+) minutes"
     )
 )
-def then_the_summary_says(world: PlannerWorld, gb: str, pause: str, total: str) -> None:
+def then_the_summary_says(world: PlannerWorld, gb: str, map_gb: str | None, pause: str, total: str) -> None:
+    """What the Pi downloads (`download_bytes`, D578) and the map after the change (`total_bytes`; the same when the
+    scenario names no map size: the Pi keeps nothing it said)."""
     response = state(world).response
     assert response is not None and response.status_code in (200, 201), (
         f"no summary: {response and response.status_code}"
     )
     delta(world)  # a summary writes nothing and changes nothing the owner sees
     summary = response.json()
-    assert abs(summary["total_bytes"] - float(gb) * GB) < 0.05 * GB, summary["total_bytes"]  # PIN
+    assert abs(summary["download_bytes"] - float(gb) * GB) < 0.05 * GB, summary["download_bytes"]  # PIN
+    assert abs(summary["total_bytes"] - float(map_gb or gb) * GB) < 0.05 * GB, summary["total_bytes"]  # PIN
     assert summary["estimate"]["pause_minutes"] == int(pause), summary["estimate"]
     assert summary["estimate"]["total_minutes"] == int(total), summary["estimate"]
 

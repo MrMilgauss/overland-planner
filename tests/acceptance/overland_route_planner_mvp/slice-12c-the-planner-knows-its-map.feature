@@ -19,8 +19,10 @@
 #
 # Scenario wording is business language (review blocker): technical details (files, folders, keys, exit codes, the
 # crontab) are in the step bodies. DISTILL adapts the DISCUSS examples where DESIGN changed the details:
-#  - Examples that add "Germany" add Portugal (D313 O1); sizes and times follow D305 (6.8 GB: 41 and 58 minutes; the
-#    eight regions plus Utah, 7.5 GB: 45 and 64 minutes).
+#  - Examples that add "Germany" add Portugal (D313 O1); sizes and times follow D305 as D579 changed them: the pause is
+#    6 minutes a GB of the map, the rebuild 7.1 minutes a GB of the map plus 2.5 plus the download at the speed the Pi
+#    last measured; with no word from the Pi of what it keeps or how fast it downloads, every region is downloaded at
+#    0.7 MB/s (6.8 GB: 41 and 213 minutes; the eight regions plus Utah, 7.5 GB: 45 and 234 minutes).
 #  - Region names are the catalogue's own (Rhone-Alpes, Provence Alpes-Cote-d'Azur, Midi-Pyrenees ...).
 #  - "Roads loaded for" shows the served map's regions, which exist only after a rebuild from the app; today's map
 #    (built on 26 November 2026) is "Map coverage unknown" (D313 Q1).
@@ -102,7 +104,7 @@ Feature: The planner knows its map
   Scenario: A change is summarised before it is written, and only the chosen region's border is fetched
     Given the road map was rebuilt from the app and the served map holds the eight regions, with map data of 27 November 2026
     When the owner asks what adding Portugal would cost
-    Then the summary says 6.8 GB to download, planning paused about 41 minutes and the rebuild about 58 minutes
+    Then the summary says 6.8 GB to download, planning paused about 41 minutes and the rebuild about 213 minutes
     And nothing is pending
     And the border of Portugal was fetched, and no other border
 
@@ -129,7 +131,7 @@ Feature: The planner knows its map
   Scenario: A region far from the others is information, not a refusal
     Given the road map was rebuilt from the app and the served map holds the eight regions, with map data of 27 November 2026
     When the owner asks what adding Utah would cost
-    Then the summary says 7.5 GB to download, planning paused about 45 minutes and the rebuild about 64 minutes
+    Then the summary says 7.5 GB to download, planning paused about 45 minutes and the rebuild about 234 minutes
     And the summary says Utah is not linked by land to the other regions
     And the change can still be applied
 
@@ -698,7 +700,7 @@ Feature: The planner knows its map
   Scenario: Refresh map data asks for the same regions and shows the same cost
     Given the road map was rebuilt from the app and the served map holds the eight regions, with map data of 27 November 2026
     When the owner asks what refreshing the map data would cost
-    Then the summary says 6.4 GB to download, planning paused about 38 minutes and the rebuild about 55 minutes
+    Then the summary says 6.4 GB to download, planning paused about 38 minutes and the rebuild about 200 minutes
     And the summary adds and removes no region
 
   @US-31 @driving_port @error

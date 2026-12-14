@@ -1,7 +1,8 @@
 """RoadMapChanges on the changes folder (D303, D310, D315): the planner's files, `request.txt`, `cancelled.txt`,
 `last-done.txt` (D563: the last result that ended well, copied there before a new request moves it aside), `stop.txt`
 (D565: written only while a rebuild runs, naming its request) and `result-seen.txt` (D564: `finished_at` of the result
-the owner closed).
+the owner closed). Of the helper's files it reads `downloads.txt` too (D578, D579: the refresh's note of the regions
+whose download the Pi keeps and of its last download's speed), strictly, like the others.
 
 A request is written to a temporary file in the same folder, flushed to disk and renamed over `request.txt`, so the
 helper never sees half of it. Cancelling is a rename of `request.txt` to `cancelled.txt` (never a delete): the helper's
@@ -26,6 +27,7 @@ from overland_planner.application.ports.road_map_changes import (
     STEPS,
     ChangeRequest,
     ChangesUnavailableError,
+    KeptDownloads,
     RebuildProgress,
     RebuildResult,
     RequestedRegion,
@@ -41,6 +43,7 @@ PREVIOUS_RESULT = "previous-result.txt"
 LAST_DONE = "last-done.txt"
 STOP = "stop.txt"
 RESULT_SEEN = "result-seen.txt"
+DOWNLOADS = "downloads.txt"
 UNAVAILABLE = ProbeResult(outcome="degraded-healthy", reason="road_map_changes_unavailable")
 _MAX_REQUEST_BYTES = 65_536  # what the helper reads of a request (road-map-runner.sh)
 _MAX_NOTE_BYTES = 4096  # the helper's notes are a few short lines
@@ -55,6 +58,8 @@ _NUMBER = re.compile(r"\d{1,6}")
 _EPOCH = re.compile(r"\d{1,12}")
 _BYTES = re.compile(r"\d{1,15}")
 _FIELDS = 6  # key, name, parent name, pbf address, poly address, bytes
+_SPEED = re.compile(r"[1-9]\d{0,11}")  # bytes a second, as lib.sh note_downloads writes it
+_REGION_KEY = re.compile(r"[a-z0-9-]{1,64}(/[a-z0-9-]{1,64})?")
 
 
 class ChangeQueueDir:
@@ -196,6 +201,10 @@ class ChangeQueueDir:
                 os.unlink(temporary)
             raise
 
+    def downloads(self) -> KeptDownloads:
+        text = _read_note(self._directory / DOWNLOADS)
+        return KeptDownloads() if text is None else _downloads_of(text)
+
     def helper_seen_at(self) -> datetime | None:
         try:
             found = (self._directory / HELPER_SEEN).lstat()
@@ -311,6 +320,24 @@ def _download_of(values: dict[str, str]) -> tuple[int, int] | None:
     """(done, total) bytes when the helper noted both as numbers, else None (the step stays)."""
     done, total = (values.get(key, "") for key in _DOWNLOAD_KEYS)
     return (int(done), int(total)) if _BYTES.fullmatch(done) and _BYTES.fullmatch(total) else None
+
+
+def _downloads_of(text: str) -> KeptDownloads:
+    """`kept=<key>` lines (no key twice) and at most one `speed_bytes_per_second=`; any other line, and the note says
+    nothing: nothing kept (every region is downloaded) and no speed measured."""
+    kept: list[str] = []
+    speeds: list[int] = []
+    for line in filter(None, text.splitlines()):
+        name, _, value = line.partition("=")
+        if name == "kept" and _REGION_KEY.fullmatch(value):
+            kept.append(value)
+        elif name == "speed_bytes_per_second" and _SPEED.fullmatch(value):
+            speeds.append(int(value))
+        else:
+            return KeptDownloads()
+    if len(speeds) > 1 or len(set(kept)) != len(kept):
+        return KeptDownloads()
+    return KeptDownloads(frozenset(kept), speeds[0] if speeds else None)
 
 
 def _instant(epoch_seconds: str) -> datetime:

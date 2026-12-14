@@ -33,6 +33,7 @@ the Thens judge the change with `assert_state_delta` through `delta`, and a refu
 
 from __future__ import annotations
 
+import json
 import re
 import time
 from datetime import UTC, datetime
@@ -40,12 +41,20 @@ from typing import Any
 
 from pytest_bdd import given, parsers, then, when
 
-from tests.acceptance.overland_route_planner_mvp.steps.road_map_fakes import GB
+from tests.acceptance.overland_route_planner_mvp.steps.road_map_fakes import EIGHT, GB
 from tests.acceptance.overland_route_planner_mvp.steps.road_map_script_steps import (
+    NEW_MAP,
+    PI,
+    SERVED,
+    files_after,
+    make_pi,
     pi_of,
+    predicate,
     queue_dir,
     region_fields,
     result_text,
+    run_in_install,
+    serve,
     served_map,
     settled,
 )
@@ -69,7 +78,7 @@ from tests.acceptance.overland_route_planner_mvp.steps.road_map_steps import (
     when_at,
 )
 from tests.acceptance.overland_route_planner_mvp.steps.world import PlannerWorld
-from tests.common.state_delta import set_to, unchanged
+from tests.common.state_delta import assert_state_delta, set_to, unchanged
 
 FRENCH_FOUR = ["Languedoc-Roussillon", "Midi-Pyrenees", "Provence Alpes-Cote-d'Azur", "Rhone-Alpes"]
 STEP_ORDER = ["checking", "downloading", "building", "switching"]
@@ -322,6 +331,29 @@ def given_the_step_times(world: PlannerWorld, h0: str, m0: str, h1: str, m1: str
     )
 
 
+@given(
+    parsers.re(r"the rebuild began at (?P<h0>\d\d):(?P<m0>\d\d) UTC and checked until (?P<h1>\d\d):(?P<m1>\d\d) UTC")
+)
+def given_the_download_began(world: PlannerWorld, h0: str, m0: str, h1: str, m1: str) -> None:
+    """The rebuild is downloading since the end of checking (the helper's step times, D562)."""
+    today = world.clock.now().strftime("%d %B %Y")
+    rewrite_note(
+        world,
+        checking_at=str(epoch(today, h0, m0)),
+        downloading_at=str(epoch(today, h1, m1)),
+        step_at=str(epoch(today, h1, m1)),
+    )
+
+
+@given(parsers.re(r"the Pi keeps the downloads of the eight regions(?: and last downloaded at (?P<mbs>[\d.]+) MB/s)?"))
+def given_the_pi_keeps_the_downloads(world: PlannerWorld, mbs: str | None) -> None:
+    """The refresh's note of its downloads (`downloads.txt`, D578, D579): the eight regions' downloads are kept on the
+    Pi and, when said, the speed of its last download in bytes a second."""
+    speed = [] if mbs is None else [f"speed_bytes_per_second={round(float(mbs) * 1_000_000)}"]
+    lines = [*speed, *(f"kept={key}" for key in EIGHT)]
+    (state(world).root / "changes" / "downloads.txt").write_text("".join(f"{line}\n" for line in lines))
+
+
 def download_of(world: PlannerWorld) -> Any:
     change = change_of(world)
     assert change["state"] == "running", change
@@ -533,3 +565,105 @@ def then_the_rebuild_was_stopped(world: PlannerWorld) -> None:
 def then_the_pi_still_serves_the_old_map(world: PlannerWorld) -> None:
     settled(world, served=unchanged())
     assert served_map(pi_of(world)) == "VALHALLA_TILESET=20261101"
+
+
+# ------------------------------------------------------- the Pi keeps its downloads (D578): what a rebuild downloads
+SECOND_MAP = f"{NEW_MAP}-2"  # the second map made the same pinned UTC day
+
+
+def due_request(keys: list[str], added: str, removed: str) -> str:
+    """A request as the planner writes it, due now: the regions of the new map and the names it adds and removes."""
+    regions = [f"region={chr(9).join(region_fields(key))}" for key in keys]
+    lines = ["schema=1", f"requested_at={int(time.time())}", *regions, f"added={added}", f"removed={removed}"]
+    return "\n".join(lines) + "\n"
+
+
+def downloaded_by_the_next_fetch(world: PlannerWorld, keys: list[str]) -> None:
+    """valhalla-fetch leaves the borders it downloaded in the meta folder of the volume; the shim stands for it."""
+    pi_of(world).rule(
+        "docker",
+        "valhalla-fetch",
+        "download",
+        write={f"road-map-meta/outlines/{key.replace('/', '-')}.poly": f"{key}\n" for key in keys},
+        passthrough=True,
+        times=1,
+    )
+
+
+def kept_on_the_pi(world: PlannerWorld) -> list[str]:
+    """The regions whose download the Pi keeps: the keys of the records in extracts/ of the map volume."""
+    folder = pi_of(world).volume / "extracts"
+    records = sorted(folder.glob("*.txt")) if folder.is_dir() else []
+    lines = [line for record in records for line in record.read_text().splitlines()]
+    return sorted(line.removeprefix("key=") for line in lines if line.startswith("key="))
+
+
+def last_download(world: PlannerWorld) -> list[str]:
+    """The extracts the last download fetched, in order (the addresses of its .osm.pbf pairs)."""
+    calls = pi_of(world).calls("docker")
+    runs = [c["argv"] for c in calls if "valhalla-fetch" in c["argv"] and "download" in c["argv"]]
+    assert runs, "nothing was downloaded"
+    pairs = runs[-1][runs[-1].index("download") + 1 :]
+    return [address for address in pairs[1::2] if address.endswith(".osm.pbf")]
+
+
+@given("a Pi serving a map of the eight regions made from the app, with their downloads kept")
+def given_a_pi_with_the_eight_downloads_kept(world: PlannerWorld) -> None:
+    """The helper has rebuilt the eight regions once (a refresh made from the app): the Pi keeps their downloads."""
+    pi = make_pi(world)
+    serve(pi)
+    (pi.shim_home / "status_by_tileset.json").write_text(
+        json.dumps({SERVED: "1790000000", NEW_MAP: "1793560782", SECOND_MAP: "1793560999"})
+    )
+    (queue_dir(pi) / "request.txt").write_text(due_request(list(EIGHT), "", ""))
+    downloaded_by_the_next_fetch(world, list(EIGHT))
+    first = run_in_install(pi, "scripts/road-map-runner.sh")
+    assert "state=done" in result_text(pi), f"precondition: {first.stderr[-300:]} {result_text(pi)}"
+    assert kept_on_the_pi(world) == sorted(EIGHT), "precondition: the eight downloads are kept"
+
+
+@given("the owner's change adding Portugal is due")
+def given_the_change_adding_portugal_is_due(world: PlannerWorld) -> None:
+    (queue_dir(pi_of(world)) / "request.txt").write_text(due_request([*EIGHT, "portugal"], "Portugal", ""))
+    downloaded_by_the_next_fetch(world, ["portugal"])
+
+
+@given("the owner's refresh of the map data is due")
+def given_the_refresh_is_due(world: PlannerWorld) -> None:
+    (queue_dir(pi_of(world)) / "request.txt").write_text(due_request(list(EIGHT), "", ""))
+    downloaded_by_the_next_fetch(world, list(EIGHT))
+
+
+def rebuilt(world: PlannerWorld) -> None:
+    """The helper took the request and made the second map: it serves now."""
+    assert_state_delta(
+        world.scratch["before"],
+        world.scratch["after"],
+        PI,
+        {
+            "queue.files": files_after("result.txt", "downloads.txt", absent=("request.txt",)),
+            "pi.served_map": set_to(f"VALHALLA_TILESET={SECOND_MAP}"),
+            "pi.refresh_calls": predicate("the refresh ran", lambda _old, new: len(new) > 0),
+        },
+    )
+    assert f"tileset={SECOND_MAP}" in result_text(pi_of(world)).splitlines(), result_text(pi_of(world))
+
+
+@then("the rebuild ended well and only Portugal was downloaded")
+def then_only_portugal_was_downloaded(world: PlannerWorld) -> None:
+    rebuilt(world)
+    assert last_download(world) == [region_fields("portugal")[3]], last_download(world)
+
+
+@then("the rebuild ended well and every one of the eight regions was downloaded again")
+def then_every_region_was_downloaded(world: PlannerWorld) -> None:
+    rebuilt(world)
+    assert last_download(world) == [region_fields(key)[3] for key in EIGHT], last_download(world)
+
+
+@then(parsers.re(r"the Pi keeps the downloads of the (?P<count>eight|nine) regions"))
+def then_the_pi_keeps_the_downloads(world: PlannerWorld, count: str) -> None:
+    keys = sorted([*EIGHT, "portugal"] if count == "nine" else EIGHT)
+    assert kept_on_the_pi(world) == keys
+    note = (queue_dir(pi_of(world)) / "downloads.txt").read_text().splitlines()
+    assert sorted(line.removeprefix("kept=") for line in note if line.startswith("kept=")) == keys, note

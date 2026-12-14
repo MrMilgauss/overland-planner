@@ -63,6 +63,27 @@ def test_a_tileset_without_a_tar_has_the_date_of_its_record(tmp_path: Path) -> N
     assert listing.built_at == {"20261127": EPOCH}
 
 
+@pytest.mark.parametrize(
+    ("text", "date"),
+    [
+        ("1790000000\n", 1_790_000_000),  # the oldest region data, kept from an earlier download (D578)
+        (None, EPOCH),  # a map from before: the date of its tiles
+        ("soon\n", EPOCH),
+        ("1" * 13 + "\n", EPOCH),
+        ("1790000000\n1790000001\n", EPOCH),
+    ],
+)
+def test_the_map_date_is_the_date_of_its_oldest_region_data_when_the_map_says_it(
+    tmp_path: Path, text: str | None, date: int
+) -> None:
+    folder = tileset(tmp_path, "20261127")
+    if text is not None:
+        (folder / "data-date.txt").write_text(text)
+    reader = TilesetDirReader(tmp_path)
+    assert reader.listing().built_at == {"20261127": date}
+    assert [e.tar_mtime for e in reader.listing().entries] == [EPOCH]  # the engine's map is still matched by its tiles
+
+
 FAULTS: dict[str, dict[str, Any]] = {
     "no record": {"record": "", "drop_record": True},
     "truncated json": {"record": '{"schema": 1, "regions": [{"key": "ita'},

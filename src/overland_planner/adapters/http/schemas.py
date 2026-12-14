@@ -211,11 +211,14 @@ class LandGroupBody(BaseModel):
 
 class ChangeSummaryBody(BaseModel):
     """What a change would cost and alter, before it is written (D305, D308); a region far from the others is a
-    `not_linked_note`, never a refusal."""
+    `not_linked_note`, never a refusal. `total_bytes` is the map after the change, `download_bytes` what the Pi
+    downloads for it (D578: every region for a refresh, else those whose download it does not keep); the estimate's
+    total counts that download at the speed the Pi last measured (D579)."""
 
     added: list[RegionRefBody]
     removed: list[RegionRefBody]
     total_bytes: int
+    download_bytes: int
     estimate: EstimateBody
     land_groups: list[LandGroupBody]
     not_linked_note: str | None
@@ -226,6 +229,7 @@ class ChangeSummaryBody(BaseModel):
             added=[RegionRefBody(**vars(r)) for r in summary.added],
             removed=[RegionRefBody(**vars(r)) for r in summary.removed],
             total_bytes=summary.total_bytes,
+            download_bytes=summary.download_bytes,
             estimate=EstimateBody(total_minutes=summary.total_minutes, pause_minutes=summary.pause_minutes),
             land_groups=[LandGroupBody(regions=list(group)) for group in summary.land_groups],
             not_linked_note=summary.not_linked_note,
@@ -253,9 +257,12 @@ class DownloadFiguresBody(BaseModel):
 
 class RoadMapChangeBody(BaseModel):
     """The change the helper waits for or works on; `start_at` and the regions are those of a planned change. A running
-    one says when it began (`started_at`, when checking began), when it should be ready (`ready_about`, the estimate's
-    total after that), when each of the four steps ended (`ended_at` null while not ended or not known) and, only while
-    downloading, how much has arrived of how much is expected (`download`, done never above total) (D562)."""
+    one says when it began (`started_at`, when checking began), when it should be ready (`ready_about`: before the
+    download's bytes arrive, the start plus the download at the speed last measured and the rest of the rebuild; while
+    they arrive, now plus the rest at the speed they have had; from the build on, when planning is back: D579), when
+    each of the four steps ended (`ended_at` null while not ended or not known) and, only while downloading, how much
+    has arrived of how much is expected (`download`, done never above total) (D562). `download_bytes` is what the Pi
+    downloads for a planned or running change (D578), null when there is none or its request cannot be read."""
 
     state: Literal["none", "planned", "running", "done", "failed", "cancelled"]
     step: Literal["checking", "downloading", "building", "switching"] | None = None
@@ -264,6 +271,7 @@ class RoadMapChangeBody(BaseModel):
     ready_about: datetime | None = None
     steps: list[StepEndedBody] = []
     download: DownloadFiguresBody | None = None
+    download_bytes: int | None = None
     start_at: datetime | None = None
     added: list[RegionRefBody] = []
     removed: list[RegionRefBody] = []
@@ -281,6 +289,7 @@ class RoadMapChangeBody(BaseModel):
             ready_about=planned.ready_about,
             steps=[StepEndedBody(step=s.step, ended_at=s.ended_at) for s in planned.steps],  # type: ignore[arg-type]
             download=None if planned.download is None else DownloadFiguresBody(**vars(planned.download)),
+            download_bytes=planned.download_bytes,
             start_at=planned.start_at,
             added=[RegionRefBody(**vars(r)) for r in planned.added],
             removed=[RegionRefBody(**vars(r)) for r in planned.removed],

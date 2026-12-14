@@ -74,6 +74,7 @@ def test_the_served_map_is_named_with_its_regions_and_its_date(data_dir: Path, t
             "ready_about": None,
             "steps": [],
             "download": None,
+            "download_bytes": None,  # what the Pi downloads for a planned or running change (D578)
             "start_at": None,
             "added": [],
             "removed": [],
@@ -134,6 +135,7 @@ def test_a_change_is_summarised_with_the_figures_and_writes_nothing(data_dir: Pa
     assert (body["added"], body["removed"]) == ([{"key": "portugal", "name": "Portugal"}], [])
     assert set(body["estimate"]) == {"total_minutes", "pause_minutes"}
     assert body["total_bytes"] > 5  # the served square is far from Portugal: information, status 200
+    assert body["download_bytes"] == body["total_bytes"]  # the Pi said nothing of what it keeps: all of it (D578)
     assert [g["regions"] for g in body["land_groups"]] == [["Italy"], ["Portugal"]]
     assert "Portugal" in body["not_linked_note"]
     assert list((tmp_path / "changes").iterdir()) == []

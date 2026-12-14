@@ -630,3 +630,46 @@ def test_an_ended_change_closed_is_no_result_any_more_until_a_new_one_ends(state
         write_result(folder, f"finished_at={FINISHED + later}", "state=failed", "code=disk")  # the next one ends
         shown = queue.result()
         assert shown is not None and shown.finished_at == datetime.fromtimestamp(FINISHED + later, UTC)
+
+
+# ------------------------------------------------- the refresh's note of its downloads (D578, D579): downloads.txt
+KEYS = st.from_regex(r"[a-z0-9-]{1,12}(/[a-z0-9-]{1,12})?", fullmatch=True)
+
+
+@settings(max_examples=50, deadline=None)
+@given(
+    speed=st.none() | st.integers(min_value=1, max_value=10**12 - 1),
+    kept=st.lists(KEYS, unique=True, max_size=12),
+)
+def test_the_downloads_note_as_the_refresh_writes_it_gives_the_kept_regions_and_the_last_speed(
+    speed: int | None, kept: list[str]
+) -> None:
+    with tempfile.TemporaryDirectory() as folder:
+        lines = ([] if speed is None else [f"speed_bytes_per_second={speed}"]) + [f"kept={key}" for key in kept]
+        (Path(folder) / "downloads.txt").write_text("".join(f"{line}\n" for line in lines))
+        note = ChangeQueueDir(Path(folder)).downloads()
+    assert (note.kept, note.speed_bytes_per_second) == (frozenset(kept), speed)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        None,  # no note yet: nothing kept, no speed measured
+        "speed_bytes_per_second=fast\nkept=italy\n",
+        "speed_bytes_per_second=0\n",
+        "speed_bytes_per_second=1\nspeed_bytes_per_second=2\n",
+        "kept=italy\nkept=italy\n",
+        "kept=../etc\n",
+        "kept=Italy\n",
+        "colour=blue\nkept=italy\n",
+        "kept italy\n",
+        "kept=" + "a" * 5000 + "\n",  # over 4 KB
+    ],
+)
+def test_a_downloads_note_that_is_not_strictly_the_known_lines_says_nothing_is_kept_and_no_speed(
+    tmp_path: Path, text: str | None
+) -> None:
+    if text is not None:
+        (tmp_path / "downloads.txt").write_text(text)
+    note = ChangeQueueDir(tmp_path).downloads()
+    assert (note.kept, note.speed_bytes_per_second) == (frozenset(), None)

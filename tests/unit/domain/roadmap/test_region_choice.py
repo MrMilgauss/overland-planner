@@ -1,7 +1,7 @@
 """RegionChoice and the change rules (D305, D315): overlap both ways, added/removed, no size
 limit (D574), the offer beside a chosen set (D561), same day, start window.
 
-Driving port: the pure RegionChoice and check functions. Test Budget: 9 behaviors x 2 = 18; 12 used.
+Driving port: the pure RegionChoice and check functions. Test Budget: 10 behaviors x 2 = 20; 13 used.
 """
 
 from __future__ import annotations
@@ -109,10 +109,30 @@ def test_an_unknown_key_is_refused():  # bypass: single refusal code
     assert refused.value.code == "unknown_region"
 
 
-def test_todays_eight_regions_take_the_estimate_of_d305():  # bypass: the 6.4 GB figure of D305
+def test_a_refresh_of_todays_eight_regions_takes_the_estimate_of_d305_at_the_pi_s_own_speed():
+    # bypass: the 6.4 GB figure of D305, downloaded whole at 15 MB/s (D579)
     catalogue = {f"r{i}": CatalogRegion(f"r{i}", f"R{i}", None, 800_000_000) for i in range(8)}
     choice = empty(catalogue, catalogue)
-    assert (choice.estimate().total_minutes, choice.estimate().pause_minutes) == (55, 38)
+    figures = choice.estimate(kept=frozenset(catalogue), bytes_per_second=15_000_000)
+    assert (choice.download_bytes(frozenset(catalogue)), figures.total_minutes, figures.pause_minutes) == (
+        int(6.4 * GB),
+        55,
+        38,
+    )
+
+
+@given(catalogue=catalogues(), data=st.data())
+def test_a_change_downloads_the_regions_not_kept_and_a_refresh_downloads_every_region(catalogue, data):
+    """D578: a refresh (nothing added or removed) fetches every chosen region fresh; a change of regions fetches only
+    the chosen regions whose download the Pi does not keep."""
+    keys = sorted(catalogue)
+    served = data.draw(st.frozensets(st.sampled_from(keys)))
+    chosen = data.draw(st.frozensets(st.sampled_from(keys), min_size=1))
+    kept = data.draw(st.frozensets(st.sampled_from(keys)))
+    choice = RegionChoice(catalogue, served, chosen)
+    fetched = chosen if chosen == served else chosen - kept
+    assert choice.download_bytes(kept) == sum(catalogue[key].bytes for key in fetched)
+    assert choice.download_bytes(kept) <= choice.total_bytes
 
 
 @st.composite

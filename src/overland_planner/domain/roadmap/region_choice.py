@@ -85,8 +85,15 @@ class RegionChoice:
     def removed(self) -> frozenset[str]:
         return self.served_keys - self.chosen
 
-    def estimate(self) -> Estimate:
-        return estimate(self.total_bytes)
+    def download_bytes(self, kept: frozenset[str]) -> int:
+        """What a rebuild to this choice downloads (D578): every region for a refresh (nothing added or removed), else
+        the chosen regions whose download the Pi does not keep."""
+        refresh = not (self.added or self.removed)
+        fetched = self.chosen if refresh else self.chosen - kept
+        return sum(self.catalogue[key].bytes for key in fetched)
+
+    def estimate(self, kept: frozenset[str], bytes_per_second: int) -> Estimate:
+        return estimate(self.total_bytes, self.download_bytes(kept), bytes_per_second)
 
     def offer(self, key: str) -> Offer:
         if key not in self.catalogue:
