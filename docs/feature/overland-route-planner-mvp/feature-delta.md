@@ -9589,3 +9589,5 @@ Scenarios: new "Adding a region downloads only that region", "Refreshing map dat
 and "The time to ready follows the measured download speed"; the France scenario now downloads 3.5 GB for an 8.3 GB
 map (145 minutes at 0.7 MB/s); the 12c totals follow the default speed (213, 234 and 200 minutes; pauses unchanged).
 Docs: user guide, brief section 16, ADR-020 Amendment 4.
+
+**CLOSED 2026-12-14, owner verified.** Archive: `docs/evolution/2026-12-14-overland-route-planner-mvp-slice-12d.md`.
