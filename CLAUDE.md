@@ -8,7 +8,7 @@ This project follows the **object-oriented** paradigm. Use @nw-software-crafter 
 
 ## Mutation Testing Strategy
 
-This project uses **per-feature** mutation testing. Runs after refactoring during each delivery, scoped to modified files. Kill rate gate: >= 80%.
+This project uses **per-feature** mutation testing. Runs after refactoring during each delivery, scoped to modified files. Kill rate gate: >= 80%. This is a project rule: it stays on although nWave 4 switches mutation testing off by default.
 
 <!-- BEGIN nWave-beta-section (managed by nwave-ai; do not edit) -->
 
@@ -72,6 +72,6 @@ Owner answer pending: independent ready work continues; only dependent work wait
 
 ### Privacy — Non-Negotiable
 
-nWave stores workflow data locally and collects no telemetry. Jev, a remote question service, is on by default for supported questions and sends only permitted data classes; switch it with `"jev": "authorized"` or `"jev": "unauthorized"` in `.nwave/config.json`. `TYPESAFE_API_KEY` is only Jev's technical prerequisite, not its authorization ([PRIVACY.md](../../PRIVACY.md)). Feedback via GitHub Issues is welcome, never required.
+nWave stores workflow data locally and collects no telemetry. Jev, a remote question service, is **off** for this project (`"jev": "unauthorized"` in `.nwave/config.json`); when on, it sends only permitted data classes. Switch it with `"jev": "authorized"` or `"jev": "unauthorized"` in `.nwave/config.json`. `TYPESAFE_API_KEY` is only Jev's technical prerequisite, not its authorization. Feedback via GitHub Issues is welcome, never required.
 
 <!-- END nWave-beta-section -->

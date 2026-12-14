@@ -29,3 +29,6 @@ deploy/pi.env
 # nWave config (keep .nwave/config.json trackable)
 .nwave/*
 !.nwave/config.json
+
+# Personal Claude instructions (not shared)
+CLAUDE.local.md
