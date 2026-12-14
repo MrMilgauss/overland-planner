@@ -42,6 +42,17 @@ import { serveTheBaseMap } from "./blankTile";
 const AT_LAPTOP = { width: 1440, height: 900 };
 const AT_PHONE = { width: 390, height: 844 };
 const GB = 1_000_000_000;
+// The keys of the eight regions the CI road map is made of (.github/scripts/build-road-map-fixture.py).
+const EIGHT_KEYS = [
+  "italy",
+  "spain",
+  "switzerland",
+  "austria",
+  "languedoc-roussillon",
+  "midi-pyrenees",
+  "provence-alpes-cote-d-azur",
+  "rhone-alpes",
+];
 
 test.use({ timezoneId: "Europe/Rome" });
 
@@ -55,6 +66,7 @@ const WRITTEN = [
   "previous-result.txt",
   "result-seen.txt",
   "stop.txt",
+  "downloads.txt",
 ];
 test.beforeEach(async ({ page }, testInfo) => {
   writeFileSync(join(CHANGES_DIR, "helper-seen"), "");
@@ -580,7 +592,14 @@ test("Review shows the planner's size and time for exactly the changes", async (
   page,
 }) => {
   await page.setViewportSize(AT_LAPTOP);
-  // Given Marco has added Portugal to the changes
+  // Given the Pi keeps the downloads of the eight regions and last downloaded at 0.7 MB/s (D578, D579)
+  writeFileSync(
+    join(CHANGES_DIR, "downloads.txt"),
+    ["speed_bytes_per_second=700000", ...EIGHT_KEYS.map((key) => `kept=${key}`)]
+      .map((line) => `${line}\n`)
+      .join(""),
+  );
+  // And Marco has added Portugal to the changes
   // When he presses "Review changes"
   await reviewPortugal(page);
   // Then the step bar marks "Review"
@@ -590,9 +609,10 @@ test("Review shows the planner's size and time for exactly the changes", async (
     review(page).getByText("+ Portugal", { exact: true }),
   ).toBeVisible();
   await expect(review(page)).toContainText("9 regions, 6.8 GB");
-  // And it shows the download size, "Takes about 58 minutes" and that planning is paused about 41 minutes near the end only
-  await expect(review(page)).toContainText("Download 6.8 GB");
-  await expect(review(page)).toContainText("Takes about 58 minutes");
+  // And it shows what is downloaded, Portugal's 0.4 GB only, "Takes about 60 minutes" and that planning is paused
+  //     about 41 minutes near the end only
+  await expect(review(page)).toContainText("Download 0.4 GB");
+  await expect(review(page)).toContainText("Takes about 60 minutes");
   await expect(review(page)).toContainText(
     "Planning is paused about 41 minutes, near the end only",
   );

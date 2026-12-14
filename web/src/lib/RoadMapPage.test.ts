@@ -71,6 +71,7 @@ const SUMMARY = {
   added: [{ key: 'us/utah', name: 'Utah' }],
   removed: [],
   total_bytes: 4_000_000_000,
+  download_bytes: 1_100_000_000,
   estimate: { total_minutes: 35, pause_minutes: 24 },
   land_groups: [],
 };
@@ -463,7 +464,7 @@ describe('Road map page', () => {
   it('goes straight to Review to refresh the map data: same regions said, no region list sent', async () => {
     const calls = plan(SERVED, {
       status: 200,
-      body: { ...SUMMARY, added: [], total_bytes: 2_900_000_000 },
+      body: { ...SUMMARY, added: [], total_bytes: 2_900_000_000, download_bytes: 2_900_000_000 },
     });
     render(RoadMapPage);
     await loaded();

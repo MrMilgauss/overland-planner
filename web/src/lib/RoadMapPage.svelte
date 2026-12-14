@@ -261,7 +261,7 @@
       refusal = failureText(error);
       return;
     }
-    appliedBytes = summary?.total_bytes ?? null;
+    appliedBytes = summary?.download_bytes ?? null;
     clearChoice();
     await read();
   }

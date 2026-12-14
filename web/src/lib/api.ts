@@ -808,8 +808,8 @@ export interface RoadMapChange {
    * how many steps are done. */
   step?: string | null;
   steps_done?: number;
-  /** Of a running rebuild: when it began (checking) and when it should be ready (the estimate's total after that);
-   * null for a note from before the Pi said its step times. */
+  /** Of a running rebuild: when it began (checking) and when it should be ready (the planner's figure, following the
+   * download's measured speed, D579); null for a note from before the Pi said its step times. */
   started_at?: string | null;
   ready_about?: string | null;
   /** The four steps in order (checking, downloading, building, switching), each with when it ended (null while not
@@ -818,6 +818,9 @@ export interface RoadMapChange {
   /** Only while downloading and when the Pi noted both: how much has arrived of how much is expected (done never above
    * total). */
   download?: { done_bytes: number; total_bytes: number } | null;
+  /** What the Pi downloads for a planned or running change (D578: every region for a refresh, else the regions whose
+   * download it does not keep); null when not known. */
+  download_bytes?: number | null;
   start_at: string | null;
   added: { key: string; name: string }[];
   removed: { key: string; name: string }[];
@@ -864,11 +867,13 @@ export async function searchRegions(words: string, draft: string[]): Promise<Cat
   return body.results as CatalogueRegion[];
 }
 
-/** What a change would cost and alter before it is applied: the planner's figures, which the page only words. */
+/** What a change would cost and alter before it is applied: the planner's figures, which the page only words.
+ * `total_bytes` is the map after the change, `download_bytes` what the Pi downloads for it (D578). */
 export interface ChangePreview {
   added: { key: string; name: string }[];
   removed: { key: string; name: string }[];
   total_bytes: number;
+  download_bytes: number;
   estimate: { total_minutes: number; pause_minutes: number };
   not_linked_note: string | null;
 }

@@ -59,7 +59,7 @@
     </ul>
     <p class="figure">{resultLine(regionCount ?? 0, summary.total_bytes)}</p>
   {/if}
-  <p>Download {sizeText(summary.total_bytes)}</p>
+  <p>Download {sizeText(summary.download_bytes)}</p>
   <p>Takes about {minutesText(summary.estimate.total_minutes)}</p>
   <p>Planning is paused about {minutesText(summary.estimate.pause_minutes)}, near the end only</p>
   <p class="muted">Your current map keeps working until the switch to the new one.</p>

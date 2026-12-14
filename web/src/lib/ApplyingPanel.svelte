@@ -56,7 +56,7 @@
     if (step === 'checking') return 'Check room on the Pi';
     if (step === 'building') return 'Build the new map, planning paused';
     if (step === 'switching') return 'Switch to the new map';
-    const bytes = download?.total_bytes ?? downloadBytes;
+    const bytes = download?.total_bytes ?? change.download_bytes ?? downloadBytes;
     return bytes === null ? 'Download the map data' : `Download ${sizeText(bytes)}`;
   }
 

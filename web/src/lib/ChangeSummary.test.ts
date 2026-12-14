@@ -10,11 +10,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChangePreview, RoadMapLimits } from './api';
 import ChangeSummary from './ChangeSummary.svelte';
 
+// The map after adding Portugal is 6.8 GB; the Pi keeps the other regions' downloads, so it downloads Portugal's
+// 0.4 GB only (D578), and the time counts that download at the speed it last measured (D579).
 const PORTUGAL: ChangePreview = {
   added: [{ key: 'portugal', name: 'Portugal' }],
   removed: [],
   total_bytes: 6_800_000_000,
-  estimate: { total_minutes: 58, pause_minutes: 41 },
+  download_bytes: 400_000_000,
+  estimate: { total_minutes: 60, pause_minutes: 41 },
   not_linked_note: null,
 };
 // France in place of the four French regions: 8.3 GB, above the former 8 GB limit (D574: no limit any more).
@@ -25,7 +28,8 @@ const FRANCE: ChangePreview = {
     { key: 'midi-pyrenees', name: 'Midi-Pyrenees' },
   ],
   total_bytes: 8_300_000_000,
-  estimate: { total_minutes: 71, pause_minutes: 50 },
+  download_bytes: 3_500_000_000,
+  estimate: { total_minutes: 145, pause_minutes: 50 },
   not_linked_note: null,
 };
 const LIMITS: RoadMapLimits = {
@@ -72,13 +76,13 @@ afterEach(() => {
 });
 
 describe('Review', () => {
-  it('lists each change, the map after it, the size, time and pause, and that the current map keeps working', () => {
+  it('lists each change, the map after it, what is downloaded, time and pause, and that the current map keeps working', () => {
     const { review } = show();
 
     expect(within(review).getByRole('list', { name: 'Changes' })).toHaveTextContent('+ Portugal');
     expect(within(review).getByText('9 regions, 6.8 GB')).toBeVisible();
-    expect(within(review).getByText('Download 6.8 GB')).toBeVisible();
-    expect(within(review).getByText('Takes about 58 minutes')).toBeVisible();
+    expect(within(review).getByText('Download 0.4 GB')).toBeVisible();
+    expect(within(review).getByText('Takes about 60 minutes')).toBeVisible();
     expect(
       within(review).getByText('Planning is paused about 41 minutes, near the end only'),
     ).toBeVisible();
@@ -102,7 +106,7 @@ describe('Review', () => {
       '− Rhone-Alpes (inside France)',
       '− Midi-Pyrenees (inside France)',
     ]);
-    expect(within(review).getByText('Download 8.3 GB')).toBeVisible();
+    expect(within(review).getByText('Download 3.5 GB')).toBeVisible();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(within(review).getByRole('button', { name: 'Apply now' })).toBeEnabled();
   });

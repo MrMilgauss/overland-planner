@@ -94,6 +94,17 @@ describe('Applying', () => {
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
 
+  it('says the download the planner gives for the change, even when this page did not show Review (D578)', () => {
+    show({
+      state: 'planned',
+      start_at: '2030-12-02T01:00:00Z',
+      ...PORTUGAL,
+      download_bytes: 400_000_000,
+    });
+
+    expect(steps()[1]).toHaveTextContent('Download 0.4 GB');
+  });
+
   it('shows a planned change with its start time, the size Review gave and no step begun, and Cancel', () => {
     const { panel } = show(
       { state: 'planned', start_at: '2030-12-02T01:00:00Z', added: [], removed: [] },
