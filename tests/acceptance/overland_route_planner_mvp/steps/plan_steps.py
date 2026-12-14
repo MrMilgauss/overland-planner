@@ -519,7 +519,8 @@ def then_only_one_plan_run_is_created(world: PlannerWorld) -> None:
 @then("the browser shows the stops in itinerary order with their times")
 def then_browser_shows_the_stops(world: PlannerWorld) -> None:
     """Each row shows its stop's name and, after the Start, its figures (D444, D446): "total" is the stored cumulative
-    time (no stints here) and "this stop" its leg, off-road and visit time; the per-leg km stay in the API only."""
+    time (no stints here) and the parts line names its drive, trail and visit apart; the per-leg km stay in the API
+    only."""
     run: BrowserRun = world.scratch["browser_run"]
     answer = world.marco().plan_runs(str(world.project_id))
     assert answer.status_code == 200, f"the plan runs did not open: {answer.status_code}"
@@ -529,10 +530,14 @@ def then_browser_shows_the_stops(world: PlannerWorld) -> None:
     for number, (row, stop) in enumerate(zip(run.stop_rows, itinerary, strict=True)):
         assert stop["name"] in row, f"row {number + 1} should be {stop['name']!r}: {row!r}"
         if number == 0:
-            assert "total" not in row and "this stop" not in row, f"the Start shows figures: {row!r}"
+            assert "total" not in row and "drive" not in row, f"the Start shows figures: {row!r}"
             continue
-        this_stop_s = sum(stop[field] or 0 for field in ("leg_s", "offroad_s", "visit_s"))
-        figures = f"total {hours_minutes(stop['cumulative_s'])}\nthis stop {hours_minutes(this_stop_s)}"
+        parts = [f"drive {hours_minutes(stop['leg_s'] or 0)}"]
+        if stop["type"] != "poi":
+            parts.append(f"trail {hours_minutes(stop['offroad_s'] or 0)}")
+        if (stop.get("visit_s") or 0) > 0:
+            parts.append(f"visit {hours_minutes(stop['visit_s'])}")
+        figures = f"total {hours_minutes(stop['cumulative_s'])}\n{' · '.join(parts)}"
         assert figures in row, f"row {number + 1} should show {figures!r}: {row!r}"
 
 

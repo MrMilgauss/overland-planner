@@ -109,7 +109,7 @@ describe('Itinerary', () => {
     expect(fourth).toMatch(/^E\s*Casa Marco, Torino/);
   });
 
-  it('draws each stop as one line: the name (full name in its title) with no type word, road, trail or visit line', () => {
+  it('draws each stop as one line: the name (full name in its title) with no type word and no detail line under it', () => {
     render(Itinerary, {
       props: { stops: [casa, assietta, { ...briancon, visit_s: 7_200 }, home] },
     });
@@ -119,9 +119,11 @@ describe('Itinerary', () => {
     expect(second.querySelector('.name')).toHaveAttribute('title', "Strada dell'Assietta");
     for (const step of [first, second, third]) {
       const text = step.textContent ?? '';
-      for (const word of ['Trail', 'Place', 'Road', 'off-road', 'visit', 'km']) {
+      for (const word of ['Trail', 'Place', 'Road', 'off-road', 'km']) {
         expect(text).not.toContain(word);
       }
+      // "visit" belongs to the figures line of a stop Marco stays at, never to a line under the name (D444).
+      expect(step.querySelector('.main')?.textContent ?? '').not.toContain('visit');
     }
   });
 
@@ -224,14 +226,14 @@ describe('Itinerary', () => {
 
     expect(scrolled).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
   });
-  it('shows each stop but the Start its total in bold over its own time, and a run without per-stop times none', () => {
+  it('shows each stop but the Start its total in bold over the parts of its time, and no figures at all on a route stored before the per-stop seconds', () => {
     const start = { ...casa, cumulative_s: 0, visit_s: 0 };
     render(Itinerary, { props: { stops: [start, assietta, briancon, home] } });
 
     const blocks = steps().map((step) => step.querySelector('.figures'));
     expect(blocks[0]).toBeNull();
-    expect(blocks[1]).toHaveTextContent(/^total 2h17\s*this stop 2h17$/);
-    expect(blocks[2]).toHaveTextContent(/^total 2h18\s*this stop 0h02$/);
+    expect(blocks[1]).toHaveTextContent(/^total 2h17\s*drive 1h05 · trail 1h12$/);
+    expect(blocks[2]).toHaveTextContent(/^total 2h18\s*drive 0h02$/);
     expect(blocks[3]?.querySelector('.total')).toHaveTextContent('total 4h18');
     expect(blocks[3]?.querySelector('strong')).toHaveTextContent('total 4h18');
     cleanup();

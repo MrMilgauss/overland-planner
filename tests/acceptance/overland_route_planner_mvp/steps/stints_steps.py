@@ -1,8 +1,8 @@
 """Step definitions of slice stints (US-33): Marco splits the planned route into stints himself (D417-D429).
 
 Driving ports only (DISTILL D106, D107): the real app from the production composition root, in-process, through
-`PlannerSession` (HTTP API). The scenarios that read a figure ("this stop", "total", "stint total") are `@ui`: the web
-app works them out from what the route stores (D424), so they are checked in tests/e2e/stints.spec.ts, not here.
+`PlannerSession` (HTTP API). The scenarios that read a figure (the parts line, "total", "stint total") are `@ui`: the
+web app works them out from what the route stores (D424), so they are checked in tests/e2e/stints.spec.ts, not here.
 
 The trip is the persona trip "Alpi Occidentali giugno 2027" of the owner's example: Casa Marco, Torino as Start and End,
 the places "Briancon" and "Lago del Moncenisio" and the synthetic trail "Via del Sale" (slice 04 fixture, D198). Its

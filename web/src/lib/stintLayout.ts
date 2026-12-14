@@ -1,10 +1,13 @@
 // The stint figures (D424, D428), computed by the web from the stored per-stop seconds; the planner only checks the
-// stints' structure. A row's "this stop" is leg_s + offroad_s + visit_s (null read as 0); its "total" is its
-// cumulative_s minus the cumulative_s of the last row before its stint (0 for the first stint), so with no stints it is
-// the stored cumulative_s and the End's total is the route total. Totals are rounded at the boundaries (D538):
-// minutes(row) = roundHalfEven(cumulative_s / 60) and tenths(row) as legKmText shows cumulative_km, both 0 before the
-// Start, and a total is a difference of them, so the stints add up exactly to the route total shown. "This stop" stays
-// seconds: durationText rounds it.
+// stints' structure. A row keeps the parts of its time apart instead of adding them up (owner decision 2026-12-14,
+// option "split line": one number could not say whether a trail's time held the road to it). drive_s is leg_s (null
+// read as 0); trail_s is offroad_s (null read as 0) on a trail or a trail driven back and none on a place; visit_s is
+// the visit when there is one and none when there is not. The parts add up to the time the row adds to the route, so
+// the split loses nothing. Its "total" is its cumulative_s minus the cumulative_s of the last row before its stint
+// (0 for the first stint), so with no stints it is the stored cumulative_s and the End's total is the route total.
+// Totals are rounded at the boundaries (D538): minutes(row) = roundHalfEven(cumulative_s / 60) and tenths(row) as
+// legKmText shows cumulative_km, both 0 before the Start, and a total is a difference of them, so the stints add up
+// exactly to the route total shown. The parts stay seconds: durationText rounds each of them.
 import type { PlanRunDetail, PlanStop, RunStints, Stint } from './api';
 import { minutesText } from './duration';
 import { kmTenths } from './legKm';
@@ -44,7 +47,12 @@ export interface StintGroup {
 }
 
 export interface StopFigures {
-  this_stop_s: number;
+  /** Seconds of the road into the stop; 0 when the route stores none. */
+  drive_s: number;
+  /** Seconds on the trail itself; null on a place, which has no trail part. */
+  trail_s: number | null;
+  /** Seconds of the visit; null when there is no visit to show. */
+  visit_s: number | null;
   /** Whole minutes from the start of its stint. */
   total_min: number;
 }
@@ -84,7 +92,9 @@ export class StintLayout {
     const group = this.groups.find((candidate) => candidate.last >= row);
     if (stop === undefined || group === undefined) return undefined;
     return {
-      this_stop_s: (stop.leg_s ?? 0) + (stop.offroad_s ?? 0) + (stop.visit_s ?? 0),
+      drive_s: stop.leg_s ?? 0,
+      trail_s: stop.type === 'poi' ? null : (stop.offroad_s ?? 0),
+      visit_s: (stop.visit_s ?? 0) > 0 ? (stop.visit_s ?? 0) : null,
       total_min: this.#minutes(row) - this.#minutes(group.first - 1),
     };
   }

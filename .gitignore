@@ -32,3 +32,6 @@ deploy/pi.env
 
 # Personal Claude instructions (not shared)
 CLAUDE.local.md
+
+# Scratch of a delivery lane (nwexpress declares <lane>/.scratch as its disposable folder).
+.scratch/

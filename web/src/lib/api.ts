@@ -152,10 +152,10 @@ export interface PlanStop {
   leg_reason?: string | null;
   /** A place's visit (0 at the Start and the End), null on a trail or a retrace; absent before visits (D392). */
   visit_s?: number | null;
-  /** What to check on the ground about the road into this stop, retraces included, in the planner's words (D457,
+  /** What to check on the ground about the road into the stop, retraces included, in the planner's words (D457,
    * D460): the short `tag` and the whole `sentence`; null when there is nothing to check. */
   check?: StopCheck | null;
-  /** The straight parts of a compromise road into this stop, in metres (slice 06b); null or absent when none. */
+  /** The straight parts of a compromise road into the stop, in metres (slice 06b); null or absent when none. */
   leg_link_from_m?: number | null;
   leg_link_to_m?: number | null;
 }

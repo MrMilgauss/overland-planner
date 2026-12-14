@@ -12,8 +12,8 @@
 // `PlaceDetailsDialog` (rows stay one 44 px line, D343); "Merge" joins the Select bulk bar for 2 or more trails
 // (`MergeDialog`: parts in file order, "One trail, joined in the order of the file", refusals inside it); the trip
 // toolbar's settings button opens `TripSettingsDialog` (off-road speed, loop distance, gap warning); the itinerary
-// counted an own duration and a visit in each stop's "this stop" (its "set by you" and "visit 2h00" line went with
-// the detail line, D444), Your route's parts line "· stops 2h00".
+// names an own duration as the stop's trail part and a visit as its visit part (its "set by you" and "visit 2h00"
+// line went with the detail line, D444; the figures name the parts since 2026-12-14), Your route's line "· stops 2h00".
 //
 // Files: the synthetic corpus of slices 07/08 (`steps/gpx_corpus.py`, D403), never the owner's files. DELIVER writes
 // them for the browser from the same builders (or commits the few the specs need under tests/e2e/fixtures/) and seeds
@@ -313,17 +313,18 @@ test("Marco edits a trail in its details and the itinerary marks his own duratio
   await expect(details).toBeHidden();
   // And the route is marked Out of date
   await expect(page.locator("[data-plan-state]")).toHaveText(/Out of date/);
-  // And after he plans the route the itinerary counts his 3h00 in "Strada dell'Assietta"'s own time (D444: the line
-  //   "3h00 off-road, set by you" under the name is gone with the detail line; the details say "set by you")
+  // And after he plans the route the itinerary names his 3h00 as the trail part of "Strada dell'Assietta" (D444: the
+  //   line "3h00 off-road, set by you" under the name is gone with the detail line; the details say "set by you")
   await planFromPage(page);
-  const ownTime = page
+  const parts = page
     .getByRole("list", { name: "Itinerary" })
     .getByRole("listitem")
     .filter({ hasText: ASSIETTA })
-    .locator(".this-stop");
-  await expect(ownTime).toHaveText(/^this stop \d+h\d\d$/);
-  const [h, m] = (await ownTime.innerText())
-    .replace("this stop ", "")
+    .locator(".parts");
+  await expect(parts).toHaveText(/^drive \d+h\d\d · trail \d+h\d\d$/);
+  const [h, m] = (await parts.innerText())
+    .split(" · ")[1]
+    .replace("trail ", "")
     .split("h")
     .map(Number);
   expect(h * 60 + m).toBeGreaterThanOrEqual(180);
@@ -360,18 +361,13 @@ test("A place's visit time shows on its stop and in the totals", async ({
   await details.getByRole("button", { name: "Save" }).click();
   await expect(details).toBeHidden();
   await planFromPage(page);
-  // Then the stop "Briancon" counts the visit in its own time (D444: no "visit 2h00" line under the name)
-  const ownTime = page
+  // Then the stop "Briancon" names the visit beside its drive (D444: no "visit 2h00" line under the name)
+  const parts = page
     .getByRole("list", { name: "Itinerary" })
     .getByRole("listitem")
     .filter({ hasText: "Briancon" })
-    .locator(".this-stop");
-  await expect(ownTime).toHaveText(/^this stop \d+h\d\d$/);
-  const [h, m] = (await ownTime.innerText())
-    .replace("this stop ", "")
-    .split("h")
-    .map(Number);
-  expect(h * 60 + m).toBeGreaterThanOrEqual(120);
+    .locator(".parts");
+  await expect(parts).toHaveText(/^drive \d+h\d\d · visit 2h00$/);
   // And the totals line shows "stops 2h00" and a total that includes it
   await expect(totals).toContainText("· stops 2h00");
   const minutes = (text: string | null): number => {

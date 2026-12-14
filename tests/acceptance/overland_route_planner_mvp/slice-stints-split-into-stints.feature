@@ -5,7 +5,7 @@
 # with its drive times stated through the offline road map's script; the owner's own files never enter the repository.
 # The owner's example: Casa Marco, Torino -> Briancon 3h00 -> Lago del Moncenisio 1h00 -> Via del Sale 8h00 (1h30 of
 # road to it and Marco's own 6h30 on the trail) -> home 2h00, 14h00 in all.
-# The figures ("this stop", "total", "stint total") are worked out by the web app from what the route already stores
+# The figures (the parts line, "total", "stint total") are worked out by the web app from what the route already stores
 # (D424), so the scenarios that read them are @ui. Non-@ui scenarios are checked at the planner (test_slice_stints.py);
 # @ui ones in tests/e2e/stints.spec.ts.
 
@@ -20,7 +20,7 @@ Feature: Split the planned route into stints
   Scenario: Each stop shows its time and the total
     Given the route of "Alpi Occidentali giugno 2027" goes from "Casa Marco, Torino" to "Briancon" in 3h00, then to "Lago del Moncenisio" in 1h00, then drives "Via del Sale" in 8h00 including the road to it, then home in 2h00
     When Marco plans the route
-    Then the itinerary shows "Briancon" this stop 3h00 total 3h00, "Lago del Moncenisio" this stop 1h00 total 4h00, "Via del Sale" this stop 8h00 total 12h00 and "Casa Marco, Torino" this stop 2h00 total 14h00
+    Then the itinerary shows "Briancon" drive 3h00 total 3h00, "Lago del Moncenisio" drive 1h00 total 4h00, "Via del Sale" drive 1h30 · trail 6h30 total 12h00 and "Casa Marco, Torino" drive 2h00 total 14h00
     And the Start shows no figures
     And the figures are on each stop itself, not only when the pointer rests on it
 
@@ -28,14 +28,14 @@ Feature: Split the planned route into stints
   Scenario: A visit counts in its stop and in the total
     Given Marco has set a visit of 1h00 at "Briancon"
     When Marco plans the route
-    Then "Briancon" shows this stop 4h00 and total 4h00
+    Then "Briancon" shows drive 3h00 · visit 1h00 and total 4h00
     And "Lago del Moncenisio" shows total 5h00
 
   @US-32 @J-01 @FR-10.2 @D418 @ui
   Scenario: A trail's time is the road to it and the trail itself
     Given the road to "Via del Sale" takes 1h30 and Marco has set its own time to 6h30
     When Marco plans the route
-    Then "Via del Sale" shows this stop 8h00
+    Then "Via del Sale" shows drive 1h30 · trail 6h30
 
   @US-32 @J-01 @FR-10.2 @D418 @ui
   Scenario: The End's total is the route's total

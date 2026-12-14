@@ -35,6 +35,12 @@ const STOPS = [
   stop('Via del Sale', 8 * H, 12 * H),
   stop('Casa Marco, Torino', 2 * H, 14 * H),
 ];
+/** The same example with "Via del Sale" as Marco drives it: 1h30 of road to it and 6h30 on the trail (D423). */
+const WITH_THE_TRAIL: PlanStop[] = STOPS.map((row, index) =>
+  index === 3
+    ? ({ ...row, type: 'track', leg_s: 1.5 * H, offroad_s: 6.5 * H, track_km: 40 } as PlanStop)
+    : row,
+);
 const NONE: RunStints = { version: 0, items: [] };
 
 type Reply = { status: number; body: unknown };
@@ -153,6 +159,16 @@ describe('StintsDialog', () => {
     expect(within(dialog()).getByText('stint total 10h00')).toHaveAttribute('aria-live', 'polite');
     expect(cards()[3].querySelector('.total')).toHaveTextContent('total 8h00');
     expect(dialog().querySelector('table')).toBeNull();
+  });
+
+  it('names the drive and the trail apart on a trail, as the itinerary does', async () => {
+    stubPlanner({});
+    show({ stops: WITH_THE_TRAIL });
+    await open();
+
+    expect(cards()[3].querySelector('.parts')).toHaveTextContent('drive 1h30 · trail 6h30');
+    expect(cards()[3].querySelector('.total')).toHaveTextContent('total 12h00');
+    expect(cards()[1].querySelector('.parts')).toHaveTextContent('drive 3h00');
   });
 
   it('shows no totals for a run stored before the per-stop times, and still splits it', async () => {

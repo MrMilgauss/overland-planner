@@ -58,10 +58,11 @@ bridge up to 1.5 km. Move it closer to a road, or exclude it.").
 
 ## Stints
 
-Each stop of the itinerary shows two figures: **this stop** is the time it adds, the drive
-into it plus any visit (for a trail, the road to it and the trail itself), and **total**, in bold, is the time from the
-start of its stint to the end of that stop. Without stints the whole route is one stint, so the End's total is the
-route's total. **Split into stints** under the itinerary opens a dialog with the same stops: "+ Start new stint here"
+Each stop of the itinerary shows two figure lines: **total**, in bold, is the time from the
+start of its stint to the end of that stop, and under it the parts of the time the stop adds, joined by " · ":
+**drive** is the road into the stop, **trail** the off-road part of a trail or of a trail driven back, and **visit** a
+visit ("drive 1h30 · trail 6h30"). A stop with no road of its own reads "drive 0h00". Without stints the whole route
+is one stint, so the End's total is the route's total. **Split into stints** under the itinerary opens a dialog with the same stops: "+ Start new stint here"
 between two stops (never right after the Start) cuts the route there, the ✕ of "New stint starts here · ✕ join back"
 joins two stints again, and each stint can be given a name (empty reads "Stint n"); the totals update while you edit,
 and **Save stints** keeps them. The itinerary then shows a heading per stint ("{name} · N stops · stint total Xh"), the

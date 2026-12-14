@@ -1,5 +1,5 @@
 // Evidence for the orchestrator's Pi gate (slice stints, US-32 and US-33): full-page screenshots of the itinerary with
-// its figures ("total" and "this stop"), the itinerary split into two stints with their headings and the route card's
+// its figures ("total" and the parts line), the itinerary split into two stints with their headings and the route card's
 // "· 2 stints", the "Split into stints" dialog with a cut and a name, and the route once it is out of date with the
 // line "Your 2 stints will be cleared.", at 1440, 768 and 390 px (chromium; 390 px also on webkit-iphone14), light and
 // dark, saved under .data/e2e/slice-stints/ (gitignored). Unlike the CI tests the real base map loads. Never
@@ -83,7 +83,7 @@ test("Screenshots of the itinerary's figures and its stints", async ({
   await page.setViewportSize({ width: widths[0], height: 900 });
   await openPage(page, address);
 
-  // A visit at Briancon, through its details, so one "this stop" holds the drive and the visit
+  // A visit at Briancon, through its details, so its parts line names the drive and the visit
   const details = await openDetails(page, VISITED);
   await details.getByLabel("Visit time").fill("1:00");
   await details.getByRole("button", { name: "Save" }).click();

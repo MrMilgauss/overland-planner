@@ -6,7 +6,8 @@
 // packaged planner on PLANNER_URL, as gpx-import.spec.ts. A test meant for one width skips itself on the other.
 //
 // The screens (owner sketch v5 approved, D423; DESIGN D428; flat rows since D444, sketch v7): each itinerary row has
-// a figure block on the right, "total Xh" in bold and "this stop Yh" below (none on the Start, none for a run without
+// a figure block on the right, "total Xh" in bold and the parts line "drive Xh · trail Yh · visit Zh" below (none on
+// the Start, none for a run without
 // per-stop times), on the right at 390 px too (the name is one cut line, D444 supersedes D439's wrap); with stints, a
 // group row per stint named "{name} · N stops · stint total Xh" (N counts every row, the Start and the End included),
 // the total on its right; one button "Split into stints" (no stints) or "Edit stints", in Your route's title row
@@ -251,20 +252,20 @@ test("Each stop shows its time and the total", async ({ page }, testInfo) => {
   await answerWith(page, runId, ownersExample());
   // When Marco plans the route
   await openRoute(page, trip);
-  // Then the itinerary shows "Briancon" this stop 3h00 total 3h00, "Lago del Moncenisio" this stop 1h00 total 4h00,
-  //   "Via del Sale" this stop 8h00 total 12h00 and "Casa Marco, Torino" this stop 2h00 total 14h00
+  // Then the itinerary shows "Briancon" drive 3h00 total 3h00, "Lago del Moncenisio" drive 1h00 total 4h00,
+  //   "Via del Sale" drive 1h30 · trail 6h30 total 12h00 and "Casa Marco, Torino" drive 2h00 total 14h00
   // And the figures are on each stop itself, not only when the pointer rests on it
   const expected: [number, string, string, string][] = [
-    [1, "Briancon", "3h00", "3h00"],
-    [2, "Lago del Moncenisio", "1h00", "4h00"],
-    [3, "Via del Sale", "8h00", "12h00"],
-    [4, CASA, "2h00", "14h00"],
+    [1, "Briancon", "drive 3h00", "3h00"],
+    [2, "Lago del Moncenisio", "drive 1h00", "4h00"],
+    [3, "Via del Sale", "drive 1h30 · trail 6h30", "12h00"],
+    [4, CASA, "drive 2h00", "14h00"],
   ];
-  for (const [row, name, thisStop, total] of expected) {
+  for (const [row, name, parts, total] of expected) {
     await expect(step(page, row)).toContainText(name);
     await expect(figures(step(page, row))).toBeVisible();
     await expect(figures(step(page, row))).toHaveText(
-      new RegExp(`^total ${total}\\s*this stop ${thisStop}$`),
+      new RegExp(`^total ${total}\\s*${parts}$`),
     );
   }
   // And the Start shows no figures
@@ -280,13 +281,13 @@ test("A visit counts in its stop and in the total", async ({
   await answerWith(page, runId, ownersExample(1 * H));
   // When Marco plans the route
   await openRoute(page, trip);
-  // Then "Briancon" shows this stop 4h00 and total 4h00
+  // Then "Briancon" shows drive 3h00 · visit 1h00 and total 4h00
   await expect(figures(step(page, 1))).toHaveText(
-    /^total 4h00\s*this stop 4h00$/,
+    /^total 4h00\s*drive 3h00 · visit 1h00$/,
   );
   // And "Lago del Moncenisio" shows total 5h00
   await expect(figures(step(page, 2))).toHaveText(
-    /^total 5h00\s*this stop 1h00$/,
+    /^total 5h00\s*drive 1h00$/,
   );
 });
 
@@ -299,8 +300,8 @@ test("A trail's time is the road to it and the trail itself", async ({
   await answerWith(page, runId, ownersExample());
   // When Marco plans the route
   await openRoute(page, trip);
-  // Then "Via del Sale" shows this stop 8h00 (the road and off-road split is no longer a line under the name, D444)
-  await expect(figures(step(page, 3))).toContainText("this stop 8h00");
+  // Then "Via del Sale" shows drive 1h30 · trail 6h30 (the split is in the figures, not in a line under the name, D444)
+  await expect(figures(step(page, 3))).toContainText("drive 1h30 · trail 6h30");
   await expect(step(page, 3)).not.toContainText("off-road");
 });
 
@@ -436,7 +437,7 @@ test("The dialog shows the stops as the itinerary does and updates the totals wh
   await expect(cards).toHaveCount(5);
   await expect(figures(cards.nth(0))).toHaveCount(0);
   await expect(figures(cards.nth(3))).toHaveText(
-    /^total 12h00\s*this stop 8h00$/,
+    /^total 12h00\s*drive 1h30 · trail 6h30$/,
   );
   await expect(figures(cards.nth(3)).locator("strong")).toHaveText(
     "total 12h00",

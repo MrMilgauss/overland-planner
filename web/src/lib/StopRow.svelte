@@ -18,11 +18,20 @@
   // dialog (read-only), so a stop looks the same everywhere: the disc (S, the number, E) coloured as the trip's type tile
   // (a trail or a retrace green, a place blue), the name on one line cut with "…" (the full name in its title), a small
   // amber tag when the planner asks to check the road on the ground (its short `check.tag`, never wrapped, the whole
-  // sentence in its title; D460), and on the right the figures, "total" in bold over "this stop", on every width (the
-  // name never wraps, so nothing has to). No detail line under the name: the road, trail and visit figures are in the
-  // route's totals and the GPX.
+  // sentence in its title; D460), and on the right the figures, "total" in bold over the parts line, on every width
+  // (the name never wraps, so nothing has to). The parts line names what the stop's time is made of instead of adding
+  // it up (owner decision 2026-12-14): "drive D" on every row, then " · trail T" on a trail or a trail driven back,
+  // then " · visit V" when Marco stays. No detail line under the name: the km are in the route's totals and the GPX.
   import { durationText, minutesText } from './duration';
   import type { StopFigures } from './stintLayout';
+
+  /** The second figure line: the parts of the stop's time, in the words the owner chose, joined by " · ". */
+  function partsLine(parts: StopFigures): string {
+    const said = [`drive ${durationText(parts.drive_s)}`];
+    if (parts.trail_s !== null) said.push(`trail ${durationText(parts.trail_s)}`);
+    if (parts.visit_s !== null) said.push(`visit ${durationText(parts.visit_s)}`);
+    return said.join(' · ');
+  }
 
   let {
     stop,
@@ -49,7 +58,7 @@
   {#if figures}
     <span class="figures">
       <strong class="total">total {minutesText(figures.total_min)}</strong>
-      <span class="this-stop">this stop {durationText(figures.this_stop_s)}</span>
+      <span class="parts">{partsLine(figures)}</span>
     </span>
   {/if}
 </span>
@@ -110,7 +119,7 @@
     text-align: right;
     line-height: 1.25;
   }
-  .this-stop {
+  .parts {
     color: var(--color-text-muted);
     font-size: var(--text-sm);
   }

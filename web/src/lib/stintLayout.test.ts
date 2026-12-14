@@ -1,10 +1,11 @@
-// The stint figures (D424, D428): per stop "this stop" (the road into it, a trail's own time, any visit) and "total"
-// (from the first stop of its stint), and per stint its name, rows, stop count and total. The web computes them from
-// the stored per-stop seconds; the planner never does.
+// The stint figures (D424, D428): per stop its parts, kept apart - the drive into it, a trail's own time and any visit
+// (owner decision 2026-12-14) - and its "total" (from the first stop of its stint), and per stint its name, rows, stop
+// count and total. The web computes them from the stored per-stop seconds; the planner never does.
+// The row's parts line is StopRow's, read in StopRow.test.ts; here the parts are seconds.
 // The property test draws its cases from a seeded generator: no Hypothesis or fast-check in the web stack.
 import { describe, expect, it } from 'vitest';
 import type { PlanStop } from './api';
-import { durationText, minutesText } from './duration';
+import { minutesText } from './duration';
 import { kmTenths } from './legKm';
 import { roundHalfEven } from './rounding';
 import { StintLayout, clearedLine, headingText, type Stint } from './stintLayout';
@@ -51,9 +52,34 @@ function owners(visit = 0): PlanStop[] {
   ]);
 }
 
-function shown(layout: StintLayout, row: number): [string, string] | undefined {
+/** What the row shows: the seconds of its parts (drive, trail, visit; none absent) and its total. */
+function shown(
+  layout: StintLayout,
+  row: number,
+): [[number, number | null, number | null], string] | undefined {
   const figures = layout.figures(row);
-  return figures && [durationText(figures.this_stop_s), minutesText(figures.total_min)];
+  return (
+    figures && [[figures.drive_s, figures.trail_s, figures.visit_s], minutesText(figures.total_min)]
+  );
+}
+
+/** The rows LAW1 and LAW2 are drawn over: one stop of a drawn kind, with its road, off-road and visit seconds; a place
+ * never stores off-road seconds and a trail never stores a visit, as the planner writes them. */
+function drawnStopRows(draws: number): PlanStop[] {
+  let seed = 20261214;
+  const random = (): number => {
+    seed = (seed * 1103515245 + 12345) % 2 ** 31;
+    return seed / 2 ** 31;
+  };
+  const types: PlanStop['type'][] = ['poi', 'track', 'retrace'];
+  return Array.from({ length: draws }, () => {
+    const type = types[Math.floor(random() * 3)];
+    return stop(`r1`, type, {
+      leg: random() < 0.2 ? null : Math.floor(random() * 9 * H),
+      offroad: type === 'poi' || random() < 0.2 ? null : Math.floor(random() * 7 * H),
+      visit: type === 'poi' && random() < 0.5 ? Math.floor(random() * 3 * H) : null,
+    });
+  });
 }
 
 const CUT_AT_VIA: Stint[] = [
@@ -62,23 +88,23 @@ const CUT_AT_VIA: Stint[] = [
 ];
 
 describe('StintLayout', () => {
-  it("gives each stop its own time and the total on the owner's example, and the Start none", () => {
+  it("keeps each stop's parts apart and gives it the total on the owner's example, and the Start none", () => {
     const layout = new StintLayout(owners(), []);
 
     expect([0, 1, 2, 3, 4].map((row) => shown(layout, row))).toEqual([
       undefined,
-      ['3h00', '3h00'],
-      ['1h00', '4h00'],
-      ['8h00', '12h00'],
-      ['2h00', '14h00'],
+      [[3 * H, null, null], '3h00'],
+      [[1 * H, null, null], '4h00'],
+      [[1.5 * H, 6.5 * H, null], '12h00'], // the road to the trail and the trail itself, no longer one 8h00
+      [[2 * H, null, null], '14h00'],
     ]);
   });
 
-  it('counts a visit in its stop and in every later total', () => {
+  it('names a visit beside the drive and counts it in every later total', () => {
     const layout = new StintLayout(owners(1 * H), []);
 
-    expect(shown(layout, 1)).toEqual(['4h00', '4h00']);
-    expect(shown(layout, 2)).toEqual(['1h00', '5h00']);
+    expect(shown(layout, 1)).toEqual([[3 * H, null, 1 * H], '4h00']);
+    expect(shown(layout, 2)).toEqual([[1 * H, null, null], '5h00']);
   });
 
   it('starts the totals again in each stint and names an unnamed stint by its number', () => {
@@ -87,8 +113,8 @@ describe('StintLayout', () => {
       { starts_at: 3, name: null },
     ]);
 
-    expect(shown(layout, 3)).toEqual(['8h00', '8h00']);
-    expect(shown(layout, 4)).toEqual(['2h00', '10h00']);
+    expect(shown(layout, 3)).toEqual([[1.5 * H, 6.5 * H, null], '8h00']);
+    expect(shown(layout, 4)).toEqual([[2 * H, null, null], '10h00']);
     expect(layout.groups.map(headingText)).toEqual([
       'Alps run · 3 stops · stint total 5h00',
       'Stint 2 · 2 stops · stint total 10h00',
@@ -128,6 +154,23 @@ describe('StintLayout', () => {
 
     expect([0, 1, 2, 3, 4].map((row) => layout.figures(row))).toEqual(Array(5).fill(undefined));
     expect(layout.groups.map(headingText)).toEqual(['Stint 1 · 3 stops', 'Stint 2 · 2 stops']);
+  });
+
+  it('splits a row into parts that add up to the time it adds to the route, a trail part only on a trail (random rows)', () => {
+    for (const row of drawnStopRows(300)) {
+      const stops = withCumulative([stop('S', 'poi', { visit: 0 }), row]);
+      const figures = new StintLayout(stops, []).figures(1);
+
+      expect(figures, 'a timed row after the Start has figures').toBeDefined();
+      const parts = figures!.drive_s + (figures!.trail_s ?? 0) + (figures!.visit_s ?? 0);
+      expect(parts, `the parts of a ${row.type} must add up to its own time`).toBe(
+        stops[1].cumulative_s,
+      );
+      expect(figures!.trail_s === null, 'only a trail has a trail part').toBe(row.type === 'poi');
+      expect(figures!.visit_s === null, 'a visit shows only when there is one').toBe(
+        (row.visit_s ?? 0) === 0,
+      );
+    }
   });
 
   it('keeps every row in exactly one stint, in order, and the stint totals add up to the route total (random cuts)', () => {
