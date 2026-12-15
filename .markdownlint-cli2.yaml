@@ -26,3 +26,6 @@ ignores:
   - ".venv/**"
   - "mutants/**"
   - ".pytest_cache/**"
+  # nwexpress request records: their first line is the card line the board reads, not a heading.
+  - "docs/feature/*/nwexpress/**"
+  - "docs/feature/*/request-*.md"
