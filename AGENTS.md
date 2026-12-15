@@ -1,3 +1,5 @@
+# Agent instructions
+
 <!-- BEGIN nWave-beta-section (managed by nwave-ai; do not edit) -->
 
 ## nWave (beta) — How to Work in This Project
