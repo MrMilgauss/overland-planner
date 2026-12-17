@@ -317,9 +317,9 @@
 "counters": {
 "B": 7,
 "C": 4,
-"D": 29,
+"D": 30,
 "E": 13,
-"F": 605,
+"F": 606,
 "K": 28,
 "L": 9,
 "P": 14,
@@ -683,6 +683,10 @@
 {
 "name": "TownSuggestions.nearest",
 "signature": "nearest(hits: Iterable[TownHit], origin: Coordinate, limit: int = 3) -> TownSuggestions"
+},
+{
+"name": "TownHit",
+"signature": "TownHit(name: str, point: Coordinate) -- field order is name first, point second; the point is a Coordinate(latitude, longitude); both fields are required and the record is frozen; a blank name is refused at construction"
 }
 ],
 "contract_tests": [
@@ -823,6 +827,10 @@
 {
 "id": "D29",
 "text": "F589"
+},
+{
+"id": "D30",
+"text": "F606"
 }
 ],
 "equality": [
@@ -1447,6 +1455,7 @@
 "supports": [
 "tests/acceptance/overland_route_planner_mvp/slice-closest-town-suggest.feature",
 "tests/acceptance/overland_route_planner_mvp/steps/closest_town_steps.py",
+"tests/acceptance/overland_route_planner_mvp/steps/road_map_fakes.py",
 "web/src/lib/StintsDialog.test.ts",
 "tests/property/test_town_suggestions.py"
 ],
@@ -2881,6 +2890,7 @@
 "F603": "Marco answers yes at a cut, the towns service names five settlements, and the road map comes near none of them.",
 "F604": "The offer comes back empty, with the sentence that no town lies near this stop and not the one about a service that cannot answer, and no stop, no place and no stint changes.",
 "F605": "When every town near me has no road, the planner says there is none rather than pretending it is broken.",
+"F606": "Two non-blocking notes of the second S1 oracle review are accepted. First, tests/acceptance/overland_route_planner_mvp/steps/road_map_fakes.py is now a declared support of the first slice: the oracle extends it with the seen body, the POST handler and the towns responder, so it is a support the acceptance designer owns, not a production target. Second, the field order of the town record of the nearby towns port is declared and no longer left to the reader: TownHit carries the name first and the point second, the point being a Coordinate of latitude then longitude, so a positional build in a property test and the adapter agree by declaration rather than by accident. The reading of the end of a trail stays as already declared in D26, left_at; the acceptance designer raised it before that declaration was written and no change follows.",
 "F61": "The place names and the distances in the scenarios (Picos de Europa, Potes, 12 km, Lago Nero) are proposals. Reason: the owner supplied no example.",
 "F62": "The last stint, the one that ends at the End of the trip, gets no town question. Reason: owner answer Q1 of 2026-12-17; the End is a place the owner chose.",
 "F63": "When I pick a town, the planner works out the road to it at once and for that stint only: the stint shows its new km and time, the route stays up to date, and History gets no new plan. Reason: owner answer Q2 of 2026-12-17; 'Plan the route' clears the planner's towns and would delete the town just picked.",

@@ -182,6 +182,12 @@ Finding PRD-ORC-2 of the S1 oracle review, ACCEPTED, and the weekly workflow not
 Weekly workflow note decided: tests/property is added to the deep property matrix of .github/workflows/weekly.yml and that is safe, because nothing in that folder starts a solver child process or reaches the HTTP port. The matrix leaves tests/acceptance out for exactly that reason, after its Hypothesis scenarios starved the runner in 70 minutes on 2026-11-30, and the repository CI contract requires every folder that holds tests to appear in the matrix unless it is one of the named exclusions. Keeping tests/property pure is what lets the one line be added without a second exclusion and without that risk.
 ```
 
+#### D30
+
+```text
+Two non-blocking notes of the second S1 oracle review are accepted. First, tests/acceptance/overland_route_planner_mvp/steps/road_map_fakes.py is now a declared support of the first slice: the oracle extends it with the seen body, the POST handler and the towns responder, so it is a support the acceptance designer owns, not a production target. Second, the field order of the town record of the nearby towns port is declared and no longer left to the reader: TownHit carries the name first and the point second, the point being a Coordinate of latitude then longitude, so a positional build in a property test and the adapter agree by declaration rather than by accident. The reading of the end of a trail stays as already declared in D26, left_at; the acceptance designer raised it before that declaration was written and no change follows.
+```
+
 ### Constraints
 
 #### K1
@@ -601,6 +607,10 @@ of\(towns\: Iterable\[PlannedTown\]\, cuts\: Iterable\[int\]\) \-\> PlannedTowns
 TownSuggestions\.nearest
 
 nearest\(hits\: Iterable\[TownHit\]\, origin\: Coordinate\, limit\: int \= 3\) \-\> TownSuggestions
+
+TownHit
+
+TownHit\(name\: str\, point\: Coordinate\) \-\- field order is name first\, point second\; the point is a Coordinate\(latitude\, longitude\)\; both fields are required and the record is frozen\; a blank name is refused at construction
 
 ### Laws
 
@@ -1953,6 +1963,8 @@ uv run pytest -q tests/property/test_town_suggestions.py
 tests\/acceptance\/overland\_route\_planner\_mvp\/slice\-closest\-town\-suggest\.feature
 
 tests\/acceptance\/overland\_route\_planner\_mvp\/steps\/closest\_town\_steps\.py
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/steps\/road\_map\_fakes\.py
 
 web\/src\/lib\/StintsDialog\.test\.ts
 
