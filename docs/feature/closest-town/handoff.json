@@ -269,10 +269,10 @@
 "counters": {
 "B": 7,
 "C": 4,
-"D": 27,
+"D": 29,
 "E": 13,
-"F": 587,
-"K": 27,
+"F": 590,
+"K": 28,
 "L": 9,
 "P": 14,
 "S": 4,
@@ -617,6 +617,10 @@
 {
 "id": "K27",
 "text": "F65"
+},
+{
+"id": "K28",
+"text": "F590"
 }
 ],
 "constructors": [
@@ -763,6 +767,14 @@
 {
 "id": "D27",
 "text": "F579"
+},
+{
+"id": "D28",
+"text": "F588"
+},
+{
+"id": "D29",
+"text": "F589"
 }
 ],
 "equality": [
@@ -1466,7 +1478,8 @@
 "uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py",
 "uv run pytest -q -m \"not slow and not solver_child\"",
 "sh -c 'cd web && npx vitest run'",
-"uv run lint-imports"
+"uv run lint-imports",
+"uv run pytest -q tests/property/test_town_suggestions.py"
 ]
 },
 "S2": {
@@ -2803,7 +2816,10 @@
 "F585": "The weekly workflow already holds the one list of test folders the CI contract checks; a second list anywhere else would be a second authority for the same fact.",
 "F586": "One line added naming tests/property in the folder list the CI contract enumerates; no job, trigger or budget changes.",
 "F587": "One answer per file this slice touches. src/overland_planner/application/ports/nearby_towns.py, src/overland_planner/adapters/geocoding/overpass_nearby_towns.py, src/overland_planner/domain/planning/town_suggestion.py and src/overland_planner/application/planning/closest_town_service.py: not applicable, each is a new file holding its own type. src/overland_planner/application/planning/facade.py: not applicable, it holds no type, only the exports of the module. src/overland_planner/adapters/http/planning_routes.py: not applicable, its two top level items are the one router builder and the record of services that builder takes, which is that builder own argument, not a second concept. src/overland_planner/adapters/http/schemas.py: this file does hold many types, and the honest answer for it is still not applicable in this slice, because bringing roughly sixty HTTP resources to one type per file would change every route module and the recorded API shape at once, a change several times the size of this slice, while this slice adds one resource and changes none. src/overland_planner/bootstrap/settings.py and src/overland_planner/bootstrap/app_factory.py: not applicable, each holds one settings type or the composition functions of the root. web/src/lib/StintsDialog.svelte: not applicable, one component. web/src/lib/api.ts: this file does hold many exported types beside its calls, and the honest answer for it is still not applicable in this slice, because that module is the single declaration of the API contract the web app reads and splitting it would scatter that contract across dozens of files while this slice adds one call and one type. .github/workflows/weekly.yml: not applicable, a workflow holds no type at all, only jobs and the list of test folders the CI contract enumerates, and this slice adds one line to that list. tests/contract/http/openapi.json and .env.example also hold no type.",
+"F588": "Finding PRD-ORC-2 of the S1 oracle review, ACCEPTED, and the weekly workflow note decided with it. The two broad laws of the first slice sit at two different boundaries and are two different properties, never one carrying both. The law that at most three towns are offered and none is nearer than the one before it is a property of the pure domain collection TownSuggestions.nearest: no HTTP, no unit of work, no routing engine and no solver, 200 generated examples, and it lives in tests/property/test_town_suggestions.py. The law that offering towns changes no stop, stint, place, revision or plan is a property at the public port over one route built once, 50 examples, and it lives beside the scenarios of the first slice in its acceptance module, which is where a test that needs a planned route already belongs.",
+"F589": "Weekly workflow note decided: tests/property is added to the deep property matrix of .github/workflows/weekly.yml and that is safe, because nothing in that folder starts a solver child process or reaches the HTTP port. The matrix leaves tests/acceptance out for exactly that reason, after its Hypothesis scenarios starved the runner in 70 minutes on 2026-11-30, and the repository CI contract requires every folder that holds tests to appear in the matrix unless it is one of the named exclusions. Keeping tests/property pure is what lets the one line be added without a second exclusion and without that risk.",
 "F59": "When the planner cannot look towns up now, it says so and changes nothing, and it never invents a town. Reason: the planner searches places by name through an online service today, so the search can be unavailable on the home server.",
+"F590": "Bound on tests/property: every test in that folder is a property of the pure core only. None may start a solver child process, open a unit of work, reach the HTTP port or carry the solver_child or slow marker, so the folder stays inside the default suite selection and inside the weekly deep property matrix without the 10x example run starving its runner.",
 "F6": "When I plan the route again, every town the planner added is gone and the planner plans only the places I entered myself.",
 "F60": "A town the planner could not drive to is not offered: outside the loaded road map regions, or farther than 1.5 km from the nearest road. Reason: such a stop fails the plan today.",
 "F61": "The place names and the distances in the scenarios (Picos de Europa, Potes, 12 km, Lago Nero) are proposals. Reason: the owner supplied no example.",

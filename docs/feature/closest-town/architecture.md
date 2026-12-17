@@ -170,6 +170,18 @@ Finding 2 of the S1 acceptance designer, CONFIRMED: the night starts at the poin
 Finding 3 of the S1 acceptance designer, ACCEPTED: tests/property is a new test folder and the repository CI contract requires the weekly workflow to name every test folder, so .github/workflows/weekly.yml is now a target of the first slice and gets that one line. No marker has to be registered: heavy_property is already in the pyproject markers list.
 ```
 
+#### D28
+
+```text
+Finding PRD-ORC-2 of the S1 oracle review, ACCEPTED, and the weekly workflow note decided with it. The two broad laws of the first slice sit at two different boundaries and are two different properties, never one carrying both. The law that at most three towns are offered and none is nearer than the one before it is a property of the pure domain collection TownSuggestions.nearest: no HTTP, no unit of work, no routing engine and no solver, 200 generated examples, and it lives in tests/property/test_town_suggestions.py. The law that offering towns changes no stop, stint, place, revision or plan is a property at the public port over one route built once, 50 examples, and it lives beside the scenarios of the first slice in its acceptance module, which is where a test that needs a planned route already belongs.
+```
+
+#### D29
+
+```text
+Weekly workflow note decided: tests/property is added to the deep property matrix of .github/workflows/weekly.yml and that is safe, because nothing in that folder starts a solver child process or reaches the HTTP port. The matrix leaves tests/acceptance out for exactly that reason, after its Hypothesis scenarios starved the runner in 70 minutes on 2026-11-30, and the repository CI contract requires every folder that holds tests to appear in the matrix unless it is one of the named exclusions. Keeping tests/property pure is what lets the one line be added without a second exclusion and without that risk.
+```
+
 ### Constraints
 
 #### K1
@@ -278,6 +290,12 @@ Joining two stints back together removes the town the planner added to the first
 
 ```text
 Quint exploration of the add-and-clear rules is waived for this feature. Reason: the owner chose 'Skip it' on 2026-12-17 (to save Mac disk space, 12 GB free, and time); quint is not installed (command not found). The edge cases (last stint, pick, join back, trip change, plan again) are written by hand as scenarios here, and the independent review and the examiner still check them.
+```
+
+#### K28
+
+```text
+Bound on tests/property: every test in that folder is a property of the pure core only. None may start a solver child process, open a unit of work, reach the HTTP port or carry the solver_child or slow marker, so the folder stays inside the default suite selection and inside the weekly deep property matrix without the 10x example run starving its runner.
 ```
 
 ### Reuse
@@ -1927,6 +1945,7 @@ uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_closest_
 uv run pytest -q -m "not slow and not solver_child"
 sh -c 'cd web && npx vitest run'
 uv run lint-imports
+uv run pytest -q tests/property/test_town_suggestions.py
 ```
 
 #### Supports
