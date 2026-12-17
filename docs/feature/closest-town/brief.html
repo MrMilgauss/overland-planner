@@ -1,5 +1,5 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><style>:root{
+<html lang="en"><head><meta charset="utf-8"><style>:root{
   /* The font stack is inlined here because the nwdes renderer injects only
      this stylesheet; the nwave_ai page builder takes the same stack from
      manifest.json. Both carriers are pinned by tests. */
@@ -156,15 +156,13 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <h2>Request</h2>
 
-<pre><code>Currently, I&#x27;m entering the point of interests, as locations, coordinates, gpx files. When I&#x27;m splitting up the stints, it uses just stops exactly including my last point of interest. I want to add a new functionality that, when a stint is created, it asks whether I want to add the &quot;closest town&quot;, so that I could find an hotel or similar. The idea is the following: i put only the places that I really care about, I decide where to cut, and the product (if asked) supports me by suggesting me the closest city. If I accept, it&#x27;s added to the stint and to the plan. When replanning, these points added by the systems are flushed, as these are not my requested point of interests and might be irrelevant the next time.
-</code></pre>
+<p>Currently, I&#x27;m entering the point of interests, as locations, coordinates, gpx files. When I&#x27;m splitting up the stints, it uses just stops exactly including my last point of interest. I want to add a new functionality that, when a stint is created, it asks whether I want to add the &quot;closest town&quot;, so that I could find an hotel or similar. The idea is the following: i put only the places that I really care about, I decide where to cut, and the product (if asked) supports me by suggesting me the closest city. If I accept, it&#x27;s added to the stint and to the plan. When replanning, these points added by the systems are flushed, as these are not my requested point of interests and might be irrelevant the next time.</p>
 
 <h2>Work</h2>
 
 <p>L</p>
 
-<pre><code>When I cut a stint, the planner offers up to 3 nearby towns so I can pick one for the night; picked towns join the stint and plan, and a replan drops them.
-</code></pre>
+<p>When I cut a stint, the planner offers up to 3 nearby towns so I can pick one for the night; picked towns join the stint and plan, and a replan drops them.</p>
 
 <h3>Rework</h3>
 
@@ -176,8 +174,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>Outcome</p>
 
-<pre><code>When I cut a stint, the planner asks whether I want a town near the stint&#x27;s last stop, so that I can look for a hotel there; I can answer no and my stints stay exactly as I cut them.
-</code></pre>
+<p>When I cut a stint, the planner asks whether I want a town near the stint&#x27;s last stop, so that I can look for a hotel there; I can answer no and my stints stay exactly as I cut them.</p>
 
 <h4>Amendment</h4>
 
@@ -187,8 +184,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>Outcome</p>
 
-<pre><code>I see up to 3 towns near the stint&#x27;s last stop, each with its name and how far it is, and I pick one of them or none.
-</code></pre>
+<p>I see up to 3 towns near the stint&#x27;s last stop, each with its name and how far it is, and I pick one of them or none.</p>
 
 <h4>Amendment</h4>
 
@@ -198,8 +194,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>Outcome</p>
 
-<pre><code>The town I pick becomes the last stop of that stint, joins the places of the trip, and shows in the itinerary and in the stint&#x27;s GPX file.
-</code></pre>
+<p>The town I pick becomes the last stop of that stint, joins the places of the trip, and shows in the itinerary and in the stint&#x27;s GPX file.</p>
 
 <h4>Amendment</h4>
 
@@ -209,8 +204,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>Outcome</p>
 
-<pre><code>When I plan the route again, every town the planner added is gone and the planner plans only the places I entered myself.
-</code></pre>
+<p>When I plan the route again, every town the planner added is gone and the planner plans only the places I entered myself.</p>
 
 <h4>Amendment</h4>
 
@@ -220,17 +214,13 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>Scenario</p>
 
-<pre><code>The planner offers a town for the night where I cut
-</code></pre>
+<p>The planner offers a town for the night where I cut</p>
 
-<pre><code>I planned a route of the places I entered myself, and I opened Split into stints
-</code></pre>
+<p>I planned a route of the places I entered myself, and I opened Split into stints</p>
 
-<pre><code>I press &#x27;+ Start new stint here&#x27; between Picos de Europa and the next stop, so that a stint ends at Picos de Europa (place name is a proposal, not supplied)
-</code></pre>
+<p>I press &#x27;+ Start new stint here&#x27; between Picos de Europa and the next stop, so that a stint ends at Picos de Europa (place name is a proposal, not supplied)</p>
 
-<pre><code>The planner asks whether to add the closest town to the stint that ends at Picos de Europa, and it adds nothing until I answer
-</code></pre>
+<p>The planner asks whether to add the closest town to the stint that ends at Picos de Europa, and it adds nothing until I answer</p>
 
 <h4>Amendment</h4>
 
@@ -240,17 +230,13 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>Scenario</p>
 
-<pre><code>I see up to 3 towns with their distance and I choose
-</code></pre>
+<p>I see up to 3 towns with their distance and I choose</p>
 
-<pre><code>The planner asked whether to add the closest town to the stint that ends at Picos de Europa
-</code></pre>
+<p>The planner asked whether to add the closest town to the stint that ends at Picos de Europa</p>
 
-<pre><code>I answer yes
-</code></pre>
+<p>I answer yes</p>
 
-<pre><code>I see at most 3 towns, the nearest first, each with its name and how far it is from Picos de Europa (for example &#x27;Potes - 12 km&#x27;), and I can pick one town or close the list without a change
-</code></pre>
+<p>I see at most 3 towns, the nearest first, each with its name and how far it is from Picos de Europa (for example &#x27;Potes - 12 km&#x27;), and I can pick one town or close the list without a change</p>
 
 <h4>Amendment</h4>
 
@@ -260,17 +246,13 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>Scenario</p>
 
-<pre><code>The town I pick becomes the end of my stint
-</code></pre>
+<p>The town I pick becomes the end of my stint</p>
 
-<pre><code>The planner shows 3 towns near Picos de Europa
-</code></pre>
+<p>The planner shows 3 towns near Picos de Europa</p>
 
-<pre><code>I pick Potes and press Save stints
-</code></pre>
+<p>I pick Potes and press Save stints</p>
 
-<pre><code>Potes is the last stop of that stint in the itinerary, it is a place of the trip marked as added by the planner, the stint total holds the road to Potes, and the stint GPX file holds Potes as its last waypoint
-</code></pre>
+<p>Potes is the last stop of that stint in the itinerary, it is a place of the trip marked as added by the planner, the stint total holds the road to Potes, and the stint GPX file holds Potes as its last waypoint</p>
 
 <h4>Amendment</h4>
 
@@ -280,17 +262,13 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>Scenario</p>
 
-<pre><code>No town is added when the planner finds none
-</code></pre>
+<p>No town is added when the planner finds none</p>
 
-<pre><code>The planner asked whether to add the closest town to the stint that ends at Lago Nero (place name is a proposal, not supplied)
-</code></pre>
+<p>The planner asked whether to add the closest town to the stint that ends at Lago Nero (place name is a proposal, not supplied)</p>
 
-<pre><code>I answer yes, and the planner finds no town near Lago Nero or cannot look towns up now
-</code></pre>
+<p>I answer yes, and the planner finds no town near Lago Nero or cannot look towns up now</p>
 
-<pre><code>The planner says so in plain words, it adds no stop, and the stint stays exactly as I cut it
-</code></pre>
+<p>The planner says so in plain words, it adds no stop, and the stint stays exactly as I cut it</p>
 
 <h4>Amendment</h4>
 
@@ -300,17 +278,13 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>Scenario</p>
 
-<pre><code>Planning again keeps only the places I entered
-</code></pre>
+<p>Planning again keeps only the places I entered</p>
 
-<pre><code>My route is cut into 3 stints and the planner added a town to 2 of them
-</code></pre>
+<p>My route is cut into 3 stints and the planner added a town to 2 of them</p>
 
-<pre><code>I change the trip and press Plan the route
-</code></pre>
+<p>I change the trip and press Plan the route</p>
 
-<pre><code>The planner first says that the 3 stints and the 2 towns it added will be cleared, and the new route holds only the places I entered myself
-</code></pre>
+<p>The planner first says that the 3 stints and the 2 towns it added will be cleared, and the new route holds only the places I entered myself</p>
 
 <h4>Amendment</h4>
 
@@ -320,8 +294,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>Outcome</p>
 
-<pre><code>The km and the time of that stint change at once when I pick a town; my route stays up to date, and History gets no new plan.
-</code></pre>
+<p>The km and the time of that stint change at once when I pick a town; my route stays up to date, and History gets no new plan.</p>
 
 <h4>Amendment</h4>
 
@@ -331,8 +304,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>Outcome</p>
 
-<pre><code>When I join two stints back together, the town the planner added to the first stint goes away with the cut.
-</code></pre>
+<p>When I join two stints back together, the town the planner added to the first stint goes away with the cut.</p>
 
 <h4>Amendment</h4>
 
@@ -342,17 +314,13 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>Scenario</p>
 
-<pre><code>The last stint gets no town question
-</code></pre>
+<p>The last stint gets no town question</p>
 
-<pre><code>I planned a route and I cut it once, so that I have 2 stints
-</code></pre>
+<p>I planned a route and I cut it once, so that I have 2 stints</p>
 
-<pre><code>I look at the Split into stints dialog
-</code></pre>
+<p>I look at the Split into stints dialog</p>
 
-<pre><code>Only the stint that ends at my cut gets the question about the closest town; the last stint, which ends at the End I chose, gets none
-</code></pre>
+<p>Only the stint that ends at my cut gets the question about the closest town; the last stint, which ends at the End I chose, gets none</p>
 
 <h4>Amendment</h4>
 
@@ -362,17 +330,13 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>Scenario</p>
 
-<pre><code>My stint shows its new time as soon as I pick the town
-</code></pre>
+<p>My stint shows its new time as soon as I pick the town</p>
 
-<pre><code>The planner shows 3 towns near Picos de Europa
-</code></pre>
+<p>The planner shows 3 towns near Picos de Europa</p>
 
-<pre><code>I pick Potes
-</code></pre>
+<p>I pick Potes</p>
 
-<pre><code>The km and the time of that stint hold the road to Potes at once, my route is still up to date, and History shows no new plan
-</code></pre>
+<p>The km and the time of that stint hold the road to Potes at once, my route is still up to date, and History shows no new plan</p>
 
 <h4>Amendment</h4>
 
@@ -382,17 +346,13 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>Scenario</p>
 
-<pre><code>The town goes away with the cut it was added for
-</code></pre>
+<p>The town goes away with the cut it was added for</p>
 
-<pre><code>Potes is the last stop of the stint that ends at Picos de Europa, added by the planner
-</code></pre>
+<p>Potes is the last stop of the stint that ends at Picos de Europa, added by the planner</p>
 
-<pre><code>I join that stint and the next one back together
-</code></pre>
+<p>I join that stint and the next one back together</p>
 
-<pre><code>Potes is gone from the itinerary and from the places of the trip, and the joined stint ends at its own last stop
-</code></pre>
+<p>Potes is gone from the itinerary and from the places of the trip, and the joined stint ends at its own last stop</p>
 
 <h4>Amendment</h4>
 
@@ -400,150 +360,124 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <h2>Scope</h2>
 
-<pre><code>The question &#x27;Add the closest town?&#x27; on each stint cut in the Split into stints dialog, answered yes or no by me
-</code></pre>
+<p>The question &#x27;Add the closest town?&#x27; on each stint cut in the Split into stints dialog, answered yes or no by me</p>
 
-<pre><code>At most 3 towns near the last stop of the cut stint, the nearest first, each with its name and how far it is
-</code></pre>
+<p>At most 3 towns near the last stop of the cut stint, the nearest first, each with its name and how far it is</p>
 
-<pre><code>One town I pick becomes the last stop of that stint and a place of the trip, in the itinerary, on the map and in the stint GPX file
-</code></pre>
+<p>One town I pick becomes the last stop of that stint and a place of the trip, in the itinerary, on the map and in the stint GPX file</p>
 
-<pre><code>A visible mark on every stop and place the planner added, so that I can tell it from the places I entered myself
-</code></pre>
+<p>A visible mark on every stop and place the planner added, so that I can tell it from the places I entered myself</p>
 
-<pre><code>Planning the route again clears every town the planner added, and says so before it starts
-</code></pre>
+<p>Planning the route again clears every town the planner added, and says so before it starts</p>
 
-<pre><code>A plain message when the planner finds no town near the cut, or cannot look towns up now
-</code></pre>
+<p>A plain message when the planner finds no town near the cut, or cannot look towns up now</p>
 
-<pre><code>The km and the time of the stint change at once when I pick a town, with no new plan in History and with the route still up to date
-</code></pre>
+<p>The km and the time of the stint change at once when I pick a town, with no new plan in History and with the route still up to date</p>
 
-<pre><code>Joining two stints back together removes the town the planner added to the first one
-</code></pre>
+<p>Joining two stints back together removes the town the planner added to the first one</p>
 
-<pre><code>No hotel, campsite or booking search: the planner gives the town, and I find the place to sleep myself
-</code></pre>
+<p>No hotel, campsite or booking search: the planner gives the town, and I find the place to sleep myself</p>
 
-<pre><code>The planner never adds a town on its own: nothing changes until I ask and pick
-</code></pre>
+<p>The planner never adds a town on its own: nothing changes until I ask and pick</p>
 
-<pre><code>No town question for the last stint, which ends at the End I chose; none for the Start of the trip; and none on a past route, because its stints are read-only
-</code></pre>
+<p>No town question for the last stint, which ends at the End I chose; none for the Start of the trip; and none on a past route, because its stints are read-only</p>
 
-<pre><code>The request does not ask to keep an added town through a replan: turning a suggested town into one of my own places is not included
-</code></pre>
+<p>The request does not ask to keep an added town through a replan: turning a suggested town into one of my own places is not included</p>
 
 <h2>Decisions</h2>
 
-<pre><code>Towns are searched from the stint&#x27;s last stop. Reason: owner decision of 2026-12-17; that stop is where the night starts.
-</code></pre>
+<p>Towns are searched from the stint&#x27;s last stop. Reason: owner decision of 2026-12-17; that stop is where the night starts.</p>
 
 <h4>Status</h4>
 
 <p>Confirmed</p>
 
 
-<pre><code>The town I pick becomes the new end of that stint. Reason: owner decision of 2026-12-17.
-</code></pre>
+<p>The town I pick becomes the new end of that stint. Reason: owner decision of 2026-12-17.</p>
 
 <h4>Status</h4>
 
 <p>Confirmed</p>
 
 
-<pre><code>The planner shows at most 3 towns, each with its name and its distance, and I pick one or none. Reason: owner decision of 2026-12-17.
-</code></pre>
+<p>The planner shows at most 3 towns, each with its name and its distance, and I pick one or none. Reason: owner decision of 2026-12-17.</p>
 
 <h4>Status</h4>
 
 <p>Confirmed</p>
 
 
-<pre><code>Planning the route again clears every town the planner added. Reason: the request states it; these towns are not the places I entered myself and can be wrong the next time.
-</code></pre>
+<p>Planning the route again clears every town the planner added. Reason: the request states it; these towns are not the places I entered myself and can be wrong the next time.</p>
 
 <h4>Status</h4>
 
 <p>Confirmed</p>
 
 
-<pre><code>One town for each stint cut. Reason: one night at the end of a stint needs one place to sleep.
-</code></pre>
+<p>One town for each stint cut. Reason: one night at the end of a stint needs one place to sleep.</p>
 
 <h4>Status</h4>
 
 <p>Proposed</p>
 
 
-<pre><code>A town means a named city, town or village, and the list is ordered by its distance from the stint&#x27;s last stop. Reason: the request asks for the closest town where I can find a hotel.
-</code></pre>
+<p>A town means a named city, town or village, and the list is ordered by its distance from the stint&#x27;s last stop. Reason: the request asks for the closest town where I can find a hotel.</p>
 
 <h4>Status</h4>
 
 <p>Proposed</p>
 
 
-<pre><code>Every stop and place the planner added carries an &#x27;added by the planner&#x27; mark, in the itinerary and in the item list. Reason: owner answer Q4 of 2026-12-17; only these places are cleared at the next plan.
-</code></pre>
+<p>Every stop and place the planner added carries an &#x27;added by the planner&#x27; mark, in the itinerary and in the item list. Reason: owner answer Q4 of 2026-12-17; only these places are cleared at the next plan.</p>
 
 <h4>Status</h4>
 
 <p>Confirmed</p>
 
 
-<pre><code>When the planner cannot look towns up now, it says so and changes nothing, and it never invents a town. Reason: the planner searches places by name through an online service today, so the search can be unavailable on the home server.
-</code></pre>
+<p>When the planner cannot look towns up now, it says so and changes nothing, and it never invents a town. Reason: the planner searches places by name through an online service today, so the search can be unavailable on the home server.</p>
 
 <h4>Status</h4>
 
 <p>Proposed</p>
 
 
-<pre><code>A town the planner could not drive to is not offered: outside the loaded road map regions, or farther than 1.5 km from the nearest road. Reason: such a stop fails the plan today.
-</code></pre>
+<p>A town the planner could not drive to is not offered: outside the loaded road map regions, or farther than 1.5 km from the nearest road. Reason: such a stop fails the plan today.</p>
 
 <h4>Status</h4>
 
 <p>Proposed</p>
 
 
-<pre><code>The place names and the distances in the scenarios (Picos de Europa, Potes, 12 km, Lago Nero) are proposals. Reason: the owner supplied no example.
-</code></pre>
+<p>The place names and the distances in the scenarios (Picos de Europa, Potes, 12 km, Lago Nero) are proposals. Reason: the owner supplied no example.</p>
 
 <h4>Status</h4>
 
 <p>Proposed</p>
 
 
-<pre><code>The last stint, the one that ends at the End of the trip, gets no town question. Reason: owner answer Q1 of 2026-12-17; the End is a place the owner chose.
-</code></pre>
+<p>The last stint, the one that ends at the End of the trip, gets no town question. Reason: owner answer Q1 of 2026-12-17; the End is a place the owner chose.</p>
 
 <h4>Status</h4>
 
 <p>Confirmed</p>
 
 
-<pre><code>When I pick a town, the planner works out the road to it at once and for that stint only: the stint shows its new km and time, the route stays up to date, and History gets no new plan. Reason: owner answer Q2 of 2026-12-17; &#x27;Plan the route&#x27; clears the planner&#x27;s towns and would delete the town just picked.
-</code></pre>
+<p>When I pick a town, the planner works out the road to it at once and for that stint only: the stint shows its new km and time, the route stays up to date, and History gets no new plan. Reason: owner answer Q2 of 2026-12-17; &#x27;Plan the route&#x27; clears the planner&#x27;s towns and would delete the town just picked.</p>
 
 <h4>Status</h4>
 
 <p>Confirmed</p>
 
 
-<pre><code>Joining two stints back together removes the town the planner added to the first stint. Reason: owner answer Q3 of 2026-12-17; the town was there for that night only.
-</code></pre>
+<p>Joining two stints back together removes the town the planner added to the first stint. Reason: owner answer Q3 of 2026-12-17; the town was there for that night only.</p>
 
 <h4>Status</h4>
 
 <p>Confirmed</p>
 
 
-<pre><code>Quint exploration of the add-and-clear rules is waived for this feature. Reason: the owner chose &#x27;Skip it&#x27; on 2026-12-17 (to save Mac disk space, 12 GB free, and time); quint is not installed (command not found). The edge cases (last stint, pick, join back, trip change, plan again) are written by hand as scenarios here, and the independent review and the examiner still check them.
-</code></pre>
+<p>Quint exploration of the add-and-clear rules is waived for this feature. Reason: the owner chose &#x27;Skip it&#x27; on 2026-12-17 (to save Mac disk space, 12 GB free, and time); quint is not installed (command not found). The edge cases (last stint, pick, join back, trip change, plan again) are written by hand as scenarios here, and the independent review and the examiner still check them.</p>
 
 <h4>Status</h4>
 
@@ -552,54 +486,39 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <h2>Journey</h2>
 
-<pre><code>I plan a route that holds only the places and trails I entered myself
-</code></pre>
+<p>I plan a route that holds only the places and trails I entered myself</p>
 
-<pre><code>Not supplied by the owner
-</code></pre>
+<p>Not supplied by the owner</p>
 
-<pre><code>I open Split into stints and cut the route after a place I care about, where I want to sleep
-</code></pre>
+<p>I open Split into stints and cut the route after a place I care about, where I want to sleep</p>
 
-<pre><code>Not supplied by the owner
-</code></pre>
+<p>Not supplied by the owner</p>
 
-<pre><code>The planner asks whether I want the closest town to that stint, so that I can find a hotel
-</code></pre>
+<p>The planner asks whether I want the closest town to that stint, so that I can find a hotel</p>
 
-<pre><code>Not supplied by the owner
-</code></pre>
+<p>Not supplied by the owner</p>
 
-<pre><code>I answer yes and see at most 3 towns with their name and distance from my last stop
-</code></pre>
+<p>I answer yes and see at most 3 towns with their name and distance from my last stop</p>
 
-<pre><code>Not supplied by the owner
-</code></pre>
+<p>Not supplied by the owner</p>
 
-<pre><code>I pick one town, or none; the picked town becomes the last stop of that stint at once, with the stint&#x27;s new km and time
-</code></pre>
+<p>I pick one town, or none; the picked town becomes the last stop of that stint at once, with the stint&#x27;s new km and time</p>
 
-<pre><code>Not supplied by the owner
-</code></pre>
+<p>Not supplied by the owner</p>
 
-<pre><code>I press Save stints and see the town in the itinerary, on the map and in the stint GPX file, marked as added by the planner
-</code></pre>
+<p>I press Save stints and see the town in the itinerary, on the map and in the stint GPX file, marked as added by the planner</p>
 
-<pre><code>Not supplied by the owner
-</code></pre>
+<p>Not supplied by the owner</p>
 
-<pre><code>Later I change the trip and plan the route again: the towns the planner added are cleared with the stints, and I cut the new route again from my own places
-</code></pre>
+<p>Later I change the trip and plan the route again: the towns the planner added are cleared with the stints, and I cut the new route again from my own places</p>
 
-<pre><code>Not supplied by the owner
-</code></pre>
+<p>Not supplied by the owner</p>
 
 <h2>Slices</h2>
 
 <h3>S1</h3>
 
-<pre><code>I cut a stint and the planner offers up to 3 real towns near its last stop, with their distance, and changes nothing until I pick.
-</code></pre>
+<p>I cut a stint and the planner offers up to 3 real towns near its last stop, with their distance, and changes nothing until I pick.</p>
 
 <h4>Promises</h4>
 
@@ -623,8 +542,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>M</p>
 
-<pre><code>I can see at the cut whether the planner&#x27;s towns are useful for a hotel, before anything touches my plan.
-</code></pre>
+<p>I can see at the cut whether the planner&#x27;s towns are useful for a hotel, before anything touches my plan.</p>
 
 <h5>Rework</h5>
 
@@ -632,8 +550,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <h3>S2</h3>
 
-<pre><code>The town I pick is the last stop of that stint at once, with the stint&#x27;s new km and time, in the saved stints, the itinerary and the stint GPX file, marked as added by the planner.
-</code></pre>
+<p>The town I pick is the last stop of that stint at once, with the stint&#x27;s new km and time, in the saved stints, the itinerary and the stint GPX file, marked as added by the planner.</p>
 
 <h4>Promises</h4>
 
@@ -653,8 +570,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>L</p>
 
-<pre><code>I end my stint in a town where I can sleep, I see what it costs me in km and time, and my phone gets it in the stint file.
-</code></pre>
+<p>I end my stint in a town where I can sleep, I see what it costs me in km and time, and my phone gets it in the stint file.</p>
 
 <h5>Rework</h5>
 
@@ -662,8 +578,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <h3>S3</h3>
 
-<pre><code>I join two stints back together and the town the planner added to the first stint goes away with the cut.
-</code></pre>
+<p>I join two stints back together and the town the planner added to the first stint goes away with the cut.</p>
 
 <h4>Promises</h4>
 
@@ -679,8 +594,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>S</p>
 
-<pre><code>A night I no longer need leaves no stop behind in my plan.
-</code></pre>
+<p>A night I no longer need leaves no stop behind in my plan.</p>
 
 <h5>Rework</h5>
 
@@ -688,8 +602,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <h3>S4</h3>
 
-<pre><code>Planning the route again says the towns the planner added will be cleared, and the new route holds only the places I entered myself.
-</code></pre>
+<p>Planning the route again says the towns the planner added will be cleared, and the new route holds only the places I entered myself.</p>
 
 <h4>Promises</h4>
 
@@ -705,8 +618,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>S</p>
 
-<pre><code>A new plan starts from my own places only, so a town that suited the last plan cannot stay in the way.
-</code></pre>
+<p>A new plan starts from my own places only, so a town that suited the last plan cannot stay in the way.</p>
 
 <h5>Rework</h5>
 

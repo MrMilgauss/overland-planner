@@ -2,9 +2,9 @@
 "counters": {
 "B": 7,
 "C": 4,
-"D": 23,
+"D": 24,
 "E": 13,
-"F": 519,
+"F": 520,
 "K": 27,
 "L": 9,
 "P": 14,
@@ -480,6 +480,10 @@
 {
 "id": "D23",
 "text": "F489"
+},
+{
+"id": "D24",
+"text": "F520"
 }
 ],
 "equality": [
@@ -2434,6 +2438,7 @@
 "F518": "Design review round 1 of 2026-12-17, finding PRD-DES-4, owner of the design record.",
 "F519": "The decision was recorded with key 001 and then rekeyed to 002, and each of those keys already names an Accepted decision of this repository (adr-001-modular-monolith-ports-and-adapters.md and adr-002-routing-provider-ors-now-valhalla-later.md). Nothing of it is built, so it is released and recorded again under key 021, the next free number.",
 "F52": "Towns are searched from the stint's last stop. Reason: owner decision of 2026-12-17; that stop is where the night starts.",
+"F520": "ADR key and file name, settled on 2026-12-17 and recorded here because an accepted ADR body cannot change. The decision is key 021, the next free number after the repository own adr-020-road-map-regions-chosen-in-the-app.md, so no Accepted decision of this repository shares a key; the host made that rekey. Its file is docs/product/architecture/ADR-021.md and deliberately does not follow the repository lowercase adr-021-name.md scheme: nwdes owns that folder layout, writes its own ADR-NNN.md name and refuses a foreign layout on a rekey, so the file name is not a choice this design can make. That is the declared reason for the difference. The sentence in the ADR own consequences text that still speaks of a pending host rekey is superseded by this decision: the rekey is done, and the ADR body was left untouched on purpose, because releasing it or superseding it would assign a new key and undo the rekey to 021.",
 "F53": "The town I pick becomes the new end of that stint. Reason: owner decision of 2026-12-17.",
 "F54": "The planner shows at most 3 towns, each with its name and its distance, and I pick one or none. Reason: owner decision of 2026-12-17.",
 "F55": "Planning the route again clears every town the planner added. Reason: the request states it; these towns are not the places I entered myself and can be wrong the next time.",
