@@ -3,7 +3,8 @@
 "B": 7,
 "C": 4,
 "D": 23,
-"F": 489,
+"E": 13,
+"F": 515,
 "K": 27,
 "L": 9,
 "P": 14,
@@ -14,7 +15,7 @@
 "design": {
 "adrs": [
 {
-"key": "001",
+"key": "002",
 "status": "Accepted",
 "title": "Closest town at a stint cut, held against the cut on the stored run"
 }
@@ -1833,6 +1834,137 @@
 }
 }
 },
+"expectations": {
+"rows": [
+{
+"blocking": "yes",
+"id": "E1",
+"lacuna": "F491",
+"promises": [
+"P1",
+"P5"
+],
+"text": "F490"
+},
+{
+"blocking": "yes",
+"id": "E2",
+"lacuna": "F493",
+"promises": [
+"P1"
+],
+"text": "F492"
+},
+{
+"blocking": "yes",
+"id": "E3",
+"lacuna": "F495",
+"promises": [
+"P2",
+"P6"
+],
+"text": "F494"
+},
+{
+"blocking": "yes",
+"id": "E4",
+"lacuna": "F497",
+"promises": [
+"P2",
+"P6"
+],
+"text": "F496"
+},
+{
+"blocking": "yes",
+"id": "E5",
+"lacuna": "F499",
+"promises": [
+"P3",
+"P7"
+],
+"text": "F498"
+},
+{
+"blocking": "yes",
+"id": "E6",
+"lacuna": "F501",
+"promises": [
+"P3",
+"P7"
+],
+"text": "F500"
+},
+{
+"blocking": "yes",
+"id": "E7",
+"lacuna": "F503",
+"promises": [
+"P10",
+"P13"
+],
+"text": "F502"
+},
+{
+"blocking": "yes",
+"id": "E8",
+"lacuna": "F505",
+"promises": [
+"P10",
+"P13"
+],
+"text": "F504"
+},
+{
+"blocking": "yes",
+"id": "E9",
+"lacuna": "F507",
+"promises": [
+"P8"
+],
+"text": "F506"
+},
+{
+"blocking": "yes",
+"id": "E10",
+"lacuna": "F509",
+"promises": [
+"P12"
+],
+"text": "F508"
+},
+{
+"blocking": "yes",
+"id": "E11",
+"lacuna": "F511",
+"promises": [
+"P11",
+"P14"
+],
+"text": "F510"
+},
+{
+"blocking": "yes",
+"id": "E12",
+"lacuna": "F513",
+"promises": [
+"P4",
+"P9"
+],
+"text": "F512"
+},
+{
+"blocking": "yes",
+"id": "E13",
+"lacuna": "F515",
+"promises": [
+"P4",
+"P9"
+],
+"text": "F514"
+}
+]
+},
 "facts": {
 "F1": "Currently, I'm entering the point of interests, as locations, coordinates, gpx files. When I'm splitting up the stints, it uses just stops exactly including my last point of interest. I want to add a new functionality that, when a stint is created, it asks whether I want to add the \"closest town\", so that I could find an hotel or similar. The idea is the following: i put only the places that I really care about, I decide where to cut, and the product (if asked) supports me by suggesting me the closest city. If I accept, it's added to the stint and to the plan. When replanning, these points added by the systems are flushed, as these are not my requested point of interests and might be irrelevant the next time.",
 "F10": "The planner asks whether to add the closest town to the stint that ends at Picos de Europa, and it adds nothing until I answer",
@@ -2259,9 +2391,35 @@
 "F488": "Confirmed by the owner on 2026-12-17, answer 'Online lookup': the towns are looked up online at the OpenStreetMap Overpass service. One point, the stint's last stop, and a radius leave the house; no trip name, no place name and no other coordinate; the point is never written to the log; and the lookup has its own on or off setting. This settles the NearbyTowns adapter decision and the data that leaves the house.",
 "F489": "Confirmed by the owner on 2026-12-17, answer 'Leave it in': a suggested town that sits on top of a place the owner already entered stays in the list, because the distance is shown and the owner can pick none. No near duplicate rule is added, and the open question on the second stressor set about such a town is now settled.",
 "F49": "The planner never adds a town on its own: nothing changes until I ask and pick",
+"F490": "After I press '+ Start new stint here', the planner asks me whether to add a town near the last stop of the stint I just ended, and nothing is added to the stint or to my places until I answer.",
+"F491": "The promise does not say how the question behaves if I make several cuts before answering, nor whether the question comes back after I dismiss the dialog without an answer.",
+"F492": "When I answer no to the town question, the stint keeps exactly the stops I cut and no new place appears anywhere in the trip.",
+"F493": "Nothing says whether my no is remembered for that cut, or whether I can ask for a town later for a cut I already declined.",
+"F494": "When I answer yes, I see at most 3 towns, nearest first, and each line names the town and how far it is from the stint's last stop (for example 'Potes - 12 km').",
+"F495": "The promise does not fix the distance unit or rounding, how far the planner searches, or what I see while the lookup is still running.",
+"F496": "I can close the list of towns without picking one, and then the stint and my places stay exactly as they were.",
+"F497": "It is not stated whether closing the list counts as a no for that cut, or whether the same list can be opened again for the same cut.",
+"F498": "The town I pick becomes the last stop of that stint in the itinerary and joins the places of the trip, where it is marked as added by the planner.",
+"F499": "The promise does not say where the mark is visible, nor whether I can rename, exclude or delete a planner-added place the way I can with a place I entered.",
 "F5": "The town I pick becomes the last stop of that stint, joins the places of the trip, and shows in the itinerary and in the stint's GPX file.",
 "F50": "No town question for the last stint, which ends at the End I chose; none for the Start of the trip; and none on a past route, because its stints are read-only",
+"F500": "After I save the stints, the stint total holds the road to the picked town and the stint's GPX file holds that town as its last waypoint.",
+"F501": "Nothing is promised about the first drive and the total of the next stint, which the road onward from the town also changes, nor about a GPX file I exported before I picked.",
+"F502": "The km and the time of that stint hold the road to the town as soon as I pick it, without me pressing Plan the route.",
+"F503": "The promise does not say how long 'at once' may take, what I see while the road is being worked out, or what happens if that single calculation fails.",
+"F504": "Picking a town leaves my route marked up to date and adds no new plan to History.",
+"F505": "It is not said whether the added town is recorded anywhere a later reader can see, so History cannot show that the plan now ends a stint in a town the planner proposed.",
+"F506": "When the planner finds no town near the stint's last stop, or cannot look towns up at that moment, it says so in plain words, adds no stop, and leaves the stint exactly as I cut it.",
+"F507": "The user cannot tell from the promise whether the message separates 'no town nearby' from 'the lookup is off or unreachable', nor whether I can try again.",
+"F508": "In Split into stints, only a stint that ends at a cut I made gets the town question; the stint that ends at the End I chose gets none.",
+"F509": "Nothing covers a cut made at the stop just before the End, or a trip I have not cut at all, so I cannot tell whether a question appears in those cases.",
 "F51": "The request does not ask to keep an added town through a replan: turning a suggested town into one of my own places is not included",
+"F510": "When I join two stints back together, the town the planner added to the first stint is gone from the itinerary and from the places of the trip, and the joined stint ends at its own last stop.",
+"F511": "The promise covers joining only; it does not say what happens to a planner-added town when I move the cut instead, or when I had meanwhile changed that town myself.",
+"F512": "When I change the trip and press Plan the route, the planner first tells me that my stints and the towns it added will be cleared, and how many of each, before it plans.",
+"F513": "The promise does not say whether I can stop at that message and keep my stints, nor whether the message also appears when the planner added no town.",
+"F514": "After the route is planned again, it holds only the places I entered myself and no town the planner added survives.",
+"F515": "Nothing says whether a cleared town is listed or recoverable afterwards, nor what happens to a town I had entered myself that is also the town the planner once proposed.",
 "F52": "Towns are searched from the stint's last stop. Reason: owner decision of 2026-12-17; that stop is where the night starts.",
 "F53": "The town I pick becomes the new end of that stint. Reason: owner decision of 2026-12-17.",
 "F54": "The planner shows at most 3 towns, each with its name and its distance, and I pick one or none. Reason: owner decision of 2026-12-17.",
