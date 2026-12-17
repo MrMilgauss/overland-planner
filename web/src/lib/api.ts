@@ -412,6 +412,7 @@ export class PlannerError extends Error {
 const GENERIC_FAILURE = 'Could not load projects. Please try again.';
 const GENERIC_WRITE_FAILURE = 'The planner could not do this. Please try again.';
 const PLAN_READ_FAILURE = 'Could not load the plan.';
+const TOWNS_FAILURE = 'The planner cannot look towns up now.';
 
 /** What Marco reads about a failed call: the planner's own message when it gave one. */
 export function failureText(error: unknown): string {
@@ -755,6 +756,25 @@ export function saveStints(
     `/api/plan-runs/${encodeURIComponent(planRunId)}/stints`,
     json('PUT', { expected_version: expectedVersion, items }),
     GENERIC_WRITE_FAILURE,
+  );
+}
+
+/** A town the planner offers at a cut (D25): its name, where it lies and how far that is from the stint's last stop. */
+export interface Town {
+  name: string;
+  lat: number;
+  lon: number;
+  distance_km: number;
+}
+
+/** The towns near the last stop of the stint that ends at `cutAt` (D25): at most three, the nearest first; an empty
+ * list when no town lies near that stop. A 503 `towns_unavailable` throws the planner's own sentence. Nothing of the
+ * trip changes: the planner only reads. */
+export function townsOfCut(planRunId: string, cutAt: number): Promise<Town[]> {
+  return call(
+    `/api/plan-runs/${encodeURIComponent(planRunId)}/cuts/${cutAt}/towns`,
+    {},
+    TOWNS_FAILURE,
   );
 }
 

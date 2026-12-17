@@ -1,4 +1,5 @@
-"""Planning HTTP routes (brief §5, §8): Calculate, polling and stopping its job, and a project's plan runs."""
+"""Planning HTTP routes (brief §5, §8): Calculate, polling and stopping its job, a project's plan runs, and the towns
+offered at a cut."""
 
 from __future__ import annotations
 
@@ -6,7 +7,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import JSONResponse
 
+from overland_planner.adapters.http.errors import envelope
 from overland_planner.adapters.http.schemas import (
     CALCULATE_ERROR_RESPONSES,
     ERROR_RESPONSES,
@@ -18,8 +21,10 @@ from overland_planner.adapters.http.schemas import (
     RunGeometryResource,
     StintsChange,
     StintsResource,
+    TownBody,
 )
 from overland_planner.application.planning.facade import (
+    ClosestTownService,
     PlanJobRegistry,
     PlanRequestService,
     PlanRunNotFoundError,
@@ -27,6 +32,7 @@ from overland_planner.application.planning.facade import (
     RunGeometryService,
     RunHasNoRouteError,
     RunStintsService,
+    TownsRefusedError,
 )
 
 _NOT_FOUND = 404
@@ -34,6 +40,11 @@ _STINTS_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     **ERROR_RESPONSES,
     409: {"model": ErrorEnvelope, "description": "stints_not_latest, stints_changed"},
     422: {"model": ErrorEnvelope, "description": "run_has_no_route, validation_error"},
+}
+_TOWNS_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **ERROR_RESPONSES,
+    422: {"model": ErrorEnvelope, "description": "validation_error (the Start, or the stint that ends at the End)"},
+    503: {"model": ErrorEnvelope, "description": "towns_unavailable"},
 }
 
 
@@ -46,11 +57,12 @@ class PlanningUseCases:
     runs: PlanRunQueries
     geometry: RunGeometryService
     stints: RunStintsService
+    towns: ClosestTownService
 
 
 def planning_routes(use_cases: PlanningUseCases) -> APIRouter:
     requests, jobs, runs, geometry = use_cases.requests, use_cases.jobs, use_cases.runs, use_cases.geometry
-    stints = use_cases.stints
+    stints, towns = use_cases.stints, use_cases.towns
     router = APIRouter(prefix="/api")
 
     @router.post("/projects/{project_id}/plan-runs", status_code=202, responses=CALCULATE_ERROR_RESPONSES)
@@ -109,6 +121,24 @@ def planning_routes(use_cases: PlanningUseCases) -> APIRouter:
         characters"."""
         rows = [item.stint() for item in change.items]
         return StintsResource.of(stints.save(plan_run_id, change.expected_version, rows))
+
+    @router.get(
+        "/plan-runs/{plan_run_id}/cuts/{cut_at}/towns",
+        response_model=list[TownBody],
+        responses=_TOWNS_ERROR_RESPONSES,
+    )
+    def plan_run_cut_towns(plan_run_id: str, cut_at: int) -> list[TownBody] | JSONResponse:
+        """The towns offered at the cut `cut_at` (D25): at most three, the nearest first, each with its name, its
+        point and how far it lies from the last stop of the stint that ends there. An empty list when no town lies
+        near that stop or a road comes near none of them. Nothing is stored and nothing of the trip changes.
+        404 `not_found` for an unknown run; 422 `validation_error` for a row that is not a cut Marco can be asked
+        about (the Start, the row right after it, or the stint that ends at the End he chose), refused before
+        anything leaves the house; 503 `towns_unavailable` "The planner cannot look towns up now." when the towns
+        lookup is switched off or the service is busy, down, silent or unreadable."""
+        try:
+            return [TownBody.of(town) for town in towns.suggest(plan_run_id, cut_at)]
+        except TownsRefusedError as refused:
+            return envelope(refused.http_status, refused.reason, str(refused))
 
     @router.get("/plan-runs/{plan_run_id}/geometry", responses=ERROR_RESPONSES)
     def plan_run_geometry(plan_run_id: str) -> RunGeometryResource:

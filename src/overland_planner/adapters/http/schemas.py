@@ -40,6 +40,7 @@ from overland_planner.domain.planning.plan_run import PlanReport, PlanRunStatus,
 from overland_planner.domain.planning.run_comparison import Change
 from overland_planner.domain.planning.run_messages import NotFullyOptimised
 from overland_planner.domain.planning.stints import Stint
+from overland_planner.domain.planning.town_suggestion import TownSuggestion
 from overland_planner.domain.routing.road_leg import RoadLevel
 
 
@@ -140,6 +141,19 @@ class PlaceBody(BaseModel):
     @classmethod
     def of(cls, hit: PlaceHit) -> PlaceBody:
         return cls(**vars(hit))
+
+
+class TownBody(BaseModel):
+    """A town offered at a cut (D25): its name, where it lies and how far that is from the stint's last stop."""
+
+    name: str
+    lat: float
+    lon: float
+    distance_km: float
+
+    @classmethod
+    def of(cls, town: TownSuggestion) -> TownBody:
+        return cls(name=town.name, lat=town.point.latitude, lon=town.point.longitude, distance_km=town.distance_km)
 
 
 class TripGroupBody(BaseModel):

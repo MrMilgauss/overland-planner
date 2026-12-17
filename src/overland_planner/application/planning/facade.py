@@ -1,5 +1,6 @@
 """Planning module facade (brief §3, §11 contract 6): the only `application.planning` import other modules may use."""
 
+from overland_planner.application.planning.closest_town_service import ClosestTownService, TownsRefusedError
 from overland_planner.application.planning.fingerprint_memo import FingerprintMemo
 from overland_planner.application.planning.plan_job_registry import (
     PlanJobProgress,
@@ -32,6 +33,7 @@ from overland_planner.application.planning.run_road_shapes import LegShape, Road
 from overland_planner.application.planning.run_stints_service import RunStintsService, StintsRefusedError
 
 __all__ = [
+    "ClosestTownService",
     "ExportedRun",
     "FingerprintMemo",
     "HistoryRow",
@@ -57,5 +59,6 @@ __all__ = [
     "RunStintsService",
     "StintsRefusedError",
     "StoredRun",
+    "TownsRefusedError",
     "road_legs",
 ]

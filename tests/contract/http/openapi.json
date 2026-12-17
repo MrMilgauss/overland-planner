@@ -3786,6 +3786,35 @@
         "title": "TotalsResource",
         "type": "object"
       },
+      "TownBody": {
+        "description": "A town offered at a cut (D25): its name, where it lies and how far that is from the stint's last stop.",
+        "properties": {
+          "distance_km": {
+            "title": "Distance Km",
+            "type": "number"
+          },
+          "lat": {
+            "title": "Lat",
+            "type": "number"
+          },
+          "lon": {
+            "title": "Lon",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "lat",
+          "lon",
+          "distance_km"
+        ],
+        "title": "TownBody",
+        "type": "object"
+      },
       "TrackMerge": {
         "description": "The trails to merge into one, in any order (D396): 2 to 50 parts of one file; more than 50 answers 422.",
         "properties": {
@@ -4251,6 +4280,79 @@
           }
         },
         "summary": "Plan Run"
+      }
+    },
+    "/api/plan-runs/{plan_run_id}/cuts/{cut_at}/towns": {
+      "get": {
+        "description": "The towns offered at the cut `cut_at` (D25): at most three, the nearest first, each with its name, its\npoint and how far it lies from the last stop of the stint that ends there. An empty list when no town lies\nnear that stop or a road comes near none of them. Nothing is stored and nothing of the trip changes.\n404 `not_found` for an unknown run; 422 `validation_error` for a row that is not a cut Marco can be asked\nabout (the Start, the row right after it, or the stint that ends at the End he chose), refused before\nanything leaves the house; 503 `towns_unavailable` \"The planner cannot look towns up now.\" when the towns\nlookup is switched off or the service is busy, down, silent or unreadable.",
+        "operationId": "plan_run_cut_towns_api_plan_runs__plan_run_id__cuts__cut_at__towns_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_run_id",
+            "required": true,
+            "schema": {
+              "title": "Plan Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cut_at",
+            "required": true,
+            "schema": {
+              "title": "Cut At",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TownBody"
+                  },
+                  "title": "Response Plan Run Cut Towns Api Plan Runs  Plan Run Id  Cuts  Cut At  Towns Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "not_found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "validation_error (the Start, or the stint that ends at the End)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "towns_unavailable"
+          }
+        },
+        "summary": "Plan Run Cut Towns"
       }
     },
     "/api/plan-runs/{plan_run_id}/export.gpx": {

@@ -37,6 +37,7 @@ from overland_planner.adapters.clock.system_clock import SystemClock
 from overland_planner.adapters.files.local_file_store import LocalFileStore
 from overland_planner.adapters.files.proc_mount_table import ProcMountTable
 from overland_planner.adapters.geocoding.nominatim_place_search import NominatimPlaceSearch, SwitchedOffPlaceSearch
+from overland_planner.adapters.geocoding.overpass_nearby_towns import OverpassNearbyTowns, SwitchedOffNearbyTowns
 from overland_planner.adapters.gpx.gpxpy_parser import GpxpyParser
 from overland_planner.adapters.gpx.gpxpy_writer import GpxpyWriter
 from overland_planner.adapters.http.basic_auth import BasicAuthCredentials, BasicAuthMiddleware
@@ -85,6 +86,7 @@ from overland_planner.application.catalog.facade import (
 )
 from overland_planner.application.export.facade import GpxExportService
 from overland_planner.application.planning.facade import (
+    ClosestTownService,
     FingerprintMemo,
     PlanJobRegistry,
     PlanRequestJob,
@@ -107,7 +109,7 @@ from overland_planner.application.ports.routing_provider import RoutingProvider,
 from overland_planner.application.ports.served_map import ServedMap
 from overland_planner.application.ports.tour_solver import SolveLimits, TourSolver
 from overland_planner.application.roadmap.facade import CoverageService, PlaceSearchService, RoadMapService
-from overland_planner.application.routing.facade import KnownRoadsService, LegResolver, ShapeStore
+from overland_planner.application.routing.facade import KnownRoadsService, LegResolver, PointClassifier, ShapeStore
 from overland_planner.bootstrap.registry import ProbeRegistry
 from overland_planner.bootstrap.settings import InvalidSettingsError, Settings
 from overland_planner.bootstrap.startup import StartupGate
@@ -169,6 +171,7 @@ class _Wiring:
             settings.road_map_dir, progress_file=None if changes_dir is None else changes_dir / "progress.txt"
         )
         self._place_search = _place_search(settings, clock)
+        self._nearby_towns = _nearby_towns(settings, clock)
         self._catalogue = _region_catalogue(settings, clock, ports.catalogue_min_features)
         self._change_queue = None if changes_dir is None else ChangeQueueDir(changes_dir)
         self._tour_solver = ports.tour_solver or OrToolsTourSolver()
@@ -212,6 +215,7 @@ class _Wiring:
         if self._catalogue is not None:
             registry.register("region_catalogue", self._catalogue)  # degraded, never fatal: no region search then
         registry.register("place_search", self._place_search)  # degraded, never fatal: no place search then
+        registry.register("nearby_towns", self._nearby_towns)  # degraded, never fatal: no town is offered then
         if self._change_queue is not None:
             registry.register("road_map_changes", self._change_queue)  # degraded, never fatal: no change is offered
         registry.register("tour_solver", self._tour_solver)
@@ -297,8 +301,13 @@ class _Wiring:
                     self._clock,
                 ),
                 stints=RunStintsService(self._planning_unit_of_work, self._event_log),
+                towns=ClosestTownService(runs, self._nearby_towns, self._point_classifier, self._event_log),
             )
         )
+
+    def _point_classifier(self) -> PointClassifier:
+        """A fresh classifier for one question: a place's road class is worked out per question, never kept (D454)."""
+        return PointClassifier(self._routing_provider, self._settings.road_limits())
 
     def road_map_router(self) -> APIRouter:
         provider = self._routing_provider
@@ -355,6 +364,18 @@ def _place_search(settings: Settings, clock: Clock) -> NominatimPlaceSearch | Sw
         return SwitchedOffPlaceSearch()
     return NominatimPlaceSearch(
         settings.place_search_url,
+        user_agent=f"overland-planner/{settings.planner_git_sha} {_USER_AGENT_WHO}",
+        monotonic=clock.monotonic,
+    )
+
+
+def _nearby_towns(settings: Settings, clock: Clock) -> OverpassNearbyTowns | SwitchedOffNearbyTowns:
+    """The towns at a cut: Overpass (nothing is sent before a cut is asked about), or nothing when switched off."""
+    if settings.nearby_towns == "off":
+        return SwitchedOffNearbyTowns()
+    return OverpassNearbyTowns(
+        settings.nearby_towns_url,
+        radius_km=settings.nearby_towns_radius_km,
         user_agent=f"overland-planner/{settings.planner_git_sha} {_USER_AGENT_WHO}",
         monotonic=clock.monotonic,
     )

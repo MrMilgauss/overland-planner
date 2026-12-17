@@ -9,6 +9,11 @@
   // answer (`onstints`); a refusal's sentence stays in the dialog. On stints_changed the run is read again: the dialog
   // then shows the stints stored, and the page has them too. On stints_not_latest the page reads its runs again
   // (`onnewer`), so Your route is the newest route, and the dialog then shows that route's stints (D438).
+  // Every cut also asks "Add the closest town?" for the stint that ends there (D25, K6): never for the stint that ends
+  // at the End Marco chose and never for the Start, because those rows are not cuts. A yes reads the towns of that cut
+  // from the planner and lists at most three of them with their distance; a no, a closed list, an empty answer and a
+  // planner that cannot look towns up now all leave the stops and the cuts exactly as Marco made them. Nothing here
+  // saves: picking a town arrives with the next slice.
   import Modal from './Modal.svelte';
   import StopRow, { discText } from './StopRow.svelte';
   import { StintLayout, WHOLE_ROUTE, bandOf, stintsOf, type StintGroup } from './stintLayout';
@@ -18,9 +23,13 @@
     PlannerError,
     readPlanRun,
     saveStints,
+    townsOfCut,
     type PlanStop,
     type RunStints,
+    type Town,
   } from './api';
+
+  const NO_TOWN_NEAR = 'The planner found no town near this stop.';
 
   let {
     runId,
@@ -40,12 +49,17 @@
   } = $props();
 
   type Draft = { starts_at: number; name: string };
+  /** What Marco was answered at one cut: the towns offered, or the plain sentence saying why there are none. */
+  type Offer = { towns: Town[]; problem: string };
 
   let open = $state(false);
   let draft = $state<Draft[]>([]);
   let version = 0; // the version the dialog opened with (or read again)
   let problem = $state('');
   let busy = $state(false);
+  /** Per cut row: no entry while the question still stands, 'none' once Marco said no, else what he was offered. */
+  let answers = $state<Record<number, Offer | 'none'>>({});
+  let asking = $state<number | null>(null);
 
   const layout = $derived(
     new StintLayout(
@@ -58,6 +72,7 @@
     const items = from.items.length > 0 ? from.items : WHOLE_ROUTE;
     draft = items.map(({ starts_at, name }) => ({ starts_at, name: name ?? '' }));
     version = from.version;
+    answers = {};
   }
 
   function show(): void {
@@ -81,7 +96,29 @@
   }
 
   function joinBack(index: number): void {
+    closeTowns(draft[index].starts_at);
     draft = draft.filter((_, at) => at !== index);
+  }
+
+  /** Marco answers yes at a cut: the planner is asked for the towns near the last stop of the stint ending there. */
+  async function askTowns(row: number): Promise<void> {
+    if (asking !== null) return;
+    asking = row;
+    try {
+      answers[row] = { towns: await townsOfCut(runId, row), problem: '' };
+    } catch (error) {
+      answers[row] = { towns: [], problem: failureText(error) };
+    } finally {
+      asking = null;
+    }
+  }
+
+  function noTown(row: number): void {
+    answers[row] = 'none';
+  }
+
+  function closeTowns(row: number): void {
+    delete answers[row];
   }
 
   async function save(): Promise<void> {
@@ -128,6 +165,8 @@
       {#each layout.groups as group, index (index)}
         <li class="band" data-band={bandOf(index, layout.groups.length)}>
           {#if index > 0}
+            {@const cutRow = group.first}
+            {@const ending = index}
             <p class="cut">
               New stint starts here ·
               <button
@@ -139,6 +178,48 @@
                 ✕
               </button> join back
             </p>
+            {#if answers[cutRow] === undefined}
+              <div class="town-question">
+                <p>Add the closest town?</p>
+                <button
+                  type="button"
+                  aria-label={`Add the closest town to stint ${ending}`}
+                  disabled={asking !== null}
+                  onclick={() => askTowns(cutRow)}
+                >
+                  Yes
+                </button>
+                <button
+                  type="button"
+                  aria-label={`No town for stint ${ending}`}
+                  onclick={() => noTown(cutRow)}
+                >
+                  No
+                </button>
+              </div>
+            {:else if answers[cutRow] !== 'none'}
+              {@const offer = answers[cutRow] as Offer}
+              <div class="towns">
+                {#if offer.problem}
+                  <p>{offer.problem}</p>
+                {:else if offer.towns.length === 0}
+                  <p>{NO_TOWN_NEAR}</p>
+                {:else}
+                  <ol aria-label={`Towns near the end of stint ${ending}`}>
+                    {#each offer.towns as town (town.name)}
+                      <li>{town.name} - {Math.round(town.distance_km)} km</li>
+                    {/each}
+                  </ol>
+                {/if}
+                <button
+                  type="button"
+                  aria-label={`Close the towns of stint ${ending}`}
+                  onclick={() => closeTowns(cutRow)}
+                >
+                  Close
+                </button>
+              </div>
+            {/if}
           {/if}
           <div class="stint">
             <input
@@ -247,6 +328,18 @@
   }
   .join {
     padding: 0 var(--space-2);
+  }
+  /* The question at a cut and the towns it answers, on the cut line of the stint that ends there. */
+  .town-question,
+  .towns {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--color-text-muted);
+  }
+  .towns ol {
+    gap: 0;
   }
   .add-cut {
     justify-self: start;

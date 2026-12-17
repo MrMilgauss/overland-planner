@@ -116,6 +116,7 @@ jobs:
           - tests/unit/application
           - tests/unit/adapters tests/unit/bootstrap
           - tests/integration tests/contract
+          - tests/property
           - tests/ci tests/deploy tests/golden tests/perf
     env:
       HYPOTHESIS_PROFILE: deep
