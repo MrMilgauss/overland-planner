@@ -4,6 +4,10 @@
 // stints sends one PUT with the version the dialog opened with; a refusal stays in the dialog (role="alert"), and on
 // stints_changed the run is read again and the dialog shows the stints stored; on stints_not_latest the page is asked
 // to read its runs again (PlanPanel.test.ts shows the newest route then). The fetch stub is the planner's API.
+// Every cut also asks "Add the closest town?" for the stint that ends there, never for the stint that ends at the End
+// Marco chose and never for the Start: a yes reads the towns of that cut from the planner and lists at most three of
+// them with their distance; a no, a closed list, an empty answer and a planner that cannot look towns up now all leave
+// the stops and the cuts exactly as Marco made them.
 // bypass: no Hypothesis in the web stack (EXEMPT FROM PARADIGM, step 03-10); the stint arithmetic is property-tested in
 // stintLayout.test.ts; one example per behaviour here.
 import '@testing-library/jest-dom/vitest';
@@ -89,6 +93,12 @@ async function cutBefore(row: number): Promise<void> {
   );
   await fireEvent.click(before[before.length - 1]);
 }
+
+/** The question at a cut, and the towns the planner then offers for the stint that ends there. */
+const TOWN_QUESTION = 'Add the closest town?';
+const TOWNS_OF_STINT_ONE = 'Towns near the end of stint 1';
+const asked = (stint: number): HTMLElement =>
+  within(dialog()).getByRole('button', { name: `Add the closest town to stint ${stint}` });
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -310,6 +320,122 @@ describe('StintsDialog', () => {
     expect(
       fetch.mock.calls.map(([url, init]) => `${(init as RequestInit)?.method ?? 'GET'} ${url}`),
     ).toEqual(['PUT /api/plan-runs/r1/stints', 'GET /api/plan-runs/r1']);
+  });
+
+  it('asks about the closest town at every cut, never for the last stint and never for the Start', async () => {
+    stubPlanner({});
+    show();
+    await open();
+    expect(
+      screen.queryByText(TOWN_QUESTION),
+      'the whole route is one stint, so there is no cut',
+    ).toBeNull();
+
+    await cutBefore(2);
+    await cutBefore(4);
+
+    expect(within(dialog()).getAllByText(TOWN_QUESTION)).toHaveLength(2);
+    expect(asked(1)).toBeInTheDocument();
+    expect(asked(2)).toBeInTheDocument();
+    expect(
+      within(dialog()).queryByRole('button', { name: 'Add the closest town to stint 3' }),
+      'the stint that ends at the End Marco chose gets no question',
+    ).toBeNull();
+  });
+
+  it('lists at most three towns with their distance when Marco answers yes, and changes nothing', async () => {
+    const fetch = stubPlanner({
+      'GET /api/plan-runs/r1/cuts/3/towns': {
+        status: 200,
+        body: [
+          { name: 'Potes', lat: 43.15, lon: -4.62, distance_km: 12 },
+          { name: 'Espinama', lat: 43.11, lon: -4.76, distance_km: 18.4 },
+          { name: 'Fuente De', lat: 43.14, lon: -4.81, distance_km: 25 },
+        ],
+      },
+    });
+    const props = show();
+    await open();
+    await cutBefore(3);
+
+    await fireEvent.click(asked(1));
+
+    const towns = await within(dialog()).findByRole('list', { name: TOWNS_OF_STINT_ONE });
+    expect(
+      within(towns)
+        .getAllByRole('listitem')
+        .map((row) => row.textContent?.trim()),
+    ).toEqual(['Potes - 12 km', 'Espinama - 18 km', 'Fuente De - 25 km']);
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/api/plan-runs/r1/cuts/3/towns']);
+    expect(cards()).toHaveLength(5);
+    expect(within(dialog()).getAllByText(/New stint starts here/)).toHaveLength(1);
+    expect(props.onstints).not.toHaveBeenCalled();
+  });
+
+  it('asks nothing and keeps the stints as they are when Marco answers no', async () => {
+    const fetch = stubPlanner({});
+    const props = show();
+    await open();
+    await cutBefore(3);
+
+    await fireEvent.click(within(dialog()).getByRole('button', { name: 'No town for stint 1' }));
+
+    expect(fetch).not.toHaveBeenCalled();
+    expect(within(dialog()).queryByRole('list', { name: TOWNS_OF_STINT_ONE })).toBeNull();
+    expect(within(dialog()).getAllByText(/New stint starts here/)).toHaveLength(1);
+    expect(cards()).toHaveLength(5);
+    expect(props.onstints).not.toHaveBeenCalled();
+  });
+
+  it('closes the list of towns again and leaves the stints exactly as they were cut', async () => {
+    stubPlanner({
+      'GET /api/plan-runs/r1/cuts/3/towns': {
+        status: 200,
+        body: [{ name: 'Potes', lat: 43.15, lon: -4.62, distance_km: 12 }],
+      },
+    });
+    show();
+    await open();
+    await cutBefore(3);
+    await fireEvent.click(asked(1));
+    await within(dialog()).findByRole('list', { name: TOWNS_OF_STINT_ONE });
+
+    await fireEvent.click(
+      within(dialog()).getByRole('button', { name: 'Close the towns of stint 1' }),
+    );
+
+    expect(within(dialog()).queryByRole('list', { name: TOWNS_OF_STINT_ONE })).toBeNull();
+    expect(within(dialog()).getAllByText(/New stint starts here/)).toHaveLength(1);
+    expect(cards()).toHaveLength(5);
+  });
+
+  it.each([
+    [
+      'no town lies near the stop',
+      { status: 200, body: [] },
+      'The planner found no town near this stop.',
+    ],
+    [
+      'the towns cannot be looked up now',
+      {
+        status: 503,
+        body: { code: 'towns_unavailable', message: 'The planner cannot look towns up now.' },
+      },
+      'The planner cannot look towns up now.',
+    ],
+  ])('says in plain words that %s, and adds no stop', async (_, reply, sentence) => {
+    stubPlanner({ 'GET /api/plan-runs/r1/cuts/3/towns': reply as Reply });
+    const props = show();
+    await open();
+    await cutBefore(3);
+
+    await fireEvent.click(asked(1));
+
+    expect(await within(dialog()).findByText(sentence)).toBeInTheDocument();
+    expect(within(dialog()).queryByRole('list', { name: TOWNS_OF_STINT_ONE })).toBeNull();
+    expect(cards()).toHaveLength(5);
+    expect(within(dialog()).getAllByText(/New stint starts here/)).toHaveLength(1);
+    expect(props.onstints).not.toHaveBeenCalled();
   });
 
   it('on stints_not_latest asks the page for its newest route and does not read the old run again', async () => {

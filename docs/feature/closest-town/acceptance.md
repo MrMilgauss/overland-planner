@@ -2,7 +2,487 @@
 
 ## Slices
 
+### S1
+
+##### Covers
+
+P5
+
+P1
+
+```text
+On a planned route, Marco presses '+ Start new stint here' after the stop he cares about, so that a stint ends there, and he looks at the dialog.
+```
+
+```text
+The question 'Add the closest town?' stands at every cut he made and at none other; nothing is asked of the towns service and the stops and the cuts stay exactly as he made them until he answers.
+```
+
+```text
+I see the question where I cut, and my stints are untouched until I answer it.
+```
+
+##### Disposition
+
+Tested
+
+web\/src\/lib\/StintsDialog\.test\.ts
+
+asks about the closest town at every cut\, never for the last stint and never for the Start
+
+```text
+the question stayed on a cut Marco has since joined back: this test reads the questions right after the cuts are made
+```
+
+###### Obligations
+
+
+##### Covers
+
+P2
+
+P6
+
+```text
+Marco answers yes at the cut after the stop he cares about, and the towns service names five settlements around that stop, two of them with no road near them.
+```
+
+```text
+At most three towns come back, the nearest first, each with its name and how far it lies from that stop, and neither of the two no road comes near is among them.
+```
+
+```text
+I see up to three real towns I could drive to, nearest first, each with how far it is.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_suggest\.py
+
+Marco is offered the towns near the stop where he cut
+
+```text
+the planner measured the road distance instead of the straight line: the scenario's towns are placed so the two agree in order, and the km shown is checked to the kilometre
+```
+
+###### Obligations
+
+
+##### Covers
+
+P1
+
+```text
+At the question 'Add the closest town?' on the stint he just cut, Marco answers no.
+```
+
+```text
+Nothing is asked of the planner, no list appears, and the stops and the cuts stay exactly as he made them.
+```
+
+```text
+I can say no and my stints stay as I cut them.
+```
+
+##### Disposition
+
+Tested
+
+web\/src\/lib\/StintsDialog\.test\.ts
+
+asks nothing and keeps the stints as they are when Marco answers no
+
+```text
+a no were remembered or forgotten for that cut: the promise says nothing about asking again, so this test does not pin it
+```
+
+###### Obligations
+
+
+##### Covers
+
+P6
+
+```text
+Marco answers yes at a cut and the planner has towns for it.
+```
+
+```text
+The dialog lists at most three towns, each read as its name and how far it is, for example 'Potes - 12 km', and it adds no stop and saves nothing while he reads them.
+```
+
+```text
+I read the towns and their distance in the dialog, and nothing of my plan has moved.
+```
+
+##### Disposition
+
+Tested
+
+web\/src\/lib\/StintsDialog\.test\.ts
+
+lists at most three towns with their distance when Marco answers yes\, and changes nothing
+
+```text
+the distance were rounded up rather than to the nearest kilometre: one of the three towns is given at 18.4 km and read as 18 km
+```
+
+###### Obligations
+
+
+##### Covers
+
+P6
+
+```text
+Marco has the list of towns open at a cut and closes it without picking a town.
+```
+
+```text
+The list goes away and the stops, the cuts and the names stay exactly as they were.
+```
+
+```text
+I can look at the towns and walk away without changing anything.
+```
+
+##### Disposition
+
+Tested
+
+web\/src\/lib\/StintsDialog\.test\.ts
+
+closes the list of towns again and leaves the stints exactly as they were cut
+
 None.
+
+###### Obligations
+
+
+##### Covers
+
+P2
+
+```text
+The towns service names anything from no settlement to forty settlements around the stop of a cut, and Marco asks for them.
+```
+
+```text
+Never more than three towns come back, none of them nearer than the one before it, every one of them a settlement the service named, and the whole public reading of the trip is the same after the offer as before it.
+```
+
+```text
+However many towns lie around my stop, I get the three nearest and nothing of my trip moves.
+```
+
+##### Disposition
+
+Tested
+
+tests\/property\/test\_town\_suggestions\.py
+
+at most three towns are offered nearest first and the trip is untouched
+
+```text
+the planner searched a radius other than the thirty kilometres the settings name: every generated town lies inside that radius, so the radius itself is not pinned here
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P12
+
+```text
+Marco asks for the towns of the stint that ends at the End he chose, and for the towns at the Start of the trip.
+```
+
+```text
+Both are refused with a sentence, no town is offered, nothing at all is asked of the towns service, and the trip is exactly as it was.
+```
+
+```text
+The stint that ends where my trip ends, and my Start, are never offered a town.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_suggest\.py
+
+No town is offered for the last stint\, which ends at the End Marco chose
+
+None.
+
+###### Obligations
+
+
+##### Covers
+
+P8
+
+```text
+Marco answers yes at a cut and the towns service names no settlement at all around that stop.
+```
+
+```text
+The offer comes back empty, told apart from a service that cannot answer, and no stop, no place and no stint changes.
+```
+
+```text
+When there is no town near my stop, the planner says so and adds nothing.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_suggest\.py
+
+The planner finds no town near the stop where Marco cut
+
+None.
+
+###### Obligations
+
+
+##### Covers
+
+P8
+
+```text
+Marco answers yes at a cut while the towns lookup is switched off.
+```
+
+```text
+The planner refuses with the plain sentence that it cannot look towns up now, offers no town, asks the service nothing at all, and the stint stays exactly as it was cut.
+```
+
+```text
+With the lookup switched off the planner tells me so and leaves my stint alone.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_suggest\.py
+
+The towns lookup is switched off
+
+None.
+
+###### Obligations
+
+
+##### Covers
+
+P8
+
+```text
+Marco answers yes at a cut and nobody answers at the address of the towns service.
+```
+
+```text
+The same plain refusal that the towns cannot be looked up now, no town offered, and the stint exactly as it was cut.
+```
+
+```text
+When the towns service is silent the planner says so instead of waiting on me.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_suggest\.py
+
+The towns service does not answer
+
+```text
+the ten second limit were longer or shorter: a silent address refuses the connection at once, so this scenario reads the outcome and not the limit
+```
+
+###### Obligations
+
+
+##### Covers
+
+P8
+
+```text
+Marco answers yes at a cut and the towns service answers something that does not read as towns.
+```
+
+```text
+The same plain refusal that the towns cannot be looked up now, no invented town, and the stint exactly as it was cut.
+```
+
+```text
+A broken answer from the towns service never puts a made-up town in my plan.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_suggest\.py
+
+The towns service answers something that is not towns
+
+None.
+
+###### Obligations
+
+
+##### Covers
+
+P8
+
+```text
+The towns service has answered that it is busy, and Marco asks for the towns of that cut again straight away.
+```
+
+```text
+The same plain refusal, and the service is not asked a second time within the minute it asked to be left alone.
+```
+
+```text
+A busy towns service is left in peace and I am told, instead of my asking being hammered through.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_suggest\.py
+
+Marco asks again after the towns service turned him away as busy
+
+None.
+
+###### Obligations
+
+
+##### Covers
+
+P2
+
+```text
+Marco cuts a stint that ends on a trail he drives, and asks for the towns of that cut.
+```
+
+```text
+The towns around the point where he leaves the trail come back, the nearest three a road reaches, and the trip is exactly as it was before he asked.
+```
+
+```text
+A stint that ends on a trail is offered towns too, and my trip stays untouched.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_suggest\.py
+
+The towns are offered for a stint that ends on a trail
+
+```text
+the towns were measured from where Marco enters the trail rather than where he leaves it: the design does not say which end of a trail the night starts at, and this scenario reads the leaving end
+```
+
+###### Obligations
+
+
+##### Covers
+
+P2
+
+```text
+Five towns a road reaches lie around the stop of the cut and Marco asks for them.
+```
+
+```text
+Only the three nearest come back, in that order, and the two farther ones are left out.
+```
+
+```text
+I am never given a long list to read: the three nearest towns are the offer.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_suggest\.py
+
+Only the three nearest towns are offered when more lie near the stop
+
+None.
+
+###### Obligations
+
+
+##### Covers
+
+P8
+
+```text
+Marco answers yes at a cut and the planner has no town for him, either because none lies near or because the towns cannot be looked up now.
+```
+
+```text
+The dialog says which of the two it is in plain words, adds no stop, and keeps the cuts exactly as he made them.
+```
+
+```text
+I read in the dialog why there is no town, and my stint is untouched.
+```
+
+##### Disposition
+
+Tested
+
+web\/src\/lib\/StintsDialog\.test\.ts
+
+says in plain words that no town lies near the stop\, and adds no stop
+
+None.
+
+###### Obligations
+
+
+##### Covers
+
+P8
+
+```text
+The towns service takes longer than the ten seconds the planner allows it.
+```
+
+```text
+The planner stops waiting at ten seconds and gives the same plain refusal.
+```
+
+```text
+A slow towns service never leaves me waiting at the cut.
+```
+
+##### Disposition
+
+NotTested
+
+```text
+The ten second limit itself is the adapter's own reading of the service, whose contract test (T2, tests/contract/nearby_towns) is not a support of this value; at this value the same outcome is read from a service nobody answers at. A scenario that waits ten seconds would also break the suite's time budget.
+```
+
+DESIGN owner of T2
 
 ## Expectations
 

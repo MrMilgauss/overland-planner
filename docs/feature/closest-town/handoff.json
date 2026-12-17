@@ -1,10 +1,277 @@
 {
+"acceptance": {
+"S1": [
+{
+"covers": [
+"P5",
+"P1"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L7"
+],
+"still_passes_if": "F524",
+"test": "asks about the closest town at every cut, never for the last stint and never for the Start",
+"test_path": "web/src/lib/StintsDialog.test.ts"
+},
+"expected": "F522",
+"stimulus": "F521",
+"user_result": "F523"
+},
+{
+"covers": [
+"P2",
+"P6"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L1"
+],
+"still_passes_if": "F528",
+"test": "Marco is offered the towns near the stop where he cut",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py"
+},
+"expected": "F526",
+"stimulus": "F525",
+"user_result": "F527"
+},
+{
+"covers": [
+"P1"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L5"
+],
+"still_passes_if": "F532",
+"test": "asks nothing and keeps the stints as they are when Marco answers no",
+"test_path": "web/src/lib/StintsDialog.test.ts"
+},
+"expected": "F530",
+"stimulus": "F529",
+"user_result": "F531"
+},
+{
+"covers": [
+"P6"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L1"
+],
+"still_passes_if": "F536",
+"test": "lists at most three towns with their distance when Marco answers yes, and changes nothing",
+"test_path": "web/src/lib/StintsDialog.test.ts"
+},
+"expected": "F534",
+"stimulus": "F533",
+"user_result": "F535"
+},
+{
+"covers": [
+"P6"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L5"
+],
+"test": "closes the list of towns again and leaves the stints exactly as they were cut",
+"test_path": "web/src/lib/StintsDialog.test.ts"
+},
+"expected": "F538",
+"stimulus": "F537",
+"user_result": "F539"
+},
+{
+"covers": [
+"P2"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L1",
+"L5"
+],
+"still_passes_if": "F543",
+"test": "at most three towns are offered nearest first and the trip is untouched",
+"test_path": "tests/property/test_town_suggestions.py"
+},
+"expected": "F541",
+"stimulus": "F540",
+"user_result": "F542"
+},
+{
+"covers": [
+"P12"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L7/F191"
+],
+"test": "No town is offered for the last stint, which ends at the End Marco chose",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py"
+},
+"expected": "F545",
+"stimulus": "F544",
+"user_result": "F546"
+},
+{
+"covers": [
+"P8"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L8/F198"
+],
+"test": "The planner finds no town near the stop where Marco cut",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py"
+},
+"expected": "F548",
+"stimulus": "F547",
+"user_result": "F549"
+},
+{
+"covers": [
+"P8"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L8/F194"
+],
+"test": "The towns lookup is switched off",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py"
+},
+"expected": "F551",
+"stimulus": "F550",
+"user_result": "F552"
+},
+{
+"covers": [
+"P8"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L8/F195"
+],
+"still_passes_if": "F556",
+"test": "The towns service does not answer",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py"
+},
+"expected": "F554",
+"stimulus": "F553",
+"user_result": "F555"
+},
+{
+"covers": [
+"P8"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L8/F197"
+],
+"test": "The towns service answers something that is not towns",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py"
+},
+"expected": "F558",
+"stimulus": "F557",
+"user_result": "F559"
+},
+{
+"covers": [
+"P8"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L8/F196"
+],
+"test": "Marco asks again after the towns service turned him away as busy",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py"
+},
+"expected": "F561",
+"stimulus": "F560",
+"user_result": "F562"
+},
+{
+"covers": [
+"P2"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L5"
+],
+"still_passes_if": "F566",
+"test": "The towns are offered for a stint that ends on a trail",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py"
+},
+"expected": "F564",
+"stimulus": "F563",
+"user_result": "F565"
+},
+{
+"covers": [
+"P2"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L1/F153"
+],
+"test": "Only the three nearest towns are offered when more lie near the stop",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py"
+},
+"expected": "F568",
+"stimulus": "F567",
+"user_result": "F569"
+},
+{
+"covers": [
+"P8"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L8/F198"
+],
+"test": "says in plain words that no town lies near the stop, and adds no stop",
+"test_path": "web/src/lib/StintsDialog.test.ts"
+},
+"expected": "F571",
+"stimulus": "F570",
+"user_result": "F572"
+},
+{
+"covers": [
+"P8"
+],
+"disposition": {
+"kind": "NotTested",
+"owner": "DESIGN owner of T2",
+"reason": "F576"
+},
+"expected": "F574",
+"stimulus": "F573",
+"user_result": "F575"
+}
+]
+},
 "counters": {
 "B": 7,
 "C": 4,
 "D": 24,
 "E": 13,
-"F": 520,
+"F": 576,
 "K": 27,
 "L": 9,
 "P": 14,
@@ -2439,11 +2706,67 @@
 "F519": "The decision was recorded with key 001 and then rekeyed to 002, and each of those keys already names an Accepted decision of this repository (adr-001-modular-monolith-ports-and-adapters.md and adr-002-routing-provider-ors-now-valhalla-later.md). Nothing of it is built, so it is released and recorded again under key 021, the next free number.",
 "F52": "Towns are searched from the stint's last stop. Reason: owner decision of 2026-12-17; that stop is where the night starts.",
 "F520": "ADR key and file name, settled on 2026-12-17 and recorded here because an accepted ADR body cannot change. The decision is key 021, the next free number after the repository own adr-020-road-map-regions-chosen-in-the-app.md, so no Accepted decision of this repository shares a key; the host made that rekey. Its file is docs/product/architecture/ADR-021.md and deliberately does not follow the repository lowercase adr-021-name.md scheme: nwdes owns that folder layout, writes its own ADR-NNN.md name and refuses a foreign layout on a rekey, so the file name is not a choice this design can make. That is the declared reason for the difference. The sentence in the ADR own consequences text that still speaks of a pending host rekey is superseded by this decision: the rekey is done, and the ADR body was left untouched on purpose, because releasing it or superseding it would assign a new key and undo the rekey to 021.",
+"F521": "On a planned route, Marco presses '+ Start new stint here' after the stop he cares about, so that a stint ends there, and he looks at the dialog.",
+"F522": "The question 'Add the closest town?' stands at every cut he made and at none other; nothing is asked of the towns service and the stops and the cuts stay exactly as he made them until he answers.",
+"F523": "I see the question where I cut, and my stints are untouched until I answer it.",
+"F524": "the question stayed on a cut Marco has since joined back: this test reads the questions right after the cuts are made",
+"F525": "Marco answers yes at the cut after the stop he cares about, and the towns service names five settlements around that stop, two of them with no road near them.",
+"F526": "At most three towns come back, the nearest first, each with its name and how far it lies from that stop, and neither of the two no road comes near is among them.",
+"F527": "I see up to three real towns I could drive to, nearest first, each with how far it is.",
+"F528": "the planner measured the road distance instead of the straight line: the scenario's towns are placed so the two agree in order, and the km shown is checked to the kilometre",
+"F529": "At the question 'Add the closest town?' on the stint he just cut, Marco answers no.",
 "F53": "The town I pick becomes the new end of that stint. Reason: owner decision of 2026-12-17.",
+"F530": "Nothing is asked of the planner, no list appears, and the stops and the cuts stay exactly as he made them.",
+"F531": "I can say no and my stints stay as I cut them.",
+"F532": "a no were remembered or forgotten for that cut: the promise says nothing about asking again, so this test does not pin it",
+"F533": "Marco answers yes at a cut and the planner has towns for it.",
+"F534": "The dialog lists at most three towns, each read as its name and how far it is, for example 'Potes - 12 km', and it adds no stop and saves nothing while he reads them.",
+"F535": "I read the towns and their distance in the dialog, and nothing of my plan has moved.",
+"F536": "the distance were rounded up rather than to the nearest kilometre: one of the three towns is given at 18.4 km and read as 18 km",
+"F537": "Marco has the list of towns open at a cut and closes it without picking a town.",
+"F538": "The list goes away and the stops, the cuts and the names stay exactly as they were.",
+"F539": "I can look at the towns and walk away without changing anything.",
 "F54": "The planner shows at most 3 towns, each with its name and its distance, and I pick one or none. Reason: owner decision of 2026-12-17.",
+"F540": "The towns service names anything from no settlement to forty settlements around the stop of a cut, and Marco asks for them.",
+"F541": "Never more than three towns come back, none of them nearer than the one before it, every one of them a settlement the service named, and the whole public reading of the trip is the same after the offer as before it.",
+"F542": "However many towns lie around my stop, I get the three nearest and nothing of my trip moves.",
+"F543": "the planner searched a radius other than the thirty kilometres the settings name: every generated town lies inside that radius, so the radius itself is not pinned here",
+"F544": "Marco asks for the towns of the stint that ends at the End he chose, and for the towns at the Start of the trip.",
+"F545": "Both are refused with a sentence, no town is offered, nothing at all is asked of the towns service, and the trip is exactly as it was.",
+"F546": "The stint that ends where my trip ends, and my Start, are never offered a town.",
+"F547": "Marco answers yes at a cut and the towns service names no settlement at all around that stop.",
+"F548": "The offer comes back empty, told apart from a service that cannot answer, and no stop, no place and no stint changes.",
+"F549": "When there is no town near my stop, the planner says so and adds nothing.",
 "F55": "Planning the route again clears every town the planner added. Reason: the request states it; these towns are not the places I entered myself and can be wrong the next time.",
+"F550": "Marco answers yes at a cut while the towns lookup is switched off.",
+"F551": "The planner refuses with the plain sentence that it cannot look towns up now, offers no town, asks the service nothing at all, and the stint stays exactly as it was cut.",
+"F552": "With the lookup switched off the planner tells me so and leaves my stint alone.",
+"F553": "Marco answers yes at a cut and nobody answers at the address of the towns service.",
+"F554": "The same plain refusal that the towns cannot be looked up now, no town offered, and the stint exactly as it was cut.",
+"F555": "When the towns service is silent the planner says so instead of waiting on me.",
+"F556": "the ten second limit were longer or shorter: a silent address refuses the connection at once, so this scenario reads the outcome and not the limit",
+"F557": "Marco answers yes at a cut and the towns service answers something that does not read as towns.",
+"F558": "The same plain refusal that the towns cannot be looked up now, no invented town, and the stint exactly as it was cut.",
+"F559": "A broken answer from the towns service never puts a made-up town in my plan.",
 "F56": "One town for each stint cut. Reason: one night at the end of a stint needs one place to sleep.",
+"F560": "The towns service has answered that it is busy, and Marco asks for the towns of that cut again straight away.",
+"F561": "The same plain refusal, and the service is not asked a second time within the minute it asked to be left alone.",
+"F562": "A busy towns service is left in peace and I am told, instead of my asking being hammered through.",
+"F563": "Marco cuts a stint that ends on a trail he drives, and asks for the towns of that cut.",
+"F564": "The towns around the point where he leaves the trail come back, the nearest three a road reaches, and the trip is exactly as it was before he asked.",
+"F565": "A stint that ends on a trail is offered towns too, and my trip stays untouched.",
+"F566": "the towns were measured from where Marco enters the trail rather than where he leaves it: the design does not say which end of a trail the night starts at, and this scenario reads the leaving end",
+"F567": "Five towns a road reaches lie around the stop of the cut and Marco asks for them.",
+"F568": "Only the three nearest come back, in that order, and the two farther ones are left out.",
+"F569": "I am never given a long list to read: the three nearest towns are the offer.",
 "F57": "A town means a named city, town or village, and the list is ordered by its distance from the stint's last stop. Reason: the request asks for the closest town where I can find a hotel.",
+"F570": "Marco answers yes at a cut and the planner has no town for him, either because none lies near or because the towns cannot be looked up now.",
+"F571": "The dialog says which of the two it is in plain words, adds no stop, and keeps the cuts exactly as he made them.",
+"F572": "I read in the dialog why there is no town, and my stint is untouched.",
+"F573": "The towns service takes longer than the ten seconds the planner allows it.",
+"F574": "The planner stops waiting at ten seconds and gives the same plain refusal.",
+"F575": "A slow towns service never leaves me waiting at the cut.",
+"F576": "The ten second limit itself is the adapter's own reading of the service, whose contract test (T2, tests/contract/nearby_towns) is not a support of this value; at this value the same outcome is read from a service nobody answers at. A scenario that waits ten seconds would also break the suite's time budget.",
 "F58": "Every stop and place the planner added carries an 'added by the planner' mark, in the itinerary and in the item list. Reason: owner answer Q4 of 2026-12-17; only these places are cleared at the next plan.",
 "F59": "When the planner cannot look towns up now, it says so and changes nothing, and it never invents a town. Reason: the planner searches places by name through an online service today, so the search can be unavailable on the home server.",
 "F6": "When I plan the route again, every town the planner added is gone and the planner plans only the places I entered myself.",

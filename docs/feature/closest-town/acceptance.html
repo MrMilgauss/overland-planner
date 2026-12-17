@@ -156,7 +156,431 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <h2>Slices</h2>
 
+<h3>S1</h3>
+
+<h5>Covers</h5>
+
+<p>P5</p>
+
+<p>P1</p>
+
+<pre><code>On a planned route, Marco presses &#x27;+ Start new stint here&#x27; after the stop he cares about, so that a stint ends there, and he looks at the dialog.
+</code></pre>
+
+<pre><code>The question &#x27;Add the closest town?&#x27; stands at every cut he made and at none other; nothing is asked of the towns service and the stops and the cuts stay exactly as he made them until he answers.
+</code></pre>
+
+<pre><code>I see the question where I cut, and my stints are untouched until I answer it.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>web/src/lib/StintsDialog.test.ts</p>
+
+<p>asks about the closest town at every cut, never for the last stint and never for the Start</p>
+
+<pre><code>the question stayed on a cut Marco has since joined back: this test reads the questions right after the cuts are made
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P2</p>
+
+<p>P6</p>
+
+<pre><code>Marco answers yes at the cut after the stop he cares about, and the towns service names five settlements around that stop, two of them with no road near them.
+</code></pre>
+
+<pre><code>At most three towns come back, the nearest first, each with its name and how far it lies from that stop, and neither of the two no road comes near is among them.
+</code></pre>
+
+<pre><code>I see up to three real towns I could drive to, nearest first, each with how far it is.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py</p>
+
+<p>Marco is offered the towns near the stop where he cut</p>
+
+<pre><code>the planner measured the road distance instead of the straight line: the scenario&#x27;s towns are placed so the two agree in order, and the km shown is checked to the kilometre
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P1</p>
+
+<pre><code>At the question &#x27;Add the closest town?&#x27; on the stint he just cut, Marco answers no.
+</code></pre>
+
+<pre><code>Nothing is asked of the planner, no list appears, and the stops and the cuts stay exactly as he made them.
+</code></pre>
+
+<pre><code>I can say no and my stints stay as I cut them.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>web/src/lib/StintsDialog.test.ts</p>
+
+<p>asks nothing and keeps the stints as they are when Marco answers no</p>
+
+<pre><code>a no were remembered or forgotten for that cut: the promise says nothing about asking again, so this test does not pin it
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P6</p>
+
+<pre><code>Marco answers yes at a cut and the planner has towns for it.
+</code></pre>
+
+<pre><code>The dialog lists at most three towns, each read as its name and how far it is, for example &#x27;Potes - 12 km&#x27;, and it adds no stop and saves nothing while he reads them.
+</code></pre>
+
+<pre><code>I read the towns and their distance in the dialog, and nothing of my plan has moved.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>web/src/lib/StintsDialog.test.ts</p>
+
+<p>lists at most three towns with their distance when Marco answers yes, and changes nothing</p>
+
+<pre><code>the distance were rounded up rather than to the nearest kilometre: one of the three towns is given at 18.4 km and read as 18 km
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P6</p>
+
+<pre><code>Marco has the list of towns open at a cut and closes it without picking a town.
+</code></pre>
+
+<pre><code>The list goes away and the stops, the cuts and the names stay exactly as they were.
+</code></pre>
+
+<pre><code>I can look at the towns and walk away without changing anything.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>web/src/lib/StintsDialog.test.ts</p>
+
+<p>closes the list of towns again and leaves the stints exactly as they were cut</p>
+
 <p>None.</p>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P2</p>
+
+<pre><code>The towns service names anything from no settlement to forty settlements around the stop of a cut, and Marco asks for them.
+</code></pre>
+
+<pre><code>Never more than three towns come back, none of them nearer than the one before it, every one of them a settlement the service named, and the whole public reading of the trip is the same after the offer as before it.
+</code></pre>
+
+<pre><code>However many towns lie around my stop, I get the three nearest and nothing of my trip moves.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/property/test_town_suggestions.py</p>
+
+<p>at most three towns are offered nearest first and the trip is untouched</p>
+
+<pre><code>the planner searched a radius other than the thirty kilometres the settings name: every generated town lies inside that radius, so the radius itself is not pinned here
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+
+<h5>Covers</h5>
+
+<p>P12</p>
+
+<pre><code>Marco asks for the towns of the stint that ends at the End he chose, and for the towns at the Start of the trip.
+</code></pre>
+
+<pre><code>Both are refused with a sentence, no town is offered, nothing at all is asked of the towns service, and the trip is exactly as it was.
+</code></pre>
+
+<pre><code>The stint that ends where my trip ends, and my Start, are never offered a town.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py</p>
+
+<p>No town is offered for the last stint, which ends at the End Marco chose</p>
+
+<p>None.</p>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P8</p>
+
+<pre><code>Marco answers yes at a cut and the towns service names no settlement at all around that stop.
+</code></pre>
+
+<pre><code>The offer comes back empty, told apart from a service that cannot answer, and no stop, no place and no stint changes.
+</code></pre>
+
+<pre><code>When there is no town near my stop, the planner says so and adds nothing.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py</p>
+
+<p>The planner finds no town near the stop where Marco cut</p>
+
+<p>None.</p>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P8</p>
+
+<pre><code>Marco answers yes at a cut while the towns lookup is switched off.
+</code></pre>
+
+<pre><code>The planner refuses with the plain sentence that it cannot look towns up now, offers no town, asks the service nothing at all, and the stint stays exactly as it was cut.
+</code></pre>
+
+<pre><code>With the lookup switched off the planner tells me so and leaves my stint alone.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py</p>
+
+<p>The towns lookup is switched off</p>
+
+<p>None.</p>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P8</p>
+
+<pre><code>Marco answers yes at a cut and nobody answers at the address of the towns service.
+</code></pre>
+
+<pre><code>The same plain refusal that the towns cannot be looked up now, no town offered, and the stint exactly as it was cut.
+</code></pre>
+
+<pre><code>When the towns service is silent the planner says so instead of waiting on me.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py</p>
+
+<p>The towns service does not answer</p>
+
+<pre><code>the ten second limit were longer or shorter: a silent address refuses the connection at once, so this scenario reads the outcome and not the limit
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P8</p>
+
+<pre><code>Marco answers yes at a cut and the towns service answers something that does not read as towns.
+</code></pre>
+
+<pre><code>The same plain refusal that the towns cannot be looked up now, no invented town, and the stint exactly as it was cut.
+</code></pre>
+
+<pre><code>A broken answer from the towns service never puts a made-up town in my plan.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py</p>
+
+<p>The towns service answers something that is not towns</p>
+
+<p>None.</p>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P8</p>
+
+<pre><code>The towns service has answered that it is busy, and Marco asks for the towns of that cut again straight away.
+</code></pre>
+
+<pre><code>The same plain refusal, and the service is not asked a second time within the minute it asked to be left alone.
+</code></pre>
+
+<pre><code>A busy towns service is left in peace and I am told, instead of my asking being hammered through.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py</p>
+
+<p>Marco asks again after the towns service turned him away as busy</p>
+
+<p>None.</p>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P2</p>
+
+<pre><code>Marco cuts a stint that ends on a trail he drives, and asks for the towns of that cut.
+</code></pre>
+
+<pre><code>The towns around the point where he leaves the trail come back, the nearest three a road reaches, and the trip is exactly as it was before he asked.
+</code></pre>
+
+<pre><code>A stint that ends on a trail is offered towns too, and my trip stays untouched.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py</p>
+
+<p>The towns are offered for a stint that ends on a trail</p>
+
+<pre><code>the towns were measured from where Marco enters the trail rather than where he leaves it: the design does not say which end of a trail the night starts at, and this scenario reads the leaving end
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P2</p>
+
+<pre><code>Five towns a road reaches lie around the stop of the cut and Marco asks for them.
+</code></pre>
+
+<pre><code>Only the three nearest come back, in that order, and the two farther ones are left out.
+</code></pre>
+
+<pre><code>I am never given a long list to read: the three nearest towns are the offer.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py</p>
+
+<p>Only the three nearest towns are offered when more lie near the stop</p>
+
+<p>None.</p>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P8</p>
+
+<pre><code>Marco answers yes at a cut and the planner has no town for him, either because none lies near or because the towns cannot be looked up now.
+</code></pre>
+
+<pre><code>The dialog says which of the two it is in plain words, adds no stop, and keeps the cuts exactly as he made them.
+</code></pre>
+
+<pre><code>I read in the dialog why there is no town, and my stint is untouched.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>web/src/lib/StintsDialog.test.ts</p>
+
+<p>says in plain words that no town lies near the stop, and adds no stop</p>
+
+<p>None.</p>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P8</p>
+
+<pre><code>The towns service takes longer than the ten seconds the planner allows it.
+</code></pre>
+
+<pre><code>The planner stops waiting at ten seconds and gives the same plain refusal.
+</code></pre>
+
+<pre><code>A slow towns service never leaves me waiting at the cut.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>NotTested</p>
+
+<pre><code>The ten second limit itself is the adapter&#x27;s own reading of the service, whose contract test (T2, tests/contract/nearby_towns) is not a support of this value; at this value the same outcome is read from a service nobody answers at. A scenario that waits ten seconds would also break the suite&#x27;s time budget.
+</code></pre>
+
+<p>DESIGN owner of T2</p>
 
 <h2>Expectations</h2>
 
