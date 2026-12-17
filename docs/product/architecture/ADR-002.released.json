@@ -1,0 +1,9 @@
+{
+  "amendment": {
+    "authority": "Design review round 1 of 2026-12-17, finding PRD-DES-4, owner of the design record.",
+    "reason": "The decision was recorded with key 001 and then rekeyed to 002, and each of those keys already names an Accepted decision of this repository (adr-001-modular-monolith-ports-and-adapters.md and adr-002-routing-provider-ors-now-valhalla-later.md). Nothing of it is built, so it is released and recorded again under key 021, the next free number."
+  },
+  "key": "002",
+  "status": "Accepted",
+  "title": "Closest town at a stint cut, held against the cut on the stored run"
+}

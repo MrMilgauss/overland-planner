@@ -3467,16 +3467,6 @@ Extend
 The port already reaches a trip runs as a set; clearing the towns of a trip is one more operation on the same aggregate.
 ```
 
-clearedLine
-
-web\/src\/lib\/stintLayout\.ts\:128
-
-Extend
-
-```text
-clearedLine is already the one sentence that says what planning again clears; the towns belong in that same sentence, not in a second line. After the prefactoring move of the second slice it lives in stintText.ts.
-```
-
 SqlAlchemyPlanRunRepository
 
 src\/overland\_planner\/adapters\/persistence\/plan\_run\_repository\.py\:69
@@ -3509,12 +3499,22 @@ The route card shows the same sentence beside its own Plan the route; both must 
 
 clearedLine
 
+web\/src\/lib\/stintLayout\.ts\:134
+
+Extend
+
+```text
+clearedLine at web/src/lib/stintLayout.ts:134 is already the one sentence that says what planning again clears; the towns belong in that same sentence, not in a second line. After the prefactoring move of the second slice it lives in stintText.ts.
+```
+
+clearedLine
+
 web\/src\/lib\/stintText\.ts\:1
 
 CreateNew
 
 ```text
-This file is created by the prefactoring move of the second slice of this same feature, so no existing file can be named here and the tool accepts no other value for a path that does not exist yet; the real decision for this slice is to extend the one cleared sentence. Consulted owner: clearedLine at web/src/lib/stintLayout.ts:128, the single sentence that says what planning again clears.
+This file is created by the prefactoring move of the second slice of this same feature, so no existing file can be named here and the tool accepts no other value for a path that does not exist yet; the real decision for this slice is to extend the one cleared sentence. Consulted owner: clearedLine at web/src/lib/stintLayout.ts:134, the single sentence that says what planning again clears.
 ```
 
 ##### Impact
@@ -3645,4 +3645,4 @@ None.
 
 ## ADRs
 
-- 002 Closest town at a stint cut\, held against the cut on the stored run — Accepted
+- 003 Closest town at a stint cut\, held against the cut on the stored run — Accepted

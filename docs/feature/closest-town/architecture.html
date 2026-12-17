@@ -3210,15 +3210,6 @@ uv run lint-imports
 <pre><code>The port already reaches a trip runs as a set; clearing the towns of a trip is one more operation on the same aggregate.
 </code></pre>
 
-<p>clearedLine</p>
-
-<p>web/src/lib/stintLayout.ts:128</p>
-
-<p>Extend</p>
-
-<pre><code>clearedLine is already the one sentence that says what planning again clears; the towns belong in that same sentence, not in a second line. After the prefactoring move of the second slice it lives in stintText.ts.
-</code></pre>
-
 <p>SqlAlchemyPlanRunRepository</p>
 
 <p>src/overland_planner/adapters/persistence/plan_run_repository.py:69</p>
@@ -3248,11 +3239,20 @@ uv run lint-imports
 
 <p>clearedLine</p>
 
+<p>web/src/lib/stintLayout.ts:134</p>
+
+<p>Extend</p>
+
+<pre><code>clearedLine at web/src/lib/stintLayout.ts:134 is already the one sentence that says what planning again clears; the towns belong in that same sentence, not in a second line. After the prefactoring move of the second slice it lives in stintText.ts.
+</code></pre>
+
+<p>clearedLine</p>
+
 <p>web/src/lib/stintText.ts:1</p>
 
 <p>CreateNew</p>
 
-<pre><code>This file is created by the prefactoring move of the second slice of this same feature, so no existing file can be named here and the tool accepts no other value for a path that does not exist yet; the real decision for this slice is to extend the one cleared sentence. Consulted owner: clearedLine at web/src/lib/stintLayout.ts:128, the single sentence that says what planning again clears.
+<pre><code>This file is created by the prefactoring move of the second slice of this same feature, so no existing file can be named here and the tool accepts no other value for a path that does not exist yet; the real decision for this slice is to extend the one cleared sentence. Consulted owner: clearedLine at web/src/lib/stintLayout.ts:134, the single sentence that says what planning again clears.
 </code></pre>
 
 <h5>Impact</h5>
@@ -3376,6 +3376,6 @@ uv run lint-imports
 
 <h2>ADRs</h2>
 
-<p>- 002 Closest town at a stint cut, held against the cut on the stored run — Accepted</p>
+<p>- 003 Closest town at a stint cut, held against the cut on the stored run — Accepted</p>
 
 </body></html>

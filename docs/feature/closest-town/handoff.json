@@ -4,7 +4,7 @@
 "C": 4,
 "D": 23,
 "E": 13,
-"F": 515,
+"F": 519,
 "K": 27,
 "L": 9,
 "P": 14,
@@ -15,12 +15,23 @@
 "design": {
 "adrs": [
 {
-"key": "002",
+"key": "003",
 "status": "Accepted",
 "title": "Closest town at a stint cut, held against the cut on the stored run"
 }
 ],
 "paradigm": "object_oriented",
+"retired_adrs": [
+{
+"amendment": {
+"authority": "F518",
+"reason": "F519"
+},
+"key": "002",
+"status": "Accepted",
+"title": "Closest town at a stint cut, held against the cut on the stored run"
+}
+],
 "shared": {
 "agreement": [
 {
@@ -1757,12 +1768,6 @@
 },
 {
 "decision": "Extend",
-"locator": "web/src/lib/stintLayout.ts:128",
-"reason": "F395",
-"symbol": "clearedLine"
-},
-{
-"decision": "Extend",
 "locator": "src/overland_planner/adapters/persistence/plan_run_repository.py:69",
 "reason": "F396",
 "symbol": "SqlAlchemyPlanRunRepository"
@@ -1780,9 +1785,15 @@
 "symbol": "clearedLine"
 },
 {
+"decision": "Extend",
+"locator": "web/src/lib/stintLayout.ts:134",
+"reason": "F516",
+"symbol": "clearedLine"
+},
+{
 "decision": "CreateNew",
 "locator": "web/src/lib/stintText.ts:1",
-"reason": "F399",
+"reason": "F517",
 "symbol": "clearedLine"
 }
 ]
@@ -2294,11 +2305,9 @@
 "F392": "A planner town among the stops of the new route; a place marked as added by the planner still in the trip after a plan was asked for; or the line beside Plan the route naming the stints but not the towns.",
 "F393": "The plan request is already the one place that checks the anchors, the active job and the memo before a job starts; the clear has to happen before the job reads its snapshot, which is exactly this path.",
 "F394": "The port already reaches a trip runs as a set; clearing the towns of a trip is one more operation on the same aggregate.",
-"F395": "clearedLine is already the one sentence that says what planning again clears; the towns belong in that same sentence, not in a second line. After the prefactoring move of the second slice it lives in stintText.ts.",
 "F396": "The only writer of these rows.",
 "F397": "The panel already holds the stints of the route on show and passes them to the line; the count of towns comes from the same route.",
 "F398": "The route card shows the same sentence beside its own Plan the route; both must say the same thing, so both read the one sentence.",
-"F399": "This file is created by the prefactoring move of the second slice of this same feature, so no existing file can be named here and the tool accepts no other value for a path that does not exist yet; the real decision for this slice is to extend the one cleared sentence. Consulted owner: clearedLine at web/src/lib/stintLayout.ts:128, the single sentence that says what planning again clears.",
 "F4": "I see up to 3 towns near the stint's last stop, each with its name and how far it is, and I pick one of them or none.",
 "F40": "The question 'Add the closest town?' on each stint cut in the Split into stints dialog, answered yes or no by me",
 "F400": "Every planner town of the trip and every place the planner added is deleted in the request own transaction, before the job starts and also when the request is refused; the revision is not raised.",
@@ -2420,6 +2429,10 @@
 "F513": "The promise does not say whether I can stop at that message and keep my stints, nor whether the message also appears when the planner added no town.",
 "F514": "After the route is planned again, it holds only the places I entered myself and no town the planner added survives.",
 "F515": "Nothing says whether a cleared town is listed or recoverable afterwards, nor what happens to a town I had entered myself that is also the town the planner once proposed.",
+"F516": "clearedLine at web/src/lib/stintLayout.ts:134 is already the one sentence that says what planning again clears; the towns belong in that same sentence, not in a second line. After the prefactoring move of the second slice it lives in stintText.ts.",
+"F517": "This file is created by the prefactoring move of the second slice of this same feature, so no existing file can be named here and the tool accepts no other value for a path that does not exist yet; the real decision for this slice is to extend the one cleared sentence. Consulted owner: clearedLine at web/src/lib/stintLayout.ts:134, the single sentence that says what planning again clears.",
+"F518": "Design review round 1 of 2026-12-17, finding PRD-DES-4, owner of the design record.",
+"F519": "The decision was recorded with key 001 and then rekeyed to 002, and each of those keys already names an Accepted decision of this repository (adr-001-modular-monolith-ports-and-adapters.md and adr-002-routing-provider-ors-now-valhalla-later.md). Nothing of it is built, so it is released and recorded again under key 021, the next free number.",
 "F52": "Towns are searched from the stint's last stop. Reason: owner decision of 2026-12-17; that stop is where the night starts.",
 "F53": "The town I pick becomes the new end of that stint. Reason: owner decision of 2026-12-17.",
 "F54": "The planner shows at most 3 towns, each with its name and its distance, and I pick one or none. Reason: owner decision of 2026-12-17.",
