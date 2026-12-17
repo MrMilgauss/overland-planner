@@ -152,6 +152,24 @@ Confirmed by the owner on 2026-12-17, answer 'Leave it in': a suggested town tha
 ADR key and file name, settled on 2026-12-17 and recorded here because an accepted ADR body cannot change. The decision is key 021, the next free number after the repository own adr-020-road-map-regions-chosen-in-the-app.md, so no Accepted decision of this repository shares a key; the host made that rekey. Its file is docs/product/architecture/ADR-021.md and deliberately does not follow the repository lowercase adr-021-name.md scheme: nwdes owns that folder layout, writes its own ADR-NNN.md name and refuses a foreign layout on a rekey, so the file name is not a choice this design can make. That is the declared reason for the difference. The sentence in the ADR own consequences text that still speaks of a pending host rekey is superseded by this decision: the rekey is done, and the ADR body was left untouched on purpose, because releasing it or superseding it would assign a new key and undo the rekey to 021.
 ```
 
+#### D25
+
+```text
+Finding 1 of the S1 acceptance designer, CONFIRMED as stated, no correction. The wire shape and the words at the cut are: an offer is a list of towns, each with its name, its latitude, its longitude and its distance in km; 503 towns_unavailable when the service is off, silent, busy, down or unreadable; 422 validation_error for the Start or for the last stint; the settings are NEARBY_TOWNS, NEARBY_TOWNS_URL and NEARBY_TOWNS_RADIUS_KM; the dialog reads "Add the closest town?", a row reads "Potes - 12 km", no town found reads "The planner found no town near this stop." and an unavailable service reads "The planner cannot look towns up now." Reason: 503 with a named code and 422 validation_error are what the existing place search and the existing stints save already answer, the setting names follow the existing PLACE_SEARCH names, and the row wording is the product authority own example.
+```
+
+#### D26
+
+```text
+Finding 2 of the S1 acceptance designer, CONFIRMED: the night starts at the point the route leaves the cut last stop from, which the domain already defines as left_at in domain/planning/project_snapshot.py. For a place that is its location, for a trail its exit, and for a trail driven back its entry, because that is where the drive goes on. The towns are searched around that point and the road into the town starts there. The oracle reading of the exit for a trail is that same rule.
+```
+
+#### D27
+
+```text
+Finding 3 of the S1 acceptance designer, ACCEPTED: tests/property is a new test folder and the repository CI contract requires the weekly workflow to name every test folder, so .github/workflows/weekly.yml is now a target of the first slice and gets that one line. No marker has to be registered: heavy_property is already in the pyproject markers list.
+```
+
 ### Constraints
 
 #### K1
@@ -787,27 +805,27 @@ Broad
 ###### Generator
 
 ```text
-Trips of 2 to 12 places and trails with a ready route, 0 to 6 cuts, and a towns service answering 0 to 10 hits, empty, or unavailable.
+One planned route of a trip, cut once, built once for the whole property, with the towns service answering any of its outcomes: 0 to 10 town hits, an empty answer, or unavailable. Finding 4 of the S1 acceptance designer is accepted: generating the route itself is over budget at the public port, about 1.2 s for each real optimizer plan, so the route is fixed and only the service answer is generated, with the listed scenarios beside it. The case of a trip that already holds a planner town is not constructible in this slice, because picking does not exist yet; it is covered in the second slice by the law that a picked town writes no plan run and does not change the revision.
 ```
 
-12 items\, 100 examples
+10 hits\, 50 examples over the one planned route
 
 Hypothesis default example database in \.hypothesis\; a failing case is pinned as an \@example
 
 ###### Must include
 
 ```text
-a service that answers nothing; a service that is unavailable; a cut whose last stop is a trail; a trip that already holds a planner town
+a service that answers nothing; a service that is unavailable; a cut whose last stop is a trail
 ```
 
-two levels\: trip and answers
+flat\: one route and one list of service answers
 
 ```text
-Hypothesis shrinking; the shrunk trip and answer are pinned
+Hypothesis shrinking; the shrunk answer is printed and pinned
 ```
 
 ```text
-The whole public reading of the trip (its places, its route, its stints, its revision and its plan count) is taken before and after the offer and compared.
+The whole public reading of the trip, its places, its route, its stints, its revision and its plan count, is taken before and after the offer and compared.
 ```
 
 ```text
@@ -1892,6 +1910,14 @@ Extend
 The owner has to see the new settings and what they send.
 ```
 
+\.github\/workflows\/weekly\.yml
+
+Extend
+
+```text
+The repository CI contract requires the weekly workflow to name every test folder, and tests/property is new.
+```
+
 tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_suggest\.py
 
 #### Verification
@@ -2131,6 +2157,16 @@ CreateNew
 New use case. Consulted owner: RunStintsService at src/overland_planner/application/planning/run_stints_service.py:56, which owns saving a split and its refusals; offering towns is a different reason to change and holds the towns service and the road map as collaborators.
 ```
 
+tests\/unit\/domain
+
+\.github\/workflows\/weekly\.yml\:115
+
+Extend
+
+```text
+The weekly workflow already holds the one list of test folders the CI contract checks; a second list anywhere else would be a second authority for the same fact.
+```
+
 ##### Impact
 
 driven port
@@ -2261,6 +2297,16 @@ Changed
 
 ```text
 Three commented settings added with one line saying that only the point of the cut last stop leaves the house.
+```
+
+ci workflow
+
+\.github\/workflows\/weekly\.yml
+
+Changed
+
+```text
+One line added naming tests/property in the folder list the CI contract enumerates; no job, trigger or budget changes.
 ```
 
 ##### Agreement

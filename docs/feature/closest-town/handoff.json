@@ -269,9 +269,9 @@
 "counters": {
 "B": 7,
 "C": 4,
-"D": 24,
+"D": 27,
 "E": 13,
-"F": 576,
+"F": 586,
 "K": 27,
 "L": 9,
 "P": 14,
@@ -751,6 +751,18 @@
 {
 "id": "D24",
 "text": "F520"
+},
+{
+"id": "D25",
+"text": "F577"
+},
+{
+"id": "D26",
+"text": "F578"
+},
+{
+"id": "D27",
+"text": "F579"
 }
 ],
 "equality": [
@@ -861,16 +873,16 @@
 "treatment": {
 "falsifier": "F180",
 "generator": {
-"depth_bound": "two levels: trip and answers",
-"domain": "F176",
+"depth_bound": "flat: one route and one list of service answers",
+"domain": "F580",
 "must_include": [
-"F177"
+"F581"
 ],
 "seed_policy": "Hypothesis default example database in .hypothesis; a failing case is pinned as an @example",
-"shrinking": "F178",
-"size_bound": "12 items, 100 examples"
+"shrinking": "F582",
+"size_bound": "10 hits, 50 examples over the one planned route"
 },
-"independent_observation": "F179",
+"independent_observation": "F583",
 "kind": "Broad"
 }
 },
@@ -1247,6 +1259,12 @@
 "kind": "deployment configuration",
 "locator": ".env.example",
 "reason": "F366"
+},
+{
+"decision": "Changed",
+"kind": "ci workflow",
+"locator": ".github/workflows/weekly.yml",
+"reason": "F586"
 }
 ],
 "not_applicable": [
@@ -1357,6 +1375,12 @@
 "locator": "src/overland_planner/application/planning/closest_town_service.py:1",
 "reason": "F353",
 "symbol": "ClosestTownService"
+},
+{
+"decision": "Extend",
+"locator": ".github/workflows/weekly.yml:115",
+"reason": "F585",
+"symbol": "tests/unit/domain"
 }
 ]
 },
@@ -1431,6 +1455,11 @@
 "change": "Extend",
 "path": ".env.example",
 "reason": "F333"
+},
+{
+"change": "Extend",
+"path": ".github/workflows/weekly.yml",
+"reason": "F584"
 }
 ],
 "verification": [
@@ -2333,10 +2362,6 @@
 "F173": "The stored stops are read out of the woven list by identity with multiplicity and compared with the input; the sum of the stint totals is compared with the last cumulative value of the woven list, each rounded as the screen rounds it.",
 "F174": "A stored stop missing, reordered or duplicated, a town row count other than one per town, or stint totals that do not add up to the route total.",
 "F175": "Offering towns at a cut changes no stop, no stint, no place, no revision and no plan.",
-"F176": "Trips of 2 to 12 places and trails with a ready route, 0 to 6 cuts, and a towns service answering 0 to 10 hits, empty, or unavailable.",
-"F177": "a service that answers nothing; a service that is unavailable; a cut whose last stop is a trail; a trip that already holds a planner town",
-"F178": "Hypothesis shrinking; the shrunk trip and answer are pinned",
-"F179": "The whole public reading of the trip (its places, its route, its stints, its revision and its plan count) is taken before and after the offer and compared.",
 "F18": "Potes is the last stop of that stint in the itinerary, it is a place of the trip marked as added by the planner, the stint total holds the road to Potes, and the stint GPX file holds Potes as its last waypoint",
 "F180": "Any difference in that reading after an offer, for any of the three service answers.",
 "F181": "Asking for a plan leaves the trip with no planner town and no place the planner added.",
@@ -2767,7 +2792,17 @@
 "F574": "The planner stops waiting at ten seconds and gives the same plain refusal.",
 "F575": "A slow towns service never leaves me waiting at the cut.",
 "F576": "The ten second limit itself is the adapter's own reading of the service, whose contract test (T2, tests/contract/nearby_towns) is not a support of this value; at this value the same outcome is read from a service nobody answers at. A scenario that waits ten seconds would also break the suite's time budget.",
+"F577": "Finding 1 of the S1 acceptance designer, CONFIRMED as stated, no correction. The wire shape and the words at the cut are: an offer is a list of towns, each with its name, its latitude, its longitude and its distance in km; 503 towns_unavailable when the service is off, silent, busy, down or unreadable; 422 validation_error for the Start or for the last stint; the settings are NEARBY_TOWNS, NEARBY_TOWNS_URL and NEARBY_TOWNS_RADIUS_KM; the dialog reads \"Add the closest town?\", a row reads \"Potes - 12 km\", no town found reads \"The planner found no town near this stop.\" and an unavailable service reads \"The planner cannot look towns up now.\" Reason: 503 with a named code and 422 validation_error are what the existing place search and the existing stints save already answer, the setting names follow the existing PLACE_SEARCH names, and the row wording is the product authority own example.",
+"F578": "Finding 2 of the S1 acceptance designer, CONFIRMED: the night starts at the point the route leaves the cut last stop from, which the domain already defines as left_at in domain/planning/project_snapshot.py. For a place that is its location, for a trail its exit, and for a trail driven back its entry, because that is where the drive goes on. The towns are searched around that point and the road into the town starts there. The oracle reading of the exit for a trail is that same rule.",
+"F579": "Finding 3 of the S1 acceptance designer, ACCEPTED: tests/property is a new test folder and the repository CI contract requires the weekly workflow to name every test folder, so .github/workflows/weekly.yml is now a target of the first slice and gets that one line. No marker has to be registered: heavy_property is already in the pyproject markers list.",
 "F58": "Every stop and place the planner added carries an 'added by the planner' mark, in the itinerary and in the item list. Reason: owner answer Q4 of 2026-12-17; only these places are cleared at the next plan.",
+"F580": "One planned route of a trip, cut once, built once for the whole property, with the towns service answering any of its outcomes: 0 to 10 town hits, an empty answer, or unavailable. Finding 4 of the S1 acceptance designer is accepted: generating the route itself is over budget at the public port, about 1.2 s for each real optimizer plan, so the route is fixed and only the service answer is generated, with the listed scenarios beside it. The case of a trip that already holds a planner town is not constructible in this slice, because picking does not exist yet; it is covered in the second slice by the law that a picked town writes no plan run and does not change the revision.",
+"F581": "a service that answers nothing; a service that is unavailable; a cut whose last stop is a trail",
+"F582": "Hypothesis shrinking; the shrunk answer is printed and pinned",
+"F583": "The whole public reading of the trip, its places, its route, its stints, its revision and its plan count, is taken before and after the offer and compared.",
+"F584": "The repository CI contract requires the weekly workflow to name every test folder, and tests/property is new.",
+"F585": "The weekly workflow already holds the one list of test folders the CI contract checks; a second list anywhere else would be a second authority for the same fact.",
+"F586": "One line added naming tests/property in the folder list the CI contract enumerates; no job, trigger or budget changes.",
 "F59": "When the planner cannot look towns up now, it says so and changes nothing, and it never invents a town. Reason: the planner searches places by name through an online service today, so the search can be unavailable on the home server.",
 "F6": "When I plan the route again, every town the planner added is gone and the planner plans only the places I entered myself.",
 "F60": "A town the planner could not drive to is not offered: outside the loaded road map regions, or farther than 1.5 km from the nearest road. Reason: such a stop fails the plan today.",
