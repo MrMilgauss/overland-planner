@@ -156,18 +156,3226 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <h2>Paradigm</h2>
 
-<p>None.</p>
+<p>object_oriented</p>
 
 <h2>Shared records</h2>
 
+<h3>Decisions</h3>
+
+<h4>D1</h4>
+
+<pre><code>Confirmed from DISCUSS: a town means a named city, town or village, and the list is ordered by how far it lies from the stint last stop. The planner asks a places service for the named settlements around that stop and keeps the three nearest.
+</code></pre>
+
+<h4>D2</h4>
+
+<pre><code>Confirmed from DISCUSS: one town for each stint cut. The carrier is the cut, not the stint number: a planner town is held against the stored itinerary row the next stint starts at, so adding or removing another cut never moves a town to a night the owner did not ask for.
+</code></pre>
+
+<h4>D3</h4>
+
+<pre><code>Confirmed from DISCUSS: when the planner cannot look towns up now it says so, changes nothing and never invents a town. The driven port answers an empty list for nothing found and raises its own unavailable error for a service that is off, busy, down or garbled; the application turns each into its own sentence.
+</code></pre>
+
+<h4>D4</h4>
+
+<pre><code>Confirmed from DISCUSS: a town the planner could not drive to is not offered. A candidate is kept only when it lies inside the loaded road map regions and the road map finds a road within 1.5 km of it, the same far limit the plan uses.
+</code></pre>
+
+<h4>D5</h4>
+
+<pre><code>Confirmed from DISCUSS: the place names and distances in the scenarios are proposals, so the acceptance oracle may choose its own fixture names; the shape of the observation is fixed, the names are not.
+</code></pre>
+
+<h4>D6</h4>
+
+<pre><code>The stored plan run is never rewritten. A picked town is a separate per-run record, held against its cut, and the itinerary a reader sees is the stored stops with the towns woven in. Carrier: PlannedTown (one cut, one place, the road into it and the road on from it) and PlannedTowns (the towns of one run, at most one per cut), in domain/planning/planned_town.py.
+</code></pre>
+
+<h4>D7</h4>
+
+<pre><code>The weaving is one domain operation: PlannedTowns.woven_into(stops) keeps every stored stop in order, inserts one row per town before its cut, replaces the road into the stop that follows the town, and derives every cumulative km and second again with PlanStop.ending. No other module weaves.
+</code></pre>
+
+<h4>D8</h4>
+
+<pre><code>Stint rows keep one meaning in store: a stint starts_at is a row of the run own stored stops. At the HTTP boundary the rows are the rows of the woven itinerary, because that is the list the owner sees. PlannedTowns owns both directions of that translation; it is the only place that shifts a row.
+</code></pre>
+
+<h4>D9</h4>
+
+<pre><code>Adding or clearing a planner town never raises the trip revision and writes no plan run, so the route stays up to date and History gets no new plan. This is sound because the run and the trip move together: both carry the town, and both lose it when the cut goes or the route is planned again.
+</code></pre>
+
+<h4>D10</h4>
+
+<pre><code>Two roads are looked up when a town is picked, not one: the road from the cut last stop into the town, and the road from the town on to the first stop of the next stint. The second one has to be looked up because the town now sits between them; without it the route would claim a road nobody drives and would not be up to date. No other leg is touched and no order is searched again.
+</code></pre>
+
+<h4>D11</h4>
+
+<pre><code>A picked town becomes a place of the trip as a PoiItem carrying an added by the planner mark, Included, with no near place warning: it is not an add the owner made. The mark is the one fact that tells the planner places from the owner own places, in the itinerary and in the item list, and it is what the next plan clears.
+</code></pre>
+
+<h4>D12</h4>
+
+<pre><code>A place the planner added offers no Excluded switch, no delete and no Start or End role in the item list: it is cleared by joining the cut back or by planning the route again. Turning a suggested town into one of the owner own places is out of scope.
+</code></pre>
+
+<h4>D13</h4>
+
+<pre><code>Picking a town saves the dialog stints and the town in one transaction, under the version the dialog opened with. That is why a town whose cut is not a cut of the saved stints cannot be written at all; the two facts are never committed apart.
+</code></pre>
+
+<h4>D14</h4>
+
+<pre><code>The roads are looked up before the transaction opens and the transaction is opened only to re-check the version and write. A refusal (newer route, stints changed elsewhere, road map silent) is decided on read values and leaves every stored stop, stint, place and revision as it was.
+</code></pre>
+
+<h4>D15</h4>
+
+<pre><code>One unit of work spans the run, its towns, the trip places and the trip itself: a new StintTownUnitOfWork port exposing plan_runs, items and projects on one transaction, both adapters already being the same SQLAlchemy unit of work on the one database.
+</code></pre>
+
+<h4>D16</h4>
+
+<pre><code>New driven port NearbyTowns (towns_near a point) with its own unavailable error, beside the existing PlaceSearch port. The adapter asks the public Overpass service for the named settlements in a radius and is switched off by one setting. The port is what keeps the town source replaceable: an offline source built from the kept region downloads would change the adapter and nothing else.
+</code></pre>
+
+<h4>D17</h4>
+
+<pre><code>Saving stints deletes every planner town whose cut is no longer a cut of the saved stints, with its place of the trip, in the same transaction as the save. Joining two stints back together is exactly that case.
+</code></pre>
+
+<h4>D18</h4>
+
+<pre><code>Asking for a plan deletes every planner town of the trip and every place the planner added, before the job reads its snapshot, so no planner town ever reaches the solver, the consideration report or the memo key.
+</code></pre>
+
+<h4>D19</h4>
+
+<pre><code>What changed since the route before compares the runs own stored stops, not the woven itinerary: a town the owner picked after the plan is not a stop the next plan added.
+</code></pre>
+
+<h4>D20</h4>
+
+<pre><code>States and operations by layer. Domain: a cut with or without a town, the towns of a run, a suggestion; weave, translate a row, keep the towns of the saved cuts, order and cap the suggestions; observed as the woven itinerary and the offered list. Application: offer towns at a cut, pick one, save stints, ask for a plan; outcomes are the list, the saved town, a refusal with its sentence. Adapter: the towns service and the road map answer, are empty, are slow or are unreadable; each is translated at its port. Infrastructure: one transaction writes the stints, the town, the place and nothing else, so an interrupted pick leaves no half-added night.
+</code></pre>
+
+<h4>D21</h4>
+
+<pre><code>Confirmed by the owner on 2026-12-17, answer &#x27;Both roads&#x27;: when a town is picked the planner looks up the road into the town and the road on from it to the first stop of the next stint. The owner accepts that the next stint&#x27;s first drive and its total change too, because that keeps the route total true. This settles the design decision that two roads are looked up.
+</code></pre>
+
+<h4>D22</h4>
+
+<pre><code>Confirmed by the owner on 2026-12-17, answer &#x27;Online lookup&#x27;: the towns are looked up online at the OpenStreetMap Overpass service. One point, the stint&#x27;s last stop, and a radius leave the house; no trip name, no place name and no other coordinate; the point is never written to the log; and the lookup has its own on or off setting. This settles the NearbyTowns adapter decision and the data that leaves the house.
+</code></pre>
+
+<h4>D23</h4>
+
+<pre><code>Confirmed by the owner on 2026-12-17, answer &#x27;Leave it in&#x27;: a suggested town that sits on top of a place the owner already entered stays in the list, because the distance is shown and the owner can pick none. No near duplicate rule is added, and the open question on the second stressor set about such a town is now settled.
+</code></pre>
+
+<h3>Constraints</h3>
+
+<h4>K1</h4>
+
+<pre><code>At most 3 towns are offered at a cut, the nearest first (authority bound).
+</code></pre>
+
+<h4>K2</h4>
+
+<pre><code>Deviation, narrower than the authority, which states no bound: towns are looked for within 30 km of the stint last stop. Reason: a night stop farther than that is not the closest town, and the search has to be bounded for the service to answer; the radius is one setting.
+</code></pre>
+
+<h4>K3</h4>
+
+<pre><code>A candidate town is dropped when the road map finds no road within 1.5 km of it, the far limit the plan already uses, or when it lies outside the loaded road map regions (authority bound).
+</code></pre>
+
+<h4>K4</h4>
+
+<pre><code>The distance shown beside a town name is the straight line distance from the stint last stop, in km as the route card shows km. It is not the road distance: the road is only looked up for the town the owner picks.
+</code></pre>
+
+<h4>K5</h4>
+
+<pre><code>A town name is trimmed and never empty and its point is a Coordinate, the bounds PoiItem and Coordinate already hold; a candidate that breaks either is dropped, never stored.
+</code></pre>
+
+<h4>K6</h4>
+
+<pre><code>No town question on the last stint, which ends at the End the owner chose, none at the Start, and none on a route that is not the trip latest ready route (authority bound).
+</code></pre>
+
+<h4>K7</h4>
+
+<pre><code>Only the point of the stint last stop and the radius leave the house for a town lookup: no trip name, no place name, no item id, no other coordinate, and the point is never written to the log.
+</code></pre>
+
+<h4>K8</h4>
+
+<pre><code>The towns service is asked with one request, at most one a second across the process and a 10 s limit, the politeness the existing place search already keeps; a busy answer backs off and is reported as unavailable.
+</code></pre>
+
+<h4>K9</h4>
+
+<pre><code>Default suite budget unchanged: 300 s. No test of this feature reaches a real towns service or a real road map; both are capturing fakes at their ports.
+</code></pre>
+
+<h4>K19</h4>
+
+<pre><code>Towns are searched from the stint&#x27;s last stop. Reason: owner decision of 2026-12-17; that stop is where the night starts.
+</code></pre>
+
+<h4>K20</h4>
+
+<pre><code>The town I pick becomes the new end of that stint. Reason: owner decision of 2026-12-17.
+</code></pre>
+
+<h4>K21</h4>
+
+<pre><code>The planner shows at most 3 towns, each with its name and its distance, and I pick one or none. Reason: owner decision of 2026-12-17.
+</code></pre>
+
+<h4>K22</h4>
+
+<pre><code>Planning the route again clears every town the planner added. Reason: the request states it; these towns are not the places I entered myself and can be wrong the next time.
+</code></pre>
+
+<h4>K23</h4>
+
+<pre><code>Every stop and place the planner added carries an &#x27;added by the planner&#x27; mark, in the itinerary and in the item list. Reason: owner answer Q4 of 2026-12-17; only these places are cleared at the next plan.
+</code></pre>
+
+<h4>K24</h4>
+
+<pre><code>The last stint, the one that ends at the End of the trip, gets no town question. Reason: owner answer Q1 of 2026-12-17; the End is a place the owner chose.
+</code></pre>
+
+<h4>K25</h4>
+
+<pre><code>When I pick a town, the planner works out the road to it at once and for that stint only: the stint shows its new km and time, the route stays up to date, and History gets no new plan. Reason: owner answer Q2 of 2026-12-17; &#x27;Plan the route&#x27; clears the planner&#x27;s towns and would delete the town just picked.
+</code></pre>
+
+<h4>K26</h4>
+
+<pre><code>Joining two stints back together removes the town the planner added to the first stint. Reason: owner answer Q3 of 2026-12-17; the town was there for that night only.
+</code></pre>
+
+<h4>K27</h4>
+
+<pre><code>Quint exploration of the add-and-clear rules is waived for this feature. Reason: the owner chose &#x27;Skip it&#x27; on 2026-12-17 (to save Mac disk space, 12 GB free, and time); quint is not installed (command not found). The edge cases (last stint, pick, join back, trip change, plan again) are written by hand as scenarios here, and the independent review and the examiner still check them.
+</code></pre>
+
+<h3>Reuse</h3>
+
 <p>None.</p>
 
+<h3>Impact</h3>
+
+<p>None.</p>
+
+<h3>Agreement</h3>
+
+<p>The planner HTTP API read by the web app</p>
+
+<p>src/overland_planner/adapters/http/schemas.py:742</p>
+
+<p>Producer</p>
+
+<p>Migrated</p>
+
+<pre><code>A stop gains an added by the planner mark, a place gains the same mark, the stints resource rows become the rows of the woven itinerary, and two town operations are added.
+</code></pre>
+
+<p>The planner HTTP API read by the web app</p>
+
+<p>web/src/lib/api.ts:1</p>
+
+<p>Consumer</p>
+
+<p>Migrated</p>
+
+<pre><code>The web app reads the new mark and calls the two town operations; it is built and shipped from the same commit as the planner.
+</code></pre>
+
+<p>The recorded OpenAPI shape of the planner API</p>
+
+<p>tests/contract/http/openapi.json</p>
+
+<p>Consumer</p>
+
+<p>Migrated</p>
+
+<pre><code>The snapshot is regenerated with make openapi-snapshot in the same change, so the recorded shape and the served shape stay one fact.
+</code></pre>
+
+<p>The stored shape of a run planner towns</p>
+
+<p>src/overland_planner/adapters/persistence/plan_run_repository.py</p>
+
+<p>Producer</p>
+
+<p>Migrated</p>
+
+<pre><code>A new table with a new migration; no row of it exists yet, so nothing stored before has to be read.
+</code></pre>
+
+<p>The stored shape of a place of the trip</p>
+
+<p>src/overland_planner/adapters/persistence/item_repository.py:287</p>
+
+<p>Producer</p>
+
+<p>Migrated</p>
+
+<pre><code>A new column with a default of false, so every place stored before reads as a place the owner entered.
+</code></pre>
+
+<p>The stored shape of a place of the trip</p>
+
+<p>src/overland_planner/application/catalog/facade.py</p>
+
+<p>Consumer</p>
+
+<p>UnchangedCompatible</p>
+
+<pre><code>The catalog reads the place as it did; the new mark is one more field it passes on untouched.
+</code></pre>
+
+<p>The GPX file a phone reads</p>
+
+<p>src/overland_planner/application/export/gpx_export_service.py</p>
+
+<p>Producer</p>
+
+<p>UnchangedCompatible</p>
+
+<pre><code>The export builds its file from the itinerary it is given, so a woven town is one more waypoint; no rule of the file changes and no track hash is affected.
+</code></pre>
+
+<p>The answer shape of a public towns service</p>
+
+<p>src/overland_planner/adapters/geocoding/overpass_nearby_towns.py</p>
+
+<p>Consumer</p>
+
+<p>Migrated</p>
+
+<pre><code>A new consumer of an outside service that changes on its own schedule: its answers are recorded as fixtures and read through the real adapter.
+</code></pre>
+
+<h3>Not applicable</h3>
+
+<p>None.</p>
+
+<h3>Boundaries</h3>
+
+<pre><code>The planner HTTP API on the home LAN, used by the web app: GET /api/plan-runs/{plan_run_id}/cuts/{cut_at}/towns offers the towns, POST /api/plan-runs/{plan_run_id}/cuts/{cut_at}/town picks one with the dialog stints and version, PUT /api/plan-runs/{plan_run_id}/stints saves the stints, POST /api/projects/{project_id}/plan-runs asks for a plan.
+</code></pre>
+
+<h4>Driven ports</h4>
+
+<pre><code>NearbyTowns: the named settlements around a point, empty for none, its own unavailable error.
+</code></pre>
+
+<pre><code>RoutingProvider: the road between two points and the nearest road to a point.
+</code></pre>
+
+<pre><code>StintTownUnitOfWork: the run, its towns, the trip places and the trip on one transaction.
+</code></pre>
+
+<pre><code>EventLog: one line per offer, pick, clear and refusal, never with a point or a place name.
+</code></pre>
+
+<pre><code>Inward only: adapters depend on application, application on domain, domain on nothing. The town service holds ports, never httpx or SQLAlchemy; every service failure is translated at its port into a named application outcome.
+</code></pre>
+
+<h4>Failures</h4>
+
+<h5>B1</h5>
+
+<pre><code>The towns service is switched off, busy, down, slow or sends something that does not read as towns.
+</code></pre>
+
+<p>Refusal</p>
+
+<pre><code>The dialog says the planner cannot look towns up now; no stop, no place, no stint and no revision changes.
+</code></pre>
+
+<h5>B2</h5>
+
+<pre><code>No named settlement lies within the search around the cut last stop, or every candidate was dropped as not drivable.
+</code></pre>
+
+<p>Refusal</p>
+
+<pre><code>The dialog says the planner found no town near this stop; the stint stays exactly as it was cut.
+</code></pre>
+
+<h5>B3</h5>
+
+<pre><code>The road map cannot give the road into the picked town or the road on from it.
+</code></pre>
+
+<p>Refusal</p>
+
+<pre><code>The dialog says the road to the town cannot be worked out now; nothing is added and the stints are not saved.
+</code></pre>
+
+<h5>B4</h5>
+
+<pre><code>The stints were saved elsewhere since the dialog opened.
+</code></pre>
+
+<p>Refusal</p>
+
+<pre><code>The existing stints changed elsewhere sentence; the dialog reads the route again and shows what is stored, with no town added.
+</code></pre>
+
+<h5>B5</h5>
+
+<pre><code>A newer ready route exists for the trip.
+</code></pre>
+
+<p>Refusal</p>
+
+<pre><code>The existing newer route sentence; the page reads its runs again and no town is added to either route.
+</code></pre>
+
+<h5>B6</h5>
+
+<pre><code>The cut row named by the request is not a cut of the stints the request saves, or it names the last stint or the Start.
+</code></pre>
+
+<p>Refusal</p>
+
+<pre><code>The request is refused before any service is asked; nothing leaves the house and nothing is stored.
+</code></pre>
+
+<h5>B7</h5>
+
+<pre><code>A stored town record does not read as a town, names a cut that is not a cut, or is a second record for one cut.
+</code></pre>
+
+<p>Indeterminate</p>
+
+<pre><code>The row is left out of the itinerary and one invariant violation line is logged; the rest of the itinerary is shown as stored.
+</code></pre>
+
+<h3>Observations</h3>
+
+<pre><code>The towns offered at a cut, in the order they are shown, each with its name and its distance.
+</code></pre>
+
+<p>TownSuggestions (at most 3)</p>
+
+<pre><code>An empty list for no town near the cut from a town the filters dropped; and it never says which service answered or how far the search reached.
+</code></pre>
+
+<pre><code>The itinerary of a run as a reader sees it: the stops in order with their roads, their off-road, their visits, their totals and the added by the planner mark.
+</code></pre>
+
+<p>tuple of PlanStop with a planner mark per row</p>
+
+<pre><code>Which cut a town was added for, and in which order two towns were picked.
+</code></pre>
+
+<pre><code>The places of a trip in the item list, each with the added by the planner mark.
+</code></pre>
+
+<p>tuple of CatalogItem with a planner mark per row</p>
+
+<pre><code>A place the owner typed himself at the same point from a place the planner added, except by the mark.
+</code></pre>
+
+<pre><code>The GPX file of one stint: its waypoints in order.
+</code></pre>
+
+<p>GPX bytes</p>
+
+<pre><code>The straight line distance shown at the cut from the road distance the stint totals hold.
+</code></pre>
+
+<pre><code>Whether the route is up to date, and how many plans the trip history holds.
+</code></pre>
+
+<p>stale flag and run count</p>
+
+<pre><code>A trip never changed from a trip changed only by the planner own towns: both read up to date, which is the promise.
+</code></pre>
+
+<h3>Equality</h3>
+
+<p>the itinerary a reader sees</p>
+
+<pre><code>Two runs are equal when their woven stops agree in order, name, point, kind, road leg, off-road, visit and planner mark. The stored row order, the town record ids and the version of the stints do not count.
+</code></pre>
+
+<p>the towns offered at a cut</p>
+
+<pre><code>Two answers are equal when they name the same towns in the same order with the same distance as shown. The service raw payload, the radius it was asked with and the candidates that were dropped do not count.
+</code></pre>
+
+<h3>Constructors</h3>
+
+<p>PlannedTown.picked</p>
+
+<p>picked(cut_at: int, item_id: str, name: str, location: Coordinate, into: RoadLeg, onward: RoadLeg) -&gt; PlannedTown</p>
+
+<p>PlannedTowns.of</p>
+
+<p>of(towns: Iterable[PlannedTown], cuts: Iterable[int]) -&gt; PlannedTowns | PlannedTownsRefusal</p>
+
+<p>TownSuggestions.nearest</p>
+
+<p>nearest(hits: Iterable[TownHit], origin: Coordinate, limit: int = 3) -&gt; TownSuggestions</p>
+
+<h3>Laws</h3>
+
+<h4>L1</h4>
+
+<pre><code>At most three towns are offered and no town is nearer than the one before it.
+</code></pre>
+
+<p>Invariant</p>
+
+<p>Domain</p>
+
+<p>TownSuggestions.nearest</p>
+
+<h5>Treatment</h5>
+
+<p>Broad</p>
+
+<h6>Generator</h6>
+
+<pre><code>Lists of 0 to 40 town hits with names of 1 to 60 characters and points inside the coordinate range, and one origin point.
+</code></pre>
+
+<p>40 hits, 200 examples</p>
+
+<p>Hypothesis default example database in .hypothesis; a failing case is pinned as an @example</p>
+
+<h6>Must include</h6>
+
+<pre><code>an empty list; one hit; exactly three hits; more than three hits; two hits at the same distance; a hit at the origin itself
+</code></pre>
+
+<p>flat list, no nesting</p>
+
+<pre><code>Hypothesis shrinking; the shrunk list and origin are printed and pinned
+</code></pre>
+
+<pre><code>The distances are recomputed in the test with the haversine formula from the generated points, sorted, and the first three compared with what was offered.
+</code></pre>
+
+<pre><code>An answer of four towns, or a town whose recomputed distance is smaller than its predecessor.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<h4>L2</h4>
+
+<pre><code>A run holds at most one planner town for a cut, and every planner town it holds is held against a cut of its saved stints.
+</code></pre>
+
+<p>Invariant</p>
+
+<p>Domain</p>
+
+<p>PlannedTowns.of</p>
+
+<h5>Treatment</h5>
+
+<p>Broad</p>
+
+<h6>Generator</h6>
+
+<pre><code>Stint row lists of 1 to 12 cuts over itineraries of 2 to 40 stops, with 0 to 12 town records whose cut rows are drawn from inside and from outside those cuts.
+</code></pre>
+
+<p>40 stops, 12 cuts, 200 examples</p>
+
+<p>Hypothesis default example database in .hypothesis; a failing case is pinned as an @example</p>
+
+<h6>Must include</h6>
+
+<pre><code>no stints; one stint; two towns for the same cut; a town for a cut that was removed; a town for the last stint
+</code></pre>
+
+<p>two levels: stints and towns</p>
+
+<pre><code>Hypothesis shrinking; the shrunk cut lists are pinned
+</code></pre>
+
+<pre><code>The cut rows of the accepted towns are compared with the set of saved cut rows built in the test from the stint rows, as a set with multiplicity.
+</code></pre>
+
+<pre><code>An accepted value holding two towns for one cut, or a town whose cut row is not one of the saved cuts.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<h4>L3</h4>
+
+<pre><code>Reading the stint rows as the rows of the woven itinerary and back gives the stored rows unchanged.
+</code></pre>
+
+<p>RoundTrip</p>
+
+<p>Domain</p>
+
+<p>PlannedTowns</p>
+
+<h5>Treatment</h5>
+
+<p>Broad</p>
+
+<h6>Generator</h6>
+
+<pre><code>Itineraries of 2 to 40 stored stops with 1 to 12 stints and a town on any subset of the cuts.
+</code></pre>
+
+<p>40 stops, 200 examples</p>
+
+<p>Hypothesis default example database in .hypothesis; a failing case is pinned as an @example</p>
+
+<h6>Must include</h6>
+
+<pre><code>no town; a town on every cut; a town on the first cut only; a town on the cut before the last stint
+</code></pre>
+
+<p>two levels: stints and towns</p>
+
+<pre><code>Hypothesis shrinking; the shrunk itinerary and cut set are pinned
+</code></pre>
+
+<pre><code>The stored rows are kept aside before the translation and compared with the rows read back; separately, no translated row falls on a woven town row.
+</code></pre>
+
+<pre><code>A row that does not come back as it went in, or a translated cut that lands on a town row.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<h4>L4</h4>
+
+<pre><code>Weaving the planner towns into the stops keeps every stored stop in its order and adds exactly one row for each town, and the stint totals of the woven itinerary add up to its own total.
+</code></pre>
+
+<p>Invariant</p>
+
+<p>Domain</p>
+
+<p>PlannedTowns.woven_into</p>
+
+<h5>Treatment</h5>
+
+<p>Broad</p>
+
+<h6>Generator</h6>
+
+<pre><code>Itineraries of 2 to 40 stored stops with their roads, off-road and visits, 1 to 12 stints, and a town with its two roads on any subset of the cuts.
+</code></pre>
+
+<p>40 stops, 200 examples</p>
+
+<p>Hypothesis default example database in .hypothesis; a failing case is pinned as an @example</p>
+
+<h6>Must include</h6>
+
+<pre><code>no town; a town on every cut; a trail as the cut last stop; a retrace row inside the stint; a visit on the cut last stop
+</code></pre>
+
+<p>two levels: stops and towns</p>
+
+<pre><code>Hypothesis shrinking; the shrunk itinerary is pinned
+</code></pre>
+
+<pre><code>The stored stops are read out of the woven list by identity with multiplicity and compared with the input; the sum of the stint totals is compared with the last cumulative value of the woven list, each rounded as the screen rounds it.
+</code></pre>
+
+<pre><code>A stored stop missing, reordered or duplicated, a town row count other than one per town, or stint totals that do not add up to the route total.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<h4>L5</h4>
+
+<pre><code>Offering towns at a cut changes no stop, no stint, no place, no revision and no plan.
+</code></pre>
+
+<p>Invariant</p>
+
+<p>Application</p>
+
+<p>ClosestTownService.suggest</p>
+
+<h5>Treatment</h5>
+
+<p>Broad</p>
+
+<h6>Generator</h6>
+
+<pre><code>Trips of 2 to 12 places and trails with a ready route, 0 to 6 cuts, and a towns service answering 0 to 10 hits, empty, or unavailable.
+</code></pre>
+
+<p>12 items, 100 examples</p>
+
+<p>Hypothesis default example database in .hypothesis; a failing case is pinned as an @example</p>
+
+<h6>Must include</h6>
+
+<pre><code>a service that answers nothing; a service that is unavailable; a cut whose last stop is a trail; a trip that already holds a planner town
+</code></pre>
+
+<p>two levels: trip and answers</p>
+
+<pre><code>Hypothesis shrinking; the shrunk trip and answer are pinned
+</code></pre>
+
+<pre><code>The whole public reading of the trip (its places, its route, its stints, its revision and its plan count) is taken before and after the offer and compared.
+</code></pre>
+
+<pre><code>Any difference in that reading after an offer, for any of the three service answers.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<h4>L6</h4>
+
+<pre><code>Asking for a plan leaves the trip with no planner town and no place the planner added.
+</code></pre>
+
+<p>Invariant</p>
+
+<p>Application</p>
+
+<p>PlanRequestService</p>
+
+<h5>Treatment</h5>
+
+<p>Broad</p>
+
+<h6>Generator</h6>
+
+<pre><code>Trips with a ready route cut into 1 to 8 stints, with a planner town on any subset of the cuts.
+</code></pre>
+
+<p>8 stints, 100 examples</p>
+
+<p>Hypothesis default example database in .hypothesis; a failing case is pinned as an @example</p>
+
+<h6>Must include</h6>
+
+<pre><code>no planner town; a town on every cut; a trip whose every place but the anchors is a planner town; a plan that is refused for a missing anchor
+</code></pre>
+
+<p>two levels: stints and towns</p>
+
+<pre><code>Hypothesis shrinking; the shrunk trip is pinned
+</code></pre>
+
+<pre><code>The planner places are counted in the item list and the planner towns in the run records, both read through the public API before and after, and compared with zero.
+</code></pre>
+
+<pre><code>A planner place left in the item list, or a planner town left on any run, after a plan was asked for, the refused plan included.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<h4>L7</h4>
+
+<pre><code>No town is ever offered for the last stint or at the Start.
+</code></pre>
+
+<p>Invariant</p>
+
+<p>Application</p>
+
+<p>ClosestTownService.suggest</p>
+
+<h5>Treatment</h5>
+
+<p>Finite</p>
+
+<h6>Cases</h6>
+
+<pre><code>A route with one stint: no cut, so no question at all.
+</code></pre>
+
+<pre><code>A route cut once into two stints: the question on the first stint only.
+</code></pre>
+
+<pre><code>A route cut three times: the question on the first three stints, never on the fourth.
+</code></pre>
+
+<pre><code>A request naming the row of the last stint or the Start: refused, nothing offered.
+</code></pre>
+
+<pre><code>The cuts of a route are a finite, small set and the rule is decided by the cut row alone, so the cases above cover every shape of it.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<h4>L8</h4>
+
+<pre><code>A towns service that is off, busy, down, unreadable or empty adds no stop, no place and no stint, and the stint stays exactly as it was cut.
+</code></pre>
+
+<p>Invariant</p>
+
+<p>Adapter</p>
+
+<p>OverpassNearbyTowns</p>
+
+<h5>Treatment</h5>
+
+<p>Finite</p>
+
+<h6>Cases</h6>
+
+<pre><code>The setting is off: unavailable, with its own sentence.
+</code></pre>
+
+<pre><code>The service does not answer within 10 s: unavailable.
+</code></pre>
+
+<pre><code>The service answers 429 or 503: unavailable, and the next minute is refused without a call.
+</code></pre>
+
+<pre><code>The service answers something that does not read as towns: unavailable.
+</code></pre>
+
+<pre><code>The service answers no town: an empty list and the plain no town sentence.
+</code></pre>
+
+<pre><code>Each is a distinct named outcome of one adapter and the set of outcomes is closed, so an example of each is the whole law; a generated case would repeat one of them.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<h4>L9</h4>
+
+<pre><code>A picked town writes no plan run and does not change the trip revision.
+</code></pre>
+
+<p>Invariant</p>
+
+<p>Application</p>
+
+<p>ClosestTownService.pick</p>
+
+<h5>Treatment</h5>
+
+<p>Finite</p>
+
+<h6>Cases</h6>
+
+<pre><code>A route never cut before, cut and a town picked: the plan count and the revision are the same before and after.
+</code></pre>
+
+<pre><code>A route already holding a planner town on another cut: same.
+</code></pre>
+
+<pre><code>A pick refused because a newer route exists: same.
+</code></pre>
+
+<pre><code>The rule is about two counters that the use case either touches or does not; three shapes of the trip cover its branches and a generated trip would repeat them.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<h3>Refuted</h3>
+
+<pre><code>A planner town can be held against its stint number.
+</code></pre>
+
+<pre><code>Stint numbers shift whenever another cut is added or removed, so the town would follow the number to a night the owner never asked for. The stable fact is the cut itself.
+</code></pre>
+
+<pre><code>A town held against stint 2 of three stints, its cut at row 10. The owner then cuts at row 4: stint 2 is now the stint ending at row 3, and the town moves to a cut it was never picked for.
+</code></pre>
+
+<pre><code>The run stored stops can simply be rewritten when a town is picked.
+</code></pre>
+
+<pre><code>A plan run is the snapshot its guard, its memo key and the what changed comparison read. Rewriting its stops makes the stored evidence disagree with the plan that was checked, and there is no way back to the plan the solver produced.
+</code></pre>
+
+<pre><code>A town written into the stops of run 3: the next run then reports the town as a stop it added, and a memo hit reuses an order whose stored stops no longer match the fingerprint it was stored under.
+</code></pre>
+
+<pre><code>Only the road into the town needs to be looked up.
+</code></pre>
+
+<pre><code>The town sits between the cut last stop and the first stop of the next stint, so the road into that next stop no longer starts where it did. Leaving it alone makes the route claim a road nobody drives.
+</code></pre>
+
+<pre><code>Picos then Potes then Lago: the leg into Lago still measured from Picos leaves the route total short by the whole road from Potes, while the route still reads up to date.
+</code></pre>
+
+<h3>Claims</h3>
+
+<h4>C1</h4>
+
+<pre><code>A planner town whose cut is not a cut of the saved stints cannot be built.
+</code></pre>
+
+<pre><code>A night stop appears where the owner never cut, and joining a stint back would leave a place behind in the trip that nothing clears.
+</code></pre>
+
+<p>PlannedTowns</p>
+
+<pre><code>The saved stint rows of the run and the cut row the pick names.
+</code></pre>
+
+<p>PlannedTowns.of</p>
+
+<p>PlanRunQueries</p>
+
+<pre><code>The itinerary of the run read through GET /api/plan-runs/{id}.
+</code></pre>
+
+<pre><code>The database row itself: a migration, a restore or another process could write one. The repository is the only writer, the pick writes the stints and the town in one transaction, the save deletes every town whose cut is gone, and the query drops a row whose cut is not a cut and logs one invariant violation.
+</code></pre>
+
+<h4>C2</h4>
+
+<pre><code>Two planner towns for the same cut cannot be built.
+</code></pre>
+
+<pre><code>Two nights at one cut, and an itinerary whose stint totals no longer add up to the route total.
+</code></pre>
+
+<p>PlannedTowns</p>
+
+<pre><code>The town records of one run.
+</code></pre>
+
+<p>PlannedTowns.of</p>
+
+<p>PlanRunQueries</p>
+
+<pre><code>The itinerary of the run and the totals on the route card.
+</code></pre>
+
+<pre><code>The table holds the pair of run and cut as its key, so a second row for one cut cannot be stored; a restore of an older shape is the only way in, and the constructor refuses it on read.
+</code></pre>
+
+<h4>C3</h4>
+
+<pre><code>A town offered for the last stint, or at the Start, cannot be built.
+</code></pre>
+
+<pre><code>A stop after the End the owner chose, or before the Start, which the plan rules forbid.
+</code></pre>
+
+<p>ClosestTownService</p>
+
+<pre><code>The cut row named by the request and the saved stints of the run.
+</code></pre>
+
+<p>TownSuggestions.nearest</p>
+
+<p>the Split into stints dialog</p>
+
+<pre><code>GET /api/plan-runs/{id}/cuts/{cut_at}/towns.
+</code></pre>
+
+<pre><code>A request made straight at the API with any row: the service refuses a row that is not a cut of the saved stints before it asks the towns service, so nothing is offered and nothing leaves the house.
+</code></pre>
+
+<h4>C4</h4>
+
+<pre><code>Mypy strict over src is the strength of these claims: the carriers are frozen dataclasses with their own constructors, so the exclusions hold on every typed path in this repository; they are not proofs.
+</code></pre>
+
+<pre><code>Claiming more than the checker gives would let a reader trust an exclusion that only holds where the types are read.
+</code></pre>
+
+<p>pyproject.toml mypy strict</p>
+
+<pre><code>Every value built inside src.
+</code></pre>
+
+<p>PlannedTowns.of</p>
+
+<p>every caller inside src</p>
+
+<pre><code>uv run mypy
+</code></pre>
+
+<pre><code>The JSON column is read back as untyped data and the row values are parsed at the repository boundary; a value that does not parse is dropped with one invariant violation line rather than handed on.
+</code></pre>
+
+<h3>States</h3>
+
+<p>Admitted</p>
+
+<pre><code>A run with no planner town; a run with a town on some of its cuts; a run with a town on every cut but the last stint.
+</code></pre>
+
+<p>PlannedTowns</p>
+
+<p>Admitted</p>
+
+<pre><code>A cut whose last stop is a place, a trail, or a trail driven back.
+</code></pre>
+
+<p>PlannedTowns</p>
+
+<p>Admitted</p>
+
+<pre><code>A towns service that answers towns, answers none, or is unavailable; a road map that answers the two roads or cannot.
+</code></pre>
+
+<p>OverpassNearbyTowns</p>
+
+<p>Excluded</p>
+
+<pre><code>Two planner towns for one cut; a planner town whose cut is not a cut; a planner town on the last stint; a planner town that is also the Start or the End of the trip.
+</code></pre>
+
+<p>PlannedTowns</p>
+
+<p>Excluded</p>
+
+<pre><code>A planner town stored without the road into it or the road on from it; a planner town on a run that is not the trip latest ready run.
+</code></pre>
+
+<p>ClosestTownService</p>
+
+<p>Unknown</p>
+
+<pre><code>How a public towns service behaves under a long outage or a changed answer shape over months, and how often it holds no village the owner would call a town in a remote valley.
+</code></pre>
+
+<p>the owner, who accepts a plain no town sentence as the answer</p>
+
+<p>Unknown</p>
+
+<pre><code>Whether two browser tabs picking towns for the same route in the same second always end with one town on each cut: the version check refuses the second, but no checker explored the interleaving because the Quint exploration was waived.
+</code></pre>
+
+<p>the owner, who waived the Quint exploration on 2026-12-17</p>
+
+<h3>Models</h3>
+
+<p>None.</p>
+
+<h3>Closure</h3>
+
+<pre><code>the towns offered at a cut
+</code></pre>
+
+<p>Safety</p>
+
+<p>Pass</p>
+
+<p>DesignedNotBuilt</p>
+
+<pre><code>The offer path has no writer: the service takes a read only reading of the run and the NearbyTowns port declares no write, so nothing can be stored by offering.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<pre><code>the towns offered at a cut
+</code></pre>
+
+<p>Inhabitation</p>
+
+<p>Pass</p>
+
+<p>DesignedNotBuilt</p>
+
+<pre><code>TownSuggestions.nearest builds a suggestion out of one town hit and the cut last stop, both admitted input of the offer.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<pre><code>the towns offered at a cut
+</code></pre>
+
+<p>PublicReachability</p>
+
+<p>Pass</p>
+
+<p>DesignedNotBuilt</p>
+
+<pre><code>GET /api/plan-runs/{plan_run_id}/cuts/{cut_at}/towns in adapters/http/planning_routes.py reaches ClosestTownService.suggest, which reaches the NearbyTowns port; the dialog calls it when the owner answers yes.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<pre><code>the towns offered at a cut
+</code></pre>
+
+<p>Liveness</p>
+
+<p>Pass</p>
+
+<p>DesignedNotBuilt</p>
+
+<pre><code>No liveness claim: the offer is one synchronous request with one call, a 10 s limit and no retry, no queue and no background step, so there is nothing that must eventually happen.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<pre><code>the picked town as the last stop of its stint
+</code></pre>
+
+<p>Safety</p>
+
+<p>Pass</p>
+
+<p>DesignedNotBuilt</p>
+
+<pre><code>The cut and the town are written in one transaction, the table key is the pair of run and cut, and PlannedTowns.of refuses a second town for a cut and a town whose cut is not a cut.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<pre><code>the picked town as the last stop of its stint
+</code></pre>
+
+<p>Inhabitation</p>
+
+<p>Pass</p>
+
+<p>DesignedNotBuilt</p>
+
+<pre><code>PlannedTown.picked builds the value out of a cut row, a town hit and the two roads the road map answered, all admitted input of the pick.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<pre><code>the picked town as the last stop of its stint
+</code></pre>
+
+<p>PublicReachability</p>
+
+<p>Pass</p>
+
+<p>DesignedNotBuilt</p>
+
+<pre><code>POST /api/plan-runs/{plan_run_id}/cuts/{cut_at}/town reaches ClosestTownService.pick, whose record is read back by PlanRunQueries into the itinerary of GET /api/plan-runs/{id} and into the stint GPX of GET /api/plan-runs/{id}/stints/{k}/export.gpx.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<pre><code>the picked town as the last stop of its stint
+</code></pre>
+
+<p>Liveness</p>
+
+<p>Pass</p>
+
+<p>DesignedNotBuilt</p>
+
+<pre><code>No liveness claim: the pick is one synchronous request that either commits or leaves everything as it was; there is no retry, queue or background step whose progress could be claimed.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<pre><code>no interleaving of a pick, a stints save and a plan job leaves a town without its cut or a place without its town
+</code></pre>
+
+<p>Safety</p>
+
+<p>Blocked</p>
+
+<p>Indeterminate</p>
+
+<pre><code>Unchecked. The owner waived the Quint exploration of the add and clear rules on 2026-12-17, and no checker is installed: quint, tlc, apalache-mc and agda are all absent and /usr/bin/java is the macOS stub, so TLC and Apalache cannot run either. The version check, the single transaction and the save time delete are the designed defence, and the hand written scenarios of the four steps are the only evidence; this claim stays indeterminate, not passed.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<pre><code>a plan that holds only the places the owner entered
+</code></pre>
+
+<p>Safety</p>
+
+<p>Pass</p>
+
+<p>DesignedNotBuilt</p>
+
+<pre><code>The clear runs inside the plan request before the job reads its snapshot, so no planner place can reach the solver, the consideration report or the memo key.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<pre><code>a plan that holds only the places the owner entered
+</code></pre>
+
+<p>PublicReachability</p>
+
+<p>Pass</p>
+
+<p>DesignedNotBuilt</p>
+
+<pre><code>POST /api/projects/{project_id}/plan-runs reaches PlanRequestService, which clears the towns and the places before it starts the job; the new run is read back through GET /api/plan-runs/{id}.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<h3>Risks</h3>
+
+<h4>Y1</h4>
+
+<p>Stressor</p>
+
+<pre><code>Negates the assumption that the towns service answers: it is off, slow, busy, down or sends something unreadable.
+</code></pre>
+
+<pre><code>The cut, the stints as the owner cut them, the route and every place of the trip.
+</code></pre>
+
+<pre><code>No list at all, and a plain sentence that the planner cannot look towns up now.
+</code></pre>
+
+<pre><code>An invented town, a stop added without an answer, or a half saved stint.
+</code></pre>
+
+<pre><code>The Split into stints dialog, the save, the route and the GPX all keep working with no town.
+</code></pre>
+
+<p>solution architect, through the NearbyTowns port</p>
+
+<h4>Y2</h4>
+
+<p>Stressor</p>
+
+<pre><code>Negates the assumption that the road map answers: the engine cannot give the road into the town or the road on from it.
+</code></pre>
+
+<pre><code>Every stop, stint, place and revision as they were before the pick.
+</code></pre>
+
+<pre><code>The pick is refused with a sentence that the road cannot be worked out now.
+</code></pre>
+
+<pre><code>A town stored with a guessed road, or a town stored with only one of its two roads.
+</code></pre>
+
+<pre><code>The offer still works, and the owner can pick again later.
+</code></pre>
+
+<p>solution architect, through the RoutingProvider port</p>
+
+<h4>Y3</h4>
+
+<p>Stressor</p>
+
+<pre><code>Negates the assumption that the owner picks once: two browser tabs pick for the same cut in the same moment.
+</code></pre>
+
+<pre><code>One town on the cut, and the stints at one version.
+</code></pre>
+
+<pre><code>The second pick is refused as stints changed elsewhere and the dialog reads the route again.
+</code></pre>
+
+<pre><code>Two towns on one cut, or two places added for one night.
+</code></pre>
+
+<pre><code>The first pick stands; the second tab shows what was stored.
+</code></pre>
+
+<p>solution architect; the interleaving itself is unchecked because the Quint exploration was waived</p>
+
+<h4>Y4</h4>
+
+<p>Stressor</p>
+
+<pre><code>Negates the assumption that no plan job runs while picking: a job stores a newer run between the read and the write.
+</code></pre>
+
+<pre><code>Both runs, with no town on either.
+</code></pre>
+
+<pre><code>The pick is refused as a newer route exists, and the page reads its runs again.
+</code></pre>
+
+<pre><code>A town written onto a route that is no longer the latest.
+</code></pre>
+
+<pre><code>The newest route is on screen and can be cut and offered towns again.
+</code></pre>
+
+<p>solution architect</p>
+
+<h4>Y5</h4>
+
+<p>Stressor</p>
+
+<pre><code>Negates the assumption that the process survives the pick: the planner is stopped between the road lookup and the commit.
+</code></pre>
+
+<pre><code>Every stop, stint, place and revision as they were.
+</code></pre>
+
+<pre><code>Nothing is added and the owner picks again.
+</code></pre>
+
+<pre><code>A place of the trip with no town record, or a town record with no place.
+</code></pre>
+
+<pre><code>One transaction writes the stints, the town and the place, so there is no half state to recover.
+</code></pre>
+
+<p>solution architect</p>
+
+<h4>Y6</h4>
+
+<p>SinglePointOfFailure</p>
+
+<pre><code>The public towns service is the only source of towns; the whole offer depends on it, and it is outside the house.
+</code></pre>
+
+<pre><code>Cutting, saving, planning, exporting and every existing promise of the planner.
+</code></pre>
+
+<pre><code>No town is ever offered while it is down.
+</code></pre>
+
+<pre><code>The planner refusing to cut a stint, or the dialog failing, because towns cannot be looked up.
+</code></pre>
+
+<pre><code>The question is asked, the answer is the plain sentence, and nothing else changes.
+</code></pre>
+
+<p>the owner, who accepts an online lookup; the alternative is an offline source built from the kept region downloads, which the port would hide</p>
+
+<h4>Y7</h4>
+
+<p>Bypass</p>
+
+<pre><code>The database is the one writer that no type can guard: a migration, a restore or a direct write could leave a town record whose cut is not a cut, or two for one cut.
+</code></pre>
+
+<pre><code>The itinerary a reader sees.
+</code></pre>
+
+<pre><code>Such a row is dropped on read with one invariant violation line.
+</code></pre>
+
+<pre><code>Showing a night the owner never cut, or an itinerary whose stint totals no longer add up.
+</code></pre>
+
+<pre><code>PlannedTowns.of refuses the bad shape and the query drops it, so the bypass ends at the read.
+</code></pre>
+
+<p>solution architect</p>
+
+<h4>Y8</h4>
+
+<p>Bypass</p>
+
+<pre><code>The town record is kept as data in a column and read back untyped, so a shape the planner never wrote could arrive after a restore or a hand edit.
+</code></pre>
+
+<pre><code>Every other stop and place of the run.
+</code></pre>
+
+<pre><code>A row that does not read as a town is dropped with one invariant violation line.
+</code></pre>
+
+<pre><code>Handing an unparsed value on to the itinerary, the GPX or the map.
+</code></pre>
+
+<pre><code>The repository parses at its boundary, as it already does for the stints column.
+</code></pre>
+
+<p>solution architect</p>
+
+<h4>Y9</h4>
+
+<p>Bypass</p>
+
+<pre><code>A place the planner added could be deleted from the item list by a path that already exists, leaving its town record behind.
+</code></pre>
+
+<pre><code>The itinerary and the trip places.
+</code></pre>
+
+<pre><code>The town record goes with the place: the table names the place with a cascade, and the item list offers no delete on a planner place.
+</code></pre>
+
+<pre><code>A town record pointing at a place that is gone.
+</code></pre>
+
+<pre><code>Both guards are independent, so either one alone keeps the trip whole.
+</code></pre>
+
+<p>solution architect</p>
+
+<h4>Y10</h4>
+
+<p>Stressor</p>
+
+<pre><code>Second set, not used to derive the design: the road map regions change between the offer and the pick, so a town that was drivable is no longer inside the loaded map.
+</code></pre>
+
+<pre><code>Every stop, stint and place as they were.
+</code></pre>
+
+<pre><code>The pick is refused because the road map finds no road to the town.
+</code></pre>
+
+<pre><code>A town stored that the next plan could not reach.
+</code></pre>
+
+<pre><code>Walking this through the finished design shows the existing road lookup already refuses it, with no new rule; this is a walkthrough, not an executed check.
+</code></pre>
+
+<p>solution architect</p>
+
+<h4>Y11</h4>
+
+<p>Stressor</p>
+
+<pre><code>Second set, not used to derive the design: the towns service answers a settlement whose point sits on top of a place the owner already entered.
+</code></pre>
+
+<pre><code>The order of the itinerary and every place of the trip.
+</code></pre>
+
+<pre><code>The town is offered and, if picked, becomes a second row at nearly the same point, with a road of nearly nothing.
+</code></pre>
+
+<pre><code>Replacing or renaming the owner own place.
+</code></pre>
+
+<pre><code>Walking this through shows the design holds, and the near place warning is deliberately not raised for a planner place; the owner sees the distance in the list and can pick none. A walkthrough, not an executed check.
+</code></pre>
+
+<p>the owner, who decides whether a near duplicate should be dropped from the list</p>
+
+<h4>Y12</h4>
+
+<p>Stressor</p>
+
+<pre><code>Second set, not used to derive the design: the towns service answers a name carrying control characters or 300 characters.
+</code></pre>
+
+<pre><code>Every stored name rule of the trip.
+</code></pre>
+
+<pre><code>The candidate is dropped before it is offered.
+</code></pre>
+
+<pre><code>Storing a name the item list or the GPX cannot show.
+</code></pre>
+
+<pre><code>Walking this through shows the existing PoiItem name rule and the adapter own text reading already drop it; the design adds the length cap to the adapter. A walkthrough, not an executed check.
+</code></pre>
+
+<p>solution architect</p>
+
+<h3>Architectural tests</h3>
+
+<h4>T1</h4>
+
+<pre><code>The general laws the change can reach stay in force over everything they govern: adapters depend on application and application on domain and never the other way, the domain imports no framework and no logging, the application imports no httpx and no SQLAlchemy so the towns service and the road map are reached only through their ports, each adapter package is independent of the others, and the planning, catalog, routing, roadmap and export modules reach each other only through their facades. No new law file and no new row is added: the new town port, its adapter, the new domain carrier and the new unit of work all sit inside modules these laws already govern, by path, so a file added later is covered when it appears.
+</code></pre>
+
+<p>pyproject.toml</p>
+
+<pre><code>uv run lint-imports
+</code></pre>
+
+<h3>Contract tests</h3>
+
+<h4>T2</h4>
+
+<pre><code>A recorded answer of the public towns service is read by the real adapter into towns with their names and points, and an answer it cannot read becomes the unavailable outcome; the service changes on its own schedule, so the planner must not break when it does.
+</code></pre>
+
+<p>NearbyTowns port</p>
+
+<p>recorded answers of the public towns service under tests/contract/fixtures</p>
+
+<p>src/overland_planner/adapters/geocoding/overpass_nearby_towns.py</p>
+
+<pre><code>The towns the adapter answers, in order, with their names and points, and the unavailable outcome for each unreadable answer.
+</code></pre>
+
+<p>tests/contract/nearby_towns/test_recorded_town_answers.py</p>
+
+<pre><code>uv run pytest -q tests/contract/nearby_towns
+</code></pre>
+
+<h4>T3</h4>
+
+<pre><code>The shape the planner serves is the shape the recorded contract names, so the web app and the planner cannot drift apart across a release.
+</code></pre>
+
+<p>The planner HTTP API</p>
+
+<p>src/overland_planner/adapters/http/schemas.py</p>
+
+<p>tests/contract/http/openapi.json</p>
+
+<pre><code>The served OpenAPI document equals the recorded one, the two town operations and the two marks included.
+</code></pre>
+
+<p>tests/contract/http</p>
+
+<pre><code>uv run pytest -q tests/contract/http
+</code></pre>
+
 <h2>Slices</h2>
+
+<h3>S1</h3>
+
+<h4>Targets</h4>
+
+<p>src/overland_planner/application/ports/nearby_towns.py</p>
+
+<p>Create</p>
+
+<pre><code>The driven port for the named settlements around a point, with its own unavailable outcome.
+</code></pre>
+
+<p>src/overland_planner/adapters/geocoding/overpass_nearby_towns.py</p>
+
+<p>Create</p>
+
+<pre><code>The adapter that asks the public service and reads its answer into towns.
+</code></pre>
+
+<p>src/overland_planner/domain/planning/town_suggestion.py</p>
+
+<p>Create</p>
+
+<pre><code>The town suggestion and the ordered, capped collection of them.
+</code></pre>
+
+<p>src/overland_planner/application/planning/closest_town_service.py</p>
+
+<p>Create</p>
+
+<pre><code>The use case that offers the towns at a cut and changes nothing.
+</code></pre>
+
+<p>src/overland_planner/application/planning/facade.py</p>
+
+<p>Extend</p>
+
+<pre><code>The planning facade is the only import other modules may use.
+</code></pre>
+
+<p>src/overland_planner/adapters/http/planning_routes.py</p>
+
+<p>Extend</p>
+
+<pre><code>The route that offers the towns of a cut.
+</code></pre>
+
+<p>src/overland_planner/adapters/http/schemas.py</p>
+
+<p>Extend</p>
+
+<pre><code>The resource for a town offered at a cut.
+</code></pre>
+
+<p>src/overland_planner/bootstrap/settings.py</p>
+
+<p>Extend</p>
+
+<pre><code>The switch, the address and the radius of the towns lookup.
+</code></pre>
+
+<p>src/overland_planner/bootstrap/app_factory.py</p>
+
+<p>Extend</p>
+
+<pre><code>Wiring the adapter, the service and the route, with its probe.
+</code></pre>
+
+<p>web/src/lib/StintsDialog.svelte</p>
+
+<p>Extend</p>
+
+<pre><code>The question at the cut and the list of towns.
+</code></pre>
+
+<p>web/src/lib/api.ts</p>
+
+<p>Extend</p>
+
+<pre><code>The call that offers the towns of a cut.
+</code></pre>
+
+<p>tests/contract/http/openapi.json</p>
+
+<p>Extend</p>
+
+<pre><code>The recorded shape of the API has to name the new operation.
+</code></pre>
+
+<p>.env.example</p>
+
+<p>Extend</p>
+
+<pre><code>The owner has to see the new settings and what they send.
+</code></pre>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py</p>
+
+<h4>Verification</h4>
+
+<pre><code>uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py
+uv run pytest -q -m &quot;not slow and not solver_child&quot;
+sh -c &#x27;cd web &amp;&amp; npx vitest run&#x27;
+uv run lint-imports
+</code></pre>
+
+<h4>Supports</h4>
+
+<p>tests/acceptance/overland_route_planner_mvp/slice-closest-town-suggest.feature</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/steps/closest_town_steps.py</p>
+
+<p>web/src/lib/StintsDialog.test.ts</p>
+
+<p>tests/property/test_town_suggestions.py</p>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<h4>Public oracle</h4>
+
+<pre><code>On a trip with a ready route, the owner opens Split into stints, cuts the route after the stop he cares about, answers yes to the question about the closest town, and the web app asks the planner for the towns of that cut through GET /api/plan-runs/{plan_run_id}/cuts/{cut_at}/towns; the towns service answers five named settlements around that stop, two of them with no road near them.
+</code></pre>
+
+<pre><code>At most three towns come back, the nearest first, each with its name and how far it lies from the stint last stop, and the two the road map cannot reach are not among them. Read again through the public API, the trip places, the route stops, the stints, the trip revision and the number of plans are exactly what they were before the question was asked. The last stint, which ends at the End the owner chose, is never asked about.
+</code></pre>
+
+<pre><code>A fourth town in the answer; a town farther away than the one before it; a town the road map found no road near; any change to the places, the stops, the stints, the revision or the plan count after an offer; or a question offered for the last stint or for the Start.
+</code></pre>
+
+<h5>Promises</h5>
+
+<p>P1</p>
+
+<p>P2</p>
+
+<p>P5</p>
+
+<p>P6</p>
+
+<p>P8</p>
+
+<p>P12</p>
+
+<h4>Prefactoring</h4>
+
+<p>None.</p>
+
+<h4>Records</h4>
+
+<h5>Decisions</h5>
+
+<p>None.</p>
+
+<h5>Constraints</h5>
+
+<p>None.</p>
+
+<h5>Reuse</h5>
+
+<p>PlaceSearch</p>
+
+<p>src/overland_planner/application/ports/place_search.py:31</p>
+
+<p>CreateNew</p>
+
+<pre><code>PlaceSearch answers places for typed words and caps at five; it cannot answer around a point and its contract promises that only the typed words leave the house. A second capability on it would break that promise for every existing caller, so the capability gets its own port beside it.
+</code></pre>
+
+<p>NominatimPlaceSearch</p>
+
+<p>src/overland_planner/adapters/geocoding/nominatim_place_search.py:1</p>
+
+<p>CreateNew</p>
+
+<pre><code>The Nominatim adapter answers a different port on a different endpoint; its politeness, memory and probe are the pattern to follow, not code to share, because the two services have different rules. The reading of names and points is the only similar part and it is small.
+</code></pre>
+
+<p>PlaceHit</p>
+
+<p>src/overland_planner/application/ports/place_search.py:24</p>
+
+<p>CreateNew</p>
+
+<pre><code>PlaceHit is a port record of a search answer with a region and a country; a suggestion is a domain value with a distance from a known point and an order. Reusing the port record would put a distance and an ordering rule in a port.
+</code></pre>
+
+<p>RunStintsService</p>
+
+<p>src/overland_planner/application/planning/run_stints_service.py:56</p>
+
+<p>CreateNew</p>
+
+<pre><code>RunStintsService owns saving a split and its refusals; offering towns is a different reason to change and holds different collaborators (the towns service and the road map). Adding it there would give one class two responsibilities and four collaborators.
+</code></pre>
+
+<p>planning_routes</p>
+
+<p>src/overland_planner/adapters/http/planning_routes.py:104</p>
+
+<p>Extend</p>
+
+<pre><code>The plan run routes already own the run and stints operations under the same prefix and the same error envelope; the town operations belong to the same resource.
+</code></pre>
+
+<p>PlaceBody</p>
+
+<p>src/overland_planner/adapters/http/schemas.py:132</p>
+
+<p>CreateNew</p>
+
+<pre><code>PlaceBody is the search answer with a region and a country and no distance; a town offered at a cut shows its name and how far it is. The two answers are read by different screens and change for different reasons.
+</code></pre>
+
+<p>place_search</p>
+
+<p>src/overland_planner/bootstrap/settings.py:128</p>
+
+<p>Extend</p>
+
+<pre><code>The settings class already holds the place search switch and address and its diagnostics listing; the town settings sit beside them and are listed the same way.
+</code></pre>
+
+<p>app_factory</p>
+
+<p>src/overland_planner/bootstrap/app_factory.py:299</p>
+
+<p>Extend</p>
+
+<pre><code>The composition root is the one place that builds adapters and services; it already wires the stints service and the place search the same way.
+</code></pre>
+
+<p>RunStintsService</p>
+
+<p>src/overland_planner/application/planning/facade.py:57</p>
+
+<p>Extend</p>
+
+<pre><code>The facade is already the single export point of the planning module and the import contract names it; the new service is exported beside the stints service.
+</code></pre>
+
+<p>joinBack</p>
+
+<p>web/src/lib/StintsDialog.svelte:83</p>
+
+<p>Extend</p>
+
+<pre><code>The dialog already owns the cut, the join back and the draft of the stints; the question belongs to the cut it is asked about and nowhere else.
+</code></pre>
+
+<p>saveStints</p>
+
+<p>web/src/lib/api.ts:749</p>
+
+<p>Extend</p>
+
+<pre><code>Every call the web app makes is declared in one module with one error type; a second module would split that contract.
+</code></pre>
+
+<p>openapi</p>
+
+<p>tests/contract/http/openapi.json:3899</p>
+
+<p>Extend</p>
+
+<pre><code>The snapshot is the recorded half of the API contract and is regenerated by make openapi-snapshot in the same change.
+</code></pre>
+
+<p>PLACE_SEARCH_URL</p>
+
+<p>.env.example:77</p>
+
+<p>Extend</p>
+
+<pre><code>The example file already documents the place search switch, its address and the policy it follows; the town settings are documented beside them.
+</code></pre>
+
+<p>NearbyTowns</p>
+
+<p>src/overland_planner/application/ports/nearby_towns.py:1</p>
+
+<p>CreateNew</p>
+
+<pre><code>New port. Consulted owner: PlaceSearch at src/overland_planner/application/ports/place_search.py:31, which answers places for typed words, caps at five and promises that only the typed words leave the house; a second capability on it would break that promise for every existing caller.
+</code></pre>
+
+<p>OverpassNearbyTowns</p>
+
+<p>src/overland_planner/adapters/geocoding/overpass_nearby_towns.py:1</p>
+
+<p>CreateNew</p>
+
+<pre><code>New adapter. Consulted owner: NominatimPlaceSearch at src/overland_planner/adapters/geocoding/nominatim_place_search.py:1, whose politeness, memory and probe are the pattern to follow; the two services have different endpoints and different usage rules, so the code is not shared.
+</code></pre>
+
+<p>TownSuggestions</p>
+
+<p>src/overland_planner/domain/planning/town_suggestion.py:1</p>
+
+<p>CreateNew</p>
+
+<pre><code>New domain value. Consulted owner: PlaceHit at src/overland_planner/application/ports/place_search.py:24, a port record with a region and a country and no distance; reusing it would put a distance and an ordering rule into a port.
+</code></pre>
+
+<p>ClosestTownService</p>
+
+<p>src/overland_planner/application/planning/closest_town_service.py:1</p>
+
+<p>CreateNew</p>
+
+<pre><code>New use case. Consulted owner: RunStintsService at src/overland_planner/application/planning/run_stints_service.py:56, which owns saving a split and its refusals; offering towns is a different reason to change and holds the towns service and the road map as collaborators.
+</code></pre>
+
+<h5>Impact</h5>
+
+<p>driven port</p>
+
+<p>src/overland_planner/application/ports/nearby_towns.py</p>
+
+<p>Changed</p>
+
+<pre><code>New file: the port, its town hit record and its unavailable error.
+</code></pre>
+
+<p>adapter</p>
+
+<p>src/overland_planner/adapters/geocoding/overpass_nearby_towns.py</p>
+
+<p>Changed</p>
+
+<pre><code>New file: one request, a 10 s limit, one request a second, a back off after a busy answer, a name length cap and a probe that makes no outbound call.
+</code></pre>
+
+<p>domain value</p>
+
+<p>src/overland_planner/domain/planning/town_suggestion.py</p>
+
+<p>Changed</p>
+
+<pre><code>New file: TownSuggestion and TownSuggestions, the nearest first and at most three.
+</code></pre>
+
+<p>application service</p>
+
+<p>src/overland_planner/application/planning/closest_town_service.py</p>
+
+<p>Changed</p>
+
+<pre><code>New file: suggest, with the cut check, the drivable filter and the ordering.
+</code></pre>
+
+<p>module facade</p>
+
+<p>src/overland_planner/application/planning/facade.py</p>
+
+<p>Changed</p>
+
+<pre><code>Two names added to its exports.
+</code></pre>
+
+<p>http route</p>
+
+<p>src/overland_planner/adapters/http/planning_routes.py</p>
+
+<p>Changed</p>
+
+<pre><code>One GET added, with its refusal responses; the existing routes keep their wording.
+</code></pre>
+
+<p>http schema</p>
+
+<p>src/overland_planner/adapters/http/schemas.py</p>
+
+<p>Changed</p>
+
+<pre><code>One resource added; no existing resource changes in this slice.
+</code></pre>
+
+<p>settings</p>
+
+<p>src/overland_planner/bootstrap/settings.py</p>
+
+<p>Changed</p>
+
+<pre><code>Three settings added and listed in the diagnostics names, so the owner can see and switch them.
+</code></pre>
+
+<p>composition root</p>
+
+<p>src/overland_planner/bootstrap/app_factory.py</p>
+
+<p>Changed</p>
+
+<pre><code>One adapter, one service and one route group wired, and the adapter probe registered with the others.
+</code></pre>
+
+<p>web component</p>
+
+<p>web/src/lib/StintsDialog.svelte</p>
+
+<p>Changed</p>
+
+<pre><code>The question, the list, the plain sentences and the busy state added at the cut line; the existing rows, names, totals and save are untouched.
+</code></pre>
+
+<p>web api client</p>
+
+<p>web/src/lib/api.ts</p>
+
+<p>Changed</p>
+
+<pre><code>One call and one type added.
+</code></pre>
+
+<p>contract snapshot</p>
+
+<p>tests/contract/http/openapi.json</p>
+
+<p>Changed</p>
+
+<pre><code>Regenerated with make openapi-snapshot; it is not hand written.
+</code></pre>
+
+<p>deployment configuration</p>
+
+<p>.env.example</p>
+
+<p>Changed</p>
+
+<pre><code>Three commented settings added with one line saying that only the point of the cut last stop leaves the house.
+</code></pre>
+
+<h5>Agreement</h5>
+
+<p>None.</p>
+
+<h5>Not applicable</h5>
+
+<p>prefactoring</p>
+
+<pre><code>One answer per file this slice touches. src/overland_planner/application/ports/nearby_towns.py, src/overland_planner/adapters/geocoding/overpass_nearby_towns.py, src/overland_planner/domain/planning/town_suggestion.py and src/overland_planner/application/planning/closest_town_service.py: not applicable, each is a new file holding its own type. src/overland_planner/application/planning/facade.py: not applicable, it holds no type, only the exports of the module. src/overland_planner/adapters/http/planning_routes.py: not applicable, its two top level items are the one router builder and the record of services that builder takes, which is that builder own argument, not a second concept. src/overland_planner/adapters/http/schemas.py: this file does hold many types, and the honest answer for it is still not applicable in this slice, because bringing roughly sixty HTTP resources to one type per file would change every route module and the recorded API shape at once, a change several times the size of this slice, while this slice adds one resource and changes none. src/overland_planner/bootstrap/settings.py and src/overland_planner/bootstrap/app_factory.py: not applicable, each holds one settings type or the composition functions of the root. web/src/lib/StintsDialog.svelte: not applicable, one component. web/src/lib/api.ts: this file does hold many exported types beside its calls, and the honest answer for it is still not applicable in this slice, because that module is the single declaration of the API contract the web app reads and splitting it would scatter that contract across dozens of files while this slice adds one call and one type. tests/contract/http/openapi.json and .env.example hold no type at all.
+</code></pre>
+
+<h5>Boundaries</h5>
+
+<p>None.</p>
+
+<h5>Observations</h5>
+
+<p>None.</p>
+
+<h5>Equality</h5>
+
+<p>None.</p>
+
+<h5>Constructors</h5>
+
+<p>None.</p>
+
+<h5>Laws</h5>
+
+<p>None.</p>
+
+<h5>Refuted</h5>
+
+<p>None.</p>
+
+<h5>Claims</h5>
+
+<p>None.</p>
+
+<h5>States</h5>
+
+<p>None.</p>
+
+<h5>Models</h5>
+
+<p>None.</p>
+
+<h5>Closure</h5>
+
+<p>None.</p>
+
+<h5>Risks</h5>
+
+<p>None.</p>
+
+<h5>Architectural tests</h5>
+
+<p>None.</p>
+
+<h5>Contract tests</h5>
+
+<p>None.</p>
+
+<h3>S2</h3>
+
+<h4>Targets</h4>
+
+<p>src/overland_planner/domain/planning/planned_town.py</p>
+
+<p>Create</p>
+
+<pre><code>The town held against a cut, the towns of a run, the weaving and the row translation.
+</code></pre>
+
+<p>src/overland_planner/domain/catalog/poi.py</p>
+
+<p>Extend</p>
+
+<pre><code>A place of the trip needs the added by the planner mark.
+</code></pre>
+
+<p>src/overland_planner/application/ports/plan_run_repository.py</p>
+
+<p>Extend</p>
+
+<pre><code>Reading and writing the towns of a run.
+</code></pre>
+
+<p>src/overland_planner/application/ports/stint_town_unit_of_work.py</p>
+
+<p>Create</p>
+
+<pre><code>One transaction over the run, its towns, the trip places and the trip.
+</code></pre>
+
+<p>src/overland_planner/application/planning/closest_town_service.py</p>
+
+<p>Extend</p>
+
+<pre><code>Picking a town: the two roads, the stints and the place in one transaction.
+</code></pre>
+
+<p>src/overland_planner/application/planning/plan_run_queries.py</p>
+
+<p>Extend</p>
+
+<pre><code>The itinerary a reader sees is the stored stops with the towns woven in.
+</code></pre>
+
+<p>src/overland_planner/application/planning/run_stints_service.py</p>
+
+<p>Extend</p>
+
+<pre><code>Stint rows arrive as rows of the woven itinerary and are stored as rows of the stored stops.
+</code></pre>
+
+<p>src/overland_planner/application/planning/run_geometry.py</p>
+
+<p>Extend</p>
+
+<pre><code>The map draws the woven itinerary.
+</code></pre>
+
+<p>src/overland_planner/adapters/persistence/plan_run_repository.py</p>
+
+<p>Extend</p>
+
+<pre><code>Storing and reading the towns of a run.
+</code></pre>
+
+<p>src/overland_planner/adapters/persistence/tables.py</p>
+
+<p>Extend</p>
+
+<pre><code>The table of a run planner towns.
+</code></pre>
+
+<p>migrations/versions/0015_plan_run_towns.py</p>
+
+<p>Create</p>
+
+<pre><code>The towns table and the mark on a place.
+</code></pre>
+
+<p>src/overland_planner/adapters/persistence/planning_unit_of_work.py</p>
+
+<p>Extend</p>
+
+<pre><code>The unit of work that names the runs, the places and the trip together.
+</code></pre>
+
+<p>src/overland_planner/adapters/http/planning_routes.py</p>
+
+<p>Extend</p>
+
+<pre><code>The route that picks a town.
+</code></pre>
+
+<p>src/overland_planner/adapters/http/schemas.py</p>
+
+<p>Extend</p>
+
+<pre><code>The mark on a stop and on a place, the pick body and its answer.
+</code></pre>
+
+<p>src/overland_planner/bootstrap/app_factory.py</p>
+
+<p>Extend</p>
+
+<pre><code>Wiring the new unit of work and the pick route.
+</code></pre>
+
+<p>web/src/lib/StintsDialog.svelte</p>
+
+<p>Extend</p>
+
+<pre><code>Picking a town and seeing the stint figures change at once.
+</code></pre>
+
+<p>web/src/lib/StopRow.svelte</p>
+
+<p>Extend</p>
+
+<pre><code>The mark on a stop the planner added.
+</code></pre>
+
+<p>web/src/lib/stintLayout.ts</p>
+
+<p>Extend</p>
+
+<pre><code>The figures of a stint hold the road into the town.
+</code></pre>
+
+<p>web/src/lib/api.ts</p>
+
+<p>Extend</p>
+
+<pre><code>The pick call and the mark on the types.
+</code></pre>
+
+<p>web/src/lib/TripRow.svelte</p>
+
+<p>Extend</p>
+
+<pre><code>The mark in the item list, and no actions on a planner place.
+</code></pre>
+
+<p>tests/contract/http/openapi.json</p>
+
+<p>Extend</p>
+
+<pre><code>The recorded shape has to name the pick and the marks.
+</code></pre>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_pick.py</p>
+
+<h4>Verification</h4>
+
+<pre><code>uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_pick.py
+uv run pytest -q tests/property/test_planned_towns.py
+uv run pytest -q -m &quot;not slow and not solver_child&quot;
+sh -c &#x27;cd web &amp;&amp; npx vitest run&#x27;
+uv run lint-imports
+make e2e-local
+</code></pre>
+
+<h4>Supports</h4>
+
+<p>tests/acceptance/overland_route_planner_mvp/slice-closest-town-pick.feature</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/steps/closest_town_steps.py</p>
+
+<p>web/src/lib/StintsDialog.test.ts</p>
+
+<p>web/src/lib/Itinerary.test.ts</p>
+
+<p>web/src/lib/stintLayout.test.ts</p>
+
+<p>tests/property/test_planned_towns.py</p>
+
+<p>tests/e2e/closest-town.spec.ts</p>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<h4>Public oracle</h4>
+
+<pre><code>The planner has offered three towns at the cut that ends the first stint; the owner picks the nearest one, and the web app sends that pick with the stints the dialog holds and the version it opened with through POST /api/plan-runs/{plan_run_id}/cuts/{cut_at}/town; the road map answers the road into the town and the road on from it to the first stop of the next stint.
+</code></pre>
+
+<pre><code>Read back through the public API: the town is the last stop of that stint in the itinerary, marked as added by the planner; it is a place of the trip with the same mark; that stint km and time now hold the road into the town and the first road of the next stint is measured from the town; the route still reads up to date; the trip history holds no new plan; and the GPX file of that stint ends at the town as its last waypoint.
+</code></pre>
+
+<pre><code>A new plan in the history; a route that reads out of date; a town missing from the itinerary, from the trip places or from the stint GPX; a town shown without the mark; the first road of the next stint still measured from the stop before the town; or a stint whose km and time do not hold the road into its town.
+</code></pre>
+
+<h5>Promises</h5>
+
+<p>P3</p>
+
+<p>P7</p>
+
+<p>P10</p>
+
+<p>P13</p>
+
+<h4>Prefactoring</h4>
+
+<pre><code>One answer per file this slice touches, and one move. The move: web/src/lib/stintLayout.ts holds StintGroup, StopFigures, StintLayout and four sentence builders, which are several types that are no variants of one sum type, so the sentence builders headingText, stopsText, stintsText and clearedLine move to a new web/src/lib/stintText.ts and StintLayout keeps stintLayout.ts with StintGroup and StopFigures, behaviour unchanged, as a separate commit before the behaviour change; it makes the following change easier because this slice changes StintLayout and the fourth slice changes clearedLine, and today both edits land in one file. The other files, one answer each. src/overland_planner/domain/planning/planned_town.py, src/overland_planner/application/ports/stint_town_unit_of_work.py and migrations/versions/0015_plan_run_towns.py: not applicable, new files. src/overland_planner/domain/catalog/poi.py: not applicable, it holds one place type with the error its own constructor raises and the role literal its own anchor field takes, which are that type own contract rather than separate concepts. src/overland_planner/application/ports/plan_run_repository.py: not applicable in this slice, it holds the records of one aggregate port with the port itself, and splitting them would scatter one contract while this slice adds three operations. src/overland_planner/application/planning/closest_town_service.py, plan_run_queries.py, run_stints_service.py and run_geometry.py: not applicable, each holds one service with the refusals that service raises, which are variants of that service own refusal. src/overland_planner/adapters/persistence/plan_run_repository.py, tables.py and planning_unit_of_work.py: not applicable, tables.py is the one declaration of the schema and holds no type, the other two hold one adapter each. src/overland_planner/adapters/http/planning_routes.py, schemas.py and src/overland_planner/bootstrap/app_factory.py: answered in the first slice and unchanged here, schemas.py staying a reasoned no for the same reason. web/src/lib/StintsDialog.svelte, StopRow.svelte and TripRow.svelte: not applicable, one component each. web/src/lib/api.ts: a reasoned no for the reason given in the first slice. tests/contract/http/openapi.json holds no type.
+</code></pre>
+
+<pre><code>Every sentence the stint figures and the cleared line produce, and every figure StintLayout works out, for every route the existing tests cover; only the file a function lives in changes, and every caller is updated in the same commit.
+</code></pre>
+
+<p>web/src/lib/stintLayout.test.ts</p>
+
+<h5>Verification</h5>
+
+<pre><code>sh -c &#x27;cd web &amp;&amp; npx vitest run&#x27;
+sh -c &#x27;cd web &amp;&amp; npm run check&#x27;
+</code></pre>
+
+<h4>Records</h4>
+
+<h5>Decisions</h5>
+
+<p>None.</p>
+
+<h5>Constraints</h5>
+
+<p>None.</p>
+
+<h5>Reuse</h5>
+
+<p>Stints</p>
+
+<p>src/overland_planner/domain/planning/stints.py:45</p>
+
+<p>CreateNew</p>
+
+<pre><code>Stints owns where a stint starts and the rules a split must keep; it holds no place and no road and must not learn them. The towns of a run are a second collection with its own rules, which takes the stints as input.
+</code></pre>
+
+<p>PoiItem</p>
+
+<p>src/overland_planner/domain/catalog/poi.py:29</p>
+
+<p>Extend</p>
+
+<pre><code>PoiItem already owns what a place of the trip is, its name rule and its role in the trip; the mark is one more fact about the same place, and a second place type would double every reader.
+</code></pre>
+
+<p>PlanRunRepository</p>
+
+<p>src/overland_planner/application/ports/plan_run_repository.py:89</p>
+
+<p>Extend</p>
+
+<pre><code>The port already owns the stints of a run with the same shape of read and write; the towns of a run belong to the same aggregate and the same transaction.
+</code></pre>
+
+<p>PlanningUnitOfWork</p>
+
+<p>src/overland_planner/application/ports/plan_run_repository.py:19</p>
+
+<p>CreateNew</p>
+
+<pre><code>PlanningUnitOfWork exposes the runs and the snapshots only, and CatalogUnitOfWork the places and the trip only; the pick writes both in one transaction, so it needs a unit of work that names all three repositories. Widening either existing one would give every other use case reach it does not need.
+</code></pre>
+
+<p>PlanRunQueries</p>
+
+<p>src/overland_planner/application/planning/plan_run_queries.py:1</p>
+
+<p>Extend</p>
+
+<pre><code>The run queries are already the one place that builds what a reader sees out of what is stored, lines and staleness included; the weaving belongs there and nowhere else.
+</code></pre>
+
+<p>RunStintsService</p>
+
+<p>src/overland_planner/application/planning/run_stints_service.py:56</p>
+
+<p>Extend</p>
+
+<pre><code>The save is already the one writer of the stints and the one place that checks the version and the latest route; the translation has to sit on that same path or two writers would disagree about what a row means.
+</code></pre>
+
+<p>RunGeometryService</p>
+
+<p>src/overland_planner/application/planning/run_geometry.py:1</p>
+
+<p>Extend</p>
+
+<pre><code>The geometry service already turns one itinerary into lines and markers in itinerary order; it takes the woven itinerary instead of the stored one and needs no new rule.
+</code></pre>
+
+<p>plan_run_stints</p>
+
+<p>src/overland_planner/adapters/persistence/tables.py:264</p>
+
+<p>Extend</p>
+
+<pre><code>The tables module is the one declaration of the schema and already holds the stints table with its cascade; the towns table sits beside it with the same cascade on the run and a cascade on the place.
+</code></pre>
+
+<p>0013_plan_run_stints</p>
+
+<p>migrations/versions/0013_plan_run_stints.py</p>
+
+<p>CreateNew</p>
+
+<pre><code>Every schema change in this repository is its own numbered migration; the previous stints migration is the shape to follow, not a file to change.
+</code></pre>
+
+<p>planning_routes</p>
+
+<p>src/overland_planner/adapters/http/planning_routes.py:104</p>
+
+<p>Extend</p>
+
+<pre><code>The pick belongs to the same plan run resource and reuses the stints refusal responses, which already carry the version and latest route codes.
+</code></pre>
+
+<p>PlanStopResource</p>
+
+<p>src/overland_planner/adapters/http/schemas.py:742</p>
+
+<p>Extend</p>
+
+<pre><code>The stop resource is the one shape the itinerary is read in, by the route card, the itinerary, the dialog and the map; the mark is one more field on it rather than a parallel list the web would have to join.
+</code></pre>
+
+<p>app_factory</p>
+
+<p>src/overland_planner/bootstrap/app_factory.py:299</p>
+
+<p>Extend</p>
+
+<pre><code>The composition root is the one place that binds a unit of work factory to a service.
+</code></pre>
+
+<p>StintLayout</p>
+
+<p>web/src/lib/stintLayout.ts:57</p>
+
+<p>Extend</p>
+
+<pre><code>StintLayout is the one place the web works the stint figures out of the stored seconds; it reads the woven itinerary and needs no new rule, only the mark passed through.
+</code></pre>
+
+<p>SqlAlchemyPlanningUnitOfWork</p>
+
+<p>src/overland_planner/adapters/persistence/planning_unit_of_work.py:12</p>
+
+<p>Extend</p>
+
+<pre><code>Both existing units of work are the same SQLAlchemy unit of work on the one database, so the new one is built here from the repositories that already exist rather than from a second session.
+</code></pre>
+
+<p>joinBack</p>
+
+<p>web/src/lib/StintsDialog.svelte:83</p>
+
+<p>Extend</p>
+
+<pre><code>The dialog already owns the draft, the version and the save; the pick is the same conversation and must share that version.
+</code></pre>
+
+<p>discText</p>
+
+<p>web/src/lib/StopRow.svelte:5</p>
+
+<p>Extend</p>
+
+<pre><code>StopRow is the one row the itinerary and the stints dialog both render, so the mark is added once and appears in both; a second row component would let the two screens drift apart.
+</code></pre>
+
+<p>saveStints</p>
+
+<p>web/src/lib/api.ts:749</p>
+
+<p>Extend</p>
+
+<pre><code>One module declares every call and type of the API.
+</code></pre>
+
+<p>Item</p>
+
+<p>web/src/lib/TripRow.svelte:34</p>
+
+<p>Extend</p>
+
+<pre><code>The trip row already owns how one place of the trip is shown with its actions; the mark and the missing actions are facts about that same row.
+</code></pre>
+
+<p>openapi</p>
+
+<p>tests/contract/http/openapi.json:3899</p>
+
+<p>Extend</p>
+
+<pre><code>The recorded half of the API contract, regenerated in the same change.
+</code></pre>
+
+<p>PlannedTowns</p>
+
+<p>src/overland_planner/domain/planning/planned_town.py:1</p>
+
+<p>CreateNew</p>
+
+<pre><code>New domain collection. Consulted owner: Stints at src/overland_planner/domain/planning/stints.py:45, which owns where a stint starts and the rules a split must keep; it holds no place and no road and must not learn them, and it is the input of this new collection.
+</code></pre>
+
+<p>StintTownUnitOfWork</p>
+
+<p>src/overland_planner/application/ports/stint_town_unit_of_work.py:1</p>
+
+<p>CreateNew</p>
+
+<pre><code>New port. Consulted owners: PlanningUnitOfWork at src/overland_planner/application/ports/plan_run_repository.py:19 and CatalogUnitOfWork at src/overland_planner/application/ports/repositories.py; each names only half of what the pick writes, and widening either would give every other use case reach it does not need.
+</code></pre>
+
+<p>upgrade</p>
+
+<p>migrations/versions/0015_plan_run_towns.py:1</p>
+
+<p>CreateNew</p>
+
+<pre><code>New migration. Consulted owner: migrations/versions/0013_plan_run_stints.py, the shape to follow; every schema change in this repository is its own numbered migration, never an edit of an earlier one.
+</code></pre>
+
+<p>ClosestTownService</p>
+
+<p>src/overland_planner/application/planning/closest_town_service.py:1</p>
+
+<p>CreateNew</p>
+
+<pre><code>The owner is created by the first slice of this same feature, at this path, so no existing file can be named here and the tool accepts no other value for a path that does not exist yet; the real decision for this slice is to extend that one service with the pick. Consulted owner: RunStintsService at src/overland_planner/application/planning/run_stints_service.py:56, which owns saving a split and its refusals.
+</code></pre>
+
+<p>SqlAlchemyPlanRunRepository</p>
+
+<p>src/overland_planner/adapters/persistence/plan_run_repository.py:69</p>
+
+<p>Extend</p>
+
+<pre><code>The repository already stores and parses the stints of a run from a column and is the only writer of a run child row; the towns are stored the same way, parsed at the same boundary.
+</code></pre>
+
+<h5>Impact</h5>
+
+<p>domain collection</p>
+
+<p>src/overland_planner/domain/planning/planned_town.py</p>
+
+<p>Changed</p>
+
+<pre><code>New file: PlannedTown, PlannedTowns, their refusal, the weaving and both directions of the row translation.
+</code></pre>
+
+<p>domain entity</p>
+
+<p>src/overland_planner/domain/catalog/poi.py</p>
+
+<p>Changed</p>
+
+<pre><code>One field with a default of false and a second named constructor for a place the planner added; the existing constructor and name rule are untouched.
+</code></pre>
+
+<p>driven port</p>
+
+<p>src/overland_planner/application/ports/plan_run_repository.py</p>
+
+<p>Changed</p>
+
+<pre><code>Three operations added to the port and the towns added to the run detail; existing operations keep their wording.
+</code></pre>
+
+<p>driven port</p>
+
+<p>src/overland_planner/application/ports/stint_town_unit_of_work.py</p>
+
+<p>Changed</p>
+
+<pre><code>New file: one protocol naming plan_runs, items and projects on one transaction.
+</code></pre>
+
+<p>application service</p>
+
+<p>src/overland_planner/application/planning/closest_town_service.py</p>
+
+<p>Changed</p>
+
+<pre><code>The pick added: the roads looked up before the transaction, the version re-checked inside it, the stints, the town and the place written together.
+</code></pre>
+
+<p>application query</p>
+
+<p>src/overland_planner/application/planning/plan_run_queries.py</p>
+
+<p>Changed</p>
+
+<pre><code>The detail is woven and its totals derived again; the comparison with the route before keeps reading the stored stops, so a picked town is never reported as a stop the next plan added.
+</code></pre>
+
+<p>application service</p>
+
+<p>src/overland_planner/application/planning/run_stints_service.py</p>
+
+<p>Changed</p>
+
+<pre><code>The rows are translated on the way in and out through PlannedTowns; every existing refusal keeps its code and its sentence.
+</code></pre>
+
+<p>application service</p>
+
+<p>src/overland_planner/application/planning/run_geometry.py</p>
+
+<p>Changed</p>
+
+<pre><code>It reads the woven itinerary, so the town gets its numbered marker and its two road lines.
+</code></pre>
+
+<p>persistence adapter</p>
+
+<p>src/overland_planner/adapters/persistence/plan_run_repository.py</p>
+
+<p>Changed</p>
+
+<pre><code>Three operations added, each parsing its row at the boundary and dropping a row that does not read as a town with one invariant violation line.
+</code></pre>
+
+<p>database schema</p>
+
+<p>src/overland_planner/adapters/persistence/tables.py</p>
+
+<p>Changed</p>
+
+<pre><code>One table added, keyed by the run and the cut row, with a cascade on the run and on the place.
+</code></pre>
+
+<p>database migration</p>
+
+<p>migrations/versions/0015_plan_run_towns.py</p>
+
+<p>Changed</p>
+
+<pre><code>New file: the towns table and the added by the planner column with a default of false, so every place stored before reads as a place the owner entered.
+</code></pre>
+
+<p>persistence adapter</p>
+
+<p>src/overland_planner/adapters/persistence/planning_unit_of_work.py</p>
+
+<p>Changed</p>
+
+<pre><code>One unit of work added that binds the runs, the places and the trip to one transaction; the existing one is unchanged.
+</code></pre>
+
+<p>http route</p>
+
+<p>src/overland_planner/adapters/http/planning_routes.py</p>
+
+<p>Changed</p>
+
+<pre><code>One POST added that answers the saved stints and the woven run; the existing stints route is unchanged.
+</code></pre>
+
+<p>http schema</p>
+
+<p>src/overland_planner/adapters/http/schemas.py</p>
+
+<p>Changed</p>
+
+<pre><code>A mark on the stop resource and on the item resource, and the pick body and answer added; every existing field keeps its meaning.
+</code></pre>
+
+<p>composition root</p>
+
+<p>src/overland_planner/bootstrap/app_factory.py</p>
+
+<p>Changed</p>
+
+<pre><code>One unit of work factory bound to the town service.
+</code></pre>
+
+<p>web component</p>
+
+<p>web/src/lib/StintsDialog.svelte</p>
+
+<p>Changed</p>
+
+<pre><code>The pick call, the new baseline it returns and the refusal sentences; no cut may be offered above a town row.
+</code></pre>
+
+<p>web component</p>
+
+<p>web/src/lib/StopRow.svelte</p>
+
+<p>Changed</p>
+
+<pre><code>One mark beside the name, shown in the itinerary and in the dialog because both render this row.
+</code></pre>
+
+<p>web module</p>
+
+<p>web/src/lib/stintLayout.ts</p>
+
+<p>Changed</p>
+
+<pre><code>It reads the woven itinerary, so a stint total already holds the road into its town; the mark is carried to the row.
+</code></pre>
+
+<p>web api client</p>
+
+<p>web/src/lib/api.ts</p>
+
+<p>Changed</p>
+
+<pre><code>One call added and the mark added to the stop and item types.
+</code></pre>
+
+<p>web component</p>
+
+<p>web/src/lib/TripRow.svelte</p>
+
+<p>Changed</p>
+
+<pre><code>The mark shown, and the Excluded switch, the delete and the anchor roles left out on a place the planner added.
+</code></pre>
+
+<p>contract snapshot</p>
+
+<p>tests/contract/http/openapi.json</p>
+
+<p>Changed</p>
+
+<pre><code>Regenerated with make openapi-snapshot.
+</code></pre>
+
+<h5>Agreement</h5>
+
+<p>None.</p>
+
+<h5>Not applicable</h5>
+
+<p>None.</p>
+
+<h5>Boundaries</h5>
+
+<p>None.</p>
+
+<h5>Observations</h5>
+
+<p>None.</p>
+
+<h5>Equality</h5>
+
+<p>None.</p>
+
+<h5>Constructors</h5>
+
+<p>None.</p>
+
+<h5>Laws</h5>
+
+<p>None.</p>
+
+<h5>Refuted</h5>
+
+<p>None.</p>
+
+<h5>Claims</h5>
+
+<p>None.</p>
+
+<h5>States</h5>
+
+<p>None.</p>
+
+<h5>Models</h5>
+
+<p>None.</p>
+
+<h5>Closure</h5>
+
+<p>None.</p>
+
+<h5>Risks</h5>
+
+<p>None.</p>
+
+<h5>Architectural tests</h5>
+
+<p>None.</p>
+
+<h5>Contract tests</h5>
+
+<p>None.</p>
+
+<h3>S3</h3>
+
+<h4>Targets</h4>
+
+<p>src/overland_planner/domain/planning/planned_town.py</p>
+
+<p>Extend</p>
+
+<pre><code>Which towns a saved split keeps and which it loses.
+</code></pre>
+
+<p>src/overland_planner/application/planning/run_stints_service.py</p>
+
+<p>Extend</p>
+
+<pre><code>A save deletes the towns whose cut is gone, with their places.
+</code></pre>
+
+<p>src/overland_planner/adapters/persistence/plan_run_repository.py</p>
+
+<p>Extend</p>
+
+<pre><code>Deleting the towns of named cuts.
+</code></pre>
+
+<p>web/src/lib/StintsDialog.svelte</p>
+
+<p>Extend</p>
+
+<pre><code>Joining back says the town goes with the cut.
+</code></pre>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_join_back.py</p>
+
+<h4>Verification</h4>
+
+<pre><code>uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_join_back.py
+uv run pytest -q -m &quot;not slow and not solver_child&quot;
+sh -c &#x27;cd web &amp;&amp; npx vitest run&#x27;
+uv run lint-imports
+</code></pre>
+
+<h4>Supports</h4>
+
+<p>tests/acceptance/overland_route_planner_mvp/slice-closest-town-join-back.feature</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/steps/closest_town_steps.py</p>
+
+<p>web/src/lib/StintsDialog.test.ts</p>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<h4>Public oracle</h4>
+
+<pre><code>A route is cut into two stints and the planner has added a town as the last stop of the first one. The owner joins the two stints back together in the dialog and saves the stints through PUT /api/plan-runs/{plan_run_id}/stints, so the saved stints no longer hold the cut the town was added for.
+</code></pre>
+
+<pre><code>Read back through the public API: the town is gone from the itinerary, gone from the places of the trip and gone from the GPX of the joined stint; the joined stint ends at the last stop the owner entered himself; the route still reads up to date and the history holds no new plan. A town on a cut that the save keeps is still there.
+</code></pre>
+
+<pre><code>The town still in the itinerary, still a place of the trip or still in the stint GPX after the cut it belonged to was joined back; or a town on another, kept cut disappearing with it.
+</code></pre>
+
+<h5>Promises</h5>
+
+<p>P11</p>
+
+<p>P14</p>
+
+<h4>Prefactoring</h4>
+
+<p>None.</p>
+
+<h4>Records</h4>
+
+<h5>Decisions</h5>
+
+<p>None.</p>
+
+<h5>Constraints</h5>
+
+<p>None.</p>
+
+<h5>Reuse</h5>
+
+<p>RunStintsService</p>
+
+<p>src/overland_planner/application/planning/run_stints_service.py:56</p>
+
+<p>Extend</p>
+
+<pre><code>The save is already the one writer of the stints and already holds the transaction; joining a stint back is a save, so the delete happens there or it happens too late.
+</code></pre>
+
+<p>SqlAlchemyPlanRunRepository</p>
+
+<p>src/overland_planner/adapters/persistence/plan_run_repository.py:69</p>
+
+<p>Extend</p>
+
+<pre><code>The only writer of a run child row, which already deletes and replaces the stints.
+</code></pre>
+
+<p>joinBack</p>
+
+<p>web/src/lib/StintsDialog.svelte:83</p>
+
+<p>Extend</p>
+
+<pre><code>The join back line is already in this dialog; what it takes with it is part of the same line.
+</code></pre>
+
+<p>PlannedTowns</p>
+
+<p>src/overland_planner/domain/planning/planned_town.py:1</p>
+
+<p>CreateNew</p>
+
+<pre><code>The owner of this responsibility is created by the second slice of this same feature, at this path, so no existing file can be named here and the tool accepts no other value for a path that does not exist yet; the real decision for this slice is to extend that one owner. Consulted owner: Stints at src/overland_planner/domain/planning/stints.py:45, which owns where a stint starts and must not learn about places or roads.
+</code></pre>
+
+<h5>Impact</h5>
+
+<p>domain collection</p>
+
+<p>src/overland_planner/domain/planning/planned_town.py</p>
+
+<p>Changed</p>
+
+<pre><code>One operation added that answers the towns a given set of cuts keeps and the places that go with the rest.
+</code></pre>
+
+<p>application service</p>
+
+<p>src/overland_planner/application/planning/run_stints_service.py</p>
+
+<p>Changed</p>
+
+<pre><code>The save asks the collection which towns the saved cuts keep and deletes the rest with their places in the same transaction; every existing refusal is unchanged.
+</code></pre>
+
+<p>persistence adapter</p>
+
+<p>src/overland_planner/adapters/persistence/plan_run_repository.py</p>
+
+<p>Changed</p>
+
+<pre><code>One delete added that removes the named towns; the place rows go with them through the declared cascade.
+</code></pre>
+
+<p>web component</p>
+
+<p>web/src/lib/StintsDialog.svelte</p>
+
+<p>Changed</p>
+
+<pre><code>The join back line names the town it removes, and the draft drops the town row with the cut.
+</code></pre>
+
+<h5>Agreement</h5>
+
+<p>None.</p>
+
+<h5>Not applicable</h5>
+
+<p>prefactoring</p>
+
+<pre><code>One answer per file this slice touches. src/overland_planner/domain/planning/planned_town.py: not applicable, it is the file the second slice created and it holds one collection with its value and its refusal. src/overland_planner/application/planning/run_stints_service.py: not applicable, its four refusal classes are variants of one save refusal and stay in one file with the service that raises them, and the second slice already answered for it. src/overland_planner/adapters/persistence/plan_run_repository.py: not applicable, one adapter. web/src/lib/StintsDialog.svelte: not applicable, one component.
+</code></pre>
+
+<h5>Boundaries</h5>
+
+<p>None.</p>
+
+<h5>Observations</h5>
+
+<p>None.</p>
+
+<h5>Equality</h5>
+
+<p>None.</p>
+
+<h5>Constructors</h5>
+
+<p>None.</p>
+
+<h5>Laws</h5>
+
+<p>None.</p>
+
+<h5>Refuted</h5>
+
+<p>None.</p>
+
+<h5>Claims</h5>
+
+<p>None.</p>
+
+<h5>States</h5>
+
+<p>None.</p>
+
+<h5>Models</h5>
+
+<p>None.</p>
+
+<h5>Closure</h5>
+
+<p>None.</p>
+
+<h5>Risks</h5>
+
+<p>None.</p>
+
+<h5>Architectural tests</h5>
+
+<p>None.</p>
+
+<h5>Contract tests</h5>
+
+<p>None.</p>
+
+<h3>S4</h3>
+
+<h4>Targets</h4>
+
+<p>src/overland_planner/application/planning/plan_request_service.py</p>
+
+<p>Extend</p>
+
+<pre><code>A plan request clears the planner towns and places first.
+</code></pre>
+
+<p>src/overland_planner/application/ports/plan_run_repository.py</p>
+
+<p>Extend</p>
+
+<pre><code>Deleting every planner town of a trip.
+</code></pre>
+
+<p>src/overland_planner/adapters/persistence/plan_run_repository.py</p>
+
+<p>Extend</p>
+
+<pre><code>The delete over a trip.
+</code></pre>
+
+<p>web/src/lib/stintText.ts</p>
+
+<p>Extend</p>
+
+<pre><code>The line beside Plan the route names the towns it will clear.
+</code></pre>
+
+<p>web/src/lib/PlanPanel.svelte</p>
+
+<p>Extend</p>
+
+<pre><code>The line is shown with the count of towns.
+</code></pre>
+
+<p>web/src/lib/RouteCard.svelte</p>
+
+<p>Extend</p>
+
+<pre><code>The same line on the route card.
+</code></pre>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_replan.py</p>
+
+<h4>Verification</h4>
+
+<pre><code>uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_replan.py
+uv run pytest -q -m &quot;not slow and not solver_child&quot;
+sh -c &#x27;cd web &amp;&amp; npx vitest run&#x27;
+uv run lint-imports
+</code></pre>
+
+<h4>Supports</h4>
+
+<p>tests/acceptance/overland_route_planner_mvp/slice-closest-town-replan.feature</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/steps/closest_town_steps.py</p>
+
+<p>web/src/lib/PlanPanel.test.ts</p>
+
+<p>web/src/lib/RouteCard.test.ts</p>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<h4>Public oracle</h4>
+
+<pre><code>A route is cut into three stints and the planner has added a town to two of them. The owner changes the trip and asks for a plan through POST /api/projects/{project_id}/plan-runs.
+</code></pre>
+
+<pre><code>Before the plan starts, the line beside Plan the route says that the three stints and the two towns the planner added will be cleared. After it: the new route holds only the places the owner entered himself, the trip places hold no place marked as added by the planner, and no run of the trip holds a planner town. A plan that is refused for a missing anchor clears them just the same.
+</code></pre>
+
+<pre><code>A planner town among the stops of the new route; a place marked as added by the planner still in the trip after a plan was asked for; or the line beside Plan the route naming the stints but not the towns.
+</code></pre>
+
+<h5>Promises</h5>
+
+<p>P4</p>
+
+<p>P9</p>
+
+<h4>Prefactoring</h4>
+
+<p>None.</p>
+
+<h4>Records</h4>
+
+<h5>Decisions</h5>
+
+<p>None.</p>
+
+<h5>Constraints</h5>
+
+<p>None.</p>
+
+<h5>Reuse</h5>
+
+<p>PlanRequestService</p>
+
+<p>src/overland_planner/application/planning/plan_request_service.py:1</p>
+
+<p>Extend</p>
+
+<pre><code>The plan request is already the one place that checks the anchors, the active job and the memo before a job starts; the clear has to happen before the job reads its snapshot, which is exactly this path.
+</code></pre>
+
+<p>PlanRunRepository</p>
+
+<p>src/overland_planner/application/ports/plan_run_repository.py:89</p>
+
+<p>Extend</p>
+
+<pre><code>The port already reaches a trip runs as a set; clearing the towns of a trip is one more operation on the same aggregate.
+</code></pre>
+
+<p>clearedLine</p>
+
+<p>web/src/lib/stintLayout.ts:128</p>
+
+<p>Extend</p>
+
+<pre><code>clearedLine is already the one sentence that says what planning again clears; the towns belong in that same sentence, not in a second line. After the prefactoring move of the second slice it lives in stintText.ts.
+</code></pre>
+
+<p>SqlAlchemyPlanRunRepository</p>
+
+<p>src/overland_planner/adapters/persistence/plan_run_repository.py:69</p>
+
+<p>Extend</p>
+
+<pre><code>The only writer of these rows.
+</code></pre>
+
+<p>shownStints</p>
+
+<p>web/src/lib/PlanPanel.svelte:209</p>
+
+<p>Extend</p>
+
+<pre><code>The panel already holds the stints of the route on show and passes them to the line; the count of towns comes from the same route.
+</code></pre>
+
+<p>clearedLine</p>
+
+<p>web/src/lib/RouteCard.svelte:180</p>
+
+<p>Extend</p>
+
+<pre><code>The route card shows the same sentence beside its own Plan the route; both must say the same thing, so both read the one sentence.
+</code></pre>
+
+<p>clearedLine</p>
+
+<p>web/src/lib/stintText.ts:1</p>
+
+<p>CreateNew</p>
+
+<pre><code>This file is created by the prefactoring move of the second slice of this same feature, so no existing file can be named here and the tool accepts no other value for a path that does not exist yet; the real decision for this slice is to extend the one cleared sentence. Consulted owner: clearedLine at web/src/lib/stintLayout.ts:128, the single sentence that says what planning again clears.
+</code></pre>
+
+<h5>Impact</h5>
+
+<p>application service</p>
+
+<p>src/overland_planner/application/planning/plan_request_service.py</p>
+
+<p>Changed</p>
+
+<pre><code>Every planner town of the trip and every place the planner added is deleted in the request own transaction, before the job starts and also when the request is refused; the revision is not raised.
+</code></pre>
+
+<p>driven port</p>
+
+<p>src/overland_planner/application/ports/plan_run_repository.py</p>
+
+<p>Changed</p>
+
+<pre><code>One operation added that clears the towns of every run of a trip.
+</code></pre>
+
+<p>persistence adapter</p>
+
+<p>src/overland_planner/adapters/persistence/plan_run_repository.py</p>
+
+<p>Changed</p>
+
+<pre><code>One delete over the runs of a trip, in the request own transaction.
+</code></pre>
+
+<p>web module</p>
+
+<p>web/src/lib/stintText.ts</p>
+
+<p>Changed</p>
+
+<pre><code>The sentence names the stints and the towns the planner added; with no town it reads as it does today.
+</code></pre>
+
+<p>web component</p>
+
+<p>web/src/lib/PlanPanel.svelte</p>
+
+<p>Changed</p>
+
+<pre><code>The count of planner towns is derived from the route on show and passed to the sentence.
+</code></pre>
+
+<p>web component</p>
+
+<p>web/src/lib/RouteCard.svelte</p>
+
+<p>Changed</p>
+
+<pre><code>The count of planner towns passed to the sentence; nothing else on the card changes.
+</code></pre>
+
+<h5>Agreement</h5>
+
+<p>None.</p>
+
+<h5>Not applicable</h5>
+
+<p>prefactoring</p>
+
+<pre><code>One answer per file this slice touches. src/overland_planner/application/planning/plan_request_service.py: not applicable, it holds one service with the refusals that service raises. src/overland_planner/application/ports/plan_run_repository.py and src/overland_planner/adapters/persistence/plan_run_repository.py: answered in the second slice and unchanged here. web/src/lib/stintText.ts: not applicable, it is the file the second slice move created and it holds sentence builders of one concern and no type. web/src/lib/PlanPanel.svelte and RouteCard.svelte: not applicable, one component each.
+</code></pre>
+
+<h5>Boundaries</h5>
+
+<p>None.</p>
+
+<h5>Observations</h5>
+
+<p>None.</p>
+
+<h5>Equality</h5>
+
+<p>None.</p>
+
+<h5>Constructors</h5>
+
+<p>None.</p>
+
+<h5>Laws</h5>
+
+<p>None.</p>
+
+<h5>Refuted</h5>
+
+<p>None.</p>
+
+<h5>Claims</h5>
+
+<p>None.</p>
+
+<h5>States</h5>
+
+<p>None.</p>
+
+<h5>Models</h5>
+
+<p>None.</p>
+
+<h5>Closure</h5>
+
+<p>None.</p>
+
+<h5>Risks</h5>
+
+<p>None.</p>
+
+<h5>Architectural tests</h5>
+
+<p>None.</p>
+
+<h5>Contract tests</h5>
 
 <p>None.</p>
 
 <h2>ADRs</h2>
 
-<p>None.</p>
+<p>- 001 Closest town at a stint cut, held against the cut on the stored run — Accepted</p>
 
 </body></html>
