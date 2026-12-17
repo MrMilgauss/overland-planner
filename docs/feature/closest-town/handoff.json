@@ -1,0 +1,396 @@
+{
+"counters": {
+"F": 81,
+"P": 14,
+"S": 4
+},
+"facts": {
+"F1": "Currently, I'm entering the point of interests, as locations, coordinates, gpx files. When I'm splitting up the stints, it uses just stops exactly including my last point of interest. I want to add a new functionality that, when a stint is created, it asks whether I want to add the \"closest town\", so that I could find an hotel or similar. The idea is the following: i put only the places that I really care about, I decide where to cut, and the product (if asked) supports me by suggesting me the closest city. If I accept, it's added to the stint and to the plan. When replanning, these points added by the systems are flushed, as these are not my requested point of interests and might be irrelevant the next time.",
+"F10": "The planner asks whether to add the closest town to the stint that ends at Picos de Europa, and it adds nothing until I answer",
+"F11": "I see up to 3 towns with their distance and I choose",
+"F12": "The planner asked whether to add the closest town to the stint that ends at Picos de Europa",
+"F13": "I answer yes",
+"F14": "I see at most 3 towns, the nearest first, each with its name and how far it is from Picos de Europa (for example 'Potes - 12 km'), and I can pick one town or close the list without a change",
+"F15": "The town I pick becomes the end of my stint",
+"F16": "The planner shows 3 towns near Picos de Europa",
+"F17": "I pick Potes and press Save stints",
+"F18": "Potes is the last stop of that stint in the itinerary, it is a place of the trip marked as added by the planner, the stint total holds the road to Potes, and the stint GPX file holds Potes as its last waypoint",
+"F19": "No town is added when the planner finds none",
+"F2": "When I cut a stint, the planner offers up to 3 nearby towns so I can pick one for the night; picked towns join the stint and plan, and a replan drops them.",
+"F20": "The planner asked whether to add the closest town to the stint that ends at Lago Nero (place name is a proposal, not supplied)",
+"F21": "I answer yes, and the planner finds no town near Lago Nero or cannot look towns up now",
+"F22": "The planner says so in plain words, it adds no stop, and the stint stays exactly as I cut it",
+"F23": "Planning again keeps only the places I entered",
+"F24": "My route is cut into 3 stints and the planner added a town to 2 of them",
+"F25": "I change the trip and press Plan the route",
+"F26": "The planner first says that the 3 stints and the 2 towns it added will be cleared, and the new route holds only the places I entered myself",
+"F27": "The km and the time of that stint change at once when I pick a town; my route stays up to date, and History gets no new plan.",
+"F28": "When I join two stints back together, the town the planner added to the first stint goes away with the cut.",
+"F29": "The last stint gets no town question",
+"F3": "When I cut a stint, the planner asks whether I want a town near the stint's last stop, so that I can look for a hotel there; I can answer no and my stints stay exactly as I cut them.",
+"F30": "I planned a route and I cut it once, so that I have 2 stints",
+"F31": "I look at the Split into stints dialog",
+"F32": "Only the stint that ends at my cut gets the question about the closest town; the last stint, which ends at the End I chose, gets none",
+"F33": "My stint shows its new time as soon as I pick the town",
+"F34": "I pick Potes",
+"F35": "The km and the time of that stint hold the road to Potes at once, my route is still up to date, and History shows no new plan",
+"F36": "The town goes away with the cut it was added for",
+"F37": "Potes is the last stop of the stint that ends at Picos de Europa, added by the planner",
+"F38": "I join that stint and the next one back together",
+"F39": "Potes is gone from the itinerary and from the places of the trip, and the joined stint ends at its own last stop",
+"F4": "I see up to 3 towns near the stint's last stop, each with its name and how far it is, and I pick one of them or none.",
+"F40": "The question 'Add the closest town?' on each stint cut in the Split into stints dialog, answered yes or no by me",
+"F41": "At most 3 towns near the last stop of the cut stint, the nearest first, each with its name and how far it is",
+"F42": "One town I pick becomes the last stop of that stint and a place of the trip, in the itinerary, on the map and in the stint GPX file",
+"F43": "A visible mark on every stop and place the planner added, so that I can tell it from the places I entered myself",
+"F44": "Planning the route again clears every town the planner added, and says so before it starts",
+"F45": "A plain message when the planner finds no town near the cut, or cannot look towns up now",
+"F46": "The km and the time of the stint change at once when I pick a town, with no new plan in History and with the route still up to date",
+"F47": "Joining two stints back together removes the town the planner added to the first one",
+"F48": "No hotel, campsite or booking search: the planner gives the town, and I find the place to sleep myself",
+"F49": "The planner never adds a town on its own: nothing changes until I ask and pick",
+"F5": "The town I pick becomes the last stop of that stint, joins the places of the trip, and shows in the itinerary and in the stint's GPX file.",
+"F50": "No town question for the last stint, which ends at the End I chose; none for the Start of the trip; and none on a past route, because its stints are read-only",
+"F51": "The request does not ask to keep an added town through a replan: turning a suggested town into one of my own places is not included",
+"F52": "Towns are searched from the stint's last stop. Reason: owner decision of 2026-12-17; that stop is where the night starts.",
+"F53": "The town I pick becomes the new end of that stint. Reason: owner decision of 2026-12-17.",
+"F54": "The planner shows at most 3 towns, each with its name and its distance, and I pick one or none. Reason: owner decision of 2026-12-17.",
+"F55": "Planning the route again clears every town the planner added. Reason: the request states it; these towns are not the places I entered myself and can be wrong the next time.",
+"F56": "One town for each stint cut. Reason: one night at the end of a stint needs one place to sleep.",
+"F57": "A town means a named city, town or village, and the list is ordered by its distance from the stint's last stop. Reason: the request asks for the closest town where I can find a hotel.",
+"F58": "Every stop and place the planner added carries an 'added by the planner' mark, in the itinerary and in the item list. Reason: owner answer Q4 of 2026-12-17; only these places are cleared at the next plan.",
+"F59": "When the planner cannot look towns up now, it says so and changes nothing, and it never invents a town. Reason: the planner searches places by name through an online service today, so the search can be unavailable on the home server.",
+"F6": "When I plan the route again, every town the planner added is gone and the planner plans only the places I entered myself.",
+"F60": "A town the planner could not drive to is not offered: outside the loaded road map regions, or farther than 1.5 km from the nearest road. Reason: such a stop fails the plan today.",
+"F61": "The place names and the distances in the scenarios (Picos de Europa, Potes, 12 km, Lago Nero) are proposals. Reason: the owner supplied no example.",
+"F62": "The last stint, the one that ends at the End of the trip, gets no town question. Reason: owner answer Q1 of 2026-12-17; the End is a place the owner chose.",
+"F63": "When I pick a town, the planner works out the road to it at once and for that stint only: the stint shows its new km and time, the route stays up to date, and History gets no new plan. Reason: owner answer Q2 of 2026-12-17; 'Plan the route' clears the planner's towns and would delete the town just picked.",
+"F64": "Joining two stints back together removes the town the planner added to the first stint. Reason: owner answer Q3 of 2026-12-17; the town was there for that night only.",
+"F65": "Quint exploration of the add-and-clear rules is waived for this feature. Reason: the owner chose 'Skip it' on 2026-12-17 (to save Mac disk space, 12 GB free, and time); quint is not installed (command not found). The edge cases (last stint, pick, join back, trip change, plan again) are written by hand as scenarios here, and the independent review and the examiner still check them.",
+"F66": "I plan a route that holds only the places and trails I entered myself",
+"F67": "Not supplied by the owner",
+"F68": "I open Split into stints and cut the route after a place I care about, where I want to sleep",
+"F69": "The planner asks whether I want the closest town to that stint, so that I can find a hotel",
+"F7": "The planner offers a town for the night where I cut",
+"F70": "I answer yes and see at most 3 towns with their name and distance from my last stop",
+"F71": "I pick one town, or none; the picked town becomes the last stop of that stint at once, with the stint's new km and time",
+"F72": "I press Save stints and see the town in the itinerary, on the map and in the stint GPX file, marked as added by the planner",
+"F73": "Later I change the trip and plan the route again: the towns the planner added are cleared with the stints, and I cut the new route again from my own places",
+"F74": "I cut a stint and the planner offers up to 3 real towns near its last stop, with their distance, and changes nothing until I pick.",
+"F75": "I can see at the cut whether the planner's towns are useful for a hotel, before anything touches my plan.",
+"F76": "The town I pick is the last stop of that stint at once, with the stint's new km and time, in the saved stints, the itinerary and the stint GPX file, marked as added by the planner.",
+"F77": "I end my stint in a town where I can sleep, I see what it costs me in km and time, and my phone gets it in the stint file.",
+"F78": "I join two stints back together and the town the planner added to the first stint goes away with the cut.",
+"F79": "A night I no longer need leaves no stop behind in my plan.",
+"F8": "I planned a route of the places I entered myself, and I opened Split into stints",
+"F80": "Planning the route again says the towns the planner added will be cleared, and the new route holds only the places I entered myself.",
+"F81": "A new plan starts from my own places only, so a town that suited the last plan cannot stay in the way.",
+"F9": "I press '+ Start new stint here' between Picos de Europa and the next stop, so that a stint ends at Picos de Europa (place name is a proposal, not supplied)"
+},
+"product": {
+"decisions": [
+{
+"status": {
+"kind": "Confirmed"
+},
+"text": "F52"
+},
+{
+"status": {
+"kind": "Confirmed"
+},
+"text": "F53"
+},
+{
+"status": {
+"kind": "Confirmed"
+},
+"text": "F54"
+},
+{
+"status": {
+"kind": "Confirmed"
+},
+"text": "F55"
+},
+{
+"status": {
+"kind": "Proposed"
+},
+"text": "F56"
+},
+{
+"status": {
+"kind": "Proposed"
+},
+"text": "F57"
+},
+{
+"status": {
+"kind": "Confirmed"
+},
+"text": "F58"
+},
+{
+"status": {
+"kind": "Proposed"
+},
+"text": "F59"
+},
+{
+"status": {
+"kind": "Proposed"
+},
+"text": "F60"
+},
+{
+"status": {
+"kind": "Proposed"
+},
+"text": "F61"
+},
+{
+"status": {
+"kind": "Confirmed"
+},
+"text": "F62"
+},
+{
+"status": {
+"kind": "Confirmed"
+},
+"text": "F63"
+},
+{
+"status": {
+"kind": "Confirmed"
+},
+"text": "F64"
+},
+{
+"status": {
+"kind": "Confirmed"
+},
+"text": "F65"
+}
+],
+"journey": [
+{
+"emotion": "F67",
+"step": "F66"
+},
+{
+"emotion": "F67",
+"step": "F68"
+},
+{
+"emotion": "F67",
+"step": "F69"
+},
+{
+"emotion": "F67",
+"step": "F70"
+},
+{
+"emotion": "F67",
+"step": "F71"
+},
+{
+"emotion": "F67",
+"step": "F72"
+},
+{
+"emotion": "F67",
+"step": "F73"
+}
+],
+"promises": [
+{
+"id": "P1",
+"kind": "Outcome",
+"text": "F3"
+},
+{
+"id": "P2",
+"kind": "Outcome",
+"text": "F4"
+},
+{
+"id": "P3",
+"kind": "Outcome",
+"text": "F5"
+},
+{
+"id": "P4",
+"kind": "Outcome",
+"text": "F6"
+},
+{
+"given": "F8",
+"id": "P5",
+"kind": "Scenario",
+"then": "F10",
+"title": "F7",
+"when": "F9"
+},
+{
+"given": "F12",
+"id": "P6",
+"kind": "Scenario",
+"then": "F14",
+"title": "F11",
+"when": "F13"
+},
+{
+"given": "F16",
+"id": "P7",
+"kind": "Scenario",
+"then": "F18",
+"title": "F15",
+"when": "F17"
+},
+{
+"given": "F20",
+"id": "P8",
+"kind": "Scenario",
+"then": "F22",
+"title": "F19",
+"when": "F21"
+},
+{
+"given": "F24",
+"id": "P9",
+"kind": "Scenario",
+"then": "F26",
+"title": "F23",
+"when": "F25"
+},
+{
+"id": "P10",
+"kind": "Outcome",
+"text": "F27"
+},
+{
+"id": "P11",
+"kind": "Outcome",
+"text": "F28"
+},
+{
+"given": "F30",
+"id": "P12",
+"kind": "Scenario",
+"then": "F32",
+"title": "F29",
+"when": "F31"
+},
+{
+"given": "F16",
+"id": "P13",
+"kind": "Scenario",
+"then": "F35",
+"title": "F33",
+"when": "F34"
+},
+{
+"given": "F37",
+"id": "P14",
+"kind": "Scenario",
+"then": "F39",
+"title": "F36",
+"when": "F38"
+}
+],
+"scope_in": [
+"F40",
+"F41",
+"F42",
+"F43",
+"F44",
+"F45",
+"F46",
+"F47"
+],
+"scope_out": [
+"F48",
+"F49",
+"F50",
+"F51"
+],
+"slices": [
+{
+"id": "S1",
+"observation": "F74",
+"promises": [
+"P1",
+"P2",
+"P5",
+"P6",
+"P8",
+"P12"
+],
+"work": {
+"size": "M",
+"value": "F75"
+}
+},
+{
+"depends_on": [
+"S1"
+],
+"id": "S2",
+"observation": "F76",
+"promises": [
+"P3",
+"P7",
+"P10",
+"P13"
+],
+"work": {
+"size": "L",
+"value": "F77"
+}
+},
+{
+"depends_on": [
+"S2"
+],
+"id": "S3",
+"observation": "F78",
+"promises": [
+"P11",
+"P14"
+],
+"work": {
+"size": "S",
+"value": "F79"
+}
+},
+{
+"depends_on": [
+"S2"
+],
+"id": "S4",
+"observation": "F80",
+"promises": [
+"P4",
+"P9"
+],
+"work": {
+"size": "S",
+"value": "F81"
+}
+}
+]
+},
+"request": "F1",
+"schema": "nwdes.handoff",
+"scope": {
+"id": "closest-town",
+"kind": "Feature"
+},
+"version": 4,
+"work": {
+"size": "L",
+"value": "F2"
+}
+}
