@@ -166,15 +166,15 @@ None.
 P2
 
 ```text
-The towns service names anything from no settlement to forty settlements around the stop of a cut, and Marco asks for them.
+The towns service names anything from no settlement to forty settlements around the stop of a cut, each of them within the distance the planner searches.
 ```
 
 ```text
-Never more than three towns come back, none of them nearer than the one before it, every one of them a settlement the service named, and the whole public reading of the trip is the same after the offer as before it.
+Never more than three towns are offered, none of them nearer than the one before it, each of them one of the settlements that were named, and each with how far it lies from that stop.
 ```
 
 ```text
-However many towns lie around my stop, I get the three nearest and nothing of my trip moves.
+However many towns lie around my stop, I am given the three nearest and in that order.
 ```
 
 ##### Disposition
@@ -183,10 +183,10 @@ Tested
 
 tests\/property\/test\_town\_suggestions\.py
 
-at most three towns are offered nearest first and the trip is untouched
+at most three towns are offered and the nearest comes first
 
 ```text
-the planner searched a radius other than the thirty kilometres the settings name: every generated town lies inside that radius, so the radius itself is not pinned here
+the planner also dropped a town the road map cannot reach: this reading is of the ordering and the cap alone, and the dropping is read where the road map answers
 ```
 
 ###### Obligations
@@ -483,6 +483,99 @@ The ten second limit itself is the adapter's own reading of the service, whose c
 ```
 
 DESIGN owner of T2
+
+##### Covers
+
+P2
+
+```text
+Marco asks for the towns of a cut while the towns service answers anything it can: no settlement, up to ten of them, or that it cannot answer at all.
+```
+
+```text
+The cut is answered every time, with its towns or with the plain sentence that they cannot be looked up now, and the whole public reading of the trip, its places, its route, its stints, its revision and how many plans it holds, is the same after the answer as before it.
+```
+
+```text
+Asking what towns are near my cut never moves anything in my trip, whatever the service says.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_suggest\.py
+
+offering towns at a cut leaves the trip exactly as it was
+
+```text
+the planner changed something a reader cannot see: this reading is the public one, the places, the route, the stints, the revision and the plan count
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P2
+
+```text
+Marco answers yes at the cut after the stop he cares about and the planner looks the towns up.
+```
+
+```text
+One request leaves the house, carrying the point of that stop and how far around it to look and nothing else: no trip name, no place name, no item of the trip and no second point; and no line the planner writes down holds that point.
+```
+
+```text
+Only where I want to sleep goes out, and even that is not written down.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_suggest\.py
+
+Marco is offered the towns near the stop where he cut
+
+```text
+the planner wrote the point into a file of its own instead of its log: what is read here is the request that left the house and the lines the planner wrote while it answered
+```
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P8
+
+```text
+Marco answers yes at a cut, the towns service names five settlements, and the road map comes near none of them.
+```
+
+```text
+The offer comes back empty, with the sentence that no town lies near this stop and not the one about a service that cannot answer, and no stop, no place and no stint changes.
+```
+
+```text
+When every town near me has no road, the planner says there is none rather than pretending it is broken.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_suggest\.py
+
+No town is offered when a road comes near none of the towns around the stop
+
+None.
+
+###### Obligations
+
 
 ## Expectations
 

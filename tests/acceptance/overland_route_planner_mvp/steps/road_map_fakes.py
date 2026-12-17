@@ -3,7 +3,8 @@
 - `RecordingServer`: a local HTTP server that records every request (path, query, headers, monotonic arrival time). Two
   uses: the region service (Geofabrik: the index, `.poly` outlines, one HEAD per region for its size) and the place
   search
-  service (Nominatim `/search`). They are external, non-deterministic ports (policy row "Region catalogue and place
+  service (Nominatim `/search`), and the towns service (Overpass, asked with its query in a POST body, hence the
+  recorded `body`). They are external, non-deterministic ports (policy row "Region catalogue and place
   search"), so they are faked at the network edge: the real adapters run against real HTTP on a loopback port.
 - `build_volume`: a tileset folder as the refresh leaves it (`tilesets/<name>/` with `road-map.json`, `outlines/*.poly`
   and, for the real reader, a `valhalla_tiles.tar` whose modification time is the map date).
@@ -97,6 +98,7 @@ class Seen:
     query: dict[str, list[str]]
     headers: dict[str, str]
     at: float
+    body: str = ""  # what a POST carried, for a service that is asked with a query in its body (Overpass)
 
 
 Responder = Callable[[Seen], tuple[int, dict[str, str], bytes]]
@@ -117,12 +119,14 @@ class RecordingServer:
         class Handler(BaseHTTPRequestHandler):
             def _answer(self) -> None:
                 parts = urlsplit(self.path)
+                length = int(self.headers.get("Content-Length") or 0)
                 record = Seen(
                     self.command,
                     parts.path,
                     parse_qs(parts.query),
                     {k.lower(): v for k, v in self.headers.items()},
                     time.monotonic(),
+                    self.rfile.read(length).decode("utf-8", "replace") if length else "",
                 )
                 outer.seen.append(record)
                 status, headers, body = outer.responder(record)
@@ -134,7 +138,7 @@ class RecordingServer:
                 if self.command != "HEAD":
                     self.wfile.write(body)
 
-            do_GET = do_HEAD = _answer
+            do_GET = do_HEAD = do_POST = _answer
 
             def log_message(self, *args: object) -> None:
                 return
@@ -234,6 +238,38 @@ def place_search_service(mode: str = "healthy") -> RecordingServer:
             return 200, {"Content-Type": "application/json"}, b"<html>not json</html>"
         words = seen.query.get("q", [""])[0].lower()
         return 200, {"Content-Type": "application/json"}, json.dumps(PLACES.get(words, [])).encode()
+
+    return RecordingServer(respond).start()
+
+
+# -------------------------------------------------------------------------------------------- the towns service
+@dataclass
+class TownsAnswer:
+    """What the towns service answers when it is asked for the settlements around a point.
+
+    `mode`: healthy, busy (429), down (503), nonsense (200 with a body that does not read as towns). `towns` are
+    the settlements it names, each with its name and its point; a scenario sets them before it asks.
+    """
+
+    mode: str = "healthy"
+    towns: tuple[tuple[str, float, float], ...] = ()
+
+
+def towns_service(answer: TownsAnswer) -> RecordingServer:
+    """The public towns service (Overpass) as the planner meets it; the scenario keeps `answer` and changes it."""
+
+    def respond(seen: Seen) -> tuple[int, dict[str, str], bytes]:
+        if answer.mode == "busy":
+            return 429, {}, b"slow down"
+        if answer.mode == "down":
+            return 503, {}, b"overloaded"
+        if answer.mode == "nonsense":
+            return 200, {"Content-Type": "application/json"}, b"<html>not json</html>"
+        elements = [
+            {"type": "node", "id": at, "lat": lat, "lon": lon, "tags": {"name": name, "place": "town"}}
+            for at, (name, lat, lon) in enumerate(answer.towns, start=1)
+        ]
+        return 200, {"Content-Type": "application/json"}, json.dumps({"elements": elements}).encode()
 
     return RecordingServer(respond).start()
 

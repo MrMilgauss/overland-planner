@@ -95,15 +95,15 @@
 "kind": "Tested",
 "obligations": [
 "L1",
-"L5"
+"L1/F153"
 ],
-"still_passes_if": "F543",
-"test": "at most three towns are offered nearest first and the trip is untouched",
+"still_passes_if": "F594",
+"test": "at most three towns are offered and the nearest comes first",
 "test_path": "tests/property/test_town_suggestions.py"
 },
-"expected": "F541",
-"stimulus": "F540",
-"user_result": "F542"
+"expected": "F592",
+"stimulus": "F591",
+"user_result": "F593"
 },
 {
 "covers": [
@@ -263,6 +263,54 @@
 "expected": "F574",
 "stimulus": "F573",
 "user_result": "F575"
+},
+{
+"covers": [
+"P2"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L5",
+"L5/F581"
+],
+"still_passes_if": "F598",
+"test": "offering towns at a cut leaves the trip exactly as it was",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py"
+},
+"expected": "F596",
+"stimulus": "F595",
+"user_result": "F597"
+},
+{
+"covers": [
+"P2"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F602",
+"test": "Marco is offered the towns near the stop where he cut",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py"
+},
+"expected": "F600",
+"stimulus": "F599",
+"user_result": "F601"
+},
+{
+"covers": [
+"P8"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L8"
+],
+"test": "No town is offered when a road comes near none of the towns around the stop",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py"
+},
+"expected": "F604",
+"stimulus": "F603",
+"user_result": "F605"
 }
 ]
 },
@@ -271,7 +319,7 @@
 "C": 4,
 "D": 29,
 "E": 13,
-"F": 590,
+"F": 605,
 "K": 28,
 "L": 9,
 "P": 14,
@@ -2764,10 +2812,6 @@
 "F538": "The list goes away and the stops, the cuts and the names stay exactly as they were.",
 "F539": "I can look at the towns and walk away without changing anything.",
 "F54": "The planner shows at most 3 towns, each with its name and its distance, and I pick one or none. Reason: owner decision of 2026-12-17.",
-"F540": "The towns service names anything from no settlement to forty settlements around the stop of a cut, and Marco asks for them.",
-"F541": "Never more than three towns come back, none of them nearer than the one before it, every one of them a settlement the service named, and the whole public reading of the trip is the same after the offer as before it.",
-"F542": "However many towns lie around my stop, I get the three nearest and nothing of my trip moves.",
-"F543": "the planner searched a radius other than the thirty kilometres the settings name: every generated town lies inside that radius, so the radius itself is not pinned here",
 "F544": "Marco asks for the towns of the stint that ends at the End he chose, and for the towns at the Start of the trip.",
 "F545": "Both are refused with a sentence, no town is offered, nothing at all is asked of the towns service, and the trip is exactly as it was.",
 "F546": "The stint that ends where my trip ends, and my Start, are never offered a town.",
@@ -2820,8 +2864,23 @@
 "F589": "Weekly workflow note decided: tests/property is added to the deep property matrix of .github/workflows/weekly.yml and that is safe, because nothing in that folder starts a solver child process or reaches the HTTP port. The matrix leaves tests/acceptance out for exactly that reason, after its Hypothesis scenarios starved the runner in 70 minutes on 2026-11-30, and the repository CI contract requires every folder that holds tests to appear in the matrix unless it is one of the named exclusions. Keeping tests/property pure is what lets the one line be added without a second exclusion and without that risk.",
 "F59": "When the planner cannot look towns up now, it says so and changes nothing, and it never invents a town. Reason: the planner searches places by name through an online service today, so the search can be unavailable on the home server.",
 "F590": "Bound on tests/property: every test in that folder is a property of the pure core only. None may start a solver child process, open a unit of work, reach the HTTP port or carry the solver_child or slow marker, so the folder stays inside the default suite selection and inside the weekly deep property matrix without the 10x example run starving its runner.",
+"F591": "The towns service names anything from no settlement to forty settlements around the stop of a cut, each of them within the distance the planner searches.",
+"F592": "Never more than three towns are offered, none of them nearer than the one before it, each of them one of the settlements that were named, and each with how far it lies from that stop.",
+"F593": "However many towns lie around my stop, I am given the three nearest and in that order.",
+"F594": "the planner also dropped a town the road map cannot reach: this reading is of the ordering and the cap alone, and the dropping is read where the road map answers",
+"F595": "Marco asks for the towns of a cut while the towns service answers anything it can: no settlement, up to ten of them, or that it cannot answer at all.",
+"F596": "The cut is answered every time, with its towns or with the plain sentence that they cannot be looked up now, and the whole public reading of the trip, its places, its route, its stints, its revision and how many plans it holds, is the same after the answer as before it.",
+"F597": "Asking what towns are near my cut never moves anything in my trip, whatever the service says.",
+"F598": "the planner changed something a reader cannot see: this reading is the public one, the places, the route, the stints, the revision and the plan count",
+"F599": "Marco answers yes at the cut after the stop he cares about and the planner looks the towns up.",
 "F6": "When I plan the route again, every town the planner added is gone and the planner plans only the places I entered myself.",
 "F60": "A town the planner could not drive to is not offered: outside the loaded road map regions, or farther than 1.5 km from the nearest road. Reason: such a stop fails the plan today.",
+"F600": "One request leaves the house, carrying the point of that stop and how far around it to look and nothing else: no trip name, no place name, no item of the trip and no second point; and no line the planner writes down holds that point.",
+"F601": "Only where I want to sleep goes out, and even that is not written down.",
+"F602": "the planner wrote the point into a file of its own instead of its log: what is read here is the request that left the house and the lines the planner wrote while it answered",
+"F603": "Marco answers yes at a cut, the towns service names five settlements, and the road map comes near none of them.",
+"F604": "The offer comes back empty, with the sentence that no town lies near this stop and not the one about a service that cannot answer, and no stop, no place and no stint changes.",
+"F605": "When every town near me has no road, the planner says there is none rather than pretending it is broken.",
 "F61": "The place names and the distances in the scenarios (Picos de Europa, Potes, 12 km, Lago Nero) are proposals. Reason: the owner supplied no example.",
 "F62": "The last stint, the one that ends at the End of the trip, gets no town question. Reason: owner answer Q1 of 2026-12-17; the End is a place the owner chose.",
 "F63": "When I pick a town, the planner works out the road to it at once and for that stint only: the stint shows its new km and time, the route stays up to date, and History gets no new plan. Reason: owner answer Q2 of 2026-12-17; 'Plan the route' clears the planner's towns and would delete the town just picked.",

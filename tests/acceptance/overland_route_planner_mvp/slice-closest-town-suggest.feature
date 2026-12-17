@@ -15,6 +15,15 @@ Feature: A town for the night where Marco cut his route
     Given five towns lie near "Lago del Moncenisio" and the road map reaches none of two of them
     When Marco asks for the towns at the cut after "Lago del Moncenisio"
     Then Marco is offered "Bardonecchia 12 km", then "Lanslebourg 18 km", then "Chambery 26 km"
+    And only the point of that stop and the radius left the house
+    And the planner wrote no line holding that point
+    And his trip is exactly as it was before he asked
+
+  @driving_port
+  Scenario: No town is offered when a road comes near none of the towns around the stop
+    Given five towns lie near "Lago del Moncenisio" and the road map reaches none of them
+    When Marco asks for the towns at the cut after "Lago del Moncenisio"
+    Then Marco is offered no town at all
     And his trip is exactly as it was before he asked
 
   @driving_port

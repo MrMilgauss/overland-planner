@@ -1,96 +1,70 @@
-"""L1 and L5 over every answer the towns service can give, read at the planner's own HTTP API.
+"""L1 over the towns a cut can be offered: at most three of them, and none nearer than the one before it.
 
-L1: at most three towns are offered at a cut and no town is nearer than the one before it.
-L5: offering towns at a cut changes no place, no stop, no stint, no revision and no plan.
+The law belongs to the value that orders and caps the settlements the towns service named, so it is read there:
+nothing is planned, nothing is stored and nothing is asked over HTTP, which keeps this file in the pure core and
+within the millisecond budget of a property case.
 
-The law is read where Marco reads it, at `GET /api/plan-runs/{id}/cuts/{cut_at}/towns`, so one generated case
-falsifies both laws at once: the offer it answers, and the whole public reading of the trip taken before and after
-it. The towns service is the loopback double of the acceptance steps (it never reaches the public service) and the
-road map is the offline one, which puts a road at every generated point, so every town the service names is one
-the planner may offer.
+The towns are drawn inside the circle the lookup is asked with (30 km around the stop), because a settlement
+farther away is not one the planner is promised to offer; the distances are worked out again here with the
+haversine formula and never read back from the answer under test.
 
-Budget: the route is planned once for the whole module (the OR-Tools child, hence `solver_child`), and each
-generated case is one offer plus the reading of the trip around it, some tens of milliseconds. The case count is
-held well under the default Hypothesis profile, so that the whole module stays under the three seconds that
-would move it out of the ordinary run; the laws' own small cases (none, one, exactly
-three, more than three, two at the same distance, a town at the stop itself) are listed as examples, so they are
-always tried.
+While the carrier does not exist yet the first case fails on its absence, with the sentence that says what is
+missing, so this file still collects and the failure is read as the missing law rather than as a broken suite.
 """
 
 from __future__ import annotations
 
+import importlib
 import math
-from collections.abc import Iterator
+from typing import Any
 
 import pytest
-from hypothesis import HealthCheck, assume, example, given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
-from tests.acceptance.overland_route_planner_mvp.steps.closest_town_steps import (
-    ask_for_the_towns,
-    cut_after,
-    offered,
-    stop_point,
-    towns_service,
-    use_towns_service,
-)
-from tests.acceptance.overland_route_planner_mvp.steps.stints_steps import (
-    MONCENISIO,
-    STINTS_UNIVERSE,
-    plan_the_owners_trip,
-)
-from tests.acceptance.overland_route_planner_mvp.steps.world import PlannerWorld
-from tests.common.fakes import FakeClock, FakeMountTable
-from tests.common.state_delta import assert_state_delta
-from tests.common.workspace import workspace_data_dir
-
-pytestmark = [pytest.mark.property, pytest.mark.solver_child]
+pytestmark = pytest.mark.property
 
 EARTH_KM = 6371.0088
-RADIUS_KM = 30.0  # the radius the lookup is asked with: a town farther away is not the closest town
+RADIUS_KM = 30.0  # how far around the stop the planner looks for a town
+AT_MOST = 3
+ORIGIN = (45.2187, 6.9034)  # a stop in the mountains; the law holds wherever it lies
 LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ -'"
 
-town_names = st.text(alphabet=LETTERS, min_size=1, max_size=60).filter(lambda name: name.strip() == name)
-# A town the service names around the stop: its name and where it lies, inside the radius that was asked.
-nearby_towns = st.builds(
-    lambda name, north, east: (name, north, east),
-    town_names,
-    st.floats(min_value=-RADIUS_KM, max_value=RADIUS_KM, allow_nan=False, allow_infinity=False),
-    st.floats(min_value=-RADIUS_KM, max_value=RADIUS_KM, allow_nan=False, allow_infinity=False),
+# A settlement the towns service named around the stop: its name, how far it lies and in which direction.
+settlements = st.tuples(
+    st.text(alphabet=LETTERS, min_size=1, max_size=60).filter(lambda name: name.strip() == name),
+    st.floats(min_value=0.0, max_value=RADIUS_KM, allow_nan=False, allow_infinity=False),
+    st.floats(min_value=0.0, max_value=360.0, allow_nan=False, allow_infinity=False),
 )
 
 
-@pytest.fixture(scope="module")
-def planned() -> Iterator[PlannerWorld]:
-    """The owner's trip with a ready route, planned once for every case of this module."""
-    with workspace_data_dir("property-towns") as data_dir:
-        world = PlannerWorld(
-            tmp_path=data_dir / "scratch",
-            data_dir=data_dir,
-            environ={
-                "DATA_DIR": str(data_dir),
-                "ROUTING_PROVIDER": "mock",
-                "LOG_LEVEL": "WARNING",
-                "SOLVER_BUDGET": "500",
-            },
-            clock=FakeClock(),
-            mount_table=FakeMountTable(),
-        )
-        world.tmp_path.mkdir(parents=True, exist_ok=True)
-        try:
-            plan_the_owners_trip(world)
-            towns_service(world)
-            use_towns_service(world, switched_on=True)
-            yield world
-        finally:
-            service = world.scratch.get("towns_service")
-            if service is not None:
-                service.stop()
-            world.shutdown()
+def the_towns_offered(named: list[tuple[str, float, float]], origin: tuple[float, float]) -> list[Any]:
+    """The towns a cut is offered, in the order they are shown, out of the settlements the service named."""
+    try:
+        carrier = importlib.import_module("overland_planner.domain.planning.town_suggestion")
+        hits = importlib.import_module("overland_planner.application.ports.nearby_towns")
+    except ModuleNotFoundError as missing:
+        raise AssertionError(
+            f"WHAT: the planner has no way to order and cap the towns of a cut ({missing.name} is missing). "
+            "WHY: a cut is offered at most three towns, the nearest first, whatever the towns service named. "
+            "HOW: give the towns their order and their cap, and answer them from the settlements that were named."
+        ) from None
+    from overland_planner.domain.catalog.coordinate import Coordinate
+
+    named_hits = [hits.TownHit(name, Coordinate(*point_at(origin, km, bearing))) for name, km, bearing in named]
+    return list(carrier.TownSuggestions.nearest(named_hits, Coordinate(*origin)))
+
+
+def point_at(origin: tuple[float, float], km: float, bearing: float) -> tuple[float, float]:
+    """A point `km` away from `origin` in the direction `bearing`, measured in degrees from the north."""
+    north, east = km * math.cos(math.radians(bearing)), km * math.sin(math.radians(bearing))
+    lat = origin[0] + north / 110.574
+    lon = origin[1] + east / (111.320 * math.cos(math.radians(lat)))
+    return (round(lat, 6), round(lon, 6))
 
 
 def km_between(one: tuple[float, float], other: tuple[float, float]) -> float:
-    """The straight-line distance between two points, worked out again here and never read from the planner."""
+    """The straight-line distance between two points, worked out here and never read from the answer."""
     lat_a, lon_a = math.radians(one[0]), math.radians(one[1])
     lat_b, lon_b = math.radians(other[0]), math.radians(other[1])
     half_lat, half_lon = (lat_b - lat_a) / 2, (lon_b - lon_a) / 2
@@ -98,52 +72,47 @@ def km_between(one: tuple[float, float], other: tuple[float, float]) -> float:
     return 2 * EARTH_KM * math.asin(min(1.0, math.sqrt(a)))
 
 
-def point_of(origin: tuple[float, float], north_km: float, east_km: float) -> tuple[float, float]:
-    lat, lon = origin
-    moved_lat = lat + north_km / 110.574
-    moved_lon = lon + east_km / (111.320 * math.cos(math.radians(moved_lat)))
-    return (round(moved_lat, 6), round(moved_lon, 6))
-
-
-@settings(max_examples=25, deadline=None, suppress_health_check=[HealthCheck.too_slow])
-@given(towns=st.lists(nearby_towns, max_size=40))
-@example(towns=[])
-@example(towns=[("Potes", 12.0, 0.0)])
-@example(towns=[("Potes", 12.0, 0.0), ("Espinama", 6.0, 0.0), ("Fuente De", 20.0, 0.0)])
-@example(towns=[("A", 1.0, 0.0), ("B", 2.0, 0.0), ("C", 3.0, 0.0), ("D", 4.0, 0.0), ("E", 5.0, 0.0)])
-@example(towns=[("Potes", 0.0, 12.0), ("Espinama", 12.0, 0.0)])  # two towns at the same distance
-@example(towns=[("Potes", 0.0, 0.0)])  # a town at the stop itself
-def test_at_most_three_towns_are_offered_nearest_first_and_the_trip_is_untouched(
-    planned: PlannerWorld, towns: list[tuple[str, float, float]]
+@settings(max_examples=200, deadline=None)
+@given(named=st.lists(settlements, max_size=40))
+@example(named=[])
+@example(named=[("Potes", 12.0, 0.0)])
+@example(named=[("Potes", 12.0, 0.0), ("Espinama", 6.0, 90.0), ("Fuente De", 20.0, 180.0)])
+@example(
+    named=[
+        ("Potes", 4.0, 0.0),
+        ("Espinama", 8.0, 45.0),
+        ("Fuente De", 12.0, 90.0),
+        ("Camaleno", 16.0, 135.0),
+        ("Tama", 20.0, 180.0),
+    ]
+)
+@example(named=[("Potes", 12.0, 0.0), ("Espinama", 12.0, 180.0)])  # two towns at the same distance
+@example(named=[("Potes", 0.0, 0.0)])  # a town at the stop itself
+def test_at_most_three_towns_are_offered_and_the_nearest_comes_first(
+    named: list[tuple[str, float, float]],
 ) -> None:
-    """L1 and L5: the offer holds the three nearest towns in order, and the trip is the same after it."""
-    world = planned
-    origin = stop_point(world, MONCENISIO)
-    placed = [(name, *point_of(origin, north, east)) for name, north, east in towns]
-    assume(len({name for name, _, _ in placed}) == len(placed))  # the names tell the towns apart in the offer
-    service = towns_service(world)
-    service.answer, service.towns = "the towns it knows", tuple(placed)
-    expected = sorted(round(km_between(origin, (lat, lon)), 1) for _, lat, lon in placed)[:3]
+    """L1: at most three towns are offered and no town is nearer than the one before it."""
+    named = [town for at, town in enumerate(named) if town[0] not in {other[0] for other in named[:at]}]
+    expected = sorted(round(km_between(ORIGIN, point_at(ORIGIN, km, bearing)), 1) for _, km, bearing in named)
 
-    ask_for_the_towns(world, cut_after(world, MONCENISIO))
+    offered = the_towns_offered(named, ORIGIN)
 
-    shown = offered(world)
-    distances = [round(float(town["distance_km"]), 1) for town in shown]
-    assert len(shown) == len(expected), (
-        f"WHAT: {len(shown)} towns were offered out of {len(placed)}. WHY: at most three towns are offered at a "
-        "cut, and every town the service names near the stop may be offered. HOW: keep the three nearest."
+    shown = [round(float(town.distance_km), 1) for town in offered]
+    assert len(offered) == min(AT_MOST, len(named)), (
+        f"WHAT: {len(offered)} towns are offered out of the {len(named)} the service named. WHY: a cut is offered "
+        "at most three towns, and every settlement named near the stop may be one of them. HOW: keep the three "
+        "nearest and no more."
     )
-    assert distances == sorted(distances), (
-        f"WHAT: the towns are offered at {distances} km, not nearest first. WHY: no town is offered before one that "
-        "lies nearer to the stint's last stop. HOW: order the offer by its distance."
+    assert shown == sorted(shown), (
+        f"WHAT: the towns are offered at {shown} km, not nearest first. WHY: no town is offered before one that "
+        "lies nearer to the stop. HOW: order them by how far they lie."
     )
-    assert distances == pytest.approx(expected, abs=0.2), (
-        f"WHAT: the towns offered lie at {distances} km, the three nearest at {expected} km. WHY: the towns offered "
-        "are the nearest ones around the stint's last stop, each shown with how far it lies. HOW: measure every "
-        "town from that stop and keep the three nearest."
+    assert shown == pytest.approx(expected[:AT_MOST], abs=0.2), (
+        f"WHAT: the towns offered lie at {shown} km, the nearest ones at {expected[:AT_MOST]} km. WHY: the towns "
+        "offered are the nearest of those named, each with how far it lies from the stop. HOW: measure every town "
+        "from the stop and keep the three nearest."
     )
-    assert {str(town["name"]) for town in shown} <= {name for name, _, _ in placed}, (
-        f"WHAT: the offer names {[town['name'] for town in shown]}. WHY: the planner offers towns the service knows "
-        "near the stop and invents none. HOW: offer only the settlements that were answered."
+    assert {str(town.name) for town in offered} <= {name for name, _, _ in named}, (
+        f"WHAT: the offer names {[town.name for town in offered]}. WHY: only the settlements the service named "
+        "are offered. HOW: never add a town of your own."
     )
-    assert_state_delta(world.before, world.after, STINTS_UNIVERSE, {})
