@@ -590,9 +590,9 @@
 "counters": {
 "B": 7,
 "C": 4,
-"D": 36,
+"D": 39,
 "E": 13,
-"F": 693,
+"F": 697,
 "K": 28,
 "L": 9,
 "P": 14,
@@ -971,7 +971,7 @@
 "obligation": "F317",
 "observation": "F318",
 "oracle": "tests/contract/nearby_towns/test_recorded_town_answers.py",
-"producer": "recorded answers of the public towns service under tests/contract/fixtures"
+"producer": "recorded answers of the public towns service, kept with the contract test under tests/contract/nearby_towns"
 },
 {
 "command": "uv run pytest -q tests/contract/http",
@@ -1128,6 +1128,18 @@
 {
 "id": "D36",
 "text": "F612"
+},
+{
+"id": "D37",
+"text": "F694"
+},
+{
+"id": "D38",
+"text": "F695"
+},
+{
+"id": "D39",
+"text": "F696"
 }
 ],
 "equality": [
@@ -1773,15 +1785,15 @@
 },
 {
 "decision": "Extend",
-"locator": "src/overland_planner/domain/export/gpx_document_builder.py:192",
-"reason": "F618",
-"symbol": "_left_at"
-},
-{
-"decision": "Extend",
 "locator": "deploy/compose.yaml:75",
 "reason": "F619",
 "symbol": "PLACE_SEARCH"
+},
+{
+"decision": "Extend",
+"locator": "src/overland_planner/domain/export/gpx_document_builder.py:121",
+"reason": "F697",
+"symbol": "_placed"
 }
 ]
 },
@@ -3252,7 +3264,6 @@
 "F615": "The private _left_at is removed and its caller reads stop.left_at, keeping its own refusal for a stop with no point.",
 "F616": "The three nearby-towns settings are passed through to the container, beside the place-search ones, so the lookup can be switched off on the Pi.",
 "F617": "The record that already holds location, entry and exit gains the reading that turns them into the point the stop is left at; no new type, because the data is already here.",
-"F618": "The private copy of the rule is removed in favour of the owner on PlanStop; the refusal for a stop with no point stays where the export needs it.",
 "F619": "The nearby-towns settings follow the place-search lines already in the same environment block, with the same empty-when-unset shape.",
 "F62": "The last stint, the one that ends at the End of the trip, gets no town question. Reason: owner answer Q1 of 2026-12-17; the End is a place the owner chose.",
 "F620": "A reading is added; no field, no stored shape and no existing caller changes.",
@@ -3336,6 +3347,10 @@
 "F691": "No new stint can be started between the last stop Marco entered and the town the planner added for that night, while every stop he entered himself can still start one",
 "F692": "I cannot cut a stint in the middle of the night the planner added for me",
 "F693": "no cut is offered anywhere, which the count of the cuts still offered rules out",
+"F694": "Finding 1 of the S2 acceptance designer, CONFIRMED as spelled, no correction, and the spelling is now a design fact instead of words. The pick is POST /api/plan-runs/{plan_run_id}/cuts/{cut_at}/town with the body expected_version, items and town, the town holding name, lat and lon; the answer holds stints and run. The mark is added_by_planner, on a stop of the itinerary and on a place of the item list. B3 answers 503 road_unavailable with the sentence that the road to the town cannot be worked out now. The web control reads Add the named town to the numbered stint. The refusals reuse 409 stints_not_latest, 409 stints_changed and 422 validation_error. Reason: the body is the body the stints save already takes, expected_version and items, with the town added, as web/src/lib/api.ts saveStints and the version field of the stints resource show; the answer must carry the run as well because the pick adds a stop to the itinerary, which the stints save never does; 503 with a named code is what the towns offer and the place search already answer; and the same three refusals keep one vocabulary for one write.",
+"F695": "Finding 2 of the S2 acceptance designer, DECIDED: during the declared move of headingText, stopsText, stintsText and clearedLine to web/src/lib/stintText.ts, the acceptance designer changes the import line of web/src/lib/stintLayout.test.ts in the same commit as the move. No re-export is left behind in stintLayout and the import line is not handed to the crafter. Reason: a re-export would leave two names for one function and a pass-through module the next reader has to reconcile, which is the smell the move exists to remove; and a test file stays with the role that owns it, so the crafter never edits it. The move is one commit, behaviour unchanged, with the web tests green before and after; the crafter moves the source and the acceptance designer moves the import, agreed directly between the two owners rather than relayed.",
+"F696": "Leftover note of the S1 oracle reviewer, DECIDED: the recorded answers of the towns service stay where the oracle put them, with their contract test under tests/contract/nearby_towns, and the T2 row is corrected to say so. They do not move to tests/contract/fixtures. Reason: that folder holds an engine fixture of a named version, tests/contract/fixtures/valhalla-3.9.1, not recorded answers; the repository keeps recorded answers beside their contract test, as tests/contract/routing_port/recordings.py does. If the recordings outgrow the test module they become a recordings module beside it, following that same precedent, never a fixtures folder.",
+"F697": "The private copy of the rule is gone and both call sites read stop.left_at, the owner on PlanStop; _placed stays as the refusal the export needs for a stop with no point.",
 "F7": "The planner offers a town for the night where I cut",
 "F70": "I answer yes and see at most 3 towns with their name and distance from my last stop",
 "F71": "I pick one town, or none; the picked town becomes the last stop of that stint at once, with the stint's new km and time",

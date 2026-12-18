@@ -224,6 +224,24 @@ Craft finding 3b, the switch on the Pi, DECIDED: deploy/compose.yaml is a target
 Craft findings 3c and 3d, DECIDED together, because both are files the acceptance designer owns. The comment of tests/ci/test_ci_workflow.py, which still says that tests/property holds no test, is corrected in the first slice: the folder now holds the pure-core property of this feature, which is exactly why the folder is in the deep property matrix, and a comment that denies it would mislead the next reader of the CI contract. The recorded-answer contract test tests/contract/nearby_towns/test_recorded_town_answers.py is built by the FIRST slice and is declared a support of it, not dropped from its commands: the first slice is where the nearby-towns boundary and its adapter appear, so the slice that introduces the outside party owns the check that the recorded answers of that party still decode. Both files are supports, owned by the acceptance designer, never written by the crafter.
 ```
 
+#### D37
+
+```text
+Finding 1 of the S2 acceptance designer, CONFIRMED as spelled, no correction, and the spelling is now a design fact instead of words. The pick is POST /api/plan-runs/{plan_run_id}/cuts/{cut_at}/town with the body expected_version, items and town, the town holding name, lat and lon; the answer holds stints and run. The mark is added_by_planner, on a stop of the itinerary and on a place of the item list. B3 answers 503 road_unavailable with the sentence that the road to the town cannot be worked out now. The web control reads Add the named town to the numbered stint. The refusals reuse 409 stints_not_latest, 409 stints_changed and 422 validation_error. Reason: the body is the body the stints save already takes, expected_version and items, with the town added, as web/src/lib/api.ts saveStints and the version field of the stints resource show; the answer must carry the run as well because the pick adds a stop to the itinerary, which the stints save never does; 503 with a named code is what the towns offer and the place search already answer; and the same three refusals keep one vocabulary for one write.
+```
+
+#### D38
+
+```text
+Finding 2 of the S2 acceptance designer, DECIDED: during the declared move of headingText, stopsText, stintsText and clearedLine to web/src/lib/stintText.ts, the acceptance designer changes the import line of web/src/lib/stintLayout.test.ts in the same commit as the move. No re-export is left behind in stintLayout and the import line is not handed to the crafter. Reason: a re-export would leave two names for one function and a pass-through module the next reader has to reconcile, which is the smell the move exists to remove; and a test file stays with the role that owns it, so the crafter never edits it. The move is one commit, behaviour unchanged, with the web tests green before and after; the crafter moves the source and the acceptance designer moves the import, agreed directly between the two owners rather than relayed.
+```
+
+#### D39
+
+```text
+Leftover note of the S1 oracle reviewer, DECIDED: the recorded answers of the towns service stay where the oracle put them, with their contract test under tests/contract/nearby_towns, and the T2 row is corrected to say so. They do not move to tests/contract/fixtures. Reason: that folder holds an engine fixture of a named version, tests/contract/fixtures/valhalla-3.9.1, not recorded answers; the repository keeps recorded answers beside their contract test, as tests/contract/routing_port/recordings.py does. If the recordings outgrow the test module they become a recordings module beside it, following that same precedent, never a fixtures folder.
+```
+
 ### Constraints
 
 #### K1
@@ -1828,7 +1846,7 @@ A recorded answer of the public towns service is read by the real adapter into t
 
 NearbyTowns port
 
-recorded answers of the public towns service under tests\/contract\/fixtures
+recorded answers of the public towns service\, kept with the contract test under tests\/contract\/nearby\_towns
 
 src\/overland\_planner\/adapters\/geocoding\/overpass\_nearby\_towns\.py
 
@@ -2276,16 +2294,6 @@ Extend
 The record that already holds location, entry and exit gains the reading that turns them into the point the stop is left at; no new type, because the data is already here.
 ```
 
-\_left\_at
-
-src\/overland\_planner\/domain\/export\/gpx\_document\_builder\.py\:192
-
-Extend
-
-```text
-The private copy of the rule is removed in favour of the owner on PlanStop; the refusal for a stop with no point stays where the export needs it.
-```
-
 PLACE\_SEARCH
 
 deploy\/compose\.yaml\:75
@@ -2294,6 +2302,16 @@ Extend
 
 ```text
 The nearby-towns settings follow the place-search lines already in the same environment block, with the same empty-when-unset shape.
+```
+
+\_placed
+
+src\/overland\_planner\/domain\/export\/gpx\_document\_builder\.py\:121
+
+Extend
+
+```text
+The private copy of the rule is gone and both call sites read stop.left_at, the owner on PlanStop; _placed stays as the refusal the export needs for a stop with no point.
 ```
 
 ##### Impact
