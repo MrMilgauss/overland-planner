@@ -266,6 +266,30 @@ How the figures update at once, consistent with the both-roads decision. The del
 Which code decides which delete, and where the exception to the read-only list lives. web/src/lib/TripList.svelte hands a removal up as onremove(item) and holds no run id, so the page that owns the shown run chooses the call from the mark on the item: a planner town goes to the town delete of the run, an owner place to the existing item delete. No run id is threaded into the list and no planning decision enters the catalog service, which would invert the two modules. One exception is declared explicitly: that list is read-only while the trip is planned, with no row button at all, and a planner town exists only while the trip IS planned, so the bin of a planner row is shown in that state although every other row still shows none. Without the exception the owner decision could not be carried out at all.
 ```
 
+#### D44
+
+```text
+Finding 1 of the S2 delete oracle, ACCEPTED. web/src/lib/TripRow.test.ts and web/src/lib/TripList.test.ts are supports of the second slice. Both exist already and are the only writable files that render the place list, so without them the oracle has nowhere to observe the mark, the bin with its in-place question, the Excluded switch that is left out and the Start and End discs that are left out while the trip is planned. The design named the three components as production without naming the two tests that cover them, which was the gap.
+```
+
+#### D45
+
+```text
+Finding 2 of the S2 delete oracle, ACCEPTED, the 422 is DROPPED from the town delete. Read, not assumed: both path parts of that operation are plain strings, as every item route of catalog_routes.py takes them, so no value the place list can send is malformed, and an id the run does not hold is already the 404. A refusal nothing can reach is a refusal nobody can observe, so it is removed rather than given an invented id shape. The pick keeps its 422 validation_error, because its body carries the stints and a split the rules refuse is reachable there.
+```
+
+#### D46
+
+```text
+Finding 3 of the S2 delete oracle, the check order, DECIDED by removing the refusal rather than ordering it. The 409 stints_not_latest is DROPPED from the town delete. The acceptance designer is right and the reason is in this design: stints_not_latest fires only when a newer ready run exists, a newer ready run exists only because a plan request ran, and a plan request clears the towns and the places of EVERY run of the trip before it starts. So a planner town on a superseded run cannot exist, and a refusal pinned on that state would be unobservable the moment the fourth slice ships. The delete therefore has exactly two refusals: 404 when the run is unknown or does not hold that planner town, which is the truthful answer once a plan has cleared the towns, and 503 road_unavailable when the replacement road cannot be worked out. The delete carries no expected_version either, so stints_changed never applies to it. This makes the fourth slice load bearing for the second: its clearing of every run is what keeps the stale case out of reach, and it cannot be dropped or narrowed to the latest run without reopening this decision.
+```
+
+#### D47
+
+```text
+Finding 4 of the S2 delete oracle, ACCEPTED and corrected. The fourth case of L10 and its statement said that the saved cuts keep the rows they had, which reads as unchanged by the delete and is wrong at the boundary the oracle reads. The corrected wording names the boundary: the stint rows arrive and are read as rows of the woven itinerary while a cut is stored against a row of the runs own stored stops, so the row of the cut a town sits at reads one higher while the town is there and reads its old value again once the town goes. What is invariant is the comparison the oracle already makes, the reading from before the pick. Also answered: the unknown-run 404 needs no scenario of its own. It is the guard every plan-run route already has and it is observed once for this feature at the offer; a second scenario would repeat a shared guard rather than observe this behaviour.
+```
+
 ### Constraints
 
 #### K1
@@ -1127,7 +1151,7 @@ None.
 #### L10
 
 ```text
-Deleting a planner town raises no catalog change and adds no plan: the trip revision, the number of stored plans and every item the owner added are the same before and after, and the stints keep exactly the cuts they had.
+Deleting a planner town raises no catalog change and adds no plan: the trip revision, the number of stored plans and every item the owner added are the same before and after, and the cuts the owner made are read back exactly as they read before the town was picked.
 ```
 
 Invariant
@@ -1155,7 +1179,7 @@ The same delete on a trip that also holds owner places: every owner place is sti
 ```
 
 ```text
-The same delete: the saved cuts come back with the same rows they had, the cut the town sat at included.
+The same delete, read back through the public API: the cuts hold the rows they held before the town was picked. The row of the cut the town sat at reads one higher while the town is there and reads its old value again once the town is deleted, because the rows at that boundary are the rows of the woven itinerary while the stored row the cut is held against never moved.
 ```
 
 ```text
@@ -2884,6 +2908,10 @@ web\/src\/lib\/StintsDialog\.test\.ts
 web\/src\/lib\/Itinerary\.test\.ts
 
 web\/src\/lib\/stintLayout\.test\.ts
+
+web\/src\/lib\/TripRow\.test\.ts
+
+web\/src\/lib\/TripList\.test\.ts
 
 tests\/property\/test\_planned\_towns\.py
 

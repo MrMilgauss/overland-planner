@@ -732,9 +732,9 @@
 "counters": {
 "B": 7,
 "C": 4,
-"D": 43,
+"D": 47,
 "E": 15,
-"F": 771,
+"F": 777,
 "K": 29,
 "L": 11,
 "P": 16,
@@ -1302,6 +1302,22 @@
 {
 "id": "D43",
 "text": "F717"
+},
+{
+"id": "D44",
+"text": "F772"
+},
+{
+"id": "D45",
+"text": "F773"
+},
+{
+"id": "D46",
+"text": "F774"
+},
+{
+"id": "D47",
+"text": "F775"
 }
 ],
 "equality": [
@@ -1503,13 +1519,13 @@
 "kind": "Invariant",
 "layer": "Application",
 "owner": "src/overland_planner/application/planning/closest_town_service.py",
-"statement": "F718",
+"statement": "F776",
 "treatment": {
 "cases": [
 "F719",
 "F720",
 "F721",
-"F722"
+"F777"
 ],
 "kind": "Finite",
 "reason": "F723"
@@ -2439,6 +2455,8 @@
 "web/src/lib/StintsDialog.test.ts",
 "web/src/lib/Itinerary.test.ts",
 "web/src/lib/stintLayout.test.ts",
+"web/src/lib/TripRow.test.ts",
+"web/src/lib/TripList.test.ts",
 "tests/property/test_planned_towns.py",
 "tests/e2e/closest-town.spec.ts"
 ],
@@ -3632,12 +3650,10 @@
 "F715": "The delete does NOT reuse the existing place delete DELETE /api/projects/{project_id}/items/{item_id}. Reason, read rather than assumed: that path goes through Project.item_removed at domain/catalog/project.py:151, which ends in revised(), one more catalog change. One more catalog change makes every stored run Stale, which is exactly the two things the owner refused for a planner town: the route stops being up to date and the next plan lands in History. The existing path also knows nothing about the roads it would leave dangling in the itinerary. The town delete is therefore its own planning operation, DELETE /api/plan-runs/{plan_run_id}/towns/{item_id}, answering stints and run as the pick does, so the dialog and the itinerary take their new figures from the same answer. Its refusals: 404 when the run is unknown or the item is not a planner town of that run, 409 stints_not_latest when the run is no longer the latest, 422 validation_error for a malformed id, and 503 road_unavailable with the same sentence as B3 when the replacement road cannot be worked out, nothing changing then.",
 "F716": "How the figures update at once, consistent with the both-roads decision. The delete drops the overlay record of that cut, which removes BOTH roads the pick looked up, the road into the town and the road on from it, and looks up ONE road again, from the stop the stint was cut at to the first stop of the next stint, which is the road the route drove before the town was ever picked. That one lookup happens BEFORE the transaction opens, exactly as the pick does it, so a routing engine that cannot answer costs nothing: the answer is 503 road_unavailable and the town stays. Inside the transaction the overlay row is dropped and the place is removed through the same StintTownUnitOfWork the pick writes with. The project row is not written at all, not even to unset an anchor, because a planner town can hold none; that is why no revision is raised and no plan is added to History. The stints rows are untouched: the cut stays a cut, it simply has no town again.",
 "F717": "Which code decides which delete, and where the exception to the read-only list lives. web/src/lib/TripList.svelte hands a removal up as onremove(item) and holds no run id, so the page that owns the shown run chooses the call from the mark on the item: a planner town goes to the town delete of the run, an owner place to the existing item delete. No run id is threaded into the list and no planning decision enters the catalog service, which would invert the two modules. One exception is declared explicitly: that list is read-only while the trip is planned, with no row button at all, and a planner town exists only while the trip IS planned, so the bin of a planner row is shown in that state although every other row still shows none. Without the exception the owner decision could not be carried out at all.",
-"F718": "Deleting a planner town raises no catalog change and adds no plan: the trip revision, the number of stored plans and every item the owner added are the same before and after, and the stints keep exactly the cuts they had.",
 "F719": "A town deleted from a trip with one cut: the revision read before equals the revision read after.",
 "F72": "I press Save stints and see the town in the itinerary, on the map and in the stint GPX file, marked as added by the planner",
 "F720": "The same delete: the number of plans in History before equals the number after, and the shown run is still the latest.",
 "F721": "The same delete on a trip that also holds owner places: every owner place is still in the list, with its Excluded state unchanged.",
-"F722": "The same delete: the saved cuts come back with the same rows they had, the cut the town sat at included.",
 "F723": "The domain here is closed: a delete either writes the project row, a plan row, an owner item or a stints row, or it writes none of them. Four readings cover every one of those writes, so a generated run would add no case that is not already named.",
 "F724": "Picking a town at a cut and then deleting it leaves the woven itinerary, the stint figures and the saved cuts equal to the ones the same itinerary has with that town never picked; the delete is the exact inverse of the pick.",
 "F725": "Itineraries of 3 to 12 stored stops with 1 to 4 cuts, a town picked at one of those cuts with both its roads, then deleted, compared against the same itinerary with that town never picked.",
@@ -3692,6 +3708,12 @@
 "F77": "I end my stint in a town where I can sleep, I see what it costs me in km and time, and my phone gets it in the stint file.",
 "F770": "A garbled request from the place list never changes the trip",
 "F771": "The design names 422 validation_error for a malformed id, but no value is malformed at this public API: item ids are opaque strings at every route that takes one and are uuid4 hex, so an id the run does not hold is the 404 the design already declares and nothing can be refused as malformed. Correction: drop the 422 from the refusals of the town delete, or name the id shape the route refuses so that the refusal has a stimulus.",
+"F772": "Finding 1 of the S2 delete oracle, ACCEPTED. web/src/lib/TripRow.test.ts and web/src/lib/TripList.test.ts are supports of the second slice. Both exist already and are the only writable files that render the place list, so without them the oracle has nowhere to observe the mark, the bin with its in-place question, the Excluded switch that is left out and the Start and End discs that are left out while the trip is planned. The design named the three components as production without naming the two tests that cover them, which was the gap.",
+"F773": "Finding 2 of the S2 delete oracle, ACCEPTED, the 422 is DROPPED from the town delete. Read, not assumed: both path parts of that operation are plain strings, as every item route of catalog_routes.py takes them, so no value the place list can send is malformed, and an id the run does not hold is already the 404. A refusal nothing can reach is a refusal nobody can observe, so it is removed rather than given an invented id shape. The pick keeps its 422 validation_error, because its body carries the stints and a split the rules refuse is reachable there.",
+"F774": "Finding 3 of the S2 delete oracle, the check order, DECIDED by removing the refusal rather than ordering it. The 409 stints_not_latest is DROPPED from the town delete. The acceptance designer is right and the reason is in this design: stints_not_latest fires only when a newer ready run exists, a newer ready run exists only because a plan request ran, and a plan request clears the towns and the places of EVERY run of the trip before it starts. So a planner town on a superseded run cannot exist, and a refusal pinned on that state would be unobservable the moment the fourth slice ships. The delete therefore has exactly two refusals: 404 when the run is unknown or does not hold that planner town, which is the truthful answer once a plan has cleared the towns, and 503 road_unavailable when the replacement road cannot be worked out. The delete carries no expected_version either, so stints_changed never applies to it. This makes the fourth slice load bearing for the second: its clearing of every run is what keeps the stale case out of reach, and it cannot be dropped or narrowed to the latest run without reopening this decision.",
+"F775": "Finding 4 of the S2 delete oracle, ACCEPTED and corrected. The fourth case of L10 and its statement said that the saved cuts keep the rows they had, which reads as unchanged by the delete and is wrong at the boundary the oracle reads. The corrected wording names the boundary: the stint rows arrive and are read as rows of the woven itinerary while a cut is stored against a row of the runs own stored stops, so the row of the cut a town sits at reads one higher while the town is there and reads its old value again once the town goes. What is invariant is the comparison the oracle already makes, the reading from before the pick. Also answered: the unknown-run 404 needs no scenario of its own. It is the guard every plan-run route already has and it is observed once for this feature at the offer; a second scenario would repeat a shared guard rather than observe this behaviour.",
+"F776": "Deleting a planner town raises no catalog change and adds no plan: the trip revision, the number of stored plans and every item the owner added are the same before and after, and the cuts the owner made are read back exactly as they read before the town was picked.",
+"F777": "The same delete, read back through the public API: the cuts hold the rows they held before the town was picked. The row of the cut the town sat at reads one higher while the town is there and reads its old value again once the town is deleted, because the rows at that boundary are the rows of the woven itinerary while the stored row the cut is held against never moved.",
 "F78": "I join two stints back together and the town the planner added to the first stint goes away with the cut.",
 "F79": "A night I no longer need leaves no stop behind in my plan.",
 "F8": "I planned a route of the places I entered myself, and I opened Split into stints",
