@@ -371,6 +371,12 @@ def _picking(database: _Database, road_map: RecordingRoadMap | None = None) -> C
     )
 
 
+def _failing_road_map() -> RecordingRoadMap:
+    """A road map that cannot answer the first road it is asked for. Built inside each test: a double that counts its
+    calls is used up by the run that uses it, and a runner may run the same test twice in one process."""
+    return RecordingRoadMap(ROADS_M, leg_s=ROADS_S, fails_on_call=(1, ProviderUnavailable()))
+
+
 def _reading(database: _Database) -> dict[str, Any]:
     """Everything of the trip a pick or a delete could change, as it is stored: the rows of the itinerary with the
     road into each and the figures to its end, the split and its version, the towns of the run, the places of the
@@ -516,19 +522,16 @@ def test_a_pick_is_refused_with_the_code_the_split_itself_is_refused_with() -> N
 
 
 @pytest.mark.parametrize(
-    "road_map",
-    [
-        RecordingRoadMap(ROADS_M, leg_s=ROADS_S, fails_on_call=(1, ProviderUnavailable())),
-        RecordingRoadMap(ROADS_M, leg_s=ROADS_S, no_road=[INTO_SUSA]),
-        RecordingRoadMap(ROADS_M, leg_s=ROADS_S, no_road=[ON_TO_THE_TRAIL]),
-    ],
+    ("failing", "no_road"),
+    [(True, ()), (False, (INTO_SUSA,)), (False, (ON_TO_THE_TRAIL,))],
     ids=["the road map cannot answer", "no road into the town", "no road on from the town"],
 )
 def test_a_town_no_road_can_be_worked_out_for_is_one_sentence_and_nothing_written(
-    road_map: RecordingRoadMap,
+    failing: bool, no_road: tuple[tuple[Coordinate, Coordinate], ...]
 ) -> None:
     database = _Database()
     before = _reading(database)
+    road_map = _failing_road_map() if failing else RecordingRoadMap(ROADS_M, leg_s=ROADS_S, no_road=no_road)
 
     with pytest.raises(RoadUnavailableError, match=r"^The road to the town cannot be worked out now\.$") as refused:
         _picking(database, road_map).pick(_run_id(), CUT_AFTER_MONCENISIO, 0, THE_SPLIT, PICKED)
@@ -610,7 +613,7 @@ def test_a_delete_a_road_map_cannot_answer_leaves_the_town_where_it_is() -> None
     database = _Database(towns=[_town_at(CUT_AFTER_MONCENISIO)], places=[_town_place()])
     database.split(*THE_SPLIT)
     before = _reading(database)
-    road_map = RecordingRoadMap(ROADS_M, leg_s=ROADS_S, fails_on_call=(1, ProviderUnavailable()))
+    road_map = _failing_road_map()
 
     with pytest.raises(RoadUnavailableError, match=r"^The road to the town cannot be worked out now\.$") as refused:
         _picking(database, road_map).delete_town(_run_id(), "town-1")
