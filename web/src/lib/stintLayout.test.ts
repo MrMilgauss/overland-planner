@@ -87,7 +87,41 @@ const CUT_AT_VIA: Stint[] = [
   { starts_at: 3, name: null },
 ];
 
+/** The owner's example with a town the planner added ending the first stint: 20 min of road to it, 2h00 on from it. */
+function owner_with_a_town(): PlanStop[] {
+  return withCumulative([
+    stop('Casa Marco, Torino', 'poi', { visit: 0 }),
+    stop('Briancon', 'poi', { leg: 3 * H, visit: 0 }),
+    stop('Lago del Moncenisio', 'poi', { leg: 1 * H, visit: 0 }),
+    stop('Potes', 'poi', { leg: 20 * 60, visit: 0 }),
+    stop('Via del Sale', 'track', { leg: 2 * H, offroad: 6.5 * H }),
+    stop('Casa Marco, Torino', 'poi', { leg: 2 * H, visit: 0 }),
+  ]);
+}
+
 describe('StintLayout', () => {
+  it('holds the road into the town in the total of the stint it ends, and starts the next stint there', () => {
+    const stops = owner_with_a_town();
+    const layout = new StintLayout(stops, [
+      { starts_at: 0, name: null },
+      { starts_at: 4, name: null },
+    ]);
+
+    expect(layout.groups.map((group) => group.total_min)).toEqual([4 * 60 + 20, 10 * 60 + 30]);
+    expect(
+      layout.groups.map((group) => group.total_min).reduce((a, b) => a + b, 0),
+      'the stints of the route add up to the route total',
+    ).toBe(roundHalfEven((stops[stops.length - 1].cumulative_s ?? 0) / 60));
+    expect(shown(layout, 3), 'the road into the town is the drive of its own row').toEqual([
+      [20 * 60, null, null],
+      '4h20',
+    ]);
+    expect(shown(layout, 4), 'the next stint is measured from the town').toEqual([
+      [2 * H, 6.5 * H, null],
+      '8h30',
+    ]);
+  });
+
   it("keeps each stop's parts apart and gives it the total on the owner's example, and the Start none", () => {
     const layout = new StintLayout(owners(), []);
 

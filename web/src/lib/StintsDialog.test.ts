@@ -438,6 +438,125 @@ describe('StintsDialog', () => {
     expect(props.onstints).not.toHaveBeenCalled();
   });
 
+  // Picking a town: the dialog sends the pick with the stints it holds and the version it opened with, and takes the
+  // route the planner answers, so the town is the last row of its stint and the stint figures hold the road to it at
+  // once. A refusal stays in the dialog and leaves the stops and the cuts exactly as Marco made them.
+  const PICK = 'POST /api/plan-runs/r1/cuts/3/town';
+  const OFFER = 'GET /api/plan-runs/r1/cuts/3/towns';
+  const POTES = { name: 'Potes', lat: 43.15, lon: -4.62, distance_km: 12 };
+  /** The owner's example with Potes as the last stop of the first stint: 20 km of road to it, 2h00 on from it. */
+  const WITH_POTES: PlanStop[] = [
+    STOPS[0],
+    STOPS[1],
+    STOPS[2],
+    { ...stop('Potes', 20 * 60, 4 * H + 20 * 60), added_by_planner: true } as PlanStop,
+    { ...STOPS[3], leg_s: 2 * H, cumulative_s: 6 * H + 20 * 60 },
+    { ...STOPS[4], cumulative_s: 8 * H + 20 * 60 },
+  ];
+  const PICKED: RunStints = {
+    version: 1,
+    items: [
+      { starts_at: 0, name: null },
+      { starts_at: 4, name: null },
+    ],
+  };
+
+  it('sends the pick with the stints it holds and shows the stint ending in the town at once', async () => {
+    const fetch = stubPlanner({
+      [OFFER]: { status: 200, body: [POTES] },
+      [PICK]: { status: 200, body: { stints: PICKED, run: { stops: WITH_POTES, stints: PICKED } } },
+    });
+    const props = show();
+    await open();
+    await cutBefore(3);
+    await fireEvent.click(asked(1));
+    await within(dialog()).findByRole('list', { name: TOWNS_OF_STINT_ONE });
+
+    await fireEvent.click(within(dialog()).getByRole('button', { name: 'Add Potes to stint 1' }));
+
+    await waitFor(() => expect(cards()).toHaveLength(6));
+    const names = cards().map((row) => row.querySelector('.name')?.textContent);
+    expect(names, 'the town ends the stint it was picked for').toEqual([
+      'Casa Marco, Torino',
+      'Briancon',
+      'Lago del Moncenisio',
+      'Potes',
+      'Via del Sale',
+      'Casa Marco, Torino',
+    ]);
+    const [body] = fetch.mock.calls.filter(([url]) => url === '/api/plan-runs/r1/cuts/3/town');
+    expect(JSON.parse(String((body[1] as RequestInit).body))).toEqual({
+      expected_version: 0,
+      items: [
+        { starts_at: 0, name: null },
+        { starts_at: 3, name: null },
+      ],
+      town: { name: 'Potes', lat: 43.15, lon: -4.62 },
+    });
+    expect(props.onstints).toHaveBeenCalledWith(PICKED);
+  });
+
+  it('holds the road into the town in the figures of the stint it ends, and the next stint starts there', async () => {
+    stubPlanner({
+      [OFFER]: { status: 200, body: [POTES] },
+      [PICK]: { status: 200, body: { stints: PICKED, run: { stops: WITH_POTES, stints: PICKED } } },
+    });
+    show();
+    await open();
+    await cutBefore(3);
+    await fireEvent.click(asked(1));
+    await within(dialog()).findByRole('list', { name: TOWNS_OF_STINT_ONE });
+
+    await fireEvent.click(within(dialog()).getByRole('button', { name: 'Add Potes to stint 1' }));
+
+    await waitFor(() => expect(cards()).toHaveLength(6));
+    const totals = [...dialog().querySelectorAll<HTMLElement>('.total')].map((one) =>
+      one.textContent?.trim(),
+    );
+    expect(
+      totals,
+      "the night in the town is in the first stint's total, the road on in the second's",
+    ).toEqual(['stint total 4h20', 'stint total 4h00']);
+  });
+
+  it('offers no new stint above the row of a town the planner added', async () => {
+    stubPlanner({});
+    show({ stops: WITH_POTES, stints: PICKED });
+    await open('Edit stints');
+
+    const town = cards()[3];
+    const justAbove = cuts().filter((cut) => cut.closest('li') === town.closest('li'));
+    expect(
+      justAbove,
+      'no stint may start between the lake and the town the planner added for that night',
+    ).toEqual([]);
+    expect(
+      cuts().length,
+      'a new stint can still start above every stop Marco entered himself',
+    ).toBe(2);
+  });
+
+  it('says in plain words that the road to the town cannot be worked out, and adds no stop', async () => {
+    const sentence = 'The road to the town cannot be worked out now.';
+    const fetch = stubPlanner({
+      [OFFER]: { status: 200, body: [POTES] },
+      [PICK]: { status: 503, body: { code: 'road_unavailable', message: sentence } },
+    });
+    const props = show();
+    await open();
+    await cutBefore(3);
+    await fireEvent.click(asked(1));
+    await within(dialog()).findByRole('list', { name: TOWNS_OF_STINT_ONE });
+
+    await fireEvent.click(within(dialog()).getByRole('button', { name: 'Add Potes to stint 1' }));
+
+    expect(await within(dialog()).findByRole('alert')).toHaveTextContent(sentence);
+    expect(cards()).toHaveLength(5);
+    expect(within(dialog()).getAllByText(/New stint starts here/)).toHaveLength(1);
+    expect(props.onstints).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it('on stints_not_latest asks the page for its newest route and does not read the old run again', async () => {
     const sentence = 'A newer route exists. Stints can be changed on the latest route only.';
     const fetch = stubPlanner({

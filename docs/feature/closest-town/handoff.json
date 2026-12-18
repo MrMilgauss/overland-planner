@@ -330,6 +330,261 @@
 "stimulus": "F627",
 "user_result": "F629"
 }
+],
+"S2": [
+{
+"covers": [
+"P3",
+"P7"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L9/F201"
+],
+"still_passes_if": "F634",
+"test": "test_marco_ends_his_first_stint_in_the_town_he_picked",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_pick.py"
+},
+"expected": "F632",
+"stimulus": "F631",
+"user_result": "F633"
+},
+{
+"covers": [
+"P10",
+"P13"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L9/F201"
+],
+"still_passes_if": "F638",
+"test": "test_marco_ends_his_first_stint_in_the_town_he_picked",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_pick.py"
+},
+"expected": "F636",
+"stimulus": "F635",
+"user_result": "F637"
+},
+{
+"covers": [
+"P10"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L9/F202"
+],
+"still_passes_if": "F642",
+"test": "test_marco_picks_a_town_for_his_second_night_too",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_pick.py"
+},
+"expected": "F640",
+"stimulus": "F639",
+"user_result": "F641"
+},
+{
+"covers": [
+"P10"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L9/F203"
+],
+"still_passes_if": "F646",
+"test": "test_no_town_is_added_when_a_newer_route_exists",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_pick.py"
+},
+"expected": "F644",
+"stimulus": "F643",
+"user_result": "F645"
+},
+{
+"covers": [
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F650",
+"test": "test_no_town_is_added_when_the_stints_changed_elsewhere",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_pick.py"
+},
+"expected": "F648",
+"stimulus": "F647",
+"user_result": "F649"
+},
+{
+"covers": [
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F654",
+"test": "test_no_town_can_be_picked_for_the_last_stint",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_pick.py"
+},
+"expected": "F652",
+"stimulus": "F651",
+"user_result": "F653"
+},
+{
+"covers": [
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F657",
+"test": "test_no_town_can_be_picked_at_a_row_marco_did_not_cut",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_pick.py"
+},
+"expected": "F652",
+"stimulus": "F655",
+"user_result": "F656"
+},
+{
+"covers": [
+"P3",
+"P10"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F661",
+"test": "test_no_town_is_added_when_the_road_cannot_be_worked_out",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_pick.py"
+},
+"expected": "F659",
+"stimulus": "F658",
+"user_result": "F660"
+},
+{
+"covers": [
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L2",
+"L2/F159"
+],
+"still_passes_if": "F665",
+"test": "test_a_route_holds_one_town_at_most_for_each_cut_the_owner_saved",
+"test_path": "tests/property/test_planned_towns.py"
+},
+"expected": "F663",
+"stimulus": "F662",
+"user_result": "F664"
+},
+{
+"covers": [
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L3",
+"L3/F165"
+],
+"still_passes_if": "F669",
+"test": "test_a_cut_reads_back_as_the_row_that_was_stored",
+"test_path": "tests/property/test_planned_towns.py"
+},
+"expected": "F667",
+"stimulus": "F666",
+"user_result": "F668"
+},
+{
+"covers": [
+"P3",
+"P10"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L4",
+"L4/F171"
+],
+"still_passes_if": "F673",
+"test": "test_weaving_keeps_every_stop_and_leaves_the_stints_adding_up",
+"test_path": "tests/property/test_planned_towns.py"
+},
+"expected": "F671",
+"stimulus": "F670",
+"user_result": "F672"
+},
+{
+"covers": [
+"P13"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F677",
+"test": "sends the pick with the stints it holds and shows the stint ending in the town at once",
+"test_path": "web/src/lib/StintsDialog.test.ts"
+},
+"expected": "F675",
+"stimulus": "F674",
+"user_result": "F676"
+},
+{
+"covers": [
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F681",
+"test": "marks the stop the planner added and leaves every stop Marco entered himself unmarked",
+"test_path": "web/src/lib/Itinerary.test.ts"
+},
+"expected": "F679",
+"stimulus": "F678",
+"user_result": "F680"
+},
+{
+"covers": [
+"P10"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F685",
+"test": "holds the road into the town in the total of the stint it ends, and starts the next stint there",
+"test_path": "web/src/lib/stintLayout.test.ts"
+},
+"expected": "F683",
+"stimulus": "F682",
+"user_result": "F684"
+},
+{
+"covers": [
+"P3",
+"P7"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F689",
+"test": "Marco ends his first stint in the town he picked for the night",
+"test_path": "tests/e2e/closest-town.spec.ts"
+},
+"expected": "F687",
+"stimulus": "F686",
+"user_result": "F688"
+},
+{
+"covers": [
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F693",
+"test": "offers no new stint above the row of a town the planner added",
+"test_path": "web/src/lib/StintsDialog.test.ts"
+},
+"expected": "F691",
+"stimulus": "F690",
+"user_result": "F692"
+}
 ]
 },
 "counters": {
@@ -337,7 +592,7 @@
 "C": 4,
 "D": 36,
 "E": 13,
-"F": 630,
+"F": 693,
 "K": 28,
 "L": 9,
 "P": 14,
@@ -3012,12 +3267,75 @@
 "F629": "The planner keeps offering me towns when the map service changes its answers, and never shows me a half-read one.",
 "F63": "When I pick a town, the planner works out the road to it at once and for that stint only: the stint shows its new km and time, the route stays up to date, and History gets no new plan. Reason: owner answer Q2 of 2026-12-17; 'Plan the route' clears the planner's towns and would delete the town just picked.",
 "F630": "the live service changed its shape since these answers were recorded: they are replayed, so only a new shape would be read here",
+"F631": "Marco cuts his route after the lake, asks for the closest town and picks the nearest one he is offered",
+"F632": "The town is the last stop of that stint in the itinerary, a place of the trip, a numbered stop on the map and the last waypoint of the stint file, each marked as added by the planner, and every other stop and place stays his own",
+"F633": "I end my stint in a town where I can sleep, and I can tell it from the places I entered myself",
+"F634": "the planner stored the town but left it out of the stint file, which the last waypoint of that file would have to be the town for",
+"F635": "Marco picks the town offered at the cut that ends his first stint",
+"F636": "That stint holds the 20 km road into the town in its km and its time, the first road of the next stint is the 100 km measured from the town, the route still reads up to date and the trip history holds no new plan",
+"F637": "I see at once what the night in the town costs me in km and time, and nothing of my route has to be planned again",
+"F638": "the planner measured the next road from the stop before the town, which the first road of the next stint being the road from the town rules out",
+"F639": "Marco, whose first stint already ends in a town the planner added, cuts again after the trail and picks a town for that night too",
 "F64": "Joining two stints back together removes the town the planner added to the first stint. Reason: owner answer Q3 of 2026-12-17; the town was there for that night only.",
+"F640": "The second town ends the second stint, the first town stays at its own cut, the trip history holds no new plan and the route still reads up to date",
+"F641": "I can pick a town for every night I cut, and each stays where I put it",
+"F642": "the second pick moved the first town to the new cut, which the first town still ending stint 1 rules out",
+"F643": "Marco picks a town from a Split into stints dialog he opened before the route was planned again",
+"F644": "He reads that a newer route exists and that stints can be changed on the latest route only, no town is added to either route, and his trip is exactly as it was",
+"F645": "A town I pick on a route that is no longer the newest is refused with a plain sentence, and nothing is changed behind my back",
+"F646": "the planner refused the pick but had already added the place to the trip, which the unchanged reading of the whole trip rules out",
+"F647": "Marco picks a town while Giulia has saved other stints on her phone since his dialog opened",
+"F648": "He reads that the stints were changed elsewhere and should be opened again, no town is added and no stint is saved",
+"F649": "When somebody else has changed the stints, my pick is refused and nothing of my trip is half written",
 "F65": "Quint exploration of the add-and-clear rules is waived for this feature. Reason: the owner chose 'Skip it' on 2026-12-17 (to save Mac disk space, 12 GB free, and time); quint is not installed (command not found). The edge cases (last stint, pick, join back, trip change, plan again) are written by hand as scenarios here, and the independent review and the examiner still check them.",
+"F650": "the planner saved the stints and refused only the town, which the unchanged reading of the whole trip rules out",
+"F651": "A request names the stint that ends at the End Marco chose and asks for a town there",
+"F652": "The request is refused with the sentence of a refused request, no stop and no place is added, and the trip is exactly as it was",
+"F653": "The planner never offers me a town for the last stint, which ends at the End I chose, and nothing can put one there",
+"F654": "the planner refused the row but asked the towns service first, which this scenario does not read and the offer scenarios of the first slice do",
+"F655": "A request names a row that is a stop of the route but not a cut of the stints it saves",
+"F656": "A town can only be added to a night I cut myself",
+"F657": "the planner took the row and saved a cut there as well, which the unchanged reading of the whole trip rules out",
+"F658": "Marco picks a town the road map can find no road to",
+"F659": "He reads that the road to the town cannot be worked out now, no town is added, the stints are not saved and the stint stays exactly as it was cut",
 "F66": "I plan a route that holds only the places and trails I entered myself",
+"F660": "When the planner cannot work out the road to the town it says so and leaves my stint alone",
+"F661": "the planner added the town with no road at all, which the unchanged reading of the whole trip rules out",
+"F662": "Towns are held against the cuts of any split, over routes of 2 to 40 stops with 1 to 12 cuts and up to 12 towns picked at cuts inside and outside that split",
+"F663": "A route holds at most one town for a cut and only for a cut of the split that was saved, every other set of towns being refused",
+"F664": "A night the planner added never appears at a cut I did not make, and never twice at one cut",
+"F665": "a town whose cut was removed is dropped quietly instead of refused, which the edge cases of the same law pin",
+"F666": "The cuts of a route of 2 to 40 stops are read as the rows the owner sees them at and back, with a town on any subset of them",
+"F667": "Every cut reads back as the row that was stored, and no stint ever starts at a town the planner added",
+"F668": "My stints mean the same thing wherever they are read, however many towns the planner added",
+"F669": "a cut is shifted onto its own town row, which the second observation of the same test rules out",
 "F67": "Not supplied by the owner",
+"F670": "The towns of a route are woven into its stored stops, over routes of 2 to 40 stops with their roads, trails and visits and a town on any subset of the cuts",
+"F671": "Every stored stop keeps its place and its order, exactly one row is added for each town, and the stint totals add up to the route total",
+"F672": "Adding a night never moves or loses a stop I entered, and my stints still add up to the whole trip",
+"F673": "the town row is added but the totals after it are not worked out again, which the stint totals adding up to the route total rules out",
+"F674": "Marco presses the button that adds the town offered at the cut ending his first stint, in the Split into stints dialog",
+"F675": "The dialog sends the pick with the stints it holds and the version it opened with, then shows the town as the last row of that stint with the stint total holding the road to it and the next stint measured from the town",
+"F676": "The moment I pick the town my stint shows its new time, with no plan and no waiting",
+"F677": "the dialog reads the whole route again instead of taking the answer of the pick, which the single call this test counts rules out",
+"F678": "The itinerary shows a route whose third stop is a town the planner added",
+"F679": "That row says it was added by the planner and every stop Marco entered himself says nothing of the kind",
 "F68": "I open Split into stints and cut the route after a place I care about, where I want to sleep",
+"F680": "In my itinerary I see at a glance which stop the planner added for me",
+"F681": "every row carries the mark, which the unmarked rows of the same test rule out",
+"F682": "The stint figures are worked out for a route that holds a town the planner added, with 20 minutes of road into it and 2h00 on from it",
+"F683": "The stint that ends at the town holds that road in its total, the next stint is measured from the town, and the stints still add up to the route total",
+"F684": "The figures beside my stints count the drive to the town I sleep in",
+"F685": "the town row is counted twice, which the stints adding up to the route total rules out",
+"F686": "Marco cuts his route after the lake in the browser, answers the town question, picks the town offered and presses Save stints, against the running planner",
+"F687": "The town is the last row of that stint in the dialog and then in the itinerary, marked as added by the planner, and the planner answers it among the places of the trip with the same mark",
+"F688": "On my own screen the town I pick becomes the end of my stint and joins my trip",
+"F689": "the browser shows the town without the planner having stored it, which reading the places of the trip from the planner rules out",
 "F69": "The planner asks whether I want the closest town to that stint, so that I can find a hotel",
+"F690": "The dialog shows a route that already holds a town the planner added at the cut ending the first stint",
+"F691": "No new stint can be started between the last stop Marco entered and the town the planner added for that night, while every stop he entered himself can still start one",
+"F692": "I cannot cut a stint in the middle of the night the planner added for me",
+"F693": "no cut is offered anywhere, which the count of the cuts still offered rules out",
 "F7": "The planner offers a town for the night where I cut",
 "F70": "I answer yes and see at most 3 towns with their name and distance from my last stop",
 "F71": "I pick one town, or none; the picked town becomes the last stop of that stint at once, with the stint's new km and time",

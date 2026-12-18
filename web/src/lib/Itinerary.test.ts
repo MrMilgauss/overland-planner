@@ -97,7 +97,26 @@ function rows(): string[] {
   return steps().map((step) => step.textContent ?? '');
 }
 
+/** A town the planner added as the last stop of a stint: Marco entered no such place himself. */
+const potes = {
+  ...casa,
+  name: 'Potes',
+  leg_km: 20,
+  leg_s: 1_200,
+  cumulative_km: 118.3,
+  cumulative_s: 9_498,
+  added_by_planner: true,
+} as PlanStop;
+
 describe('Itinerary', () => {
+  it('marks the stop the planner added and leaves every stop Marco entered himself unmarked', () => {
+    render(Itinerary, { props: { stops: [casa, assietta, potes, home] } });
+
+    const marked = steps().map((step) => (step.textContent ?? '').includes('added by the planner'));
+    expect(marked, 'only the town the planner added says so').toEqual([false, false, true, false]);
+    expect(steps()[2]).toHaveTextContent('Potes');
+  });
+
   it('lists every stop in order as a step, numbered as the map numbers it, S and E for the ends', () => {
     render(Itinerary, { props: { stops: [casa, assietta, briancon, home] } });
 

@@ -27,8 +27,13 @@ import yaml
 from pytest_bdd import given, parsers, then, when
 
 from overland_planner.adapters.routing.mock_routing_provider import MockRoutingProvider, read_road_map
+from tests.acceptance.overland_route_planner_mvp.steps.device_gpx_steps import downloaded, read_gpx, stint_file
 from tests.acceptance.overland_route_planner_mvp.steps.planner import InProcessPlanner
-from tests.acceptance.overland_route_planner_mvp.steps.retrace_steps import departure_of
+from tests.acceptance.overland_route_planner_mvp.steps.retrace_steps import (
+    ROAD_SECONDS_PER_KM,
+    departure_of,
+    point_of,
+)
 from tests.acceptance.overland_route_planner_mvp.steps.road_map_fakes import (
     RecordingServer,
     TownsAnswer,
@@ -37,10 +42,16 @@ from tests.acceptance.overland_route_planner_mvp.steps.road_map_fakes import (
     towns_service as towns_service_at,
 )
 from tests.acceptance.overland_route_planner_mvp.steps.stints_steps import (
+    BRIANCON,
+    MONCENISIO,
     STINTS_UNIVERSE,
+    latest_ready_number,
+    open_split_dialog,
     row_of,
+    stints_shown,
     stints_state,
     the_route,
+    with_cut,
 )
 from tests.acceptance.overland_route_planner_mvp.steps.world import PlannerWorld
 from tests.common.routing_fakes import CountingRoutingProvider
@@ -434,4 +445,432 @@ def then_the_point_is_not_logged(world: PlannerWorld) -> None:
 @then("his trip is exactly as it was before he asked")
 def then_the_trip_is_unchanged(world: PlannerWorld) -> None:
     assert world.before and world.after, "the scenario did not read the trip before and after Marco asked"
+    assert_state_delta(world.before, world.after, STINTS_UNIVERSE, {})
+
+
+# =========================================================================== the town Marco picks for the night
+# What Marco reads once he has picked ("slice-closest-town-pick.feature"): the town is the last stop of that stint
+# in his itinerary, a place of his trip, a numbered stop on his map and the last waypoint of the stint file his
+# phone reads, each marked as added by the planner; the stint holds the road into the town and the next stint's
+# first road starts there. The two roads are the scenario's own road map, so what the stint grows by is the road
+# the scenario wrote, never a figure read back out of the answer.
+#
+# The pick is one POST with the stints the dialog holds and the version it opened with:
+#   POST /api/plan-runs/{id}/cuts/{cut_at}/town  {"expected_version", "items", "town": {"name", "lat", "lon"}}
+#     -> 200 {"stints": {...}, "run": {...}}, the saved stints and the route as it now reads
+# and its refusals reuse the sentences the stints save already answers (409 `stints_not_latest`, 409
+# `stints_changed`, 422 `validation_error`), with 503 `road_unavailable` when the road map cannot work the roads
+# out. The planner mark reads `added_by_planner` on a stop of the itinerary and on a place of the item list.
+# This is DISTILL's spelling of what the design names in words; DELIVER owns it and may rename one with its code in
+# the same commit, saying so.
+
+ROAD_INTO_TOWN_KM = 20.0  # the road the scenario's road map holds from the cut's last stop into each town
+ROAD_ON_FROM_TOWN_KM = 100.0  # and from each town on to the stop the next stint starts at
+PLANNER_MARK = "added_by_planner"
+NO_ROAD_TO_THE_TOWN = "The road to the town cannot be worked out now."
+STINTS_CHANGED_ELSEWHERE = "The stints were changed elsewhere. Open them again."
+A_NEWER_ROUTE_EXISTS = "A newer route exists. Stints can be changed on the latest route only."
+
+
+def arrival_of(item: dict[str, Any]) -> tuple[float, float]:
+    """Where the route reaches a stop: the place itself, a trail at its entry."""
+    return point_of(item["entry"] if item["type"] == "track" else item["location"])
+
+
+def known_town_points(world: PlannerWorld) -> list[tuple[str, tuple[float, float]]]:
+    """The five towns the service knows around the stop of the scenario, with the points it names them at."""
+    answer = towns_answer(world)
+    return [(str(name), (float(lat), float(lon))) for name, lat, lon in answer.towns]
+
+
+def roads_of_the_towns(world: PlannerWorld, *, into_km: float | None, onward_km: float) -> None:
+    """The scenario's road map, with the road into each known town and the road on from it to every stop.
+
+    `into_km` None is a road map that cannot answer the road into the town at all, which is what the planner has to
+    refuse on. The towns' pairs are added to the map the towns step already wrote, and the planner reads its road
+    map when it starts, so it is restarted on it.
+    """
+    written = world.tmp_path / "towns-road-map.yaml"
+    assert written.is_file(), "the scenario has no road map with its towns on it yet"
+    document = yaml.safe_load(written.read_text(encoding="utf-8"))
+    origin = world.scratch["towns_origin"]
+    reached = [arrival_of(item) for item in world.items() if item["type"] in ("poi", "track")]
+    pairs: list[dict[str, Any]] = []
+    for _, point in known_town_points(world):
+        pairs.append(_pair(origin, point, into_km))
+        pairs.extend(_pair(point, where, onward_km) for where in reached if where != point)
+    document["pairs"] = [*document.get("pairs", []), *pairs]  # after the trip's own, which the start-up probe reads
+    written.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    spy = world.routing_provider
+    assert isinstance(spy, CountingRoutingProvider), "the scenario needs the counting road map of the stints steps"
+    spy.rebuild(MockRoutingProvider(script=read_road_map(written)))
+    planner = world.planner
+    assert isinstance(planner, InProcessPlanner), "the scenario needs the in-process planner"
+    planner.environ["MOCK_PLAN"] = str(written)
+    world.environ["MOCK_PLAN"] = str(written)
+    planner.restart()
+
+
+def _pair(origin: tuple[float, float], destination: tuple[float, float], km: float | None) -> dict[str, Any]:
+    if km is None:
+        return {"from": list(origin), "to": list(destination), "level": "none"}
+    return {
+        "from": list(origin),
+        "to": list(destination),
+        "distance_m": round(km * 1000),
+        "duration_s": round(km * ROAD_SECONDS_PER_KM),
+    }
+
+
+def town_offered(world: PlannerWorld, cut_at: int, name: str | None) -> dict[str, Any]:
+    """The town Marco picks out of the offer at that cut: the one he names, or the nearest one offered.
+
+    A cut the planner will not offer towns for is still a cut a request can name, so the town the scenario names is
+    read from the settlements the service knows when the offer itself is refused.
+    """
+    ask_for_the_towns(world, cut_at, record_the_trip=False)
+    answer = world.response
+    if answer is not None and answer.status_code == 200 and answer.json():
+        towns = [dict(town) for town in answer.json()]
+        if name is None:
+            return towns[0]
+        found = [town for town in towns if town["name"] == name]
+        assert found, f"{name!r} is not among the towns offered at the cut: {[town['name'] for town in towns]}"
+        return found[0]
+    assert name is not None, "no town was offered at that cut, so Marco has none to pick"
+    known = dict(known_town_points(world))
+    assert name in known, f"the towns service does not know {name!r}: {sorted(known)}"
+    return {"name": name, "lat": known[name][0], "lon": known[name][1]}
+
+
+def pick_a_town(
+    world: PlannerWorld,
+    cut_at: int,
+    name: str | None = None,
+    *,
+    dialog: dict[str, Any] | None = None,
+    cut_rows: list[int] | None = None,
+) -> None:
+    """Marco picks a town at a cut: one POST with the stints the dialog holds and the version it opened with."""
+    held = dialog if dialog is not None else open_split_dialog(world)
+    town = town_offered(world, cut_at, name)
+    rows = cut_rows if cut_rows is not None else [cut_at]
+    items = held["items"]
+    for row in rows:
+        items = with_cut(items, row)
+    body = {
+        "expected_version": held["version"],
+        "items": items,
+        "town": {"name": town["name"], "lat": town["lat"], "lon": town["lon"]},
+    }
+    world.scratch["picked_town"] = str(town["name"])
+    world.before = stints_state(world)
+    world.note(world.marco().call("POST", f"/api/plan-runs/{held['run_id']}/cuts/{cut_at}/town", json=body))
+    world.after = stints_state(world)
+
+
+def the_town(world: PlannerWorld, named: str | None = None) -> str:
+    if named is not None:
+        return named
+    picked = world.scratch.get("picked_town")
+    assert picked is not None, "Marco has picked no town"
+    return str(picked)
+
+
+def stint_rows(world: PlannerWorld, k: int) -> tuple[int, int]:
+    """The first and the last row of stint `k` (1-based), as the itinerary Marco reads is numbered."""
+    detail = the_route(world)
+    starts = [start for start, _ in stints_shown(detail, "the route")]
+    assert 1 <= k <= len(starts), (
+        f"WHAT: the route is split into {len(starts)} stints, so it has no stint {k} to end anywhere "
+        f"({[stop['name'] for stop in detail['stops']]}). WHY: picking a town saves the split the dialog holds and "
+        "the town in one go, so the stint the town ends exists as soon as the town does. HOW: save the stints and "
+        "the town together."
+    )
+    last = starts[k] - 1 if k < len(starts) else len(detail["stops"]) - 1
+    return starts[k - 1], last
+
+
+def planner_mark_of(row: dict[str, Any]) -> bool:
+    """Whether a stop of the itinerary or a place of the item list is one the planner added."""
+    assert PLANNER_MARK in row, (
+        f"WHAT: {row.get('name')!r} shows {sorted(row)} and says nothing about who added it. WHY: every stop and "
+        "place the planner added carries a mark, so Marco tells it from the places he entered himself. HOW: say on "
+        "every stop and every place whether the planner added it."
+    )
+    return bool(row[PLANNER_MARK])
+
+
+def stop_rows(world: PlannerWorld) -> list[dict[str, Any]]:
+    return [dict(stop) for stop in the_route(world)["stops"]]
+
+
+def town_is_absent(world: PlannerWorld, name: str) -> None:
+    """Nothing of the town was kept: not a stop of the route, not a place of the trip."""
+    added = [stop["name"] for stop in stop_rows(world) if stop.get(PLANNER_MARK)]
+    assert added == [], (
+        f"WHAT: the route holds the stops {added} added by the planner. WHY: a refused pick adds no stop at all. "
+        "HOW: write nothing when the pick is refused."
+    )
+    places = [item["name"] for item in world.items() if item["name"] == name]
+    assert places == [], (
+        f"WHAT: {name!r} is a place of the trip after a refused pick. WHY: the town and the stints are written "
+        "together or not at all. HOW: leave the trip untouched when the pick is refused."
+    )
+
+
+def refused_with(world: PlannerWorld, sentence: str) -> None:
+    response = world.response
+    assert response is not None, "Marco picked nothing"
+    body = response.json() if response.content else {}
+    assert isinstance(body, dict) and body.get("message") == sentence, (
+        f"WHAT: the planner answered {response.status_code} {body}. WHY: a refused pick is one sentence Marco can "
+        f"read: {sentence!r}. HOW: answer that refusal with its own sentence."
+    )
+
+
+# ---------------------------------------------------------------------------------------------------- Given
+@given(
+    parsers.re(
+        r"the road map holds a (?P<into>\d+) km road into each of those towns and a (?P<onward>\d+) km road on from it"
+    ),
+    converters={"into": float, "onward": float},
+)
+def given_the_road_map_holds_the_towns_roads(world: PlannerWorld, into: float, onward: float) -> None:
+    assert (into, onward) == (ROAD_INTO_TOWN_KM, ROAD_ON_FROM_TOWN_KM), (
+        f"the scenario's roads are {ROAD_INTO_TOWN_KM:.0f} km into a town and {ROAD_ON_FROM_TOWN_KM:.0f} km on"
+    )
+    roads_of_the_towns(world, into_km=into, onward_km=onward)
+
+
+@given(parsers.re(r'the road map has no road to the towns near "(?P<stop>[^"]+)"'))
+def given_the_road_map_has_no_road_to_the_towns(world: PlannerWorld, stop: str) -> None:
+    known_towns(world, stop, no_road_near=NO_ROAD_COMES_NEAR)
+    roads_of_the_towns(world, into_km=None, onward_km=ROAD_ON_FROM_TOWN_KM)
+
+
+@given(parsers.re(r'Marco has picked "(?P<town>[^"]+)" at the cut after "(?P<stop>[^"]+)"'))
+def given_marco_has_picked(world: PlannerWorld, town: str, stop: str) -> None:
+    pick_a_town(world, cut_after(world, stop), town)
+    response = world.response
+    assert response is not None and response.status_code == 200, (
+        f"precondition failed: {town!r} was not picked: {response.status_code if response else 'no answer'} "
+        f"{response.text[:300] if response else ''}"
+    )
+
+
+# ----------------------------------------------------------------------------------------------------- When
+@when(parsers.re(r'Marco picks "(?P<town>[^"]+)" at the cut after "(?P<stop>[^"]+)"$'))
+def when_marco_picks_at_the_cut(world: PlannerWorld, town: str, stop: str) -> None:
+    pick_a_town(world, cut_after(world, stop), town)
+
+
+@when(parsers.re(r'Marco picks the nearest town offered at the cut after "(?P<stop>[^"]+)"'))
+def when_marco_picks_the_nearest_town(world: PlannerWorld, stop: str) -> None:
+    pick_a_town(world, cut_after(world, stop))
+
+
+@when(parsers.re(r'Marco picks "(?P<town>[^"]+)" at the cut after "(?P<stop>[^"]+)" on the route he opened'))
+def when_marco_picks_on_the_route_he_opened(world: PlannerWorld, town: str, stop: str) -> None:
+    dialog = world.scratch["dialog"]
+    pick_a_town(world, row_of(dialog["detail"], stop) + 1, town, dialog=dialog)
+
+
+@when(parsers.re(r'Marco picks "(?P<town>[^"]+)" at the cut after "(?P<stop>[^"]+)" from the dialog he opened'))
+def when_marco_picks_from_the_dialog_he_opened(world: PlannerWorld, town: str, stop: str) -> None:
+    dialog = world.scratch["dialog"]
+    pick_a_town(world, row_of(dialog["detail"], stop) + 1, town, dialog=dialog)
+
+
+@when(parsers.re(r'Marco picks "(?P<town>[^"]+)" for the stint that ends at the End'))
+def when_marco_picks_for_the_last_stint(world: PlannerWorld, town: str) -> None:
+    pick_a_town(world, the_last_stint(world), town, cut_rows=[cut_after(world, MONCENISIO)])
+
+
+@when(parsers.re(r'Marco picks "(?P<town>[^"]+)" at a row he did not cut'))
+def when_marco_picks_at_a_row_he_did_not_cut(world: PlannerWorld, town: str) -> None:
+    """The row named is a stop of the route, but the stints the request saves hold no cut there (B6)."""
+    pick_a_town(world, cut_after(world, BRIANCON), town, cut_rows=[cut_after(world, MONCENISIO)])
+
+
+# ----------------------------------------------------------------------------------------------------- Then
+@then(
+    parsers.re(r'(?:"(?P<town>[^"]+)"|the town he picked) is the last stop of stint (?P<k>\d+), added by the planner'),
+    converters={"k": int},
+)
+def then_the_town_is_the_last_stop(world: PlannerWorld, town: str | None, k: int) -> None:
+    name = the_town(world, town)
+    answered = world.response
+    assert answered is not None and answered.status_code == 200, (
+        f"WHAT: the pick was answered {answered.status_code if answered else 'not at all'} "
+        f"({answered.text[:300] if answered else ''}). WHY: a town Marco picks at a cut of his own split is taken, "
+        "and he is answered the stints that were saved and the route as it now reads. HOW: take the pick at "
+        "POST /api/plan-runs/{id}/cuts/{cut_at}/town and answer the saved stints and the woven route."
+    )
+    body = answered.json()
+    assert isinstance(body, dict) and "stints" in body and "run" in body, (
+        f"WHAT: the pick is answered {sorted(body) if isinstance(body, dict) else body}. WHY: the dialog reads the "
+        "stints that were saved and the route as it now reads straight out of the answer, so the figures change at "
+        "once. HOW: answer the saved stints and the woven route."
+    )
+    _, last = stint_rows(world, k)
+    rows = stop_rows(world)
+    assert rows[last]["name"] == name, (
+        f"WHAT: stint {k} ends at {rows[last]['name']!r}, not at {name!r} ({[row['name'] for row in rows]}). WHY: "
+        "the town Marco picks becomes the last stop of that stint, so he ends his night there. HOW: put the town at "
+        "the end of the stint it was picked for."
+    )
+    assert planner_mark_of(rows[last]), (
+        f"WHAT: {name!r} is shown as a place Marco entered himself. WHY: a stop the planner added carries its mark, "
+        "because only those are cleared when the route is planned again. HOW: mark the town as added by the planner."
+    )
+
+
+@then(parsers.re(r'"(?P<town>[^"]+)" is still the last stop of stint (?P<k>\d+)'), converters={"k": int})
+def then_the_town_is_still_the_last_stop(world: PlannerWorld, town: str, k: int) -> None:
+    _, last = stint_rows(world, k)
+    rows = stop_rows(world)
+    assert rows[last]["name"] == town, (
+        f"WHAT: stint {k} ends at {rows[last]['name']!r}, not at {town!r}. WHY: a town picked for one night stays "
+        "where it was when another night is picked. HOW: keep each town at its own cut."
+    )
+
+
+@then(parsers.re(r'"(?P<town>[^"]+)" is a place of his trip, added by the planner'))
+def then_the_town_is_a_place_of_the_trip(world: PlannerWorld, town: str) -> None:
+    places = [item for item in world.items() if item["name"] == town]
+    assert len(places) == 1, (
+        f"WHAT: the trip holds {len(places)} places named {town!r}. WHY: the town Marco picks joins the places of "
+        "his trip, once. HOW: add the town to the trip as one place."
+    )
+    place = places[0]
+    assert planner_mark_of(place) and place["included"] and place.get("anchor") is None, (
+        f"WHAT: {town!r} is a place that reads {{'{PLANNER_MARK}': {place.get(PLANNER_MARK)!r}, 'included': "
+        f"{place['included']!r}, 'anchor': {place.get('anchor')!r}}}. WHY: a town the planner added is in the trip, "
+        "is no Start or End, and carries the mark that tells it from a place Marco entered. HOW: add it included, "
+        "with no role, marked as added by the planner."
+    )
+
+
+@then("every other stop and place is one Marco entered himself")
+def then_every_other_row_is_marcos_own(world: PlannerWorld) -> None:
+    picked = the_town(world)
+    marked_stops = [stop["name"] for stop in stop_rows(world) if planner_mark_of(stop)]
+    marked_places = [item["name"] for item in world.items() if planner_mark_of(item)]
+    assert marked_stops == [picked] and marked_places == [picked], (
+        f"WHAT: the stops {marked_stops} and the places {marked_places} are marked as added by the planner, instead "
+        f"of {picked!r} alone. WHY: the mark says which rows Marco did not enter himself, so it is on the town he "
+        "picked and on nothing else. HOW: mark the picked town, and leave every other row as Marco's own."
+    )
+
+
+@then(parsers.re(r'stint (?P<k>\d+) holds the road into "(?P<town>[^"]+)"'), converters={"k": int})
+def then_the_stint_holds_the_road_into_the_town(world: PlannerWorld, k: int, town: str) -> None:
+    rows = stop_rows(world)
+    _, last = stint_rows(world, k)
+    before, at_town = rows[last - 1], rows[last]
+    grew_km = float(at_town["cumulative_km"]) - float(before["cumulative_km"])
+    grew_s = float(at_town["cumulative_s"]) - float(before["cumulative_s"])
+    assert round(grew_km, 1) == round(ROAD_INTO_TOWN_KM, 1), (
+        f"WHAT: stint {k} grew by {grew_km:.1f} km when {town!r} was added, and the road into it is "
+        f"{ROAD_INTO_TOWN_KM:.0f} km. WHY: Marco sees at once what the night in the town costs him in km. HOW: hold "
+        "the road into the town in the stint's own figures."
+    )
+    assert round(grew_s) == round(ROAD_INTO_TOWN_KM * ROAD_SECONDS_PER_KM), (
+        f"WHAT: stint {k} grew by {grew_s / 60:.0f} minutes, and the road into {town!r} takes "
+        f"{ROAD_INTO_TOWN_KM * ROAD_SECONDS_PER_KM / 60:.0f}. WHY: Marco sees at once what the night costs him in "
+        "time as well. HOW: hold the time of that road in the stint's own figures."
+    )
+
+
+@then(parsers.re(r'the first road of stint (?P<k>\d+) is measured from "(?P<town>[^"]+)"'), converters={"k": int})
+def then_the_next_stint_starts_at_the_town(world: PlannerWorld, k: int, town: str) -> None:
+    first, _ = stint_rows(world, k)
+    rows = stop_rows(world)
+    assert rows[first - 1]["name"] == town, f"stint {k} does not begin after {town!r}: {[r['name'] for r in rows]}"
+    assert round(float(rows[first]["leg_km"]), 1) == round(ROAD_ON_FROM_TOWN_KM, 1), (
+        f"WHAT: the first road of stint {k} is {float(rows[first]['leg_km']):.1f} km, the road on from {town!r} "
+        f"being {ROAD_ON_FROM_TOWN_KM:.0f} km. WHY: the night is spent in the town, so the next day's drive starts "
+        "there and the route still tells the truth. HOW: measure that road from the town."
+    )
+
+
+@then(parsers.re(r'the map draws "(?P<town>[^"]+)" among the stops of his route'))
+def then_the_map_draws_the_town(world: PlannerWorld, town: str) -> None:
+    detail = the_route(world)
+    answer = world.marco().call("GET", f"/api/plan-runs/{detail['id']}/geometry")
+    assert answer.status_code == 200, f"the map of the route did not open: {answer.status_code} {answer.text[:300]}"
+    marked = [
+        feature["properties"]
+        for feature in answer.json()["features"]
+        if feature["properties"].get("marker") == "stop" and feature["properties"]["name"] == town
+    ]
+    row = row_of(detail, town)
+    assert [one["stop"] for one in marked] == [row + 1], (
+        f"WHAT: the map draws {town!r} at the stops {[one['stop'] for one in marked]} instead of stop {row + 1}. "
+        "WHY: the town is a stop of the route, so Marco sees where his night is on the map. HOW: draw the woven "
+        "route, the town among its numbered stops."
+    )
+
+
+@then(parsers.re(r'the file of stint (?P<k>\d+) ends at "(?P<town>[^"]+)"'), converters={"k": int})
+def then_the_stint_file_ends_at_the_town(world: PlannerWorld, k: int, town: str) -> None:
+    detail = the_route(world)
+    read = read_gpx(downloaded(stint_file(world, str(detail["id"]), k), f"the file of stint {k}"))
+    names = [point.name for point in read.waypoints]
+    assert names and names[-1] == town, (
+        f"WHAT: the file of stint {k} ends at {names[-1] if names else 'nothing'!r}: {names}. WHY: Marco's phone "
+        "reads the stint file, and the night in the town is its last point. HOW: build the file from the route the "
+        "itinerary shows, the town included."
+    )
+
+
+@then("his route is still up to date and History shows no new plan")
+def then_the_route_is_up_to_date_and_history_unchanged(world: PlannerWorld) -> None:
+    picked = the_town(world)
+    assert_state_delta(
+        world.before,
+        world.after,
+        STINTS_UNIVERSE,
+        {
+            "project.items": lambda old, new: (
+                sorted(set(new) - set(old)) == [("poi", picked, True, None)] and set(old) <= set(new)
+            ),
+            "routes.stints": lambda old, new: dict(new) != dict(old),
+        },
+    )
+    stale = dict(world.after["project.stale_runs"])
+    number = latest_ready_number(world)
+    assert stale.get(number) is False, (
+        f"WHAT: the route reads Out of date after the town was picked ({stale}). WHY: the town is not a change of "
+        "the trip Marco has to plan again for. HOW: add the town without raising the trip's revision."
+    )
+
+
+@then(parsers.re(r'he is told "(?P<sentence>[^"]+)" and no town is added'))
+def then_he_is_told_and_no_town_is_added(world: PlannerWorld, sentence: str) -> None:
+    refused_with(world, sentence)
+    town_is_absent(world, the_town(world))
+
+
+@then("Marco is turned away and no town is added")
+def then_marco_is_turned_away_from_the_pick(world: PlannerWorld) -> None:
+    response = world.response
+    assert response is not None, "Marco picked nothing"
+    assert response.status_code == 422, (
+        f"WHAT: the planner answered {response.status_code} ({response.text[:300]}). WHY: the Start, the stint that "
+        "ends at the End Marco chose and a row he did not cut are refused before anything is written. HOW: refuse "
+        "the row with the planner's own sentence."
+    )
+    body = response.json()
+    assert isinstance(body, dict) and body.get("code") == "validation_error" and body.get("message"), (
+        f"WHAT: the refusal reads {body}. WHY: a refused request names its reason with a sentence Marco can read. "
+        "HOW: answer the error envelope with its sentence."
+    )
+    town_is_absent(world, the_town(world))
+
+
+@then("his trip is exactly as it was before he picked")
+def then_the_trip_is_unchanged_after_the_pick(world: PlannerWorld) -> None:
+    assert world.before and world.after, "the scenario did not read the trip before and after Marco picked"
     assert_state_delta(world.before, world.after, STINTS_UNIVERSE, {})

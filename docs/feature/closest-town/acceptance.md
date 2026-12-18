@@ -610,6 +610,526 @@ the live service changed its shape since these answers were recorded: they are r
 ###### Obligations
 
 
+### S2
+
+##### Covers
+
+P3
+
+P7
+
+```text
+Marco cuts his route after the lake, asks for the closest town and picks the nearest one he is offered
+```
+
+```text
+The town is the last stop of that stint in the itinerary, a place of the trip, a numbered stop on the map and the last waypoint of the stint file, each marked as added by the planner, and every other stop and place stays his own
+```
+
+```text
+I end my stint in a town where I can sleep, and I can tell it from the places I entered myself
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_pick\.py
+
+test\_marco\_ends\_his\_first\_stint\_in\_the\_town\_he\_picked
+
+```text
+the planner stored the town but left it out of the stint file, which the last waypoint of that file would have to be the town for
+```
+
+###### Obligations
+
+
+##### Covers
+
+P10
+
+P13
+
+```text
+Marco picks the town offered at the cut that ends his first stint
+```
+
+```text
+That stint holds the 20 km road into the town in its km and its time, the first road of the next stint is the 100 km measured from the town, the route still reads up to date and the trip history holds no new plan
+```
+
+```text
+I see at once what the night in the town costs me in km and time, and nothing of my route has to be planned again
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_pick\.py
+
+test\_marco\_ends\_his\_first\_stint\_in\_the\_town\_he\_picked
+
+```text
+the planner measured the next road from the stop before the town, which the first road of the next stint being the road from the town rules out
+```
+
+###### Obligations
+
+
+##### Covers
+
+P10
+
+```text
+Marco, whose first stint already ends in a town the planner added, cuts again after the trail and picks a town for that night too
+```
+
+```text
+The second town ends the second stint, the first town stays at its own cut, the trip history holds no new plan and the route still reads up to date
+```
+
+```text
+I can pick a town for every night I cut, and each stays where I put it
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_pick\.py
+
+test\_marco\_picks\_a\_town\_for\_his\_second\_night\_too
+
+```text
+the second pick moved the first town to the new cut, which the first town still ending stint 1 rules out
+```
+
+###### Obligations
+
+
+##### Covers
+
+P10
+
+```text
+Marco picks a town from a Split into stints dialog he opened before the route was planned again
+```
+
+```text
+He reads that a newer route exists and that stints can be changed on the latest route only, no town is added to either route, and his trip is exactly as it was
+```
+
+```text
+A town I pick on a route that is no longer the newest is refused with a plain sentence, and nothing is changed behind my back
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_pick\.py
+
+test\_no\_town\_is\_added\_when\_a\_newer\_route\_exists
+
+```text
+the planner refused the pick but had already added the place to the trip, which the unchanged reading of the whole trip rules out
+```
+
+###### Obligations
+
+
+##### Covers
+
+P3
+
+```text
+Marco picks a town while Giulia has saved other stints on her phone since his dialog opened
+```
+
+```text
+He reads that the stints were changed elsewhere and should be opened again, no town is added and no stint is saved
+```
+
+```text
+When somebody else has changed the stints, my pick is refused and nothing of my trip is half written
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_pick\.py
+
+test\_no\_town\_is\_added\_when\_the\_stints\_changed\_elsewhere
+
+```text
+the planner saved the stints and refused only the town, which the unchanged reading of the whole trip rules out
+```
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P3
+
+```text
+A request names the stint that ends at the End Marco chose and asks for a town there
+```
+
+```text
+The request is refused with the sentence of a refused request, no stop and no place is added, and the trip is exactly as it was
+```
+
+```text
+The planner never offers me a town for the last stint, which ends at the End I chose, and nothing can put one there
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_pick\.py
+
+test\_no\_town\_can\_be\_picked\_for\_the\_last\_stint
+
+```text
+the planner refused the row but asked the towns service first, which this scenario does not read and the offer scenarios of the first slice do
+```
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P3
+
+```text
+A request names a row that is a stop of the route but not a cut of the stints it saves
+```
+
+```text
+The request is refused with the sentence of a refused request, no stop and no place is added, and the trip is exactly as it was
+```
+
+```text
+A town can only be added to a night I cut myself
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_pick\.py
+
+test\_no\_town\_can\_be\_picked\_at\_a\_row\_marco\_did\_not\_cut
+
+```text
+the planner took the row and saved a cut there as well, which the unchanged reading of the whole trip rules out
+```
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P3
+
+P10
+
+```text
+Marco picks a town the road map can find no road to
+```
+
+```text
+He reads that the road to the town cannot be worked out now, no town is added, the stints are not saved and the stint stays exactly as it was cut
+```
+
+```text
+When the planner cannot work out the road to the town it says so and leaves my stint alone
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_pick\.py
+
+test\_no\_town\_is\_added\_when\_the\_road\_cannot\_be\_worked\_out
+
+```text
+the planner added the town with no road at all, which the unchanged reading of the whole trip rules out
+```
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P3
+
+```text
+Towns are held against the cuts of any split, over routes of 2 to 40 stops with 1 to 12 cuts and up to 12 towns picked at cuts inside and outside that split
+```
+
+```text
+A route holds at most one town for a cut and only for a cut of the split that was saved, every other set of towns being refused
+```
+
+```text
+A night the planner added never appears at a cut I did not make, and never twice at one cut
+```
+
+##### Disposition
+
+Tested
+
+tests\/property\/test\_planned\_towns\.py
+
+test\_a\_route\_holds\_one\_town\_at\_most\_for\_each\_cut\_the\_owner\_saved
+
+```text
+a town whose cut was removed is dropped quietly instead of refused, which the edge cases of the same law pin
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P3
+
+```text
+The cuts of a route of 2 to 40 stops are read as the rows the owner sees them at and back, with a town on any subset of them
+```
+
+```text
+Every cut reads back as the row that was stored, and no stint ever starts at a town the planner added
+```
+
+```text
+My stints mean the same thing wherever they are read, however many towns the planner added
+```
+
+##### Disposition
+
+Tested
+
+tests\/property\/test\_planned\_towns\.py
+
+test\_a\_cut\_reads\_back\_as\_the\_row\_that\_was\_stored
+
+```text
+a cut is shifted onto its own town row, which the second observation of the same test rules out
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P3
+
+P10
+
+```text
+The towns of a route are woven into its stored stops, over routes of 2 to 40 stops with their roads, trails and visits and a town on any subset of the cuts
+```
+
+```text
+Every stored stop keeps its place and its order, exactly one row is added for each town, and the stint totals add up to the route total
+```
+
+```text
+Adding a night never moves or loses a stop I entered, and my stints still add up to the whole trip
+```
+
+##### Disposition
+
+Tested
+
+tests\/property\/test\_planned\_towns\.py
+
+test\_weaving\_keeps\_every\_stop\_and\_leaves\_the\_stints\_adding\_up
+
+```text
+the town row is added but the totals after it are not worked out again, which the stint totals adding up to the route total rules out
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P13
+
+```text
+Marco presses the button that adds the town offered at the cut ending his first stint, in the Split into stints dialog
+```
+
+```text
+The dialog sends the pick with the stints it holds and the version it opened with, then shows the town as the last row of that stint with the stint total holding the road to it and the next stint measured from the town
+```
+
+```text
+The moment I pick the town my stint shows its new time, with no plan and no waiting
+```
+
+##### Disposition
+
+Tested
+
+web\/src\/lib\/StintsDialog\.test\.ts
+
+sends the pick with the stints it holds and shows the stint ending in the town at once
+
+```text
+the dialog reads the whole route again instead of taking the answer of the pick, which the single call this test counts rules out
+```
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P3
+
+```text
+The itinerary shows a route whose third stop is a town the planner added
+```
+
+```text
+That row says it was added by the planner and every stop Marco entered himself says nothing of the kind
+```
+
+```text
+In my itinerary I see at a glance which stop the planner added for me
+```
+
+##### Disposition
+
+Tested
+
+web\/src\/lib\/Itinerary\.test\.ts
+
+marks the stop the planner added and leaves every stop Marco entered himself unmarked
+
+```text
+every row carries the mark, which the unmarked rows of the same test rule out
+```
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P10
+
+```text
+The stint figures are worked out for a route that holds a town the planner added, with 20 minutes of road into it and 2h00 on from it
+```
+
+```text
+The stint that ends at the town holds that road in its total, the next stint is measured from the town, and the stints still add up to the route total
+```
+
+```text
+The figures beside my stints count the drive to the town I sleep in
+```
+
+##### Disposition
+
+Tested
+
+web\/src\/lib\/stintLayout\.test\.ts
+
+holds the road into the town in the total of the stint it ends\, and starts the next stint there
+
+```text
+the town row is counted twice, which the stints adding up to the route total rules out
+```
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P3
+
+P7
+
+```text
+Marco cuts his route after the lake in the browser, answers the town question, picks the town offered and presses Save stints, against the running planner
+```
+
+```text
+The town is the last row of that stint in the dialog and then in the itinerary, marked as added by the planner, and the planner answers it among the places of the trip with the same mark
+```
+
+```text
+On my own screen the town I pick becomes the end of my stint and joins my trip
+```
+
+##### Disposition
+
+Tested
+
+tests\/e2e\/closest\-town\.spec\.ts
+
+Marco ends his first stint in the town he picked for the night
+
+```text
+the browser shows the town without the planner having stored it, which reading the places of the trip from the planner rules out
+```
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P3
+
+```text
+The dialog shows a route that already holds a town the planner added at the cut ending the first stint
+```
+
+```text
+No new stint can be started between the last stop Marco entered and the town the planner added for that night, while every stop he entered himself can still start one
+```
+
+```text
+I cannot cut a stint in the middle of the night the planner added for me
+```
+
+##### Disposition
+
+Tested
+
+web\/src\/lib\/StintsDialog\.test\.ts
+
+offers no new stint above the row of a town the planner added
+
+```text
+no cut is offered anywhere, which the count of the cuts still offered rules out
+```
+
+###### Obligations
+
+None.
+
 ## Expectations
 
 ### Rows
