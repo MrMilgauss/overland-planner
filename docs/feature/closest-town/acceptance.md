@@ -1543,6 +1543,70 @@ None.
 
 None.
 
+##### Covers
+
+P3
+
+```text
+A trip stored before this release, with its places, its trail, its route and the split the owner saved, is upgraded to the release that adds the towns, and then rolled back
+```
+
+```text
+The upgrade adds the table of the towns of a route and the mark on a place and nothing else, every place stored before reads as a place the owner entered himself, and the trip, its places, its routes and its split are unchanged; the rollback removes exactly that table and that mark and keeps everything else, the split included
+```
+
+```text
+After the update my trip, my places and my cuts are exactly as I left them, and none of them is shown as added by the planner
+```
+
+##### Disposition
+
+Tested
+
+tests\/integration\/migrations\/test\_alembic\_round\_trip\.py
+
+the release adds the towns of a run and the mark on every place\, and its rollback drops exactly them
+
+```text
+the update marked every place stored before as added by the planner
+```
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P3
+
+P15
+
+```text
+A trip holding a town the planner added is rolled back to the release before the towns
+```
+
+```text
+What the rollback says it loses is what happens: the town is no longer a stop of any stint while the place it became keeps its row in the trip beside every place the owner entered, and the rollback names the pre-migration copy as the way to keep the nights
+```
+
+```text
+If the planner is rolled back I lose the nights it suggested, never a place of my trip, and I am told so beforehand
+```
+
+##### Disposition
+
+Tested
+
+tests\/integration\/migrations\/test\_alembic\_round\_trip\.py
+
+the rollback loses every town the planner added and keeps its place\, as it says
+
+None.
+
+###### Obligations
+
+None.
+
 ### S3
 
 ##### Covers

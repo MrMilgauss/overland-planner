@@ -888,3 +888,118 @@ def test_the_0014_downgrade_says_it_loses_the_compromise_roads_and_the_far_no_ro
     for lost in ("Unconfirmed", "far no-road"):
         assert lost in downgrade_doc
     assert "pre-migration copy" in downgrade_doc
+
+
+_TOWN = (
+    '{"item_id": "i2", "name": "Susa", "lat": 45.1374, "lon": 7.0524, '
+    '"into": {"distance_m": 8000, "duration_s": 900, "level": "confirmed", "reason": null}, '
+    '"onward": {"distance_m": 120000, "duration_s": 7200, "level": "confirmed", "reason": null}}'
+)
+_INSERT_TOWN = "INSERT INTO plan_run_towns (plan_run_id, cut_at, item_id, town) VALUES ('r1', ?, 'i2', ?)"
+
+
+def _planner_towns(file: Path) -> list[tuple[Any, ...]]:
+    with sqlite3.connect(file) as connection:
+        rows = connection.execute("SELECT plan_run_id, cut_at, item_id FROM plan_run_towns ORDER BY 1, 2").fetchall()
+    connection.close()
+    return rows
+
+
+def _places(file: Path) -> list[tuple[Any, ...]]:
+    with sqlite3.connect(file) as connection:
+        rows = connection.execute("SELECT item_id, added_by_planner FROM pois ORDER BY 1").fetchall()
+    connection.close()
+    return rows
+
+
+@BOTH_DOWNGRADE_PATHS
+def test_0015_adds_the_towns_of_a_run_and_the_mark_on_every_place_and_its_downgrade_drops_exactly_them(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, downgrade: Any
+) -> None:
+    file = database_file(data_dir)
+    config = _config(f"sqlite:///{file}")
+    command.upgrade(config, "0014")
+    _seed_trip_at_head(file)
+    with sqlite3.connect(file) as seeded:
+        seeded.execute(_INSERT_STINTS, ('[{"starts_at": 0, "name": "Alps run"}]', 1))
+    seeded.close()
+    schema_of_0014 = _schema(file)
+
+    command.upgrade(config, "0015")
+    assert (_schema(file), _revision(file)) == (
+        {
+            **schema_of_0014,
+            "pois": schema_of_0014["pois"] | {"added_by_planner"},
+            "plan_run_towns": {"plan_run_id", "cut_at", "item_id", "town", "created_at"},
+        },
+        ["0015"],
+    ), "0015 adds the towns of a run and the mark on a place, and changes no other table"
+    assert _places(file) == [("i2", 0)], "every place stored before reads as a place the owner entered himself"
+    assert (_trip(file), _plan_runs(file)) == (SEEDED_TRIP, SEEDED_RUNS), "the trip, its places and its runs stay"
+    with sqlite3.connect(file) as connection:
+        assert connection.execute("SELECT count(*) FROM plan_run_towns").fetchone() == (0,), "no run holds a town"
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(_INSERT_TOWN, (1, _TOWN))  # row 1 cannot start a stint, so no cut sits there
+        connection.execute(_INSERT_TOWN, (3, _TOWN))
+        assert connection.execute("SELECT created_at IS NOT NULL FROM plan_run_towns").fetchone() == (1,)
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(_INSERT_TOWN, (3, _TOWN))  # that cut already holds its one town
+    connection.close()
+
+    downgrade(config, data_dir, monkeypatch, "0014")
+    assert (_schema(file), _revision(file)) == (schema_of_0014, ["0014"]), (
+        "exactly the towns table and the mark are gone, every other table and column kept"
+    )
+    assert (_trip(file), _plan_runs(file)) == (SEEDED_TRIP, SEEDED_RUNS), "the trip, its places and its runs stay"
+    with sqlite3.connect(file) as connection:
+        assert connection.execute("SELECT stints, version FROM plan_run_stints").fetchall() == [
+            ('[{"starts_at": 0, "name": "Alps run"}]', 1)
+        ], "the split the owner saved is untouched"
+    connection.close()
+
+    command.upgrade(config, "0015")
+    assert (_tables(file), _revision(file)) == (HEAD_TABLES, ["0015"])
+    assert (_planner_towns(file), _places(file)) == ([], [("i2", 0)]), "the towns are lost, the places read as the own"
+    with sqlite3.connect(file) as connection:
+        connection.execute("PRAGMA foreign_keys=ON")
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute("INSERT INTO plan_run_towns (plan_run_id, cut_at, item_id, town) VALUES (?, 3, 'i2', ?)",
+                               ("no-such-run", _TOWN))  # fmt: skip
+        connection.execute(_INSERT_TOWN, (3, _TOWN))
+        connection.execute("DELETE FROM projects WHERE id = 'p1'")
+        assert connection.execute("SELECT count(*) FROM plan_run_towns").fetchone() == (0,), "cascade with the run"
+    connection.close()
+
+
+@BOTH_DOWNGRADE_PATHS
+def test_the_0015_downgrade_loses_every_town_the_planner_added_and_keeps_its_place_as_it_says(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, downgrade: Any
+) -> None:
+    script = ScriptDirectory.from_config(_config()).get_revision("0015")
+    assert script is not None
+    downgrade_doc = " ".join((script.module.downgrade.__doc__ or "").split())
+    assert "loses every town the planner added" in downgrade_doc
+    assert "a place of the trip keeps its row" in downgrade_doc
+    assert "pre-migration copy" in downgrade_doc
+    file = database_file(data_dir)
+    config = _config(f"sqlite:///{file}")
+    command.upgrade(config, "0015")
+    _seed_trip_at_head(file)
+    with sqlite3.connect(file) as seeded:
+        seeded.execute("INSERT INTO items (id, project_id, type, name, included, position) "
+                       "VALUES ('t1', 'p1', 'poi', 'Susa', 1, 3)")  # fmt: skip
+        seeded.execute("INSERT INTO pois (item_id, lat, lon, added_by_planner) VALUES ('t1', 45.1374, 7.0524, 1)")
+        seeded.execute("INSERT INTO plan_run_towns (plan_run_id, cut_at, item_id, town) VALUES ('r1', 3, 't1', ?)",
+                       (_TOWN,))  # fmt: skip
+    seeded.close()
+    assert (_planner_towns(file), _places(file)) == ([("r1", 3, "t1")], [("i2", 0), ("t1", 1)])
+
+    downgrade(config, data_dir, monkeypatch, "0014")
+
+    assert "plan_run_towns" not in _tables(file), "the town the planner added goes with the table"
+    assert _trip(file) == {
+        "projects": [("p1",)],
+        "items": [("i1", "track"), ("i2", "poi"), ("t1", "poi")],
+        "tracks": [("i1",)],
+        "pois": [("i2",), ("t1",)],
+    }, "the place the town became keeps its row in the trip, as the downgrade says it does"

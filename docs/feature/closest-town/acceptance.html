@@ -1512,6 +1512,63 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>None.</p>
 
+<h5>Covers</h5>
+
+<p>P3</p>
+
+<pre><code>A trip stored before this release, with its places, its trail, its route and the split the owner saved, is upgraded to the release that adds the towns, and then rolled back
+</code></pre>
+
+<pre><code>The upgrade adds the table of the towns of a route and the mark on a place and nothing else, every place stored before reads as a place the owner entered himself, and the trip, its places, its routes and its split are unchanged; the rollback removes exactly that table and that mark and keeps everything else, the split included
+</code></pre>
+
+<pre><code>After the update my trip, my places and my cuts are exactly as I left them, and none of them is shown as added by the planner
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/integration/migrations/test_alembic_round_trip.py</p>
+
+<p>the release adds the towns of a run and the mark on every place, and its rollback drops exactly them</p>
+
+<pre><code>the update marked every place stored before as added by the planner
+</code></pre>
+
+<h6>Obligations</h6>
+
+<p>None.</p>
+
+<h5>Covers</h5>
+
+<p>P3</p>
+
+<p>P15</p>
+
+<pre><code>A trip holding a town the planner added is rolled back to the release before the towns
+</code></pre>
+
+<pre><code>What the rollback says it loses is what happens: the town is no longer a stop of any stint while the place it became keeps its row in the trip beside every place the owner entered, and the rollback names the pre-migration copy as the way to keep the nights
+</code></pre>
+
+<pre><code>If the planner is rolled back I lose the nights it suggested, never a place of my trip, and I am told so beforehand
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/integration/migrations/test_alembic_round_trip.py</p>
+
+<p>the rollback loses every town the planner added and keeps its place, as it says</p>
+
+<p>None.</p>
+
+<h6>Obligations</h6>
+
+<p>None.</p>
+
 <h3>S3</h3>
 
 <h5>Covers</h5>

@@ -793,6 +793,34 @@
 "expected": "F833",
 "stimulus": "F832",
 "user_result": "F834"
+},
+{
+"covers": [
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F866",
+"test": "the release adds the towns of a run and the mark on every place, and its rollback drops exactly them",
+"test_path": "tests/integration/migrations/test_alembic_round_trip.py"
+},
+"expected": "F864",
+"stimulus": "F863",
+"user_result": "F865"
+},
+{
+"covers": [
+"P3",
+"P15"
+],
+"disposition": {
+"kind": "Tested",
+"test": "the rollback loses every town the planner added and keeps its place, as it says",
+"test_path": "tests/integration/migrations/test_alembic_round_trip.py"
+},
+"expected": "F868",
+"stimulus": "F867",
+"user_result": "F869"
 }
 ],
 "S3": [
@@ -922,7 +950,7 @@
 "C": 4,
 "D": 53,
 "E": 15,
-"F": 862,
+"F": 869,
 "K": 29,
 "L": 12,
 "P": 16,
@@ -4155,6 +4183,13 @@
 "F860": "The line names the town that goes back with the cut; pressing it takes the town row out of the itinerary the dialog shows at once, and Save stints sends the split without that cut at the version the dialog opened with.",
 "F861": "Marco sees which night he gives up before he gives it up, and the screen agrees with what he saves.",
 "F862": "the dialog named the town but kept its row in the list until the planner answered the save",
+"F863": "A trip stored before this release, with its places, its trail, its route and the split the owner saved, is upgraded to the release that adds the towns, and then rolled back",
+"F864": "The upgrade adds the table of the towns of a route and the mark on a place and nothing else, every place stored before reads as a place the owner entered himself, and the trip, its places, its routes and its split are unchanged; the rollback removes exactly that table and that mark and keeps everything else, the split included",
+"F865": "After the update my trip, my places and my cuts are exactly as I left them, and none of them is shown as added by the planner",
+"F866": "the update marked every place stored before as added by the planner",
+"F867": "A trip holding a town the planner added is rolled back to the release before the towns",
+"F868": "What the rollback says it loses is what happens: the town is no longer a stop of any stint while the place it became keeps its row in the trip beside every place the owner entered, and the rollback names the pre-migration copy as the way to keep the nights",
+"F869": "If the planner is rolled back I lose the nights it suggested, never a place of my trip, and I am told so beforehand",
 "F87": "The stored plan run is never rewritten. A picked town is a separate per-run record, held against its cut, and the itinerary a reader sees is the stored stops with the towns woven in. Carrier: PlannedTown (one cut, one place, the road into it and the road on from it) and PlannedTowns (the towns of one run, at most one per cut), in domain/planning/planned_town.py.",
 "F88": "The weaving is one domain operation: PlannedTowns.woven_into(stops) keeps every stored stop in order, inserts one row per town before its cut, replaces the road into the stop that follows the town, and derives every cumulative km and second again with PlanStop.ending. No other module weaves.",
 "F89": "Stint rows keep one meaning in store: a stint starts_at is a row of the run own stored stops. At the HTTP boundary the rows are the rows of the woven itinerary, because that is the list the owner sees. PlannedTowns owns both directions of that translation; it is the only place that shifts a row.",
