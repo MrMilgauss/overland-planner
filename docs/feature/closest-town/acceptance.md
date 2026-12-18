@@ -244,7 +244,7 @@ Tested
 
 tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_suggest\.py
 
-The planner finds no town near the stop where Marco cut
+The planner finds no town near the last stop of the stint Marco cut
 
 None.
 

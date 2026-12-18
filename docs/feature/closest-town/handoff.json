@@ -130,7 +130,7 @@
 "obligations": [
 "L8/F198"
 ],
-"test": "The planner finds no town near the stop where Marco cut",
+"test": "The planner finds no town near the last stop of the stint Marco cut",
 "test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py"
 },
 "expected": "F548",
