@@ -584,6 +584,35 @@
 "expected": "F691",
 "stimulus": "F690",
 "user_result": "F692"
+},
+{
+"covers": [
+"P13",
+"P10"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F701",
+"test": "holds the road into the town in the figures of the stint it ends, and the next stint starts there",
+"test_path": "web/src/lib/StintsDialog.test.ts"
+},
+"expected": "F699",
+"stimulus": "F698",
+"user_result": "F700"
+},
+{
+"covers": [
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F705",
+"test": "says in plain words that the road to the town cannot be worked out, and adds no stop",
+"test_path": "web/src/lib/StintsDialog.test.ts"
+},
+"expected": "F703",
+"stimulus": "F702",
+"user_result": "F704"
 }
 ]
 },
@@ -592,7 +621,7 @@
 "C": 4,
 "D": 39,
 "E": 13,
-"F": 697,
+"F": 705,
 "K": 28,
 "L": 9,
 "P": 14,
@@ -3351,8 +3380,16 @@
 "F695": "Finding 2 of the S2 acceptance designer, DECIDED: during the declared move of headingText, stopsText, stintsText and clearedLine to web/src/lib/stintText.ts, the acceptance designer changes the import line of web/src/lib/stintLayout.test.ts in the same commit as the move. No re-export is left behind in stintLayout and the import line is not handed to the crafter. Reason: a re-export would leave two names for one function and a pass-through module the next reader has to reconcile, which is the smell the move exists to remove; and a test file stays with the role that owns it, so the crafter never edits it. The move is one commit, behaviour unchanged, with the web tests green before and after; the crafter moves the source and the acceptance designer moves the import, agreed directly between the two owners rather than relayed.",
 "F696": "Leftover note of the S1 oracle reviewer, DECIDED: the recorded answers of the towns service stay where the oracle put them, with their contract test under tests/contract/nearby_towns, and the T2 row is corrected to say so. They do not move to tests/contract/fixtures. Reason: that folder holds an engine fixture of a named version, tests/contract/fixtures/valhalla-3.9.1, not recorded answers; the repository keeps recorded answers beside their contract test, as tests/contract/routing_port/recordings.py does. If the recordings outgrow the test module they become a recordings module beside it, following that same precedent, never a fixtures folder.",
 "F697": "The private copy of the rule is gone and both call sites read stop.left_at, the owner on PlanStop; _placed stays as the refusal the export needs for a stop with no point.",
+"F698": "Marco picks the town offered at the cut ending his first stint, in the Split into stints dialog",
+"F699": "The dialog shows stint total 4h20 for the stint that now ends in the town and stint total 4h00 for the next one, worked out from the route the pick answered",
 "F7": "The planner offers a town for the night where I cut",
 "F70": "I answer yes and see at most 3 towns with their name and distance from my last stop",
+"F700": "The stint totals beside my stints change the moment I pick the town, and the next stint starts there",
+"F701": "the dialog keeps the totals it had before the pick, which the two new totals of this test rule out",
+"F702": "Marco picks a town in the dialog and the planner answers that the road to it cannot be worked out",
+"F703": "The sentence stands in the dialog as an alert, the stops and the cut stay exactly as Marco made them and the page is handed no new stints",
+"F704": "When the road to the town cannot be worked out I read why, and my split is still as I made it",
+"F705": "the dialog closed and lost the split on the refusal, which the stops and the cut it still shows rule out",
 "F71": "I pick one town, or none; the picked town becomes the last stop of that stint at once, with the stint's new km and time",
 "F72": "I press Save stints and see the town in the itinerary, on the map and in the stint GPX file, marked as added by the planner",
 "F73": "Later I change the trip and plan the route again: the towns the planner added are cleared with the stints, and I cut the new route again from my own places",

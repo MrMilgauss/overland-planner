@@ -1148,6 +1148,64 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>None.</p>
 
+<h5>Covers</h5>
+
+<p>P13</p>
+
+<p>P10</p>
+
+<pre><code>Marco picks the town offered at the cut ending his first stint, in the Split into stints dialog
+</code></pre>
+
+<pre><code>The dialog shows stint total 4h20 for the stint that now ends in the town and stint total 4h00 for the next one, worked out from the route the pick answered
+</code></pre>
+
+<pre><code>The stint totals beside my stints change the moment I pick the town, and the next stint starts there
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>web/src/lib/StintsDialog.test.ts</p>
+
+<p>holds the road into the town in the figures of the stint it ends, and the next stint starts there</p>
+
+<pre><code>the dialog keeps the totals it had before the pick, which the two new totals of this test rule out
+</code></pre>
+
+<h6>Obligations</h6>
+
+<p>None.</p>
+
+<h5>Covers</h5>
+
+<p>P3</p>
+
+<pre><code>Marco picks a town in the dialog and the planner answers that the road to it cannot be worked out
+</code></pre>
+
+<pre><code>The sentence stands in the dialog as an alert, the stops and the cut stay exactly as Marco made them and the page is handed no new stints
+</code></pre>
+
+<pre><code>When the road to the town cannot be worked out I read why, and my split is still as I made it
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>web/src/lib/StintsDialog.test.ts</p>
+
+<p>says in plain words that the road to the town cannot be worked out, and adds no stop</p>
+
+<pre><code>the dialog closed and lost the split on the refusal, which the stops and the cut it still shows rule out
+</code></pre>
+
+<h6>Obligations</h6>
+
+<p>None.</p>
+
 <h2>Expectations</h2>
 
 <h3>Rows</h3>

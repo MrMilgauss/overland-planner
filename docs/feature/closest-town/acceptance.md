@@ -1130,6 +1130,72 @@ no cut is offered anywhere, which the count of the cuts still offered rules out
 
 None.
 
+##### Covers
+
+P13
+
+P10
+
+```text
+Marco picks the town offered at the cut ending his first stint, in the Split into stints dialog
+```
+
+```text
+The dialog shows stint total 4h20 for the stint that now ends in the town and stint total 4h00 for the next one, worked out from the route the pick answered
+```
+
+```text
+The stint totals beside my stints change the moment I pick the town, and the next stint starts there
+```
+
+##### Disposition
+
+Tested
+
+web\/src\/lib\/StintsDialog\.test\.ts
+
+holds the road into the town in the figures of the stint it ends\, and the next stint starts there
+
+```text
+the dialog keeps the totals it had before the pick, which the two new totals of this test rule out
+```
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P3
+
+```text
+Marco picks a town in the dialog and the planner answers that the road to it cannot be worked out
+```
+
+```text
+The sentence stands in the dialog as an alert, the stops and the cut stay exactly as Marco made them and the page is handed no new stints
+```
+
+```text
+When the road to the town cannot be worked out I read why, and my split is still as I made it
+```
+
+##### Disposition
+
+Tested
+
+web\/src\/lib\/StintsDialog\.test\.ts
+
+says in plain words that the road to the town cannot be worked out\, and adds no stop
+
+```text
+the dialog closed and lost the split on the refusal, which the stops and the cut it still shows rule out
+```
+
+###### Obligations
+
+None.
+
 ## Expectations
 
 ### Rows

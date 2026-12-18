@@ -98,6 +98,13 @@ def routes(draw: st.DrawFn, *, min_stops: int = 2) -> tuple[int, tuple[int, ...]
     return stops, tuple(sorted(cuts))
 
 
+def cuts_with_a_town(cuts: Sequence[int]) -> st.SearchStrategy[list[int]]:
+    """The cuts of a route a town was picked at: any subset of them, and none at all on a route with no cut."""
+    if not cuts:
+        return st.just([])
+    return st.lists(st.sampled_from(list(cuts)), unique=True, max_size=MOST_TOWNS)
+
+
 def rows_outside(stops: int, cuts: Sequence[int]) -> list[int]:
     """Every row of the itinerary that is not one of its cuts: the Start, the row after it, the last stint, the End."""
     return [row for row in range(stops + 1) if row not in set(cuts)]
@@ -156,11 +163,16 @@ def test_the_towns_a_route_can_hold_at_its_edges(rows: tuple[int, ...], cuts: tu
 
 # ======================================================================================================== L3
 @settings(max_examples=200, deadline=None)
-@given(route=routes(min_stops=3), data=st.data())
+@given(route=routes(), data=st.data())
 def test_a_cut_reads_back_as_the_row_that_was_stored(route: tuple[int, tuple[int, ...]], data: st.DataObject) -> None:
-    """L3: reading the stint rows as the rows the owner sees them at and back gives the stored rows unchanged."""
+    """L3: reading the stint rows as the rows the owner sees them at and back gives the stored rows unchanged.
+
+    The shortest itinerary the law is read over holds the Start and the End alone: it carries no cut, so the only
+    stint is the whole route and the reading has nothing to shift. The four shapes the law names are pinned beside
+    this property, each with its own name.
+    """
     stops, cuts = route
-    picked = data.draw(st.lists(st.sampled_from(cuts), unique=True, max_size=MOST_TOWNS), label="the cuts with a town")
+    picked = data.draw(cuts_with_a_town(cuts), label="the cuts with a town")
     towns = held([town_for(row, f"Town {row}") for row in sorted(picked)], cuts)
     assume_held(towns, picked, cuts)
     stored_rows = [0, *cuts]
@@ -182,19 +194,52 @@ def test_a_cut_reads_back_as_the_row_that_was_stored(route: tuple[int, tuple[int
     )
 
 
+@pytest.mark.parametrize(
+    ("stops", "cuts", "picked"),
+    [
+        pytest.param(6, (2, 3, 4), (), id="a route with no town at all"),
+        pytest.param(6, (2, 3, 4), (2, 3, 4), id="a town on every cut"),
+        pytest.param(6, (2, 3, 4), (2,), id="a town on the first cut only"),
+        pytest.param(6, (2, 3, 4), (4,), id="a town on the cut that begins the last stint"),
+        pytest.param(2, (), (), id="a route of the Start and the End alone, which has no cut"),
+    ],
+)
+def test_the_rows_of_a_cut_at_the_shapes_the_towns_take(
+    stops: int, cuts: tuple[int, ...], picked: tuple[int, ...]
+) -> None:
+    """L3 at the shapes a route's towns take: none, one on every cut, one on the first, one before the last stint."""
+    towns = held([town_for(row, f"Town {row}") for row in picked], cuts)
+    assume_held(towns, picked, cuts)
+    stored_rows = [0, *cuts]
+
+    shown = [towns.shown_row(row) for row in stored_rows]
+
+    assert [towns.stored_row(row) for row in shown] == stored_rows, (
+        f"WHAT: the stints stored at the rows {stored_rows} of a route with towns at {picked} read back at "
+        f"{[towns.stored_row(row) for row in shown]}. WHY: a stint keeps one meaning wherever it is read. HOW: "
+        "shift a row one way and back to the same row."
+    )
+    woven = towns.woven_into(stops_of(stops))
+    at_a_town = {row for row, stop in enumerate(woven) if stop.name.startswith("Town ")}
+    assert not at_a_town & set(shown), (
+        f"WHAT: a stint the owner reads starts at one of the town rows {sorted(at_a_town)}. WHY: the town of a cut "
+        "ends the stint before it. HOW: read a cut at the row after its town."
+    )
+
+
 def assume_held(towns: Any, picked: Sequence[int], cuts: Sequence[int]) -> None:
     assert not refused(towns), f"towns at {sorted(picked)} were refused on a route split at {sorted(cuts)}: {towns}"
 
 
 # ======================================================================================================== L4
 @settings(max_examples=200, deadline=None)
-@given(route=routes(min_stops=3), data=st.data())
+@given(route=routes(), data=st.data())
 def test_weaving_keeps_every_stop_and_leaves_the_stints_adding_up(
     route: tuple[int, tuple[int, ...]], data: st.DataObject
 ) -> None:
     """L4: the woven itinerary keeps every stored stop in order, adds one row per town, and its stints add up."""
     stops, cuts = route
-    picked = data.draw(st.lists(st.sampled_from(cuts), unique=True, max_size=MOST_TOWNS), label="the cuts with a town")
+    picked = data.draw(cuts_with_a_town(cuts), label="the cuts with a town")
     kinds = data.draw(st.lists(st.sampled_from(["poi", "track", "retrace"]), min_size=stops, max_size=stops))
     stored = stops_of(stops, kinds)
     towns = held([town_for(row, f"Town {row}") for row in sorted(picked)], cuts)
