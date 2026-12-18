@@ -17,7 +17,8 @@
   } from './api';
   import { minutesText } from './duration';
   import { tenthsText } from './legKm';
-  import { StintLayout, bandOf, stopsText } from './stintLayout';
+  import { StintLayout, bandOf } from './stintLayout';
+  import { stopsText } from './stintText';
 
   let {
     run,

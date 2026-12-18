@@ -9,7 +9,6 @@
 // legKmText shows cumulative_km, both 0 before the Start, and a total is a difference of them, so the stints add up
 // exactly to the route total shown. The parts stay seconds: durationText rounds each of them.
 import type { PlanRunDetail, PlanStop, RunStints, Stint } from './api';
-import { minutesText } from './duration';
 import { kmTenths } from './legKm';
 import { roundHalfEven } from './rounding';
 
@@ -111,26 +110,4 @@ export class StintLayout {
   #tenths(row: number): number {
     return row < 0 ? 0 : kmTenths(this.#stops[row]?.cumulative_km ?? 0);
   }
-}
-
-/** "{name} · N stops · stint total Xh"; without per-stop times no total. */
-export function headingText(group: StintGroup): string {
-  const stops = stopsText(group.stops);
-  const total = group.total_min === null ? '' : ` · stint total ${minutesText(group.total_min)}`;
-  return `${group.name} · ${stops}${total}`;
-}
-
-/** "1 stop", "N stops". */
-export function stopsText(count: number): string {
-  return `${count} ${count === 1 ? 'stop' : 'stops'}`;
-}
-
-/** "1 stint", "N stints". */
-export function stintsText(count: number): string {
-  return `${count} ${count === 1 ? 'stint' : 'stints'}`;
-}
-
-/** What planning again does to the stints (D420, D428): no confirmation, only this line; empty without stints. */
-export function clearedLine(count: number): string {
-  return count > 0 ? `Your ${stintsText(count)} will be cleared.` : '';
 }

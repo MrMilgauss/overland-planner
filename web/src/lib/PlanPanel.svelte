@@ -45,7 +45,8 @@
   import { durationText } from './duration';
   import { legKmText } from './legKm';
   import { pausedLine } from './roadMapView';
-  import { clearedLine, stintsOf } from './stintLayout';
+  import { stintsOf } from './stintLayout';
+  import { clearedLine } from './stintText';
   import {
     failureText,
     listPlanRuns,

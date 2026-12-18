@@ -11,7 +11,8 @@
   import { durationText, minutesText } from './duration';
   import { legKmText } from './legKm';
   import StopRow, { discText } from './StopRow.svelte';
-  import { StintLayout, bandOf, headingText, stopsText, type StintGroup } from './stintLayout';
+  import { StintLayout, bandOf, type StintGroup } from './stintLayout';
+  import { headingText, stopsText } from './stintText';
 
   let {
     stops,

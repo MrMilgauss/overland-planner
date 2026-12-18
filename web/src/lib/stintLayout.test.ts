@@ -8,7 +8,8 @@ import type { PlanStop } from './api';
 import { minutesText } from './duration';
 import { kmTenths } from './legKm';
 import { roundHalfEven } from './rounding';
-import { StintLayout, clearedLine, headingText, type Stint } from './stintLayout';
+import { StintLayout, type Stint } from './stintLayout';
+import { clearedLine, headingText } from './stintText';
 
 const H = 3600;
 
@@ -109,7 +110,8 @@ describe('StintLayout', () => {
 
     expect(layout.groups.map((group) => group.total_min)).toEqual([4 * 60 + 20, 10 * 60 + 30]);
     expect(
-      layout.groups.map((group) => group.total_min).reduce((a, b) => a + b, 0),
+      // A stint with no total of its own reads as NaN here, so it fails this sum rather than counting as nothing.
+      layout.groups.map((group) => group.total_min ?? Number.NaN).reduce((a, b) => a + b, 0),
       'the stints of the route add up to the route total',
     ).toBe(roundHalfEven((stops[stops.length - 1].cumulative_s ?? 0) / 60));
     expect(shown(layout, 3), 'the road into the town is the drive of its own row').toEqual([

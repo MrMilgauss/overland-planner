@@ -23,7 +23,7 @@
   import { downloadGpx, failureText, type PlanRunDetail, type Stint } from './api';
   import { durationText } from './duration';
   import { legKmText } from './legKm';
-  import { clearedLine, stintsText } from './stintLayout';
+  import { clearedLine, stintsText } from './stintText';
 
   let {
     run,

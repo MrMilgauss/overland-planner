@@ -8,7 +8,7 @@
   // of boxes.
   import Modal from './Modal.svelte';
   import { discKind, discText } from './StopRow.svelte';
-  import { clearedLine } from './stintLayout';
+  import { clearedLine } from './stintText';
   import type { NotFullyOptimised, PlanRunDetail } from './api';
 
   let {
