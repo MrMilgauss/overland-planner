@@ -29,7 +29,7 @@
     type Town,
   } from './api';
 
-  const NO_TOWN_NEAR = 'The planner found no town near this stop.';
+  const NO_TOWN_NEAR = 'The planner found no town near the last stop of this stint.';
 
   let {
     runId,
