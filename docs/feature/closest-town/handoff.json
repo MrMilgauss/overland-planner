@@ -621,10 +621,10 @@
 "C": 4,
 "D": 39,
 "E": 13,
-"F": 705,
+"F": 713,
 "K": 28,
 "L": 9,
-"P": 14,
+"P": 16,
 "S": 4,
 "T": 3,
 "Y": 12
@@ -3390,7 +3390,15 @@
 "F703": "The sentence stands in the dialog as an alert, the stops and the cut stay exactly as Marco made them and the page is handed no new stints",
 "F704": "When the road to the town cannot be worked out I read why, and my split is still as I made it",
 "F705": "the dialog closed and lost the split on the refusal, which the stops and the cut it still shows rule out",
+"F706": "I can delete a town the planner added from the place list of my trip; it leaves its stint at once, and the stint shows its km and time without it.",
+"F707": "I delete a town the planner added",
+"F708": "Potes is in the place list of my trip with the mark 'added by the planner', and it is the last stop of the stint that ends at Picos de Europa",
+"F709": "I delete Potes in the place list",
 "F71": "I pick one town, or none; the picked town becomes the last stop of that stint at once, with the stint's new km and time",
+"F710": "Potes is gone from the place list and from that stint at once, the stint shows its km and time without Potes, and my own places are untouched",
+"F711": "Delete, in the place list, of a town the planner added, which leaves its stint at once",
+"F712": "A town the planner added can be deleted in the place list, and it leaves its stint at once. Reason: owner decision of 2026-12-18; the owner keeps control of every place in the trip, also of the ones the planner suggested.",
+"F713": "The row of a town the planner added shows no Exclude switch and no Start or End anchor. Reason: not asked of the owner; an added town is there for one night of one plan, and the next plan clears it anyway.",
 "F72": "I press Save stints and see the town in the itinerary, on the map and in the stint GPX file, marked as added by the planner",
 "F73": "Later I change the trip and plan the route again: the towns the planner added are cleared with the stints, and I cut the new route again from my own places",
 "F74": "I cut a stint and the planner offers up to 3 real towns near its last stop, with their distance, and changes nothing until I pick.",
@@ -3507,6 +3515,18 @@
 "kind": "Confirmed"
 },
 "text": "F65"
+},
+{
+"status": {
+"kind": "Confirmed"
+},
+"text": "F712"
+},
+{
+"status": {
+"kind": "Proposed"
+},
+"text": "F713"
 }
 ],
 "journey": [
@@ -3633,6 +3653,19 @@
 "then": "F39",
 "title": "F36",
 "when": "F38"
+},
+{
+"id": "P15",
+"kind": "Outcome",
+"text": "F706"
+},
+{
+"given": "F708",
+"id": "P16",
+"kind": "Scenario",
+"then": "F710",
+"title": "F707",
+"when": "F709"
 }
 ],
 "scope_in": [
@@ -3643,7 +3676,8 @@
 "F44",
 "F45",
 "F46",
-"F47"
+"F47",
+"F711"
 ],
 "scope_out": [
 "F48",
@@ -3678,7 +3712,9 @@
 "P3",
 "P7",
 "P10",
-"P13"
+"P13",
+"P15",
+"P16"
 ],
 "work": {
 "size": "L",

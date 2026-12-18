@@ -284,6 +284,42 @@ Potes is gone from the itinerary and from the places of the trip, and the joined
 
 None.
 
+### P15
+
+Outcome
+
+```text
+I can delete a town the planner added from the place list of my trip; it leaves its stint at once, and the stint shows its km and time without it.
+```
+
+#### Amendment
+
+None.
+
+### P16
+
+Scenario
+
+```text
+I delete a town the planner added
+```
+
+```text
+Potes is in the place list of my trip with the mark 'added by the planner', and it is the last stop of the stint that ends at Picos de Europa
+```
+
+```text
+I delete Potes in the place list
+```
+
+```text
+Potes is gone from the place list and from that stint at once, the stint shows its km and time without Potes, and my own places are untouched
+```
+
+#### Amendment
+
+None.
+
 ## Scope
 
 ```text
@@ -316,6 +352,10 @@ The km and the time of the stint change at once when I pick a town, with no new 
 
 ```text
 Joining two stints back together removes the town the planner added to the first one
+```
+
+```text
+Delete, in the place list, of a town the planner added, which leaves its stint at once
 ```
 
 ```text
@@ -462,6 +502,24 @@ Quint exploration of the add-and-clear rules is waived for this feature. Reason:
 Confirmed
 
 
+```text
+A town the planner added can be deleted in the place list, and it leaves its stint at once. Reason: owner decision of 2026-12-18; the owner keeps control of every place in the trip, also of the ones the planner suggested.
+```
+
+#### Status
+
+Confirmed
+
+
+```text
+The row of a town the planner added shows no Exclude switch and no Start or End anchor. Reason: not asked of the owner; an added town is there for one night of one plan, and the next plan clears it anyway.
+```
+
+#### Status
+
+Proposed
+
+
 ## Journey
 
 ```text
@@ -573,6 +631,10 @@ P7
 P10
 
 P13
+
+P15
+
+P16
 
 #### Depends on
 
