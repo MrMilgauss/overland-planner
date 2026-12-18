@@ -1543,6 +1543,230 @@ None.
 
 None.
 
+### S3
+
+##### Covers
+
+P11
+
+P14
+
+```text
+Marco cut his route after the lake and after the trail, the planner added the closest town as the last stop of the first stint, and he then joined that stint back into the next one and saved the stints.
+```
+
+```text
+Read back from the planner: the town is gone from the itinerary, gone from the places of the trip and gone from every stint file; the joined stint ends at the stop Marco entered himself; the cut he kept is still cut after that stop; the route still reads up to date and History holds no new plan.
+```
+
+```text
+A night Marco no longer needs leaves no stop behind in his plan.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_join\_back\.py
+
+test\_a\_night\_marco\_no\_longer\_needs\_leaves\_no\_stop\_behind
+
+```text
+the planner cleared every town of the route on any save instead of the town of the cut that is gone
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P11
+
+```text
+Marco picked a town for each of his two nights and then joined the first stint back into the next one and saved the stints.
+```
+
+```text
+The town of the cut he joined back is gone from the itinerary and from the places of his trip, while the town of the cut he kept is still the last stop of that stint, still a place of his trip and still marked as added by the planner, and the route is still cut after it.
+```
+
+```text
+Only the night Marco gave up goes away; the night he still wants stays exactly where he picked it.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_join\_back\.py
+
+test\_the\_town\_of\_the\_cut\_marco\_keeps\_stays
+
+```text
+the planner kept a town whose cut is gone as long as it also kept the other one
+```
+
+###### Obligations
+
+
+##### Covers
+
+P11
+
+```text
+With a town added for his first night, Marco saves a split the planner refuses, one whose new stint starts right after the Start.
+```
+
+```text
+The planner answers the plain sentence that the first stint needs a stop after the Start, the town is still a place of his trip and still the last stop of its stint, and nothing of the trip, its routes, its stints or its history changed.
+```
+
+```text
+A split the planner refuses takes no night away: Marco loses nothing by trying.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_join\_back\.py
+
+test\_a\_split\_the\_planner\_refuses\_takes\_no\_night\_away
+
+```text
+the save deleted the nights of the cuts that are gone before it checked the rules, as long as that refusal happens to come first
+```
+
+###### Obligations
+
+
+##### Covers
+
+P11
+
+```text
+Over routes of 2 to 40 stops cut up to 12 times, with a town picked at any subset of those cuts, the route is asked which towns a newly saved split keeps and which places go with the rest, including the shapes a join back takes: no town, nothing joined back, everything joined back, one cut of two joined back, and a cut the save adds.
+```
+
+```text
+The towns kept are exactly those of the cuts the saved split still holds, the places answered are exactly those of the other towns, and what is kept is always a set of towns that saved split can hold.
+```
+
+```text
+Whatever Marco cut and whatever he joins back, he never reads a night at a row he did not cut and never keeps a place he cannot explain.
+```
+
+##### Disposition
+
+Tested
+
+tests\/property\/test\_planned\_towns\.py
+
+test\_a\_saved\_split\_keeps\_the\_towns\_of\_its\_own\_cuts\_and\_loses\_the\_others
+
+```text
+the answer kept a town of a cut that is gone whenever the saved split holds no cut at all
+```
+
+###### Obligations
+
+
+##### Covers
+
+P11
+
+```text
+The save of the stints is asked to store a split that no longer holds the cut one of two added towns was picked for, on a trip that also holds a place Marco entered himself.
+```
+
+```text
+The town of the cut that is gone and the place it became are both gone when the one transaction commits, the other town and every place Marco entered are untouched, the stints are stored at the next version, and the stints answered back read at the rows of the route as it now reads, one night shorter.
+```
+
+```text
+The night and its place leave together the moment Marco saves, so his place list and his itinerary never disagree.
+```
+
+##### Disposition
+
+Tested
+
+tests\/unit\/application\/planning\/test\_run\_stints\_service\.py
+
+test\_a\_save\_whose\_split\_drops\_a\_cut\_loses\_that\_night\_and\_its\_place\_and\_keeps\_the\_other
+
+```text
+the save deleted the town but left its place in the trip, or wrote them in two transactions
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P11
+
+```text
+The same save is asked for the split it already has, and then for a split at a version other than the stored one.
+```
+
+```text
+The split it already has keeps both towns and both places and only moves the version; the save at the wrong version answers its own sentence and leaves every town, every place and every stint exactly as they were.
+```
+
+```text
+Saving the stints Marco already has, or saving them too late, never costs him a night.
+```
+
+##### Disposition
+
+Tested
+
+tests\/unit\/application\/planning\/test\_run\_stints\_service\.py
+
+test\_a\_save\_that\_keeps\_its\_cuts\_keeps\_every\_night\_and\_every\_place and test\_a\_refused\_save\_loses\_no\_night\_and\_no\_place
+
+```text
+the save never deleted a town at all
+```
+
+###### Obligations
+
+
+##### Covers
+
+P11
+
+```text
+In Split into stints, on a route whose first stint ends in a town the planner added, Marco reads the join back line of that cut and then presses it and saves.
+```
+
+```text
+The line names the town that goes back with the cut; pressing it takes the town row out of the itinerary the dialog shows at once, and Save stints sends the split without that cut at the version the dialog opened with.
+```
+
+```text
+Marco sees which night he gives up before he gives it up, and the screen agrees with what he saves.
+```
+
+##### Disposition
+
+Tested
+
+web\/src\/lib\/StintsDialog\.test\.ts
+
+names on the cut line the town that goes back with the cut and drops the row of the town with the cut it belonged to\, and saves the split without that cut
+
+```text
+the dialog named the town but kept its row in the list until the planner answered the save
+```
+
+###### Obligations
+
+None.
+
 ## Expectations
 
 ### Rows

@@ -165,6 +165,93 @@ def test_the_towns_a_route_can_hold_at_its_edges(rows: tuple[int, ...], cuts: tu
     )
 
 
+# ================================================================================= L2, when the split itself changes
+def kept_by(towns: Any, cuts: Sequence[int]) -> tuple[Any, tuple[str, ...]]:
+    """The towns a route split at `cuts` keeps, and the places of the towns that split loses.
+
+    One answer, because the save needs both in the same breath: what the route still holds, and what goes from the
+    trip with the nights that are gone. `kept_by` is DISTILL's spelling; DELIVER owns the name and may rename it with
+    its code in the same commit, saying so.
+    """
+    answer = getattr(towns, "kept_by", None)
+    if answer is None:
+        raise AssertionError(
+            "WHAT: the towns of a route cannot say which of them a split keeps and which places go with the rest "
+            f"({sorted(dir(towns))[-8:]}). WHY: a night the owner no longer cut is a night he never asked for, so "
+            "saving a split that drops a cut has to drop the town of that cut and the place it became. HOW: let the "
+            "towns of a route answer, for a set of cuts, the towns those cuts keep and the places of the others."
+        )
+    kept, lost = answer(tuple(cuts))
+    return kept, tuple(lost)
+
+
+def the_split_keeps_the_towns_of_its_own_cuts(
+    stops: int, cuts: Sequence[int], picked: Sequence[int], saved: Sequence[int]
+) -> None:
+    """The towns picked at `picked` on a route split at `cuts`, read against the split the owner then saved."""
+    towns = held([town_for(row, f"Town {row}") for row in sorted(picked)], cuts)
+    assume_held(towns, picked, cuts)
+    staying = sorted(set(picked) & set(saved))
+
+    kept, lost = kept_by(towns, saved)
+
+    assert sorted(town.cut_at for town in kept) == staying, (
+        f"WHAT: a split saved at the cuts {sorted(set(saved))} keeps the towns of "
+        f"{sorted(town.cut_at for town in kept)} "
+        f"out of the towns picked at {sorted(set(picked))}, instead of {staying}. WHY: a town belongs to the cut it "
+        "was picked for, so a cut the owner joined back takes its night with it and a cut he kept keeps its own. "
+        "HOW: keep the town of every cut the saved split still holds, and no other."
+    )
+    assert sorted(lost) == sorted(town.item_id for town in towns if town.cut_at not in set(saved)), (
+        f"WHAT: the places {sorted(lost)} go with the cuts that are gone, instead of "
+        f"{sorted(town.item_id for town in towns if town.cut_at not in set(saved))}. WHY: a town the owner never "
+        "asked for again leaves his trip with the night it was added for, or a place he cannot explain stays behind. "
+        "HOW: answer the place of every town whose cut the saved split no longer holds."
+    )
+    assert not refused(held(list(kept), saved)), (
+        f"WHAT: the towns kept at {sorted(town.cut_at for town in kept)} are not towns a route split at "
+        f"{sorted(set(saved))} can hold. WHY: what a save keeps has to be holdable by the split it saved, or the "
+        "route would read a night at a row nobody cut. HOW: keep the towns of the saved cuts alone."
+    )
+
+
+@settings(max_examples=200, deadline=None)
+@given(route=routes(), data=st.data())
+def test_a_saved_split_keeps_the_towns_of_its_own_cuts_and_loses_the_others(
+    route: tuple[int, tuple[int, ...]], data: st.DataObject
+) -> None:
+    """L2: a route holds a town only for a cut of the split it was saved with, so saving a split without a cut loses
+    that cut's town and the place it became, and keeps every town whose cut is still there."""
+    stops, cuts = route
+    picked = data.draw(cuts_with_a_town(cuts), label="the cuts with a town")
+    may_cut = list(range(2, stops))
+    saved = data.draw(
+        st.lists(st.sampled_from(may_cut), max_size=MOST_CUTS, unique=True) if may_cut else st.just([]),
+        label="the cuts the owner saved",
+    )
+
+    the_split_keeps_the_towns_of_its_own_cuts(stops, cuts, picked, saved)
+
+
+@pytest.mark.parametrize(
+    ("cuts", "picked", "saved"),
+    [
+        pytest.param((2, 3), (), (2, 3), id="a route with no town at all loses none"),
+        pytest.param((2, 3), (2, 3), (2, 3), id="a split saved as it stands keeps every town"),
+        pytest.param((2, 3), (2, 3), (), id="the stints joined back into one lose every town"),
+        pytest.param((2, 3), (2, 3), (3,), id="one cut joined back loses its own town and keeps the other"),
+        pytest.param((2,), (2,), (2, 4), id="a cut the save adds leaves the towns of the kept cuts alone"),
+        pytest.param((2,), (), (), id="a route whose only cut is joined back and holds no town"),
+    ],
+)
+def test_what_a_saved_split_keeps_at_the_shapes_a_join_back_takes(
+    cuts: tuple[int, ...], picked: tuple[int, ...], saved: tuple[int, ...]
+) -> None:
+    """L2 at the shapes a saved split takes: no town, nothing joined back, everything joined back, one cut of two
+    joined back, and a cut the save adds."""
+    the_split_keeps_the_towns_of_its_own_cuts(6, cuts, picked, saved)
+
+
 # ======================================================================================================== L3
 @settings(max_examples=200, deadline=None)
 @given(route=routes(), data=st.data())

@@ -54,6 +54,9 @@ from tests.acceptance.overland_route_planner_mvp.steps.stints_steps import (
     the_route,
     with_cut,
 )
+from tests.acceptance.overland_route_planner_mvp.steps.stints_steps import (
+    save as save_the_stints,
+)
 from tests.acceptance.overland_route_planner_mvp.steps.world import PlannerWorld
 from tests.common.routing_fakes import CountingRoutingProvider
 from tests.common.state_delta import assert_state_delta
@@ -1130,4 +1133,176 @@ def the_town_is_still_there(world: PlannerWorld) -> None:
 @then("his trip is exactly as it was before he deleted")
 def then_the_trip_is_unchanged_after_the_delete(world: PlannerWorld) -> None:
     assert world.before and world.after, "the scenario did not read the trip before and after Marco deleted"
+    assert_state_delta(world.before, world.after, STINTS_UNIVERSE, {})
+
+
+# ================================================ the night that goes with the cut it was added for (join back)
+# What Marco reads once he has joined two stints back together ("slice-closest-town-join-back.feature"): the town the
+# planner added to the first of them is gone from his itinerary, gone from his place list and gone from the file of
+# the joined stint, which ends at the last stop he entered himself; the cuts he kept are still his, each with its own
+# town; his route still reads up to date and History holds no new plan. A join back is one save of the stints the
+# dialog holds, so it is the PUT the stints slice already answers: what is new is what the save takes with the cut.
+
+
+def the_cut_of(world: PlannerWorld, town: str) -> int:
+    """The cut the town was added for, as the route reads it now: the row right after the town's own row."""
+    return row_of(the_route(world), town) + 1
+
+
+def stint_files_of(world: PlannerWorld) -> list[tuple[int, list[str]]]:
+    """Every stint file of the route, as the stops Marco's phone reads in it."""
+    detail = the_route(world)
+    files: list[tuple[int, list[str]]] = []
+    for k in range(1, len(stints_shown(detail, "the route")) + 1):
+        read = read_gpx(downloaded(stint_file(world, str(detail["id"]), k), f"the file of stint {k}"))
+        files.append((k, [point.name or "" for point in read.waypoints]))
+    return files
+
+
+def the_town_that_went(world: PlannerWorld) -> str:
+    gone = world.scratch.get("joined_back")
+    assert gone is not None, "the scenario did not say which stint Marco joined back"
+    return str(gone)
+
+
+# ---------------------------------------------------------------------------------------------------- Given
+@given(parsers.re(r'Marco has cut his route after "(?P<first>[^"]+)" and after "(?P<second>[^"]+)"'))
+def given_marco_has_cut_his_route_twice(world: PlannerWorld, first: str, second: str) -> None:
+    """Marco cuts his route where he wants to sleep, twice, and saves the split before he is offered any town."""
+    dialog = open_split_dialog(world)
+    items = dialog["items"]
+    for stop in (first, second):
+        items = with_cut(items, cut_after(world, stop))
+    save_the_stints(world, dialog, items)
+    response = world.response
+    assert response is not None and response.status_code == 200, (
+        f"precondition failed: the split after {first!r} and {second!r} was not saved: "
+        f"{response.status_code if response else 'no answer'} {response.text[:300] if response else ''}"
+    )
+
+
+@given(parsers.re(r'Marco has picked "(?P<town>[^"]+)" for the night at the cut after "(?P<stop>[^"]+)"'))
+def given_marco_has_picked_for_the_night(world: PlannerWorld, town: str, stop: str) -> None:
+    """A town picked at one cut of the split Marco already saved: the other cuts of that split stay as they are."""
+    pick_a_town(world, cut_after(world, stop), town, cut_rows=[])
+    _the_pick_was_taken(world, town)
+
+
+@given(parsers.re(r'Marco has picked the nearest town offered for the night at the cut after "(?P<stop>[^"]+)"'))
+def given_marco_has_picked_the_nearest_for_the_night(world: PlannerWorld, stop: str) -> None:
+    pick_a_town(world, cut_after(world, stop), cut_rows=[])
+    _the_pick_was_taken(world, "the nearest town offered")
+
+
+def _the_pick_was_taken(world: PlannerWorld, town: str) -> None:
+    response = world.response
+    assert response is not None and response.status_code == 200, (
+        f"precondition failed: {town} was not picked: {response.status_code if response else 'no answer'} "
+        f"{response.text[:300] if response else ''}"
+    )
+
+
+# ----------------------------------------------------------------------------------------------------- When
+@when(parsers.re(r'Marco joins the stint of "(?P<town>[^"]+)" back into the next one and saves'))
+def when_marco_joins_the_stint_of_the_town_back(world: PlannerWorld, town: str) -> None:
+    """ "✕ join back" on the cut the town was added for, and "Save stints": the cut is gone from what is saved."""
+    dialog = open_split_dialog(world)
+    cut = the_cut_of(world, town)
+    items = [item for item in dialog["items"] if int(item["starts_at"]) != cut]
+    assert len(items) == len(dialog["items"]) - 1, (
+        f"the dialog holds no cut at the row {cut} the night in {town!r} was added for: {dialog['items']}"
+    )
+    world.scratch["joined_back"] = town
+    save_the_stints(world, dialog, items)
+
+
+# ----------------------------------------------------------------------------------------------------- Then
+@then(parsers.re(r'"(?P<town>[^"]+)" is gone from his itinerary and from his place list'))
+def then_the_town_is_gone_from_the_itinerary_and_the_places(world: PlannerWorld, town: str) -> None:
+    answered = world.response
+    assert answered is not None and answered.status_code == 200, (
+        f"WHAT: the save was answered {answered.status_code if answered else 'not at all'} "
+        f"({answered.text[:300] if answered else ''}). WHY: joining two stints back together is a save of the stints "
+        "the dialog holds, which the planner takes. HOW: take the save and answer the stints that were saved."
+    )
+    rows = [row["name"] for row in stop_rows(world)]
+    assert town not in rows, (
+        f"WHAT: {town!r} is still a stop of the route: {rows}. WHY: the night in the town was added for the cut "
+        "Marco has joined back, and that night is gone with it, so nothing of it is left in his itinerary. HOW: "
+        "drop the town of a cut the saved stints no longer hold."
+    )
+    the_place_list_holds_no(world, town)
+
+
+@then(parsers.re(r'stint (?P<k>\d+) ends at "(?P<stop>[^"]+)", the stop Marco entered himself'), converters={"k": int})
+def then_the_stint_ends_at_marcos_own_stop(world: PlannerWorld, k: int, stop: str) -> None:
+    _, last = stint_rows(world, k)
+    rows = stop_rows(world)
+    assert rows[last]["name"] == stop, (
+        f"WHAT: stint {k} ends at {rows[last]['name']!r}, not at {stop!r} ({[row['name'] for row in rows]}). WHY: "
+        "with the night gone the joined stint ends at the last stop Marco entered himself. HOW: give the joined "
+        "stint its own last stop back."
+    )
+    assert not planner_mark_of(rows[last]), (
+        f"WHAT: {stop!r} is shown as a stop the planner added. WHY: the stop the joined stint ends at is one Marco "
+        "entered himself, and only the towns the planner added carry the mark. HOW: mark the planner's towns alone."
+    )
+
+
+@then(parsers.re(r'his route is cut after (?P<listed>"[^"]+"(?:, then "[^"]+")*)$'))
+def then_his_route_is_cut_after(world: PlannerWorld, listed: str) -> None:
+    """The cuts Marco is left with, read back by the stops they follow: each cut starts the stint after that stop."""
+    detail = the_route(world)
+    wanted = tuple([(0, None), *((row_of(detail, name) + 1, None) for name in re.findall(r'"([^"]+)"', listed))])
+    shown = tuple(stints_shown(detail, "the route"))
+    assert shown == wanted, (
+        f"WHAT: the route is cut at the rows {[start for start, _ in shown]} of {names_of(detail)}, and the stops it "
+        f"is cut after put its cuts at {[start for start, _ in wanted]}. WHY: Marco keeps the cuts he made, each "
+        "after the stop he made it at, whatever the night that went with the cut he joined back. HOW: leave the "
+        "other cuts alone and read them at the rows of the route as it now reads."
+    )
+
+
+def names_of(detail: dict[str, Any]) -> list[str]:
+    return [str(stop["name"]) for stop in detail["stops"]]
+
+
+@then(parsers.re(r'no file of his route holds "(?P<town>[^"]+)"'))
+def then_no_stint_file_holds_the_town(world: PlannerWorld, town: str) -> None:
+    holding = [(k, read) for k, read in stint_files_of(world) if town in read]
+    assert holding == [], (
+        f"WHAT: the stint files {[k for k, _ in holding]} still hold {town!r} ({holding}). WHY: Marco's phone reads "
+        "the stint files, and the night he no longer needs is in none of them. HOW: build the files from the route "
+        "as it reads once the cut was joined back."
+    )
+
+
+@then("his route still reads up to date and History holds no new plan")
+def then_the_route_is_up_to_date_and_history_holds_no_new_plan(world: PlannerWorld) -> None:
+    gone = the_town_that_went(world)
+    number = latest_ready_number(world)
+    assert_state_delta(
+        world.before,
+        world.after,
+        STINTS_UNIVERSE,
+        {
+            "project.items": lambda old, new: (
+                sorted(set(old) - set(new)) == [("poi", gone, True, None)] and set(new) <= set(old)
+            ),
+            "routes.stints": lambda old, new: (
+                dict(new)[number] != dict(old)[number] and _every_other_route_kept(old, new, number)
+            ),
+        },
+    )
+    stale = dict(world.after["project.stale_runs"])
+    assert stale.get(number) is False, (
+        f"WHAT: the route reads Out of date after the stints were joined back ({stale}). WHY: the stints are no "
+        "change of the trip Marco has to plan again for, and neither is the night that went with a cut. HOW: save "
+        "the stints and drop the town without raising the trip's revision."
+    )
+
+
+@then("his trip is exactly as it was before he saved")
+def then_the_trip_is_unchanged_after_the_save(world: PlannerWorld) -> None:
+    assert world.before and world.after, "the scenario did not read the trip before and after Marco saved"
     assert_state_delta(world.before, world.after, STINTS_UNIVERSE, {})

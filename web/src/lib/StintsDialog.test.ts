@@ -576,4 +576,46 @@ describe('StintsDialog', () => {
     expect(props.onstints).not.toHaveBeenCalled();
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+  // Joining a stint back: the night the planner added for that cut goes with the cut. The line says which town
+  // leaves before Marco presses it, and the row leaves the list at once, so what he saves is what he reads.
+  it('names on the cut line the town that goes back with the cut', async () => {
+    stubPlanner({});
+    show({ stops: WITH_POTES, stints: PICKED });
+    await open('Edit stints');
+
+    expect(
+      within(dialog()).getByText(/New stint starts here \u00b7/),
+      'the owner reads which night he loses before he joins the two stints back together',
+    ).toHaveTextContent('Potes');
+  });
+
+  it('drops the row of the town with the cut it belonged to, and saves the split without that cut', async () => {
+    const fetch = stubPlanner({
+      'PUT /api/plan-runs/r1/stints': { status: 200, body: { version: 2, items: [] } },
+    });
+    const props = show({ stops: WITH_POTES, stints: PICKED });
+    await open('Edit stints');
+
+    await fireEvent.click(within(dialog()).getByRole('button', { name: 'Join back stint 2' }));
+
+    expect(
+      cards().map((row) => row.querySelector('.name')?.textContent),
+      'the night of a cut that is joined back leaves the itinerary at once, with the cut',
+    ).toEqual([
+      'Casa Marco, Torino',
+      'Briancon',
+      'Lago del Moncenisio',
+      'Via del Sale',
+      'Casa Marco, Torino',
+    ]);
+
+    await fireEvent.click(within(dialog()).getByRole('button', { name: 'Save stints' }));
+
+    const [sent] = fetch.mock.calls.filter(([url]) => url === '/api/plan-runs/r1/stints');
+    expect(JSON.parse(String((sent[1] as RequestInit).body))).toEqual({
+      expected_version: 1,
+      items: [{ starts_at: 0, name: null }],
+    });
+    await waitFor(() => expect(props.onstints).toHaveBeenCalledWith({ version: 2, items: [] }));
+  });
 });

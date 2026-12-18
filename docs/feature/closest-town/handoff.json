@@ -794,6 +794,127 @@
 "stimulus": "F832",
 "user_result": "F834"
 }
+],
+"S3": [
+{
+"covers": [
+"P11",
+"P14"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L2",
+"L3"
+],
+"still_passes_if": "F838",
+"test": "test_a_night_marco_no_longer_needs_leaves_no_stop_behind",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_join_back.py"
+},
+"expected": "F836",
+"stimulus": "F835",
+"user_result": "F837"
+},
+{
+"covers": [
+"P11"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L2"
+],
+"still_passes_if": "F842",
+"test": "test_the_town_of_the_cut_marco_keeps_stays",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_join_back.py"
+},
+"expected": "F840",
+"stimulus": "F839",
+"user_result": "F841"
+},
+{
+"covers": [
+"P11"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L2"
+],
+"still_passes_if": "F846",
+"test": "test_a_split_the_planner_refuses_takes_no_night_away",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_join_back.py"
+},
+"expected": "F844",
+"stimulus": "F843",
+"user_result": "F845"
+},
+{
+"covers": [
+"P11"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L2"
+],
+"still_passes_if": "F850",
+"test": "test_a_saved_split_keeps_the_towns_of_its_own_cuts_and_loses_the_others",
+"test_path": "tests/property/test_planned_towns.py"
+},
+"expected": "F848",
+"stimulus": "F847",
+"user_result": "F849"
+},
+{
+"covers": [
+"P11"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L2",
+"L3"
+],
+"still_passes_if": "F854",
+"test": "test_a_save_whose_split_drops_a_cut_loses_that_night_and_its_place_and_keeps_the_other",
+"test_path": "tests/unit/application/planning/test_run_stints_service.py"
+},
+"expected": "F852",
+"stimulus": "F851",
+"user_result": "F853"
+},
+{
+"covers": [
+"P11"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L2"
+],
+"still_passes_if": "F858",
+"test": "test_a_save_that_keeps_its_cuts_keeps_every_night_and_every_place and test_a_refused_save_loses_no_night_and_no_place",
+"test_path": "tests/unit/application/planning/test_run_stints_service.py"
+},
+"expected": "F856",
+"stimulus": "F855",
+"user_result": "F857"
+},
+{
+"covers": [
+"P11"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F862",
+"test": "names on the cut line the town that goes back with the cut and drops the row of the town with the cut it belonged to, and saves the split without that cut",
+"test_path": "web/src/lib/StintsDialog.test.ts"
+},
+"expected": "F860",
+"stimulus": "F859",
+"user_result": "F861"
+}
 ]
 },
 "counters": {
@@ -801,7 +922,7 @@
 "C": 4,
 "D": 53,
 "E": 15,
-"F": 834,
+"F": 862,
 "K": 29,
 "L": 12,
 "P": 16,
@@ -4003,9 +4124,37 @@
 "F832": "The same town is made as a place the planner added at a cut and as a place Marco entered himself",
 "F833": "The place the planner added carries the mark, Included and with no role in the trip, the place Marco entered carries none, and a town with no name is refused with the same sentence a place with no name is",
 "F834": "In my place list I can always tell a town the planner added from a place I entered myself",
+"F835": "Marco cut his route after the lake and after the trail, the planner added the closest town as the last stop of the first stint, and he then joined that stint back into the next one and saved the stints.",
+"F836": "Read back from the planner: the town is gone from the itinerary, gone from the places of the trip and gone from every stint file; the joined stint ends at the stop Marco entered himself; the cut he kept is still cut after that stop; the route still reads up to date and History holds no new plan.",
+"F837": "A night Marco no longer needs leaves no stop behind in his plan.",
+"F838": "the planner cleared every town of the route on any save instead of the town of the cut that is gone",
+"F839": "Marco picked a town for each of his two nights and then joined the first stint back into the next one and saved the stints.",
 "F84": "Confirmed from DISCUSS: when the planner cannot look towns up now it says so, changes nothing and never invents a town. The driven port answers an empty list for nothing found and raises its own unavailable error for a service that is off, busy, down or garbled; the application turns each into its own sentence.",
+"F840": "The town of the cut he joined back is gone from the itinerary and from the places of his trip, while the town of the cut he kept is still the last stop of that stint, still a place of his trip and still marked as added by the planner, and the route is still cut after it.",
+"F841": "Only the night Marco gave up goes away; the night he still wants stays exactly where he picked it.",
+"F842": "the planner kept a town whose cut is gone as long as it also kept the other one",
+"F843": "With a town added for his first night, Marco saves a split the planner refuses, one whose new stint starts right after the Start.",
+"F844": "The planner answers the plain sentence that the first stint needs a stop after the Start, the town is still a place of his trip and still the last stop of its stint, and nothing of the trip, its routes, its stints or its history changed.",
+"F845": "A split the planner refuses takes no night away: Marco loses nothing by trying.",
+"F846": "the save deleted the nights of the cuts that are gone before it checked the rules, as long as that refusal happens to come first",
+"F847": "Over routes of 2 to 40 stops cut up to 12 times, with a town picked at any subset of those cuts, the route is asked which towns a newly saved split keeps and which places go with the rest, including the shapes a join back takes: no town, nothing joined back, everything joined back, one cut of two joined back, and a cut the save adds.",
+"F848": "The towns kept are exactly those of the cuts the saved split still holds, the places answered are exactly those of the other towns, and what is kept is always a set of towns that saved split can hold.",
+"F849": "Whatever Marco cut and whatever he joins back, he never reads a night at a row he did not cut and never keeps a place he cannot explain.",
 "F85": "Confirmed from DISCUSS: a town the planner could not drive to is not offered. A candidate is kept only when it lies inside the loaded road map regions and the road map finds a road within 1.5 km of it, the same far limit the plan uses.",
+"F850": "the answer kept a town of a cut that is gone whenever the saved split holds no cut at all",
+"F851": "The save of the stints is asked to store a split that no longer holds the cut one of two added towns was picked for, on a trip that also holds a place Marco entered himself.",
+"F852": "The town of the cut that is gone and the place it became are both gone when the one transaction commits, the other town and every place Marco entered are untouched, the stints are stored at the next version, and the stints answered back read at the rows of the route as it now reads, one night shorter.",
+"F853": "The night and its place leave together the moment Marco saves, so his place list and his itinerary never disagree.",
+"F854": "the save deleted the town but left its place in the trip, or wrote them in two transactions",
+"F855": "The same save is asked for the split it already has, and then for a split at a version other than the stored one.",
+"F856": "The split it already has keeps both towns and both places and only moves the version; the save at the wrong version answers its own sentence and leaves every town, every place and every stint exactly as they were.",
+"F857": "Saving the stints Marco already has, or saving them too late, never costs him a night.",
+"F858": "the save never deleted a town at all",
+"F859": "In Split into stints, on a route whose first stint ends in a town the planner added, Marco reads the join back line of that cut and then presses it and saves.",
 "F86": "Confirmed from DISCUSS: the place names and distances in the scenarios are proposals, so the acceptance oracle may choose its own fixture names; the shape of the observation is fixed, the names are not.",
+"F860": "The line names the town that goes back with the cut; pressing it takes the town row out of the itinerary the dialog shows at once, and Save stints sends the split without that cut at the version the dialog opened with.",
+"F861": "Marco sees which night he gives up before he gives it up, and the screen agrees with what he saves.",
+"F862": "the dialog named the town but kept its row in the list until the planner answered the save",
 "F87": "The stored plan run is never rewritten. A picked town is a separate per-run record, held against its cut, and the itinerary a reader sees is the stored stops with the towns woven in. Carrier: PlannedTown (one cut, one place, the road into it and the road on from it) and PlannedTowns (the towns of one run, at most one per cut), in domain/planning/planned_town.py.",
 "F88": "The weaving is one domain operation: PlannedTowns.woven_into(stops) keeps every stored stop in order, inserts one row per town before its cut, replaces the road into the stop that follows the town, and derives every cumulative km and second again with PlanStop.ending. No other module weaves.",
 "F89": "Stint rows keep one meaning in store: a stint starts_at is a row of the run own stored stops. At the HTTP boundary the rows are the rows of the woven itinerary, because that is the list the owner sees. PlannedTowns owns both directions of that translation; it is the only place that shifts a row.",
