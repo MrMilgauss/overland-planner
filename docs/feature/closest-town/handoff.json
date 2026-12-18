@@ -620,8 +620,8 @@
 "B": 7,
 "C": 4,
 "D": 43,
-"E": 13,
-"F": 739,
+"E": 15,
+"F": 743,
 "K": 29,
 "L": 11,
 "P": 16,
@@ -2836,6 +2836,26 @@
 "P9"
 ],
 "text": "F514"
+},
+{
+"blocking": "yes",
+"id": "E14",
+"lacuna": "F741",
+"promises": [
+"P15",
+"P16"
+],
+"text": "F740"
+},
+{
+"blocking": "yes",
+"id": "E15",
+"lacuna": "F743",
+"promises": [
+"P15",
+"P16"
+],
+"text": "F742"
 }
 ]
 },
@@ -3524,6 +3544,10 @@
 "F738": "The removal branches on the planner mark and the answer of the town delete refreshes the itinerary, the stints and the place list without a new plan.",
 "F739": "One more operation on the run, the town delete, beside the pick, with its four refusals.",
 "F74": "I cut a stint and the planner offers up to 3 real towns near its last stop, with their distance, and changes nothing until I pick.",
+"F740": "I can delete a town the planner added from the place list of my trip, and it is gone from the place list and from its stint at once, without me pressing Plan the route.",
+"F741": "Nothing says whether I am asked to confirm, whether the delete can be undone, whether the cut itself stays so that the stint then ends at my own last stop, or whether I can delete the same town from the itinerary instead of the place list.",
+"F742": "After I delete a planner-added town, that stint shows its km and time without the town, and every place I entered myself is untouched.",
+"F743": "The promise is silent about the stint GPX file that held the town as its last waypoint, about the next stint's first drive and total that the road onward had changed, and about whether my route stays marked up to date with no new plan in History.",
 "F75": "I can see at the cut whether the planner's towns are useful for a hotel, before anything touches my plan.",
 "F76": "The town I pick is the last stop of that stint at once, with the stint's new km and time, in the saved stints, the itinerary and the stint GPX file, marked as added by the planner.",
 "F77": "I end my stint in a town where I can sleep, I see what it costs me in km and time, and my phone gets it in the stint file.",

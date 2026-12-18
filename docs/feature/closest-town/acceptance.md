@@ -1480,6 +1480,50 @@ None.
 
 None.
 
+#### E14
+
+##### Promises
+
+P15
+
+P16
+
+```text
+I can delete a town the planner added from the place list of my trip, and it is gone from the place list and from its stint at once, without me pressing Plan the route.
+```
+
+```text
+Nothing says whether I am asked to confirm, whether the delete can be undone, whether the cut itself stays so that the stint then ends at my own last stop, or whether I can delete the same town from the itinerary instead of the place list.
+```
+
+yes
+
+None.
+
+None.
+
+#### E15
+
+##### Promises
+
+P15
+
+P16
+
+```text
+After I delete a planner-added town, that stint shows its km and time without the town, and every place I entered myself is untouched.
+```
+
+```text
+The promise is silent about the stint GPX file that held the town as its last waypoint, about the next stint's first drive and total that the road onward had changed, and about whether my route stays marked up to date with no new plan in History.
+```
+
+yes
+
+None.
+
+None.
+
 ### Waivers
 
 None.
