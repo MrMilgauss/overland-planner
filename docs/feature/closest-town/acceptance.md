@@ -1196,6 +1196,216 @@ the dialog closed and lost the split on the refusal, which the stops and the cut
 
 None.
 
+##### Covers
+
+P15
+
+```text
+The route has been planned again since the town was picked, and Marco deletes the town on the route he picked it on
+```
+
+```text
+He is told that a newer route exists and that stints can be changed on the latest route only; the town, the places, the stints, the revision and History are exactly as they were
+```
+
+```text
+Marco cannot change an older route by mistake, and his trip stays as it is
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_pick\.py
+
+No town is deleted when a newer route has been planned since
+
+```text
+the planner looks at the town before the route and answers that it knows no such town, which gives Marco a different reason for the same refusal
+```
+
+###### Obligations
+
+
+##### Covers
+
+P15
+
+```text
+The road map has lost the road from Lago del Moncenisio on to the stop the next stint starts at, and Marco deletes the town
+```
+
+```text
+He is told that the road to the town cannot be worked out now, the town stays the last stop of its stint, and the places, the stints, the revision and History are exactly as they were
+```
+
+```text
+When the planner cannot measure the drive again it keeps the plan Marco has instead of giving him a wrong one
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_pick\.py
+
+No town is deleted when the road that takes its place cannot be worked out
+
+```text
+the planner opens the transaction first and rolls it back, which Marco cannot tell from a refusal before it opens
+```
+
+###### Obligations
+
+
+##### Covers
+
+P15
+
+```text
+A place Marco entered himself, Lago del Moncenisio, is deleted as a town of the route that holds the town Bardonecchia
+```
+
+```text
+The planner answers that the route holds no such town, the place stays in the list, Bardonecchia is still the last stop of stint 1, and nothing of the trip changes
+```
+
+```text
+A place Marco entered himself is never removed by the delete the planner uses for its own towns
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_pick\.py
+
+A place Marco entered himself is never deleted as a town of his route
+
+```text
+the planner answers the same refusal to every town delete, which the delete of a town it did add rules out
+```
+
+###### Obligations
+
+
+##### Covers
+
+P15
+
+```text
+A town is picked at one cut of a route of 3 to 12 stops with up to 4 cuts and then deleted, over 100 generated routes and the named shapes a cut takes
+```
+
+```text
+The route, the figures of every stint and the rows its cuts start at read exactly as they do on the same route with that town never picked, that route being built on its own rather than played back
+```
+
+```text
+Deleting a town leaves the plan of Marco as if he had never picked it
+```
+
+##### Disposition
+
+Tested
+
+tests\/property\/test\_planned\_towns\.py
+
+deleting a town leaves the route as if it had never been picked
+
+```text
+the planner works the road back out and lands on the stored figure by chance on these routes
+```
+
+###### Obligations
+
+
+##### Covers
+
+P15
+
+P16
+
+```text
+Marco has picked the town Bardonecchia for the night at the cut after Lago del Moncenisio, and he deletes it in the place list of his trip
+```
+
+```text
+Bardonecchia is gone from the place list and from that stint at once: stint 1 ends at Lago del Moncenisio again and shows its km and its time without the town, the first road of the next stint is measured from Lago del Moncenisio again, the file of that stint ends at Lago del Moncenisio, every place Marco entered himself is unchanged with its Excluded state, the route still reads up to date, the shown route is still the latest and History shows no new plan
+```
+
+```text
+Marco removes a town he no longer wants and his stint ends at his own stop again at once, with nothing to plan again
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_pick\.py
+
+Marco deletes the town he picked and ends his stint at his own stop again
+
+```text
+the planner keeps the deleted town on a stored run it no longer shows, which a reading of the latest route cannot see
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P15
+
+```text
+Marco opens the place list of a planned trip and looks at the row of a town the planner added
+```
+
+```text
+The row carries the mark added by the planner and the bin with its question in place, and it carries no Excluded switch and no Start or End disc, while every other row of a planned trip still carries no button at all
+```
+
+```text
+Marco sees which row the planner added and can delete it, and he cannot switch it out of the plan or make it the Start or the End
+```
+
+##### Disposition
+
+NotTested
+
+```text
+The design names web/src/lib/TripRow.svelte, web/src/lib/TripList.svelte and web/src/lib/WorkspacePage.svelte as production of this slice but declares no writable test support for them; the declared web supports render the stints dialog, the itinerary and the stint figures only, none of them the place list, so there is no file this acceptance designer may write the observation in. Correction: declare web/src/lib/TripRow.test.ts and web/src/lib/TripList.test.ts as supports of this slice.
+```
+
+nw\-ddd\-architect
+
+##### Covers
+
+P15
+
+```text
+The delete of a town names an item id that is not an id at all
+```
+
+```text
+The planner refuses the delete as a malformed request and changes nothing
+```
+
+```text
+A garbled request from the place list never changes the trip
+```
+
+##### Disposition
+
+NotTested
+
+```text
+The design names 422 validation_error for a malformed id, but no value is malformed at this public API: item ids are opaque strings at every route that takes one and are uuid4 hex, so an id the run does not hold is the 404 the design already declares and nothing can be refused as malformed. Correction: drop the 422 from the refusals of the town delete, or name the id shape the route refuses so that the refusal has a stimulus.
+```
+
+nw\-ddd\-architect
+
 ## Expectations
 
 ### Rows

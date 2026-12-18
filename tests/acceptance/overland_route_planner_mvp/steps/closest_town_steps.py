@@ -48,6 +48,7 @@ from tests.acceptance.overland_route_planner_mvp.steps.stints_steps import (
     latest_ready_number,
     open_split_dialog,
     row_of,
+    stints_of,
     stints_shown,
     stints_state,
     the_route,
@@ -564,6 +565,8 @@ def pick_a_town(
         "town": {"name": town["name"], "lat": town["lat"], "lon": town["lon"]},
     }
     world.scratch["picked_town"] = str(town["name"])
+    world.scratch["picked_run_id"] = str(held["run_id"])
+    world.scratch["route_before_the_pick"] = route_reading(world)
     world.before = stints_state(world)
     world.note(world.marco().call("POST", f"/api/plan-runs/{held['run_id']}/cuts/{cut_at}/town", json=body))
     world.after = stints_state(world)
@@ -873,4 +876,251 @@ def then_marco_is_turned_away_from_the_pick(world: PlannerWorld) -> None:
 @then("his trip is exactly as it was before he picked")
 def then_the_trip_is_unchanged_after_the_pick(world: PlannerWorld) -> None:
     assert world.before and world.after, "the scenario did not read the trip before and after Marco picked"
+    assert_state_delta(world.before, world.after, STINTS_UNIVERSE, {})
+
+
+# ================================================== the town Marco deletes from the place list of his trip
+# What Marco reads once he has deleted ("slice-closest-town-pick.feature"): the town is gone from his place list
+# and from the stint it ended, that stint shows its km and its time without it, the first road of the next stint
+# is measured from his own stop again, the file of that stint ends at his own stop, every place he entered
+# himself is untouched, his route still reads up to date and History still shows no new plan. The reading taken
+# before he ever picked the town is the oracle of all of it: the route has to read exactly as it did then, which
+# is what tells a delete that gives the stop its road back from one that drops the road into the town and leaves
+# the road on from it in place.
+#
+# The delete is one call on the run that shows the town, with no body:
+#   DELETE /api/plan-runs/{plan_run_id}/towns/{item_id}
+#     -> 200 {"stints": {...}, "run": {...}}, the saved stints and the route as it now reads
+# and its refusals are 404 `not_found` when the item is no town the planner added to that run, 409
+# `stints_not_latest` when a newer route exists, and 503 `road_unavailable` with the sentence of the pick when
+# the road that takes the town's place cannot be worked out, nothing changing then.
+# This is DISTILL's spelling of what the design names in words; DELIVER owns it and may rename one with its code
+# in the same commit, saying so.
+
+
+def route_reading(world: PlannerWorld) -> dict[str, Any]:
+    """What Marco reads of his route: every stop with its figures and its mark, and the stints he cut."""
+    detail = the_route(world)
+    return {
+        "stops": [
+            (
+                str(stop["name"]),
+                str(stop["type"]),
+                stop.get("leg_km"),
+                stop.get("cumulative_km"),
+                stop.get("cumulative_s"),
+                bool(stop.get(PLANNER_MARK, False)),
+            )
+            for stop in detail["stops"]
+        ],
+        "stints": stints_of(detail),
+    }
+
+
+def item_id_of(world: PlannerWorld, name: str) -> str:
+    """The row of the place list the bin belongs to."""
+    found = [str(item["id"]) for item in world.items() if item["name"] == name]
+    assert len(found) == 1, f"the trip holds {len(found)} places named {name!r}"
+    return found[0]
+
+
+def delete_the_town(
+    world: PlannerWorld, name: str | None = None, *, run_id: str | None = None, item_id: str | None = None
+) -> None:
+    """Marco presses the bin of a row of his place list: the page deletes that town from the route it shows."""
+    route = run_id if run_id is not None else str(the_route(world)["id"])
+    row = item_id if item_id is not None else item_id_of(world, the_town(world, name))
+    world.before = stints_state(world)
+    world.note(world.marco().call("DELETE", f"/api/plan-runs/{route}/towns/{row}"))
+    world.after = stints_state(world)
+
+
+def forget_the_road_on_from(world: PlannerWorld, stop: str) -> None:
+    """The road map loses the road from `stop` on to the stop the next stint starts at, and knows no other.
+
+    That is the one road the delete has to work out again, the road the route drove before the town was picked, so
+    a road map without it is what the planner has to refuse on.
+    """
+    detail = the_route(world)
+    after_the_town = [row for row in detail["stops"][row_of(detail, stop) + 1 :] if not row.get(PLANNER_MARK)]
+    assert after_the_town, f"the route holds no stop of Marco's own after {stop!r}"
+    origin = departure_of(world.item_named(stop))
+    destination = arrival_of(world.item_named(str(after_the_town[0]["name"])))
+    written = world.tmp_path / "towns-road-map.yaml"
+    document = yaml.safe_load(written.read_text(encoding="utf-8"))
+    document["pairs"] = [
+        pair
+        for pair in document.get("pairs", [])
+        if (_at(pair["from"]), _at(pair["to"])) != (_at(origin), _at(destination))
+    ]
+    document["pairs"].append(_pair(origin, destination, None))
+    written.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    spy = world.routing_provider
+    assert isinstance(spy, CountingRoutingProvider), "the scenario needs the counting road map of the stints steps"
+    spy.rebuild(MockRoutingProvider(script=read_road_map(written)))
+    planner = world.planner
+    assert isinstance(planner, InProcessPlanner), "the scenario needs the in-process planner"
+    planner.restart()
+
+
+def _at(point: Any) -> tuple[float, float]:
+    return (round(float(point[0]), 6), round(float(point[1]), 6))
+
+
+def the_place_list_holds_no(world: PlannerWorld, name: str) -> None:
+    places = [item["name"] for item in world.items() if item["name"] == name]
+    assert places == [], (
+        f"WHAT: {name!r} is still a place of the trip after Marco deleted it. WHY: a town the planner added leaves "
+        "the place list when Marco deletes it, as every place he can delete does. HOW: remove the place with the "
+        "town."
+    )
+
+
+# ---------------------------------------------------------------------------------------------------- Given
+@given(parsers.re(r'the road map has lost the road on from "(?P<stop>[^"]+)"'))
+def given_the_road_on_from_the_stop_is_gone(world: PlannerWorld, stop: str) -> None:
+    forget_the_road_on_from(world, stop)
+
+
+# ----------------------------------------------------------------------------------------------------- When
+@when(parsers.re(r'Marco deletes "(?P<town>[^"]+)" in his place list'))
+def when_marco_deletes_the_town(world: PlannerWorld, town: str) -> None:
+    delete_the_town(world, town)
+
+
+@when(parsers.re(r'Marco deletes "(?P<town>[^"]+)" on the route he picked it on'))
+def when_marco_deletes_on_the_route_he_picked_it_on(world: PlannerWorld, town: str) -> None:
+    delete_the_town(world, town, run_id=str(world.scratch["picked_run_id"]))
+
+
+@when(parsers.re(r'Marco deletes "(?P<place>[^"]+)" as a town of his route'))
+def when_marco_deletes_his_own_place_as_a_town(world: PlannerWorld, place: str) -> None:
+    """A place Marco entered himself, deleted through the town delete: his place list never asks for this."""
+    delete_the_town(world, item_id=item_id_of(world, place))
+
+
+# ----------------------------------------------------------------------------------------------------- Then
+@then(
+    parsers.re(r'"(?P<town>[^"]+)" is gone from his place list and stint (?P<k>\d+) ends at "(?P<stop>[^"]+)" again'),
+    converters={"k": int},
+)
+def then_the_town_is_gone_and_the_stint_ends_at_his_own_stop(world: PlannerWorld, town: str, k: int, stop: str) -> None:
+    answered = world.response
+    assert answered is not None and answered.status_code == 200, (
+        f"WHAT: the delete was answered {answered.status_code if answered else 'not at all'} "
+        f"({answered.text[:300] if answered else ''}). WHY: a town the planner added is Marco's to delete, and he is "
+        "answered the stints and the route as they now read. HOW: take the delete at "
+        "DELETE /api/plan-runs/{plan_run_id}/towns/{item_id} and answer the saved stints and the woven route."
+    )
+    body = answered.json()
+    assert isinstance(body, dict) and "stints" in body and "run" in body, (
+        f"WHAT: the delete is answered {sorted(body) if isinstance(body, dict) else body}. WHY: the place list, the "
+        "itinerary and the stints take their new figures from the same answer, so they change at once. HOW: answer "
+        "the saved stints and the woven route."
+    )
+    the_place_list_holds_no(world, town)
+    rows = stop_rows(world)
+    assert town not in [row["name"] for row in rows], (
+        f"WHAT: {town!r} is still a stop of the route: {[row['name'] for row in rows]}. WHY: the town leaves the "
+        "stint it ended as soon as Marco deletes it. HOW: drop the town from the route with the place."
+    )
+    _, last = stint_rows(world, k)
+    assert rows[last]["name"] == stop, (
+        f"WHAT: stint {k} ends at {rows[last]['name']!r}, not at {stop!r} ({[row['name'] for row in rows]}). WHY: "
+        "without the town the stint ends at the stop Marco cut after, the one he entered himself. HOW: give the cut "
+        "its own last stop back."
+    )
+
+
+@then("his route reads exactly as it did before he picked the town")
+def then_the_route_reads_as_before_the_pick(world: PlannerWorld) -> None:
+    before = world.scratch.get("route_before_the_pick")
+    assert before is not None, "the scenario did not read the route before Marco picked the town"
+    now = route_reading(world)
+    assert now["stops"] == before["stops"], (
+        f"WHAT: the stops of the route read {now['stops']} instead of {before['stops']}. WHY: deleting the town undoes "
+        "the pick: the stint shows its km and its time without the town and the next stint's first road is measured "
+        "from Marco's own stop again, exactly as before he picked. HOW: give back both roads the pick took, the road "
+        "into the town and the road on from it."
+    )
+    assert now["stints"] == before["stints"], (
+        f"WHAT: the stints read {now['stints']} instead of {before['stints']}. WHY: the cut stays the cut Marco made, "
+        "it simply has no town again. HOW: leave the cuts alone and answer them at the rows of the route as it now "
+        "reads."
+    )
+
+
+@then("his route is still up to date and History still shows no new plan")
+def then_the_route_is_up_to_date_and_history_unchanged_after_the_delete(world: PlannerWorld) -> None:
+    deleted = the_town(world)
+    before = world.scratch.get("route_before_the_pick")
+    assert before is not None, "the scenario did not read the route before Marco picked the town"
+    number = latest_ready_number(world)
+    assert_state_delta(
+        world.before,
+        world.after,
+        STINTS_UNIVERSE,
+        {
+            "project.items": lambda old, new: (
+                sorted(set(old) - set(new)) == [("poi", deleted, True, None)] and set(new) <= set(old)
+            ),
+            "routes.stints": lambda old, new: (
+                dict(new).get(number) == before["stints"] and _every_other_route_kept(old, new, number)
+            ),
+        },
+    )
+    stale = dict(world.after["project.stale_runs"])
+    assert stale.get(number) is False, (
+        f"WHAT: the route reads Out of date after the town was deleted ({stale}). WHY: deleting a town the planner "
+        "added is no change of the trip Marco has to plan again for. HOW: delete the town without raising the trip's "
+        "revision."
+    )
+
+
+def _every_other_route_kept(old: Any, new: Any, number: int) -> bool:
+    return {at: stints for at, stints in dict(old).items() if at != number} == {
+        at: stints for at, stints in dict(new).items() if at != number
+    }
+
+
+@then(parsers.re(r'he is told "(?P<sentence>[^"]+)" and the town stays'))
+def then_he_is_told_and_the_town_stays(world: PlannerWorld, sentence: str) -> None:
+    refused_with(world, sentence)
+    the_town_is_still_there(world)
+
+
+@then("the planner knows no such town of that route and nothing is deleted")
+def then_the_planner_knows_no_such_town(world: PlannerWorld) -> None:
+    response = world.response
+    assert response is not None, "Marco deleted nothing"
+    assert response.status_code == 404, (
+        f"WHAT: the planner answered {response.status_code} ({response.text[:300]}). WHY: only a town the planner "
+        "added to that route is deleted this way; a place Marco entered himself is not one, and is left alone. HOW: "
+        "answer that the route holds no such town."
+    )
+    body = response.json()
+    assert isinstance(body, dict) and body.get("code") == "not_found" and body.get("message"), (
+        f"WHAT: the refusal reads {body}. WHY: every refusal names its reason with a sentence Marco can read. HOW: "
+        "answer the error envelope with its sentence."
+    )
+
+
+def the_town_is_still_there(world: PlannerWorld) -> None:
+    """A refused delete leaves the town where it was: a place of the trip and the last stop of its stint."""
+    name = the_town(world)
+    places = [item for item in world.items() if item["name"] == name]
+    assert len(places) == 1 and planner_mark_of(places[0]), (
+        f"WHAT: the trip holds {len(places)} places named {name!r} after a refused delete. WHY: a refused delete "
+        "changes nothing at all. HOW: write nothing when the delete is refused."
+    )
+    stops = [stop["name"] for stop in stop_rows(world) if stop.get(PLANNER_MARK)]
+    assert stops == [name], (
+        f"WHAT: the stops the planner added read {stops} after a refused delete. WHY: the town stays the last stop "
+        "of its stint until a delete is taken. HOW: leave the route untouched when the delete is refused."
+    )
+
+
+@then("his trip is exactly as it was before he deleted")
+def then_the_trip_is_unchanged_after_the_delete(world: PlannerWorld) -> None:
+    assert world.before and world.after, "the scenario did not read the trip before and after Marco deleted"
     assert_state_delta(world.before, world.after, STINTS_UNIVERSE, {})

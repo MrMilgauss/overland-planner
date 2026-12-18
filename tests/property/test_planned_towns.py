@@ -7,6 +7,8 @@ for every shape of route and every set of cuts:
 - L3: reading a cut as the row the owner sees it at and back gives the row that was stored, unchanged.
 - L4: weaving the towns into the stops keeps every stored stop in its order, adds one row for each town, and leaves
   the stint totals adding up to the route total.
+- L11: a town picked at a cut and then deleted leaves the route, the stint figures and the cuts of the same route
+  with that town never picked: the delete is the exact inverse of the pick.
 
 All three belong to the value that holds the towns of one route, so they are read there: nothing is planned, nothing
 is stored and nothing is asked over HTTP, which keeps this file in the pure core and inside the millisecond budget of
@@ -86,15 +88,17 @@ def road_of(km: float) -> RoadLeg:
 
 # ============================================================================================ the routes generated
 @st.composite
-def routes(draw: st.DrawFn, *, min_stops: int = 2) -> tuple[int, tuple[int, ...]]:
-    """An itinerary of `min_stops` to 40 stops and the rows its later stints start at: the cuts of its split.
+def routes(
+    draw: st.DrawFn, *, min_stops: int = 2, max_stops: int = MOST_STOPS, most_cuts: int = MOST_CUTS
+) -> tuple[int, tuple[int, ...]]:
+    """An itinerary of `min_stops` to `max_stops` stops and the rows its later stints start at: the cuts of its split.
 
     Row 0 is the Start and the first stint always starts there, which is no cut; row 1 cannot start a stint, because
     the first stint needs a stop after the Start; the last row is the End the owner chose, so no stint starts there.
     """
-    stops = draw(st.integers(min_value=min_stops, max_value=MOST_STOPS))
+    stops = draw(st.integers(min_value=min_stops, max_value=max_stops))
     may_cut = list(range(2, stops))
-    cuts = draw(st.lists(st.sampled_from(may_cut), min_size=1, max_size=MOST_CUTS, unique=True)) if may_cut else []
+    cuts = draw(st.lists(st.sampled_from(may_cut), min_size=1, max_size=most_cuts, unique=True)) if may_cut else []
     return stops, tuple(sorted(cuts))
 
 
@@ -291,6 +295,79 @@ def test_weaving_the_shapes_one_route_can_take(kinds: tuple[str, ...], picked: t
         f"WHAT: the stint totals of a route whose towns sit at {picked} do not add up to its own total. WHY: the "
         "stints of a route are its parts, whatever its stops are. HOW: work the totals out again from its own rows."
     )
+
+
+# ======================================================================================================= L11
+def the_route_after_the_delete_reads_as_the_untouched_one(
+    stops: int, cuts: Sequence[int], picked_at: int, others: Sequence[int]
+) -> None:
+    """A town picked at `picked_at` and then deleted, read against the same route with that town never picked.
+
+    The untouched route is built on its own, by holding the towns that stay and weaving them into the same stored
+    stops; it is never the pick and the delete played back, so a delete that gives only half of what the pick took
+    is seen here. `without` is DISTILL's spelling of dropping the town of a cut; DELIVER owns the name.
+    """
+    stored = stops_of(stops)
+    staying = [town_for(row, f"Town {row}") for row in sorted(others)]
+    with_the_town = held([*staying, town_for(picked_at, f"Town {picked_at}")], cuts)
+    assume_held(with_the_town, [picked_at, *others], cuts)
+    never_picked = held(staying, cuts)
+    assume_held(never_picked, others, cuts)
+
+    after_the_delete = with_the_town.without(picked_at)
+
+    deleted = list(after_the_delete.woven_into(stored))
+    untouched = list(never_picked.woven_into(stored))
+    assert deleted == untouched, (
+        f"WHAT: the route after the town of the cut {picked_at} was deleted reads "
+        f"{[(stop.name, stop.leg_km, stop.cumulative_km) for stop in deleted]} instead of "
+        f"{[(stop.name, stop.leg_km, stop.cumulative_km) for stop in untouched]}. WHY: deleting a town undoes the "
+        "pick: the stop the owner cut at gets back the road it had on to the next stint, and the road into the town "
+        "goes with the town. HOW: drop both roads the pick held and leave the stored stops as they are."
+    )
+    assert stint_parts(after_the_delete, deleted, cuts) == stint_parts(never_picked, untouched, cuts), (
+        f"WHAT: the stints of the route read {stint_parts(after_the_delete, deleted, cuts)} instead of "
+        f"{stint_parts(never_picked, untouched, cuts)} once the town of the cut {picked_at} was deleted. WHY: the "
+        "owner reads each stint's km and time without the town as soon as he deletes it. HOW: work the stint figures "
+        "out again from the route as it reads without the town."
+    )
+    rows = (0, *cuts)
+    assert [after_the_delete.shown_row(row) for row in rows] == [never_picked.shown_row(row) for row in rows], (
+        f"WHAT: the stints of the route start at {[after_the_delete.shown_row(row) for row in rows]} instead of "
+        f"{[never_picked.shown_row(row) for row in rows]}. WHY: the cut stays the cut the owner made, it simply has "
+        "no town again. HOW: read each cut at the row the route reads it at now."
+    )
+
+
+@settings(max_examples=100, deadline=None)
+@given(route=routes(min_stops=3, max_stops=12, most_cuts=4), data=st.data())
+def test_deleting_a_town_leaves_the_route_as_if_it_had_never_been_picked(
+    route: tuple[int, tuple[int, ...]], data: st.DataObject
+) -> None:
+    """L11: picking a town at a cut and deleting it gives the route, the stint figures and the cuts of the same
+    route with that town never picked; the delete is the exact inverse of the pick."""
+    stops, cuts = route
+    picked_at = data.draw(st.sampled_from(list(cuts)), label="the cut the town was picked at")
+    others = data.draw(cuts_with_a_town([cut for cut in cuts if cut != picked_at]), label="the towns that stay")
+
+    the_route_after_the_delete_reads_as_the_untouched_one(stops, cuts, picked_at, others)
+
+
+@pytest.mark.parametrize(
+    ("stops", "cuts", "picked_at", "others"),
+    [
+        pytest.param(6, (2, 3, 5), 2, (), id="the town sits at the first row a cut may sit at"),
+        pytest.param(6, (2, 3, 5), 5, (), id="the town sits at the last row a cut may sit at"),
+        pytest.param(3, (2,), 2, (), id="the town sits at the only cut of the route"),
+        pytest.param(6, (2, 4), 2, (4,), id="another town stays at another cut of the same route"),
+    ],
+)
+def test_the_delete_undoes_the_pick_at_the_shapes_a_cut_takes(
+    stops: int, cuts: tuple[int, ...], picked_at: int, others: tuple[int, ...]
+) -> None:
+    """L11 at the shapes a cut takes: the first and the last row a cut may sit at, the only cut of a route, and a
+    cut whose town stays while another one's is deleted."""
+    the_route_after_the_delete_reads_as_the_untouched_one(stops, cuts, picked_at, others)
 
 
 # ============================================================================= what the route reads, as a screen does

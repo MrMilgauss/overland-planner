@@ -613,6 +613,119 @@
 "expected": "F703",
 "stimulus": "F702",
 "user_result": "F704"
+},
+{
+"covers": [
+"P15"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L10"
+],
+"still_passes_if": "F747",
+"test": "No town is deleted when a newer route has been planned since",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_pick.py"
+},
+"expected": "F745",
+"stimulus": "F744",
+"user_result": "F746"
+},
+{
+"covers": [
+"P15"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L10"
+],
+"still_passes_if": "F751",
+"test": "No town is deleted when the road that takes its place cannot be worked out",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_pick.py"
+},
+"expected": "F749",
+"stimulus": "F748",
+"user_result": "F750"
+},
+{
+"covers": [
+"P15"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L10"
+],
+"still_passes_if": "F755",
+"test": "A place Marco entered himself is never deleted as a town of his route",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_pick.py"
+},
+"expected": "F753",
+"stimulus": "F752",
+"user_result": "F754"
+},
+{
+"covers": [
+"P15"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L11"
+],
+"still_passes_if": "F759",
+"test": "deleting a town leaves the route as if it had never been picked",
+"test_path": "tests/property/test_planned_towns.py"
+},
+"expected": "F757",
+"stimulus": "F756",
+"user_result": "F758"
+},
+{
+"covers": [
+"P15",
+"P16"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L10",
+"L11"
+],
+"still_passes_if": "F763",
+"test": "Marco deletes the town he picked and ends his stint at his own stop again",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_pick.py"
+},
+"expected": "F761",
+"stimulus": "F760",
+"user_result": "F762"
+},
+{
+"covers": [
+"P15"
+],
+"disposition": {
+"kind": "NotTested",
+"owner": "nw-ddd-architect",
+"reason": "F767"
+},
+"expected": "F765",
+"stimulus": "F764",
+"user_result": "F766"
+},
+{
+"covers": [
+"P15"
+],
+"disposition": {
+"kind": "NotTested",
+"owner": "nw-ddd-architect",
+"reason": "F771"
+},
+"expected": "F769",
+"stimulus": "F768",
+"user_result": "F770"
 }
 ]
 },
@@ -621,7 +734,7 @@
 "C": 4,
 "D": 43,
 "E": 15,
-"F": 743,
+"F": 771,
 "K": 29,
 "L": 11,
 "P": 16,
@@ -3548,9 +3661,37 @@
 "F741": "Nothing says whether I am asked to confirm, whether the delete can be undone, whether the cut itself stays so that the stint then ends at my own last stop, or whether I can delete the same town from the itinerary instead of the place list.",
 "F742": "After I delete a planner-added town, that stint shows its km and time without the town, and every place I entered myself is untouched.",
 "F743": "The promise is silent about the stint GPX file that held the town as its last waypoint, about the next stint's first drive and total that the road onward had changed, and about whether my route stays marked up to date with no new plan in History.",
+"F744": "The route has been planned again since the town was picked, and Marco deletes the town on the route he picked it on",
+"F745": "He is told that a newer route exists and that stints can be changed on the latest route only; the town, the places, the stints, the revision and History are exactly as they were",
+"F746": "Marco cannot change an older route by mistake, and his trip stays as it is",
+"F747": "the planner looks at the town before the route and answers that it knows no such town, which gives Marco a different reason for the same refusal",
+"F748": "The road map has lost the road from Lago del Moncenisio on to the stop the next stint starts at, and Marco deletes the town",
+"F749": "He is told that the road to the town cannot be worked out now, the town stays the last stop of its stint, and the places, the stints, the revision and History are exactly as they were",
 "F75": "I can see at the cut whether the planner's towns are useful for a hotel, before anything touches my plan.",
+"F750": "When the planner cannot measure the drive again it keeps the plan Marco has instead of giving him a wrong one",
+"F751": "the planner opens the transaction first and rolls it back, which Marco cannot tell from a refusal before it opens",
+"F752": "A place Marco entered himself, Lago del Moncenisio, is deleted as a town of the route that holds the town Bardonecchia",
+"F753": "The planner answers that the route holds no such town, the place stays in the list, Bardonecchia is still the last stop of stint 1, and nothing of the trip changes",
+"F754": "A place Marco entered himself is never removed by the delete the planner uses for its own towns",
+"F755": "the planner answers the same refusal to every town delete, which the delete of a town it did add rules out",
+"F756": "A town is picked at one cut of a route of 3 to 12 stops with up to 4 cuts and then deleted, over 100 generated routes and the named shapes a cut takes",
+"F757": "The route, the figures of every stint and the rows its cuts start at read exactly as they do on the same route with that town never picked, that route being built on its own rather than played back",
+"F758": "Deleting a town leaves the plan of Marco as if he had never picked it",
+"F759": "the planner works the road back out and lands on the stored figure by chance on these routes",
 "F76": "The town I pick is the last stop of that stint at once, with the stint's new km and time, in the saved stints, the itinerary and the stint GPX file, marked as added by the planner.",
+"F760": "Marco has picked the town Bardonecchia for the night at the cut after Lago del Moncenisio, and he deletes it in the place list of his trip",
+"F761": "Bardonecchia is gone from the place list and from that stint at once: stint 1 ends at Lago del Moncenisio again and shows its km and its time without the town, the first road of the next stint is measured from Lago del Moncenisio again, the file of that stint ends at Lago del Moncenisio, every place Marco entered himself is unchanged with its Excluded state, the route still reads up to date, the shown route is still the latest and History shows no new plan",
+"F762": "Marco removes a town he no longer wants and his stint ends at his own stop again at once, with nothing to plan again",
+"F763": "the planner keeps the deleted town on a stored run it no longer shows, which a reading of the latest route cannot see",
+"F764": "Marco opens the place list of a planned trip and looks at the row of a town the planner added",
+"F765": "The row carries the mark added by the planner and the bin with its question in place, and it carries no Excluded switch and no Start or End disc, while every other row of a planned trip still carries no button at all",
+"F766": "Marco sees which row the planner added and can delete it, and he cannot switch it out of the plan or make it the Start or the End",
+"F767": "The design names web/src/lib/TripRow.svelte, web/src/lib/TripList.svelte and web/src/lib/WorkspacePage.svelte as production of this slice but declares no writable test support for them; the declared web supports render the stints dialog, the itinerary and the stint figures only, none of them the place list, so there is no file this acceptance designer may write the observation in. Correction: declare web/src/lib/TripRow.test.ts and web/src/lib/TripList.test.ts as supports of this slice.",
+"F768": "The delete of a town names an item id that is not an id at all",
+"F769": "The planner refuses the delete as a malformed request and changes nothing",
 "F77": "I end my stint in a town where I can sleep, I see what it costs me in km and time, and my phone gets it in the stint file.",
+"F770": "A garbled request from the place list never changes the trip",
+"F771": "The design names 422 validation_error for a malformed id, but no value is malformed at this public API: item ids are opaque strings at every route that takes one and are uuid4 hex, so an id the run does not hold is the 404 the design already declares and nothing can be refused as malformed. Correction: drop the 422 from the refusals of the town delete, or name the id shape the route refuses so that the refusal has a stimulus.",
 "F78": "I join two stints back together and the town the planner added to the first stint goes away with the cut.",
 "F79": "A night I no longer need leaves no stop behind in my plan.",
 "F8": "I planned a route of the places I entered myself, and I opened Split into stints",
