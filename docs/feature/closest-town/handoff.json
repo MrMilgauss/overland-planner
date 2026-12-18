@@ -717,6 +717,82 @@
 "expected": "F783",
 "stimulus": "F782",
 "user_result": "F784"
+},
+{
+"covers": [
+"P3",
+"P7"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F821",
+"test": "the town Marco picks is the last stop of that stint with the road into it",
+"test_path": "tests/unit/application/planning/test_closest_town_service.py"
+},
+"expected": "F819",
+"stimulus": "F818",
+"user_result": "F820"
+},
+{
+"covers": [
+"P10",
+"P13"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L9"
+],
+"test": "picking a town adds no plan and leaves the trip revision where it was",
+"test_path": "tests/unit/application/planning/test_closest_town_service.py"
+},
+"expected": "F823",
+"stimulus": "F822",
+"user_result": "F824"
+},
+{
+"covers": [
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F828",
+"test": "a pick is refused with the code the split itself is refused with",
+"test_path": "tests/unit/application/planning/test_closest_town_service.py"
+},
+"expected": "F826",
+"stimulus": "F825",
+"user_result": "F827"
+},
+{
+"covers": [
+"P15",
+"P16"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L10"
+],
+"test": "deleting the town takes its place out of the trip and leaves Marco's own places",
+"test_path": "tests/unit/application/planning/test_closest_town_service.py"
+},
+"expected": "F830",
+"stimulus": "F829",
+"user_result": "F831"
+},
+{
+"covers": [
+"P15"
+],
+"disposition": {
+"kind": "Tested",
+"test": "a town the planner adds carries its mark and a place Marco enters carries none",
+"test_path": "tests/unit/domain/catalog/test_poi.py"
+},
+"expected": "F833",
+"stimulus": "F832",
+"user_result": "F834"
 }
 ]
 },
@@ -725,7 +801,7 @@
 "C": 4,
 "D": 53,
 "E": 15,
-"F": 817,
+"F": 834,
 "K": 29,
 "L": 12,
 "P": 16,
@@ -3908,8 +3984,25 @@
 "F815": "A request refused for a missing anchor: the towns and the places are cleared all the same.",
 "F816": "A trip whose owner places include one the owner entered himself at the same spot: that place stays, only the marked ones go.",
 "F817": "The domain is closed: a run either holds planner towns or it does not, and a request either starts or is refused. Four readings cover the latest run, an earlier run, the refused request and the owner own place, which is every case this invariant can be broken in.",
+"F818": "Marco picks the nearest town offered at the cut that ends his first stint, holding the split he made and the version his dialog opened with",
+"F819": "The town is the last stop of that stint, reached by the road into it, the first road of the next stint is measured from the town, the split Marco holds is saved, and the town is one more place of his trip carrying the planner's mark",
 "F82": "Confirmed from DISCUSS: a town means a named city, town or village, and the list is ordered by how far it lies from the stint last stop. The planner asks a places service for the named settlements around that stop and keeps the three nearest.",
+"F820": "I end my stint in the town I picked, and the town is in my place list, told apart from the places I entered myself",
+"F821": "the planner stored the town as a place Marco entered himself",
+"F822": "Marco picks a town at the cut that ends his first stint and reads his trip back",
+"F823": "The km and the time of that stint hold the road into the town, History holds the same one plan it held before and the trip revision is the one it had, so the route stays up to date",
+"F824": "My stint shows what the night costs me in km and time, my route is still up to date and History gets no new plan",
+"F825": "A pick arrives on a route with no itinerary, on a route a newer one has replaced, with a version other than the stored one, with a split the rules refuse, at a row that is no cut of that split, or with a road the map cannot work out",
+"F826": "Each is refused with its own sentence and its own code, and the itinerary, the split, the towns, the places and the plans of the trip read exactly as they read before",
+"F827": "When the planner cannot add the town I picked it tells me why, and nothing of my trip is touched",
+"F828": "the planner wrote the place of the town and then refused the stints",
+"F829": "Marco deletes the town the planner added to his first stint from the place list of his planned trip",
 "F83": "Confirmed from DISCUSS: one town for each stint cut. The carrier is the cut, not the stint number: a planner town is held against the stored itinerary row the next stint starts at, so adding or removing another cut never moves a town to a night the owner did not ask for.",
+"F830": "The stint ends at his own stop again by the road the route drove before, the town leaves the place list while every place he entered himself stays Included as it was, the cut he made reads back at the row it was saved at, and no plan and no revision is added",
+"F831": "The night I no longer want leaves my trip without touching my own places, my cuts or my route",
+"F832": "The same town is made as a place the planner added at a cut and as a place Marco entered himself",
+"F833": "The place the planner added carries the mark, Included and with no role in the trip, the place Marco entered carries none, and a town with no name is refused with the same sentence a place with no name is",
+"F834": "In my place list I can always tell a town the planner added from a place I entered myself",
 "F84": "Confirmed from DISCUSS: when the planner cannot look towns up now it says so, changes nothing and never invents a town. The driven port answers an empty list for nothing found and raises its own unavailable error for a service that is off, busy, down or garbled; the application turns each into its own sentence.",
 "F85": "Confirmed from DISCUSS: a town the planner could not drive to is not offered. A candidate is kept only when it lies inside the loaded road map regions and the road map finds a road within 1.5 km of it, the same far limit the plan uses.",
 "F86": "Confirmed from DISCUSS: the place names and distances in the scenarios are proposals, so the acceptance oracle may choose its own fixture names; the shape of the observation is fixed, the names are not.",

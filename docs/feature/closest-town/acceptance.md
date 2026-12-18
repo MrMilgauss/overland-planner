@@ -1385,6 +1385,164 @@ the page sends the delete of a planner town to the place delete of the catalog, 
 ###### Obligations
 
 
+##### Covers
+
+P3
+
+P7
+
+```text
+Marco picks the nearest town offered at the cut that ends his first stint, holding the split he made and the version his dialog opened with
+```
+
+```text
+The town is the last stop of that stint, reached by the road into it, the first road of the next stint is measured from the town, the split Marco holds is saved, and the town is one more place of his trip carrying the planner's mark
+```
+
+```text
+I end my stint in the town I picked, and the town is in my place list, told apart from the places I entered myself
+```
+
+##### Disposition
+
+Tested
+
+tests\/unit\/application\/planning\/test\_closest\_town\_service\.py
+
+the town Marco picks is the last stop of that stint with the road into it
+
+```text
+the planner stored the town as a place Marco entered himself
+```
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P10
+
+P13
+
+```text
+Marco picks a town at the cut that ends his first stint and reads his trip back
+```
+
+```text
+The km and the time of that stint hold the road into the town, History holds the same one plan it held before and the trip revision is the one it had, so the route stays up to date
+```
+
+```text
+My stint shows what the night costs me in km and time, my route is still up to date and History gets no new plan
+```
+
+##### Disposition
+
+Tested
+
+tests\/unit\/application\/planning\/test\_closest\_town\_service\.py
+
+picking a town adds no plan and leaves the trip revision where it was
+
+None.
+
+###### Obligations
+
+
+##### Covers
+
+P3
+
+```text
+A pick arrives on a route with no itinerary, on a route a newer one has replaced, with a version other than the stored one, with a split the rules refuse, at a row that is no cut of that split, or with a road the map cannot work out
+```
+
+```text
+Each is refused with its own sentence and its own code, and the itinerary, the split, the towns, the places and the plans of the trip read exactly as they read before
+```
+
+```text
+When the planner cannot add the town I picked it tells me why, and nothing of my trip is touched
+```
+
+##### Disposition
+
+Tested
+
+tests\/unit\/application\/planning\/test\_closest\_town\_service\.py
+
+a pick is refused with the code the split itself is refused with
+
+```text
+the planner wrote the place of the town and then refused the stints
+```
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P15
+
+P16
+
+```text
+Marco deletes the town the planner added to his first stint from the place list of his planned trip
+```
+
+```text
+The stint ends at his own stop again by the road the route drove before, the town leaves the place list while every place he entered himself stays Included as it was, the cut he made reads back at the row it was saved at, and no plan and no revision is added
+```
+
+```text
+The night I no longer want leaves my trip without touching my own places, my cuts or my route
+```
+
+##### Disposition
+
+Tested
+
+tests\/unit\/application\/planning\/test\_closest\_town\_service\.py
+
+deleting the town takes its place out of the trip and leaves Marco\'s own places
+
+None.
+
+###### Obligations
+
+
+##### Covers
+
+P15
+
+```text
+The same town is made as a place the planner added at a cut and as a place Marco entered himself
+```
+
+```text
+The place the planner added carries the mark, Included and with no role in the trip, the place Marco entered carries none, and a town with no name is refused with the same sentence a place with no name is
+```
+
+```text
+In my place list I can always tell a town the planner added from a place I entered myself
+```
+
+##### Disposition
+
+Tested
+
+tests\/unit\/domain\/catalog\/test\_poi\.py
+
+a town the planner adds carries its mark and a place Marco enters carries none
+
+None.
+
+###### Obligations
+
+None.
+
 ## Expectations
 
 ### Rows

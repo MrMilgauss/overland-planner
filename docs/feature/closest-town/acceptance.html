@@ -1371,6 +1371,147 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <h6>Obligations</h6>
 
 
+<h5>Covers</h5>
+
+<p>P3</p>
+
+<p>P7</p>
+
+<pre><code>Marco picks the nearest town offered at the cut that ends his first stint, holding the split he made and the version his dialog opened with
+</code></pre>
+
+<pre><code>The town is the last stop of that stint, reached by the road into it, the first road of the next stint is measured from the town, the split Marco holds is saved, and the town is one more place of his trip carrying the planner&#x27;s mark
+</code></pre>
+
+<pre><code>I end my stint in the town I picked, and the town is in my place list, told apart from the places I entered myself
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/unit/application/planning/test_closest_town_service.py</p>
+
+<p>the town Marco picks is the last stop of that stint with the road into it</p>
+
+<pre><code>the planner stored the town as a place Marco entered himself
+</code></pre>
+
+<h6>Obligations</h6>
+
+<p>None.</p>
+
+<h5>Covers</h5>
+
+<p>P10</p>
+
+<p>P13</p>
+
+<pre><code>Marco picks a town at the cut that ends his first stint and reads his trip back
+</code></pre>
+
+<pre><code>The km and the time of that stint hold the road into the town, History holds the same one plan it held before and the trip revision is the one it had, so the route stays up to date
+</code></pre>
+
+<pre><code>My stint shows what the night costs me in km and time, my route is still up to date and History gets no new plan
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/unit/application/planning/test_closest_town_service.py</p>
+
+<p>picking a town adds no plan and leaves the trip revision where it was</p>
+
+<p>None.</p>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P3</p>
+
+<pre><code>A pick arrives on a route with no itinerary, on a route a newer one has replaced, with a version other than the stored one, with a split the rules refuse, at a row that is no cut of that split, or with a road the map cannot work out
+</code></pre>
+
+<pre><code>Each is refused with its own sentence and its own code, and the itinerary, the split, the towns, the places and the plans of the trip read exactly as they read before
+</code></pre>
+
+<pre><code>When the planner cannot add the town I picked it tells me why, and nothing of my trip is touched
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/unit/application/planning/test_closest_town_service.py</p>
+
+<p>a pick is refused with the code the split itself is refused with</p>
+
+<pre><code>the planner wrote the place of the town and then refused the stints
+</code></pre>
+
+<h6>Obligations</h6>
+
+<p>None.</p>
+
+<h5>Covers</h5>
+
+<p>P15</p>
+
+<p>P16</p>
+
+<pre><code>Marco deletes the town the planner added to his first stint from the place list of his planned trip
+</code></pre>
+
+<pre><code>The stint ends at his own stop again by the road the route drove before, the town leaves the place list while every place he entered himself stays Included as it was, the cut he made reads back at the row it was saved at, and no plan and no revision is added
+</code></pre>
+
+<pre><code>The night I no longer want leaves my trip without touching my own places, my cuts or my route
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/unit/application/planning/test_closest_town_service.py</p>
+
+<p>deleting the town takes its place out of the trip and leaves Marco&#x27;s own places</p>
+
+<p>None.</p>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P15</p>
+
+<pre><code>The same town is made as a place the planner added at a cut and as a place Marco entered himself
+</code></pre>
+
+<pre><code>The place the planner added carries the mark, Included and with no role in the trip, the place Marco entered carries none, and a town with no name is refused with the same sentence a place with no name is
+</code></pre>
+
+<pre><code>In my place list I can always tell a town the planner added from a place I entered myself
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/unit/domain/catalog/test_poi.py</p>
+
+<p>a town the planner adds carries its mark and a place Marco enters carries none</p>
+
+<p>None.</p>
+
+<h6>Obligations</h6>
+
+<p>None.</p>
+
 <h2>Expectations</h2>
 
 <h3>Rows</h3>
