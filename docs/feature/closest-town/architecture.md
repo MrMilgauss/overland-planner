@@ -290,6 +290,42 @@ Finding 3 of the S2 delete oracle, the check order, DECIDED by removing the refu
 Finding 4 of the S2 delete oracle, ACCEPTED and corrected. The fourth case of L10 and its statement said that the saved cuts keep the rows they had, which reads as unchanged by the delete and is wrong at the boundary the oracle reads. The corrected wording names the boundary: the stint rows arrive and are read as rows of the woven itinerary while a cut is stored against a row of the runs own stored stops, so the row of the cut a town sits at reads one higher while the town is there and reads its old value again once the town goes. What is invariant is the comparison the oracle already makes, the reading from before the pick. Also answered: the unknown-run 404 needs no scenario of its own. It is the guard every plan-run route already has and it is observed once for this feature at the offer; a second scenario would repeat a shared guard rather than observe this behaviour.
 ```
 
+#### D48
+
+```text
+The mutation rule of this project, the same cause as in the first slice, is answered for the second with two unit supports: tests/unit/application/planning/test_closest_town_service.py, which the first slice already holds and which now covers pick and delete_town as well, and a new tests/unit/domain/catalog/test_poi.py for the planner mark on the place type, named after the type as every file of tests/unit/domain/catalog is. Reason: mutmut selects tests/unit, tests/property and tests/integration only, so acceptance scenarios kill nothing; the pick and the delete and the thirteen mutants of the mark had no test in that selection, which is the whole of the 74.0 per cent. The gate stays at 80 per cent for this feature.
+```
+
+#### D49
+
+```text
+Reconciliation of the second slice with what the crafter really touched, read from the receipt and from the diff of 1414b3b rather than assumed. Five source files were changed that the design had not declared, and each is now a declared target: src/overland_planner/adapters/http/errors.py, which maps the new refusals to their status and sentence; src/overland_planner/adapters/persistence/item_repository.py, which reads the new mark column out with the place; and web/src/lib/Itinerary.svelte, RouteCard.svelte, CheckDialog.svelte, ExportDialog.svelte and PlanPanel.svelte, which import the four sentence builders from their new home after the declared move. PlanPanel also takes the answered run up from the dialog through onrun, which is how the itinerary and the place list show the picked town at once without a new plan. Five test files were changed too, the Alembic head and stop-contract pins of tests/integration, and they are now declared supports of the slice: a migration that adds a table forces those pins, and they belong to the slice that adds it. One support, web/src/lib/StintsDialog.test.ts, was edited by the crafter to narrow a selector; that file belongs to the acceptance designer, so the change is recorded here and left for its owner to confirm rather than silently kept.
+```
+
+#### D50
+
+```text
+One stale locator of the fourth slice is corrected: clearedLine no longer lives in web/src/lib/stintLayout.ts, because the declared move of the second slice is built and committed, so the row that consulted it there is removed. The row naming clearedLine in web/src/lib/stintText.ts stands and is now the only one. Checked in the built code, not assumed: stintLayout.ts holds no clearedLine and web/src/lib/stintLayout.test.ts imports it from ./stintText at line 12.
+```
+
+#### D51
+
+```text
+What the third slice still has to build, checked against the code as built. Already delivered by the second slice, so its oracle must not expect these to be RED: the planner mark on a stop and on a place, the woven itinerary, the translation of stint rows in and out through PlannedTowns.stints_stored and stints_shown, the removal of ONE town with its place in one transaction, and the channel that hands the answered run up from the dialog so the itinerary and the place list refresh at once. Still to build: an operation on PlannedTowns that keeps only the towns whose cut still exists, because the type today offers at, of_item, holds, without and with_town and nothing that answers a whole saved split; the stints save dropping the towns of the cuts that are gone and removing their places, which the save does NOT do today, it only translates the rows; the save therefore writing through the town unit of work rather than the plain planning unit of work; and the repository operation that deletes the town rows of a given run by cut. The unit supports the mutation rule needs for that work are tests/unit/application/planning/test_run_stints_service.py, which exists, and tests/property/test_planned_towns.py, which exists; both are declared supports of the slice with their own command. The web files that render what the slice changes are web/src/lib/StintsDialog.test.ts for the join back and web/src/lib/TripList.test.ts and TripRow.test.ts for the place that leaves the trip.
+```
+
+#### D52
+
+```text
+What the fourth slice still has to build, checked against the code as built. Nothing of it is delivered: src/overland_planner/application/planning/plan_request_service.py was not touched by the second slice at all. Still to build: the plan request clearing the planner towns and the planner places of EVERY run of the trip before it starts the job, including a run that is refused for a missing anchor; the repository operation that does that for a whole project rather than one run; and the cleared sentence naming the towns beside the stints, in web/src/lib/stintText.ts where it now lives, shown by PlanPanel and RouteCard. The unit support the mutation rule needs is a new tests/unit/application/planning/test_plan_request_clears_towns.py, because this repository holds no test_plan_request_service.py and the existing files of that folder cover the job, its outcomes and its refusals rather than the request itself. The web files that render what the slice changes are web/src/lib/PlanPanel.test.ts, RouteCard.test.ts and stintLayout.test.ts, the last being where the cleared sentence is observed after the move.
+```
+
+#### D53
+
+```text
+The clearing of EVERY run by the fourth slice is load bearing for the second, and an obligation of the fourth slice now states it. The second slice dropped the 409 stints_not_latest from the town delete because a planner town cannot sit on a superseded run once the fourth slice clears every run; if that clearing were narrowed to the latest run, a planner town could outlive its run and the delete would answer 404 for a town the owner can still see. The obligation is a finite law on the plan request with one case for an earlier run, so the narrowing cannot pass unnoticed.
+```
+
 ### Constraints
 
 #### K1
@@ -2884,6 +2920,62 @@ Extend
 The page that owns the shown run chooses the call from the mark on the item: the town delete of the run for a planner town, the existing item delete for an owner place, and it takes the new stints and run from the answer.
 ```
 
+src\/overland\_planner\/adapters\/http\/errors\.py
+
+Extend
+
+```text
+The two new refusals are mapped to their status and sentence beside the ones already there.
+```
+
+src\/overland\_planner\/adapters\/persistence\/item\_repository\.py
+
+Extend
+
+```text
+The new mark column is read out with the place, so the item list can tell a planner town from an owner place.
+```
+
+web\/src\/lib\/Itinerary\.svelte
+
+Extend
+
+```text
+Imports the two sentence builders from their new home after the declared move.
+```
+
+web\/src\/lib\/RouteCard\.svelte
+
+Extend
+
+```text
+Imports two sentence builders from their new home after the declared move.
+```
+
+web\/src\/lib\/CheckDialog\.svelte
+
+Extend
+
+```text
+Imports the cleared sentence from its new home after the declared move.
+```
+
+web\/src\/lib\/ExportDialog\.svelte
+
+Extend
+
+```text
+Imports a sentence builder from its new home after the declared move.
+```
+
+web\/src\/lib\/PlanPanel\.svelte
+
+Extend
+
+```text
+Imports the cleared sentence from its new home, and takes the answered run up from the stints dialog through onrun so the itinerary and the place list show the picked or deleted town at once without a new plan.
+```
+
 tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_pick\.py
 
 #### Verification
@@ -2895,6 +2987,7 @@ uv run pytest -q -m "not slow and not solver_child"
 sh -c 'cd web && npx vitest run'
 uv run lint-imports
 make e2e-local
+uv run pytest -q tests/unit/application/planning/test_closest_town_service.py tests/unit/domain/catalog/test_poi.py
 ```
 
 #### Supports
@@ -2914,6 +3007,20 @@ web\/src\/lib\/TripRow\.test\.ts
 web\/src\/lib\/TripList\.test\.ts
 
 tests\/property\/test\_planned\_towns\.py
+
+tests\/unit\/application\/planning\/test\_closest\_town\_service\.py
+
+tests\/unit\/domain\/catalog\/test\_poi\.py
+
+tests\/integration\/migrations\/test\_alembic\_round\_trip\.py
+
+tests\/integration\/adapters\/persistence\/test\_migrator\.py
+
+tests\/integration\/adapters\/persistence\/test\_sqlite\_probe\.py
+
+tests\/integration\/bootstrap\/test\_composition\_root\.py
+
+tests\/integration\/bootstrap\/test\_server\_start\.py
 
 tests\/e2e\/closest\-town\.spec\.ts
 
@@ -2948,7 +3055,7 @@ P13
 #### Prefactoring
 
 ```text
-One answer per file this slice touches, and one move. The move: web/src/lib/stintLayout.ts holds StintGroup, StopFigures, StintLayout and four sentence builders, which are several types that are no variants of one sum type, so the sentence builders headingText, stopsText, stintsText and clearedLine move to a new web/src/lib/stintText.ts and StintLayout keeps stintLayout.ts with StintGroup and StopFigures, behaviour unchanged, as a separate commit before the behaviour change; it makes the following change easier because this slice changes StintLayout and the fourth slice changes clearedLine, and today both edits land in one file. The other files, one answer each. src/overland_planner/domain/planning/planned_town.py, src/overland_planner/application/ports/stint_town_unit_of_work.py and migrations/versions/0015_plan_run_towns.py: not applicable, new files. src/overland_planner/domain/catalog/poi.py: not applicable, it holds one place type with the error its own constructor raises and the role literal its own anchor field takes, which are that type own contract rather than separate concepts. src/overland_planner/application/ports/plan_run_repository.py: not applicable in this slice, it holds the records of one aggregate port with the port itself, and splitting them would scatter one contract while this slice adds three operations. src/overland_planner/application/planning/closest_town_service.py, plan_run_queries.py, run_stints_service.py and run_geometry.py: not applicable, each holds one service with the refusals that service raises, which are variants of that service own refusal. src/overland_planner/adapters/persistence/plan_run_repository.py, tables.py and planning_unit_of_work.py: not applicable, tables.py is the one declaration of the schema and holds no type, the other two hold one adapter each. src/overland_planner/adapters/http/planning_routes.py, schemas.py and src/overland_planner/bootstrap/app_factory.py: answered in the first slice and unchanged here, schemas.py staying a reasoned no for the same reason. web/src/lib/StintsDialog.svelte, StopRow.svelte and TripRow.svelte: not applicable, one component each. web/src/lib/api.ts: a reasoned no for the reason given in the first slice. web/src/lib/TripList.svelte and web/src/lib/WorkspacePage.svelte: not applicable, one component and one page, each holding its own single component; the page is long but it is one screen, and splitting the screen that owns the shown run would be a change of its own rather than a step of this slice. tests/contract/http/openapi.json holds no type.
+One answer per file this slice touches, and one move. The move: web/src/lib/stintLayout.ts holds StintGroup, StopFigures, StintLayout and four sentence builders, which are several types that are no variants of one sum type, so the sentence builders headingText, stopsText, stintsText and clearedLine move to a new web/src/lib/stintText.ts and StintLayout keeps stintLayout.ts with StintGroup and StopFigures, behaviour unchanged, as a separate commit before the behaviour change; it makes the following change easier because this slice changes StintLayout and the fourth slice changes clearedLine, and today both edits land in one file. The other files, one answer each. src/overland_planner/domain/planning/planned_town.py, src/overland_planner/application/ports/stint_town_unit_of_work.py and migrations/versions/0015_plan_run_towns.py: not applicable, new files. src/overland_planner/domain/catalog/poi.py: not applicable, it holds one place type with the error its own constructor raises and the role literal its own anchor field takes, which are that type own contract rather than separate concepts. src/overland_planner/application/ports/plan_run_repository.py: not applicable in this slice, it holds the records of one aggregate port with the port itself, and splitting them would scatter one contract while this slice adds three operations. src/overland_planner/application/planning/closest_town_service.py, plan_run_queries.py, run_stints_service.py and run_geometry.py: not applicable, each holds one service with the refusals that service raises, which are variants of that service own refusal. src/overland_planner/adapters/persistence/plan_run_repository.py, tables.py and planning_unit_of_work.py: not applicable, tables.py is the one declaration of the schema and holds no type, the other two hold one adapter each. src/overland_planner/adapters/http/planning_routes.py, schemas.py and src/overland_planner/bootstrap/app_factory.py: answered in the first slice and unchanged here, schemas.py staying a reasoned no for the same reason. web/src/lib/StintsDialog.svelte, StopRow.svelte and TripRow.svelte: not applicable, one component each. web/src/lib/api.ts: a reasoned no for the reason given in the first slice. web/src/lib/TripList.svelte and web/src/lib/WorkspacePage.svelte: not applicable, one component and one page, each holding its own single component; the page is long but it is one screen, and splitting the screen that owns the shown run would be a change of its own rather than a step of this slice. src/overland_planner/adapters/http/errors.py: not applicable, it holds no type, only the mapping from a refusal to its status and the handlers that install it. src/overland_planner/adapters/persistence/item_repository.py: not applicable, it holds one adapter with the private readers that adapter uses. web/src/lib/Itinerary.svelte, RouteCard.svelte, CheckDialog.svelte, ExportDialog.svelte and PlanPanel.svelte: not applicable, one component each, and each is touched only by the import line the declared move changes, PlanPanel also taking the answered run up from the dialog. tests/contract/http/openapi.json holds no type.
 ```
 
 ```text
@@ -3236,6 +3343,76 @@ Extend
 The page already owns the removal and the shown run, so the branch on the planner mark belongs here rather than in the list or in the catalog service.
 ```
 
+install\_error\_handlers
+
+src\/overland\_planner\/adapters\/http\/errors\.py\:134
+
+Extend
+
+```text
+This module already owns how an application refusal becomes a status and a sentence; the town refusals are two more rows of that same table.
+```
+
+\_item
+
+src\/overland\_planner\/adapters\/persistence\/item\_repository\.py\:286
+
+Extend
+
+```text
+The one reader that turns a row into a catalog item gains the new column; no second reader is introduced.
+```
+
+stintText
+
+web\/src\/lib\/Itinerary\.svelte\:15
+
+Extend
+
+```text
+The move changes only which file the sentence builders live in; this caller is updated in the same commit.
+```
+
+stintText
+
+web\/src\/lib\/RouteCard\.svelte\:26
+
+Extend
+
+```text
+Same move, same commit; the cleared sentence itself is changed by the fourth slice, not here.
+```
+
+stintText
+
+web\/src\/lib\/CheckDialog\.svelte\:11
+
+Extend
+
+```text
+Same move, same commit.
+```
+
+stintText
+
+web\/src\/lib\/ExportDialog\.svelte\:21
+
+Extend
+
+```text
+Same move, same commit.
+```
+
+shownStints
+
+web\/src\/lib\/PlanPanel\.svelte\:210
+
+Extend
+
+```text
+The panel already owns which run is shown and derives the stints from it; taking the answered run from the dialog is one more way that same state is set.
+```
+
 ##### Impact
 
 domain collection
@@ -3478,6 +3655,76 @@ Changed
 One more operation on the run, the town delete, beside the pick, with its four refusals.
 ```
 
+HTTP error mapping
+
+src\/overland\_planner\/adapters\/http\/errors\.py
+
+Changed
+
+```text
+Two refusals added to the mapping; every existing mapping is untouched.
+```
+
+persistence adapter
+
+src\/overland\_planner\/adapters\/persistence\/item\_repository\.py
+
+Changed
+
+```text
+One column added to the select and to the place it builds; every other item stays as it was.
+```
+
+web component
+
+web\/src\/lib\/Itinerary\.svelte
+
+Changed
+
+```text
+One import line follows the move; the component behaviour is unchanged by it.
+```
+
+web component
+
+web\/src\/lib\/RouteCard\.svelte
+
+Changed
+
+```text
+One import line follows the move; the card behaviour is unchanged by it.
+```
+
+web component
+
+web\/src\/lib\/CheckDialog\.svelte
+
+Changed
+
+```text
+One import line follows the move; the dialog behaviour is unchanged by it.
+```
+
+web component
+
+web\/src\/lib\/ExportDialog\.svelte
+
+Changed
+
+```text
+One import line follows the move; the dialog behaviour is unchanged by it.
+```
+
+web component
+
+web\/src\/lib\/PlanPanel\.svelte
+
+Changed
+
+```text
+One import line follows the move and one handler sets the shown run from the dialog answer; no new state and no new call.
+```
+
 ##### Agreement
 
 None.
@@ -3583,6 +3830,7 @@ uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_closest_
 uv run pytest -q -m "not slow and not solver_child"
 sh -c 'cd web && npx vitest run'
 uv run lint-imports
+uv run pytest -q tests/unit/application/planning/test_run_stints_service.py tests/property/test_planned_towns.py
 ```
 
 #### Supports
@@ -3592,6 +3840,14 @@ tests\/acceptance\/overland\_route\_planner\_mvp\/slice\-closest\-town\-join\-ba
 tests\/acceptance\/overland\_route\_planner\_mvp\/steps\/closest\_town\_steps\.py
 
 web\/src\/lib\/StintsDialog\.test\.ts
+
+web\/src\/lib\/TripList\.test\.ts
+
+web\/src\/lib\/TripRow\.test\.ts
+
+tests\/property\/test\_planned\_towns\.py
+
+tests\/unit\/application\/planning\/test\_run\_stints\_service\.py
 
 None.
 
@@ -3840,6 +4096,7 @@ uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_closest_
 uv run pytest -q -m "not slow and not solver_child"
 sh -c 'cd web && npx vitest run'
 uv run lint-imports
+uv run pytest -q tests/unit/application/planning/test_plan_request_clears_towns.py
 ```
 
 #### Supports
@@ -3851,6 +4108,10 @@ tests\/acceptance\/overland\_route\_planner\_mvp\/steps\/closest\_town\_steps\.p
 web\/src\/lib\/PlanPanel\.test\.ts
 
 web\/src\/lib\/RouteCard\.test\.ts
+
+web\/src\/lib\/stintLayout\.test\.ts
+
+tests\/unit\/application\/planning\/test\_plan\_request\_clears\_towns\.py
 
 None.
 
@@ -3940,16 +4201,6 @@ Extend
 
 ```text
 The route card shows the same sentence beside its own Plan the route; both must say the same thing, so both read the one sentence.
-```
-
-clearedLine
-
-web\/src\/lib\/stintLayout\.ts\:134
-
-Extend
-
-```text
-clearedLine at web/src/lib/stintLayout.ts:134 is already the one sentence that says what planning again clears; the towns belong in that same sentence, not in a second line. After the prefactoring move of the second slice it lives in stintText.ts.
 ```
 
 clearedLine
@@ -4053,6 +4304,46 @@ None.
 None.
 
 ##### Laws
+
+###### L12
+
+```text
+After a plan request, no run of the trip holds a planner town and the trip holds no place marked as added by the planner: every run is cleared, not only the latest, and a request refused for a missing anchor clears them just the same.
+```
+
+Invariant
+
+Application
+
+src\/overland\_planner\/application\/planning\/plan\_request\_service\.py
+
+###### Treatment
+
+Finite
+
+###### Cases
+
+```text
+A trip with a town on its latest run: after the request, that run holds no town and the place is gone from the list.
+```
+
+```text
+A trip with a town on an earlier run as well as on the latest: after the request, neither run holds a town.
+```
+
+```text
+A request refused for a missing anchor: the towns and the places are cleared all the same.
+```
+
+```text
+A trip whose owner places include one the owner entered himself at the same spot: that place stays, only the marked ones go.
+```
+
+```text
+The domain is closed: a run either holds planner towns or it does not, and a request either starts or is refused. Four readings cover the latest run, an earlier run, the refused request and the owner own place, which is every case this invariant can be broken in.
+```
+
+###### Evidence
 
 None.
 
