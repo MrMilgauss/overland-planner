@@ -242,6 +242,30 @@ Finding 2 of the S2 acceptance designer, DECIDED: during the declared move of he
 Leftover note of the S1 oracle reviewer, DECIDED: the recorded answers of the towns service stay where the oracle put them, with their contract test under tests/contract/nearby_towns, and the T2 row is corrected to say so. They do not move to tests/contract/fixtures. Reason: that folder holds an engine fixture of a named version, tests/contract/fixtures/valhalla-3.9.1, not recorded answers; the repository keeps recorded answers beside their contract test, as tests/contract/routing_port/recordings.py does. If the recordings outgrow the test module they become a recordings module beside it, following that same precedent, never a fixtures folder.
 ```
 
+#### D40
+
+```text
+Owner decision of 2026-12-18, Allow delete, CONFIRMED and designed. A town the planner added can be deleted from the place list, and the stint it sits in loses it at once. The trip own places are untouched. The proposed rule that such a row carries no Excluded switch and no Start or End disc is CONFIRMED with it: the planner owns which towns it added, so the owner switching one out of the plan would leave a town in the itinerary that the plan no longer contains, and an anchor on a planner town would make the trip start or end at a hotel the planner chose rather than at the point the owner chose, which HC-2 reserves for the owner.
+```
+
+#### D41
+
+```text
+The delete does NOT reuse the existing place delete DELETE /api/projects/{project_id}/items/{item_id}. Reason, read rather than assumed: that path goes through Project.item_removed at domain/catalog/project.py:151, which ends in revised(), one more catalog change. One more catalog change makes every stored run Stale, which is exactly the two things the owner refused for a planner town: the route stops being up to date and the next plan lands in History. The existing path also knows nothing about the roads it would leave dangling in the itinerary. The town delete is therefore its own planning operation, DELETE /api/plan-runs/{plan_run_id}/towns/{item_id}, answering stints and run as the pick does, so the dialog and the itinerary take their new figures from the same answer. Its refusals: 404 when the run is unknown or the item is not a planner town of that run, 409 stints_not_latest when the run is no longer the latest, 422 validation_error for a malformed id, and 503 road_unavailable with the same sentence as B3 when the replacement road cannot be worked out, nothing changing then.
+```
+
+#### D42
+
+```text
+How the figures update at once, consistent with the both-roads decision. The delete drops the overlay record of that cut, which removes BOTH roads the pick looked up, the road into the town and the road on from it, and looks up ONE road again, from the stop the stint was cut at to the first stop of the next stint, which is the road the route drove before the town was ever picked. That one lookup happens BEFORE the transaction opens, exactly as the pick does it, so a routing engine that cannot answer costs nothing: the answer is 503 road_unavailable and the town stays. Inside the transaction the overlay row is dropped and the place is removed through the same StintTownUnitOfWork the pick writes with. The project row is not written at all, not even to unset an anchor, because a planner town can hold none; that is why no revision is raised and no plan is added to History. The stints rows are untouched: the cut stays a cut, it simply has no town again.
+```
+
+#### D43
+
+```text
+Which code decides which delete, and where the exception to the read-only list lives. web/src/lib/TripList.svelte hands a removal up as onremove(item) and holds no run id, so the page that owns the shown run chooses the call from the mark on the item: a planner town goes to the town delete of the run, an owner place to the existing item delete. No run id is threaded into the list and no planning decision enters the catalog service, which would invert the two modules. One exception is declared explicitly: that list is read-only while the trip is planned, with no row button at all, and a planner town exists only while the trip IS planned, so the bin of a planner row is shown in that state although every other row still shows none. Without the exception the owner decision could not be carried out at all.
+```
+
 ### Constraints
 
 #### K1
@@ -356,6 +380,12 @@ Quint exploration of the add-and-clear rules is waived for this feature. Reason:
 
 ```text
 Bound on tests/property: every test in that folder is a property of the pure core only. None may start a solver child process, open a unit of work, reach the HTTP port or carry the solver_child or slow marker, so the folder stays inside the default suite selection and inside the weekly deep property matrix without the 10x example run starving its runner.
+```
+
+#### K29
+
+```text
+A town the planner added can be deleted in the place list, and it leaves its stint at once. Reason: owner decision of 2026-12-18; the owner keeps control of every place in the trip, also of the ones the planner suggested.
 ```
 
 ### Reuse
@@ -1088,6 +1118,98 @@ A pick refused because a newer route exists: same.
 
 ```text
 The rule is about two counters that the use case either touches or does not; three shapes of the trip cover its branches and a generated trip would repeat them.
+```
+
+##### Evidence
+
+None.
+
+#### L10
+
+```text
+Deleting a planner town raises no catalog change and adds no plan: the trip revision, the number of stored plans and every item the owner added are the same before and after, and the stints keep exactly the cuts they had.
+```
+
+Invariant
+
+Application
+
+src\/overland\_planner\/application\/planning\/closest\_town\_service\.py
+
+##### Treatment
+
+Finite
+
+###### Cases
+
+```text
+A town deleted from a trip with one cut: the revision read before equals the revision read after.
+```
+
+```text
+The same delete: the number of plans in History before equals the number after, and the shown run is still the latest.
+```
+
+```text
+The same delete on a trip that also holds owner places: every owner place is still in the list, with its Excluded state unchanged.
+```
+
+```text
+The same delete: the saved cuts come back with the same rows they had, the cut the town sat at included.
+```
+
+```text
+The domain here is closed: a delete either writes the project row, a plan row, an owner item or a stints row, or it writes none of them. Four readings cover every one of those writes, so a generated run would add no case that is not already named.
+```
+
+##### Evidence
+
+None.
+
+#### L11
+
+```text
+Picking a town at a cut and then deleting it leaves the woven itinerary, the stint figures and the saved cuts equal to the ones the same itinerary has with that town never picked; the delete is the exact inverse of the pick.
+```
+
+Algebraic
+
+Domain
+
+src\/overland\_planner\/domain\/planning\/planned\_town\.py
+
+##### Treatment
+
+Broad
+
+###### Generator
+
+```text
+Itineraries of 3 to 12 stored stops with 1 to 4 cuts, a town picked at one of those cuts with both its roads, then deleted, compared against the same itinerary with that town never picked.
+```
+
+12 stops\, 4 cuts\, 100 examples
+
+Hypothesis default example database in \.hypothesis\; a failing case is pinned as an \@example
+
+###### Must include
+
+```text
+A cut at the first row a cut may sit at and a cut at the last one; a town at the only cut of a one-cut itinerary; and a town at a cut that another town already sits at a different cut of.
+```
+
+two levels\: stints and towns
+
+```text
+Hypothesis shrinks to the shortest itinerary and the earliest cut that still differs; the printed seed replays it.
+```
+
+```text
+The woven itinerary, the figures of every stint and the saved cuts of the untouched itinerary, built independently by weaving no town at all, never by replaying the pick and delete.
+```
+
+```text
+A delete that drops only the road into the town and keeps the road on from it leaves one leg of the stint different from the untouched itinerary, and the comparison fails.
 ```
 
 ##### Evidence
@@ -2722,6 +2844,22 @@ Extend
 The recorded shape has to name the pick and the marks.
 ```
 
+web\/src\/lib\/TripList\.svelte
+
+Extend
+
+```text
+The bin of a planner row is drawn while the trip is planned, the one exception to the read-only list, and the removal is handed up as it already is.
+```
+
+web\/src\/lib\/WorkspacePage\.svelte
+
+Extend
+
+```text
+The page that owns the shown run chooses the call from the mark on the item: the town delete of the run for a planner town, the existing item delete for an owner place, and it takes the new stints and run from the answer.
+```
+
 tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_pick\.py
 
 #### Verification
@@ -2782,7 +2920,7 @@ P13
 #### Prefactoring
 
 ```text
-One answer per file this slice touches, and one move. The move: web/src/lib/stintLayout.ts holds StintGroup, StopFigures, StintLayout and four sentence builders, which are several types that are no variants of one sum type, so the sentence builders headingText, stopsText, stintsText and clearedLine move to a new web/src/lib/stintText.ts and StintLayout keeps stintLayout.ts with StintGroup and StopFigures, behaviour unchanged, as a separate commit before the behaviour change; it makes the following change easier because this slice changes StintLayout and the fourth slice changes clearedLine, and today both edits land in one file. The other files, one answer each. src/overland_planner/domain/planning/planned_town.py, src/overland_planner/application/ports/stint_town_unit_of_work.py and migrations/versions/0015_plan_run_towns.py: not applicable, new files. src/overland_planner/domain/catalog/poi.py: not applicable, it holds one place type with the error its own constructor raises and the role literal its own anchor field takes, which are that type own contract rather than separate concepts. src/overland_planner/application/ports/plan_run_repository.py: not applicable in this slice, it holds the records of one aggregate port with the port itself, and splitting them would scatter one contract while this slice adds three operations. src/overland_planner/application/planning/closest_town_service.py, plan_run_queries.py, run_stints_service.py and run_geometry.py: not applicable, each holds one service with the refusals that service raises, which are variants of that service own refusal. src/overland_planner/adapters/persistence/plan_run_repository.py, tables.py and planning_unit_of_work.py: not applicable, tables.py is the one declaration of the schema and holds no type, the other two hold one adapter each. src/overland_planner/adapters/http/planning_routes.py, schemas.py and src/overland_planner/bootstrap/app_factory.py: answered in the first slice and unchanged here, schemas.py staying a reasoned no for the same reason. web/src/lib/StintsDialog.svelte, StopRow.svelte and TripRow.svelte: not applicable, one component each. web/src/lib/api.ts: a reasoned no for the reason given in the first slice. tests/contract/http/openapi.json holds no type.
+One answer per file this slice touches, and one move. The move: web/src/lib/stintLayout.ts holds StintGroup, StopFigures, StintLayout and four sentence builders, which are several types that are no variants of one sum type, so the sentence builders headingText, stopsText, stintsText and clearedLine move to a new web/src/lib/stintText.ts and StintLayout keeps stintLayout.ts with StintGroup and StopFigures, behaviour unchanged, as a separate commit before the behaviour change; it makes the following change easier because this slice changes StintLayout and the fourth slice changes clearedLine, and today both edits land in one file. The other files, one answer each. src/overland_planner/domain/planning/planned_town.py, src/overland_planner/application/ports/stint_town_unit_of_work.py and migrations/versions/0015_plan_run_towns.py: not applicable, new files. src/overland_planner/domain/catalog/poi.py: not applicable, it holds one place type with the error its own constructor raises and the role literal its own anchor field takes, which are that type own contract rather than separate concepts. src/overland_planner/application/ports/plan_run_repository.py: not applicable in this slice, it holds the records of one aggregate port with the port itself, and splitting them would scatter one contract while this slice adds three operations. src/overland_planner/application/planning/closest_town_service.py, plan_run_queries.py, run_stints_service.py and run_geometry.py: not applicable, each holds one service with the refusals that service raises, which are variants of that service own refusal. src/overland_planner/adapters/persistence/plan_run_repository.py, tables.py and planning_unit_of_work.py: not applicable, tables.py is the one declaration of the schema and holds no type, the other two hold one adapter each. src/overland_planner/adapters/http/planning_routes.py, schemas.py and src/overland_planner/bootstrap/app_factory.py: answered in the first slice and unchanged here, schemas.py staying a reasoned no for the same reason. web/src/lib/StintsDialog.svelte, StopRow.svelte and TripRow.svelte: not applicable, one component each. web/src/lib/api.ts: a reasoned no for the reason given in the first slice. web/src/lib/TripList.svelte and web/src/lib/WorkspacePage.svelte: not applicable, one component and one page, each holding its own single component; the page is long but it is one screen, and splitting the screen that owns the shown run would be a change of its own rather than a step of this slice. tests/contract/http/openapi.json holds no type.
 ```
 
 ```text
@@ -2980,16 +3118,6 @@ Extend
 One module declares every call and type of the API.
 ```
 
-Item
-
-web\/src\/lib\/TripRow\.svelte\:34
-
-Extend
-
-```text
-The trip row already owns how one place of the trip is shown with its actions; the mark and the missing actions are facts about that same row.
-```
-
 openapi
 
 tests\/contract\/http\/openapi\.json\:3899
@@ -3048,6 +3176,36 @@ Extend
 
 ```text
 The repository already stores and parses the stints of a run from a column and is the only writer of a run child row; the towns are stored the same way, parsed at the same boundary.
+```
+
+Item
+
+web\/src\/lib\/TripRow\.svelte\:34
+
+Extend
+
+```text
+The trip row already owns how one place of the trip is shown with its actions, including the bin and its in-place question; the mark, the two actions left out and the bin that stays are facts about that same row.
+```
+
+onremove
+
+web\/src\/lib\/TripList\.svelte\:24
+
+Extend
+
+```text
+The list already hands a removal up to the page as onremove with the item; the page gains the choice of call, so no run id is threaded into the list.
+```
+
+removeFromTrip
+
+web\/src\/lib\/WorkspacePage\.svelte\:354
+
+Extend
+
+```text
+The page already owns the removal and the shown run, so the branch on the planner mark belongs here rather than in the list or in the catalog service.
 ```
 
 ##### Impact
@@ -3242,16 +3400,6 @@ Changed
 One call added and the mark added to the stop and item types.
 ```
 
-web component
-
-web\/src\/lib\/TripRow\.svelte
-
-Changed
-
-```text
-The mark shown, and the Excluded switch, the delete and the anchor roles left out on a place the planner added.
-```
-
 contract snapshot
 
 tests\/contract\/http\/openapi\.json
@@ -3260,6 +3408,46 @@ Changed
 
 ```text
 Regenerated with make openapi-snapshot.
+```
+
+web component
+
+web\/src\/lib\/TripRow\.svelte
+
+Changed
+
+```text
+The mark shown, and on a place the planner added the Excluded switch and the Start and End discs left out while the bin IS shown, which is the one row button the list draws while the trip is planned.
+```
+
+web component
+
+web\/src\/lib\/TripList\.svelte
+
+Changed
+
+```text
+One exception to the read-only rule: the bin of a planner row is drawn while the trip is planned; every other row and the Select mode are unchanged.
+```
+
+web page
+
+web\/src\/lib\/WorkspacePage\.svelte
+
+Changed
+
+```text
+The removal branches on the planner mark and the answer of the town delete refreshes the itinerary, the stints and the place list without a new plan.
+```
+
+HTTP route
+
+src\/overland\_planner\/adapters\/http\/planning\_routes\.py
+
+Changed
+
+```text
+One more operation on the run, the town delete, beside the pick, with its four refusals.
 ```
 
 ##### Agreement
