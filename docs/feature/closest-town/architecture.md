@@ -188,6 +188,42 @@ Weekly workflow note decided: tests/property is added to the deep property matri
 Two non-blocking notes of the second S1 oracle review are accepted. First, tests/acceptance/overland_route_planner_mvp/steps/road_map_fakes.py is now a declared support of the first slice: the oracle extends it with the seen body, the POST handler and the towns responder, so it is a support the acceptance designer owns, not a production target. Second, the field order of the town record of the nearby towns port is declared and no longer left to the reader: TownHit carries the name first and the point second, the point being a Coordinate of latitude then longitude, so a positional build in a property test and the adapter agree by declaration rather than by accident. The reading of the end of a trail stays as already declared in D26, left_at; the acceptance designer raised it before that declaration was written and no change follows.
 ```
 
+#### D31
+
+```text
+Craft blocker 1, wording clash, DECIDED as the host recommends. The empty-offer sentence of D25 is corrected to: The planner found no town near the last stop of this stint. Reason: the stop-time-split feature retired the two words this stop from the whole web source and web/src/lib/StopRow.test.ts guards that retirement for every file under web/src, so the old sentence could only ship by breaking a guard that protects a wording the owner already chose against. The new sentence is also the truer one: the search runs around the last stop of the stint that was cut, not around whatever stop the reader is looking at. D25 stands unchanged in every other part: the list shape, 503 towns_unavailable, 422 validation_error, the setting names, the dialog question and the unavailable-service sentence.
+```
+
+#### D32
+
+```text
+Craft blocker 2, mutation gate, DECIDED. A new support of the first slice, tests/unit/application/planning/test_closest_town_service.py, carries the unit observations of the town service, following the repository pattern of tests/unit/application/planning/test_run_stints_service.py: the cut check that refuses the Start and the last stint, the refusal when the service is off or cannot answer, the filter that drops a town no road reaches, the order of the answer with the nearest first and at most three, and one observation of the point of an offered town, which is the observation the one surviving domain mutant needs, the mutant that answers None for the point of a town suggestion. Reason: the mutation selection of this repository runs tests/unit, tests/property and tests/integration only, so the twelve passing acceptance scenarios cannot kill a single mutant and the gate read 19.6 per cent with 73 mutants of closest_town_service.py marked as having no test at all. The gate is a project rule at 80 per cent and it is not weakened for this feature.
+```
+
+#### D33
+
+```text
+Craft blocker 2, second half, mutation scope, DECIDED: src/overland_planner/application/planning/facade.py stays OUT of the gated scope of this feature. Reason: the file holds no decision. It is the re-export list that names what other modules may import from the planning module, so a mutant of it either changes nothing a test can observe or breaks collection of every test that imports through it. Its real law is the import-linter facade contract of the planning module, which runs as an architectural check on every lint, not a mutant that a unit test must kill. Counting it would spend the gate budget on a file whose correctness another check already falsifies. Every other modified file of the first slice stays in the gated scope.
+```
+
+#### D34
+
+```text
+Craft finding 3a, where a stop is left, DECIDED as the crafter asks, and the move is declared now rather than deferred. PlanStop owns the answer: a new reading PlanStop.left_at gives the point the route leaves that stop from, its location for a place and its exit for a trail or a retrace, and None when the stop holds no point. Both current deciders stop deciding it: departure_of in application/planning/closest_town_service.py reads stop.left_at and keeps only the cut check, and the private _left_at in domain/export/gpx_document_builder.py is removed, its caller reading stop.left_at and keeping its own refusal for a stop with no point. Reason: this project is object oriented, the fact is about the data of PlanStop, and two modules deciding it under two names is the duplicate authority the design pass forbids; the two readings already agree today, so the move preserves behaviour exactly. The mutation cost on plan_run.py is accepted: the file is already inside only_mutate as a domain module, the reading is three lines, and the export unit tests plus the new town-service unit test observe it from both sides. The move is a separate commit before any further behaviour change, with the export tests and the twelve first-slice scenarios green before and after it.
+```
+
+#### D35
+
+```text
+Craft finding 3b, the switch on the Pi, DECIDED: deploy/compose.yaml is a target of the first slice and passes the lookup settings through, as NEARBY_TOWNS, NEARBY_TOWNS_URL and NEARBY_TOWNS_RADIUS_KM, each empty when unset so the planner reads its own default, written beside PLACE_SEARCH and PLACE_SEARCH_URL in the same environment block. Reason: the owner accepted the online lookup on the condition that it has its own on and off setting, and a setting the container never receives is no setting at all; without this line the Pi cannot switch the lookup off, which breaks the condition the owner set.
+```
+
+#### D36
+
+```text
+Craft findings 3c and 3d, DECIDED together, because both are files the acceptance designer owns. The comment of tests/ci/test_ci_workflow.py, which still says that tests/property holds no test, is corrected in the first slice: the folder now holds the pure-core property of this feature, which is exactly why the folder is in the deep property matrix, and a comment that denies it would mislead the next reader of the CI contract. The recorded-answer contract test tests/contract/nearby_towns/test_recorded_town_answers.py is built by the FIRST slice and is declared a support of it, not dropped from its commands: the first slice is where the nearby-towns boundary and its adapter appear, so the slice that introduces the outside party owns the check that the recorded answers of that party still decode. Both files are supports, owned by the acceptance designer, never written by the crafter.
+```
+
 ### Constraints
 
 #### K1
@@ -465,7 +501,7 @@ No named settlement lies within the search around the cut last stop, or every ca
 Refusal
 
 ```text
-The dialog says the planner found no town near this stop; the stint stays exactly as it was cut.
+The dialog says the planner found no town near the last stop of this stint; the stint stays exactly as it was cut.
 ```
 
 ##### B3
@@ -1946,6 +1982,30 @@ Extend
 The repository CI contract requires the weekly workflow to name every test folder, and tests/property is new.
 ```
 
+src\/overland\_planner\/domain\/planning\/plan\_run\.py
+
+Extend
+
+```text
+PlanStop gains the reading left_at, the point the route leaves the stop from, so the fact has one owner instead of two private deciders.
+```
+
+src\/overland\_planner\/domain\/export\/gpx\_document\_builder\.py
+
+Extend
+
+```text
+The private _left_at is removed and its caller reads stop.left_at, keeping its own refusal for a stop with no point.
+```
+
+deploy\/compose\.yaml
+
+Extend
+
+```text
+The three nearby-towns settings are passed through to the container, beside the place-search ones, so the lookup can be switched off on the Pi.
+```
+
 tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_suggest\.py
 
 #### Verification
@@ -1956,6 +2016,8 @@ uv run pytest -q -m "not slow and not solver_child"
 sh -c 'cd web && npx vitest run'
 uv run lint-imports
 uv run pytest -q tests/property/test_town_suggestions.py
+uv run pytest -q tests/unit/application/planning/test_closest_town_service.py
+uv run pytest -q tests/contract/nearby_towns/test_recorded_town_answers.py
 ```
 
 #### Supports
@@ -1969,6 +2031,12 @@ tests\/acceptance\/overland\_route\_planner\_mvp\/steps\/road\_map\_fakes\.py
 web\/src\/lib\/StintsDialog\.test\.ts
 
 tests\/property\/test\_town\_suggestions\.py
+
+tests\/unit\/application\/planning\/test\_closest\_town\_service\.py
+
+tests\/contract\/nearby\_towns\/test\_recorded\_town\_answers\.py
+
+tests\/ci\/test\_ci\_workflow\.py
 
 None.
 
@@ -2198,6 +2266,36 @@ Extend
 The weekly workflow already holds the one list of test folders the CI contract checks; a second list anywhere else would be a second authority for the same fact.
 ```
 
+PlanStop
+
+src\/overland\_planner\/domain\/planning\/plan\_run\.py\:58
+
+Extend
+
+```text
+The record that already holds location, entry and exit gains the reading that turns them into the point the stop is left at; no new type, because the data is already here.
+```
+
+\_left\_at
+
+src\/overland\_planner\/domain\/export\/gpx\_document\_builder\.py\:192
+
+Extend
+
+```text
+The private copy of the rule is removed in favour of the owner on PlanStop; the refusal for a stop with no point stays where the export needs it.
+```
+
+PLACE\_SEARCH
+
+deploy\/compose\.yaml\:75
+
+Extend
+
+```text
+The nearby-towns settings follow the place-search lines already in the same environment block, with the same empty-when-unset shape.
+```
+
 ##### Impact
 
 driven port
@@ -2340,6 +2438,36 @@ Changed
 One line added naming tests/property in the folder list the CI contract enumerates; no job, trigger or budget changes.
 ```
 
+domain record
+
+src\/overland\_planner\/domain\/planning\/plan\_run\.py
+
+Changed
+
+```text
+A reading is added; no field, no stored shape and no existing caller changes.
+```
+
+domain builder
+
+src\/overland\_planner\/domain\/export\/gpx\_document\_builder\.py
+
+Changed
+
+```text
+A private function is removed and its two call sites read the owner instead; the produced GPX is byte for byte what it was.
+```
+
+deployment composition
+
+deploy\/compose\.yaml
+
+Changed
+
+```text
+Three environment lines are added; every existing setting and mount is untouched, and an unset value keeps the planner on its default.
+```
+
 ##### Agreement
 
 None.
@@ -2349,7 +2477,7 @@ None.
 prefactoring
 
 ```text
-One answer per file this slice touches. src/overland_planner/application/ports/nearby_towns.py, src/overland_planner/adapters/geocoding/overpass_nearby_towns.py, src/overland_planner/domain/planning/town_suggestion.py and src/overland_planner/application/planning/closest_town_service.py: not applicable, each is a new file holding its own type. src/overland_planner/application/planning/facade.py: not applicable, it holds no type, only the exports of the module. src/overland_planner/adapters/http/planning_routes.py: not applicable, its two top level items are the one router builder and the record of services that builder takes, which is that builder own argument, not a second concept. src/overland_planner/adapters/http/schemas.py: this file does hold many types, and the honest answer for it is still not applicable in this slice, because bringing roughly sixty HTTP resources to one type per file would change every route module and the recorded API shape at once, a change several times the size of this slice, while this slice adds one resource and changes none. src/overland_planner/bootstrap/settings.py and src/overland_planner/bootstrap/app_factory.py: not applicable, each holds one settings type or the composition functions of the root. web/src/lib/StintsDialog.svelte: not applicable, one component. web/src/lib/api.ts: this file does hold many exported types beside its calls, and the honest answer for it is still not applicable in this slice, because that module is the single declaration of the API contract the web app reads and splitting it would scatter that contract across dozens of files while this slice adds one call and one type. .github/workflows/weekly.yml: not applicable, a workflow holds no type at all, only jobs and the list of test folders the CI contract enumerates, and this slice adds one line to that list. tests/contract/http/openapi.json and .env.example also hold no type.
+One answer per file this slice touches. src/overland_planner/application/ports/nearby_towns.py, src/overland_planner/adapters/geocoding/overpass_nearby_towns.py, src/overland_planner/domain/planning/town_suggestion.py and src/overland_planner/application/planning/closest_town_service.py: not applicable, each is a new file holding its own type. src/overland_planner/application/planning/facade.py: not applicable, it holds no type, only the exports of the module. src/overland_planner/adapters/http/planning_routes.py: not applicable, its two top level items are the one router builder and the record of services that builder takes, which is that builder own argument, not a second concept. src/overland_planner/adapters/http/schemas.py: this file does hold many types, and the honest answer for it is still not applicable in this slice, because bringing roughly sixty HTTP resources to one type per file would change every route module and the recorded API shape at once, a change several times the size of this slice, while this slice adds one resource and changes none. src/overland_planner/bootstrap/settings.py and src/overland_planner/bootstrap/app_factory.py: not applicable, each holds one settings type or the composition functions of the root. src/overland_planner/domain/planning/plan_run.py: this file does hold several types, PlanStop, Totals and PlanRun, and the honest answer for it is still not applicable in this slice, because those three are one itinerary read at three grains, every planning module and every stored run reads them together, and splitting them would touch far more than this slice while this slice adds one reading to one of them. src/overland_planner/domain/export/gpx_document_builder.py: not applicable, it holds the one builder of the GPX document and the private functions that builder uses, and this slice removes one of those private functions rather than adding anything. web/src/lib/StintsDialog.svelte: not applicable, one component. web/src/lib/api.ts: this file does hold many exported types beside its calls, and the honest answer for it is still not applicable in this slice, because that module is the single declaration of the API contract the web app reads and splitting it would scatter that contract across dozens of files while this slice adds one call and one type. .github/workflows/weekly.yml: not applicable, a workflow holds no type at all, only jobs and the list of test folders the CI contract enumerates, and this slice adds one line to that list. deploy/compose.yaml: not applicable, a compose file holds no type at all, only services and their settings, and this slice adds three environment lines to one service. tests/contract/http/openapi.json and .env.example also hold no type.
 ```
 
 ##### Boundaries
