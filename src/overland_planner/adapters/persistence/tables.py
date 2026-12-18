@@ -93,6 +93,8 @@ pois = Table(
     Column("lon", Float, nullable=False),
     Column("category", Text, nullable=True),
     Column("visit_s", Integer, nullable=False, server_default=text("0")),
+    # A town the planner added at a stint cut (D11; 0015): false for every place stored before and every place added.
+    Column("added_by_planner", Boolean, nullable=False, server_default=false()),
     CheckConstraint("visit_s >= 0", name="ck_pois_visit_s"),
 )
 
@@ -269,4 +271,19 @@ plan_run_stints = Table(
     Column("version", Integer, nullable=False),
     Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.current_timestamp()),
     CheckConstraint("version > 0", name="ck_plan_run_stints_version"),
+)
+
+# The towns the planner added to a run (D2, D6; 0015): one row per cut of the run ever given a town, keyed by the run
+# and the stored row the cut sits at, so a cut holds one town. `town` is `{"item_id", "name", "lat", "lon", "into",
+# "onward"}`, each road `{"distance_m", "duration_s", "level", "reason"}`. The row goes with its run and with its
+# place (both cascades), so clearing the place of a town clears the town.
+plan_run_towns = Table(
+    "plan_run_towns",
+    metadata,
+    Column("plan_run_id", Text, ForeignKey("plan_runs.id", ondelete="CASCADE"), primary_key=True),
+    Column("cut_at", Integer, primary_key=True),
+    Column("item_id", Text, ForeignKey("items.id", ondelete="CASCADE"), nullable=False, index=True),
+    Column("town", JSON, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.current_timestamp()),
+    CheckConstraint("cut_at > 1", name="ck_plan_run_towns_cut_at"),
 )

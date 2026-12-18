@@ -58,6 +58,8 @@ export interface Item {
   /** A place's (D390): city, park, viewpoint, campsite, fuel, food or other. */
   category?: string | null;
   visit_min?: number | null;
+  /** A town the planner added at a stint cut (D11, D40): false or absent on every place Marco entered himself. */
+  added_by_planner?: boolean;
 }
 
 export type Turning = 'clockwise' | 'anticlockwise';
@@ -155,6 +157,8 @@ export interface PlanStop {
   /** What to check on the ground about the road into the stop, retraces included, in the planner's words (D457,
    * D460): the short `tag` and the whole `sentence`; null when there is nothing to check. */
   check?: StopCheck | null;
+  /** A town the planner added at a stint cut (D11, D37): false or absent on every stop Marco entered himself. */
+  added_by_planner?: boolean;
   /** The straight parts of a compromise road into the stop, in metres (slice 06b); null or absent when none. */
   leg_link_from_m?: number | null;
   leg_link_to_m?: number | null;
@@ -775,6 +779,42 @@ export function townsOfCut(planRunId: string, cutAt: number): Promise<Town[]> {
     `/api/plan-runs/${encodeURIComponent(planRunId)}/cuts/${cutAt}/towns`,
     {},
     TOWNS_FAILURE,
+  );
+}
+
+/** What a pick and a delete of a town answer (D37, D41): the stints as saved and the route as it now reads, so the
+ * dialog, the itinerary and the place list take their new figures from one answer. */
+export interface RunTown {
+  stints: RunStints;
+  run: PlanRunDetail;
+}
+
+/** "Add {town} to stint {n}" (D37): the town picked at the cut `cutAt`, with the stints the dialog holds and the
+ * version it opened with; the two are saved together or not at all. The cut and the rows of `items` are rows of the
+ * itinerary as it reads now, the towns of the route included. A 503 `road_unavailable`, a 409 `stints_not_latest` or
+ * `stints_changed` and a 422 throw the planner's own sentence, and nothing is added. */
+export function pickTown(
+  planRunId: string,
+  cutAt: number,
+  expectedVersion: number,
+  items: Stint[],
+  town: Pick<Town, 'name' | 'lat' | 'lon'>,
+): Promise<RunTown> {
+  return call(
+    `/api/plan-runs/${encodeURIComponent(planRunId)}/cuts/${cutAt}/town`,
+    json('POST', { expected_version: expectedVersion, items, town }),
+    GENERIC_WRITE_FAILURE,
+  );
+}
+
+/** The bin of a town the planner added, in the place list (D40, D41): the town leaves its stint and the place leaves
+ * the trip, and the route is answered as it now reads. A 404 `not_found` and a 503 `road_unavailable` throw the
+ * planner's own sentence, and nothing is deleted. */
+export function deleteTownOfRun(planRunId: string, itemId: string): Promise<RunTown> {
+  return call(
+    `/api/plan-runs/${encodeURIComponent(planRunId)}/towns/${encodeURIComponent(itemId)}`,
+    { method: 'DELETE' },
+    GENERIC_WRITE_FAILURE,
   );
 }
 

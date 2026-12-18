@@ -565,6 +565,7 @@ def pick_a_town(
         "town": {"name": town["name"], "lat": town["lat"], "lon": town["lon"]},
     }
     world.scratch["picked_town"] = str(town["name"])
+    world.scratch["cuts_as_saved"] = tuple((int(one["starts_at"]), one["name"]) for one in items)
     world.scratch["route_before_the_pick"] = route_reading(world)
     world.before = stints_state(world)
     world.note(world.marco().call("POST", f"/api/plan-runs/{held['run_id']}/cuts/{cut_at}/town", json=body))
@@ -882,10 +883,11 @@ def then_the_trip_is_unchanged_after_the_pick(world: PlannerWorld) -> None:
 # What Marco reads once he has deleted ("slice-closest-town-pick.feature"): the town is gone from his place list
 # and from the stint it ended, that stint shows its km and its time without it, the first road of the next stint
 # is measured from his own stop again, the file of that stint ends at his own stop, every place he entered
-# himself is untouched, his route still reads up to date and History still shows no new plan. The reading taken
-# before he ever picked the town is the oracle of all of it: the route has to read exactly as it did then, which
-# is what tells a delete that gives the stop its road back from one that drops the road into the town and leaves
-# the road on from it in place.
+# himself is untouched, his route still reads up to date and History still shows no new plan. The oracle of the
+# stops is the reading taken before he ever picked the town: they have to read exactly as they did then, which is
+# what tells a delete that gives the stop its road back from one that drops the road into the town and leaves the
+# road on from it in place. The oracle of the stints is the split Marco himself saved with the pick, because the
+# pick is what saved it: the cut stays, at the row it has with no town in it.
 #
 # The delete is one call on the run that shows the town, with no body:
 #   DELETE /api/plan-runs/{plan_run_id}/towns/{item_id}
@@ -914,6 +916,17 @@ def route_reading(world: PlannerWorld) -> dict[str, Any]:
         ],
         "stints": stints_of(detail),
     }
+
+
+def cuts_as_saved(world: PlannerWorld) -> Any:
+    """The cuts Marco saved when he picked the town: the split his dialog sent, before any town sat in it.
+
+    The pick saves the split and the town in one go, so the reading taken before it holds no split at all; what the
+    delete has to give back is the split as he sent it, each cut at the row it has without a town.
+    """
+    saved = world.scratch.get("cuts_as_saved")
+    assert saved is not None, "the scenario did not record the cuts Marco saved when he picked the town"
+    return saved
 
 
 def item_id_of(world: PlannerWorld, name: str) -> str:
@@ -1037,18 +1050,18 @@ def then_the_route_reads_as_before_the_pick(world: PlannerWorld) -> None:
         "from Marco's own stop again, exactly as before he picked. HOW: give back both roads the pick took, the road "
         "into the town and the road on from it."
     )
-    assert now["stints"] == before["stints"], (
-        f"WHAT: the stints read {now['stints']} instead of {before['stints']}. WHY: the cut stays the cut Marco made, "
-        "it simply has no town again. HOW: leave the cuts alone and answer them at the rows of the route as it now "
-        "reads."
+    saved = cuts_as_saved(world)
+    assert now["stints"] == saved, (
+        f"WHAT: the stints read {now['stints']} instead of {saved}. WHY: the cut stays the cut Marco made, it simply "
+        "has no town again, so it reads at the row it had when he saved it. HOW: leave the cuts alone and answer "
+        "them at the rows of the route as it now reads."
     )
 
 
 @then("his route is still up to date and History still shows no new plan")
 def then_the_route_is_up_to_date_and_history_unchanged_after_the_delete(world: PlannerWorld) -> None:
     deleted = the_town(world)
-    before = world.scratch.get("route_before_the_pick")
-    assert before is not None, "the scenario did not read the route before Marco picked the town"
+    saved = cuts_as_saved(world)
     number = latest_ready_number(world)
     assert_state_delta(
         world.before,
@@ -1059,7 +1072,7 @@ def then_the_route_is_up_to_date_and_history_unchanged_after_the_delete(world: P
                 sorted(set(old) - set(new)) == [("poi", deleted, True, None)] and set(new) <= set(old)
             ),
             "routes.stints": lambda old, new: (
-                dict(new).get(number) == before["stints"] and _every_other_route_kept(old, new, number)
+                dict(new).get(number) == saved and _every_other_route_kept(old, new, number)
             ),
         },
     )

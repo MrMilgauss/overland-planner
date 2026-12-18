@@ -12,18 +12,25 @@
   // Every cut also asks "Add the closest town?" for the stint that ends there (D25, K6): never for the stint that ends
   // at the End Marco chose and never for the Start, because those rows are not cuts. A yes reads the towns of that cut
   // from the planner and lists at most three of them with their distance; a no, a closed list, an empty answer and a
-  // planner that cannot look towns up now all leave the stops and the cuts exactly as Marco made them. Nothing here
-  // saves: picking a town arrives with the next slice.
+  // planner that cannot look towns up now all leave the stops and the cuts exactly as Marco made them.
+  // "Add {town} to stint {n}" picks one (D37): the stints the dialog holds and the version it opened with go with the
+  // pick, so the split and the town are saved together, and the route the planner answers becomes what the dialog
+  // shows, the town the last row of its stint with the road into it in that stint's total. No new stint may start at
+  // a town the planner added, because the town ends the stint before it. A refusal stays in the dialog and leaves the
+  // stops and the cuts exactly as Marco made them.
   import Modal from './Modal.svelte';
   import StopRow, { discText } from './StopRow.svelte';
+  import TripIcons from './TripIcons.svelte';
   import { StintLayout, WHOLE_ROUTE, bandOf, stintsOf, type StintGroup } from './stintLayout';
   import { minutesText } from './duration';
   import {
     failureText,
+    pickTown,
     PlannerError,
     readPlanRun,
     saveStints,
     townsOfCut,
+    type PlanRunDetail,
     type PlanStop,
     type RunStints,
     type Town,
@@ -36,6 +43,7 @@
     stops,
     stints,
     onstints,
+    onrun,
     onnewer,
   }: {
     runId: string;
@@ -44,6 +52,8 @@
     stints: RunStints;
     /** The stints the planner now holds for the run: saved, or read again after a refusal. */
     onstints: (stints: RunStints) => void;
+    /** The route the planner answers a pick with: the page shows that route, so the town is in the itinerary too. */
+    onrun?: (run: PlanRunDetail) => void;
     /** A newer route exists: the page reads its runs again, as after a plan, and then passes the newest route in. */
     onnewer: () => Promise<void>;
   } = $props();
@@ -60,10 +70,13 @@
   /** Per cut row: no entry while the question still stands, 'none' once Marco said no, else what he was offered. */
   let answers = $state<Record<number, Offer | 'none'>>({});
   let asking = $state<number | null>(null);
+  /** The route as the planner answered the last pick, which is what the dialog then shows; none before a pick. */
+  let picked = $state<PlanStop[] | null>(null);
 
+  const rows = $derived(picked ?? stops);
   const layout = $derived(
     new StintLayout(
-      stops,
+      rows,
       draft.map(({ starts_at }) => ({ starts_at, name: null })),
     ),
   );
@@ -77,6 +90,7 @@
 
   function show(): void {
     edit(stints);
+    picked = null;
     problem = '';
     open = true;
   }
@@ -113,6 +127,32 @@
     }
   }
 
+  /** Marco adds one of the towns offered: the pick goes with the stints the dialog holds (D13, D37). */
+  async function addTown(row: number, town: Town): Promise<void> {
+    if (busy) return;
+    busy = true;
+    problem = '';
+    try {
+      const answer = await pickTown(runId, row, version, cuts(), {
+        name: town.name,
+        lat: town.lat,
+        lon: town.lon,
+      });
+      picked = answer.run.stops;
+      edit(answer.run.stints ?? answer.stints);
+      onstints(answer.stints);
+      onrun?.(answer.run);
+    } catch (error) {
+      problem = failureText(error);
+    } finally {
+      busy = false;
+    }
+  }
+
+  /** The stints the dialog holds, as the planner takes them. */
+  const cuts = (): { starts_at: number; name: string | null }[] =>
+    draft.map(({ starts_at, name }) => ({ starts_at, name: name.trim() || null }));
+
   function noTown(row: number): void {
     answers[row] = 'none';
   }
@@ -125,9 +165,8 @@
     if (busy) return;
     busy = true;
     problem = '';
-    const items = draft.map(({ starts_at, name }) => ({ starts_at, name: name.trim() || null }));
     try {
-      const saved = await saveStints(runId, version, items);
+      const saved = await saveStints(runId, version, cuts());
       busy = false;
       open = false;
       onstints(saved);
@@ -207,7 +246,18 @@
                 {:else}
                   <ol aria-label={`Towns near the end of stint ${ending}`}>
                     {#each offer.towns as town (town.name)}
-                      <li>{town.name} - {Math.round(town.distance_km)} km</li>
+                      <li>
+                        {town.name} - {Math.round(town.distance_km)} km
+                        <button
+                          type="button"
+                          class="pick"
+                          aria-label={`Add ${town.name} to stint ${ending}`}
+                          disabled={busy}
+                          onclick={() => addTown(cutRow, town)}
+                        >
+                          <TripIcons name="yes" />
+                        </button>
+                      </li>
                     {/each}
                   </ol>
                 {/if}
@@ -238,15 +288,15 @@
           <ol aria-label={group.name}>
             {#each rowsOf(group) as row (row)}
               <li>
-                {#if row > group.first && row >= 2}
+                {#if row > group.first && row >= 2 && !rows[row]?.added_by_planner}
                   <button type="button" class="add-cut" onclick={() => cutAt(row)}>
                     + Start new stint here
                   </button>
                 {/if}
                 <div class="row">
                   <StopRow
-                    stop={stops[row]}
-                    disc={discText(row, stops.length)}
+                    stop={rows[row]}
+                    disc={discText(row, rows.length)}
                     figures={layout.figures(row)}
                   />
                 </div>
@@ -269,6 +319,17 @@
 <style>
   .opener {
     justify-self: start;
+  }
+  /* "Add this town": the name is the button's own, so the row still reads "{town} - {km} km" and nothing wraps. */
+  .pick {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
   }
   .rows,
   .rows ol {

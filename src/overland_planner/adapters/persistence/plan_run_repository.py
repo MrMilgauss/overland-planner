@@ -35,13 +35,16 @@ from sqlalchemy import Connection, RowMapping, func, null, select
 from sqlalchemy.dialects.sqlite import insert
 
 from overland_planner.adapters.persistence.stored_instant import read_utc
-from overland_planner.adapters.persistence.tables import plan_job_log, plan_run_stints, plan_runs
+from overland_planner.adapters.persistence.tables import plan_job_log, plan_run_stints, plan_run_towns, plan_runs
+from overland_planner.application.ports.event_log import EventLog
 from overland_planner.application.ports.plan_run_repository import HistoryRun, NewPlanRun, PlanRunDetail, RunStints
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.project import Objective
 from overland_planner.domain.planning.consideration import ConsideredItem
 from overland_planner.domain.planning.plan_run import PlanReport, PlanRun, PlanStop, RunWarning, Totals
+from overland_planner.domain.planning.planned_town import PlannedTown, PlannedTowns, PlannedTownsRefusal
 from overland_planner.domain.planning.stints import Stint, Stints
+from overland_planner.domain.routing.road_leg import RoadLeg
 
 _STOP_FIELDS = tuple(field.name for field in fields(PlanStop))
 _POINT_FIELDS = frozenset({"location", "entry", "exit"})
@@ -67,8 +70,9 @@ _COMPROMISE_KEYS = ("leg_closed_road", "leg_link_from_m", "leg_link_to_m")  # wh
 
 
 class SqlAlchemyPlanRunRepository:
-    def __init__(self, connection: Connection) -> None:
+    def __init__(self, connection: Connection, event_log: EventLog | None = None) -> None:
         self._connection = connection
+        self._event_log = event_log
 
     def list(self, project_id: str) -> list[PlanRun]:
         query = (
@@ -106,7 +110,7 @@ class SqlAlchemyPlanRunRepository:
         detail = _detail(self._connection.execute(query).mappings().first())
         if detail is None:
             return None
-        return replace(detail, stints=self.stints_of(plan_run_id))
+        return replace(detail, stints=self.stints_of(plan_run_id), towns=self.towns_of(plan_run_id))
 
     def stints_of(self, plan_run_id: str) -> RunStints:
         query = (
@@ -129,6 +133,56 @@ class SqlAlchemyPlanRunRepository:
         self._connection.execute(
             upsert.on_conflict_do_update(index_elements=[plan_run_stints.c.plan_run_id], set_=values)
         )
+
+    def towns_of(self, plan_run_id: str) -> PlannedTowns:
+        """Every stored town of the run, parsed here at the boundary and held against the cuts of its saved stints: a
+        row that does not read as a town, or names a row that is no cut of those stints, is left out with one
+        invariant violation line (B7)."""
+        query = (
+            select(plan_run_towns.c.cut_at, plan_run_towns.c.item_id, plan_run_towns.c.town)
+            .where(plan_run_towns.c.plan_run_id == plan_run_id)
+            .order_by(plan_run_towns.c.cut_at)
+        )
+        read = [self._town(plan_run_id, row) for row in self._connection.execute(query).mappings()]
+        stored = [town for town in read if town is not None]
+        if not stored:
+            return PlannedTowns.none()
+        cuts = [stint.starts_at for stint in self.stints_of(plan_run_id).stints.items]
+        held = PlannedTowns.of(stored, cuts)
+        if isinstance(held, PlannedTownsRefusal):
+            self._violation(plan_run_id, held.sentence, cuts=tuple(town.cut_at for town in stored))
+            return PlannedTowns(tuple(town for town in stored if town.cut_at in set(cuts)))
+        return held
+
+    def add_town(self, plan_run_id: str, town: PlannedTown) -> None:
+        values = {"item_id": town.item_id, "town": _town_json(town), "created_at": func.current_timestamp()}
+        upsert = insert(plan_run_towns).values(plan_run_id=plan_run_id, cut_at=town.cut_at, **values)
+        self._connection.execute(
+            upsert.on_conflict_do_update(
+                index_elements=[plan_run_towns.c.plan_run_id, plan_run_towns.c.cut_at], set_=values
+            )
+        )
+
+    def delete_town(self, plan_run_id: str, item_id: str) -> None:
+        self._connection.execute(
+            plan_run_towns.delete().where(
+                plan_run_towns.c.plan_run_id == plan_run_id, plan_run_towns.c.item_id == item_id
+            )
+        )
+
+    def _town(self, plan_run_id: str, row: RowMapping) -> PlannedTown | None:
+        """One stored row as a town, or none with its invariant violation line when it does not read as one."""
+        try:
+            return _read_town(row)
+        except (KeyError, TypeError, ValueError) as unreadable:
+            self._violation(plan_run_id, f"a stored town does not read as one: {unreadable}", cuts=(row["cut_at"],))
+            return None
+
+    def _violation(self, plan_run_id: str, sentence: str, cuts: tuple[int, ...]) -> None:
+        if self._event_log is not None:
+            self._event_log.warning(
+                "plan_run.towns.invariant_violation", plan_run_id=plan_run_id, reason=sentence, cuts=cuts
+            )
 
     def latest_ready(self, project_id: str, fingerprint: str) -> PlanRunDetail | None:
         query = (
@@ -185,6 +239,53 @@ class SqlAlchemyPlanRunRepository:
                 memo_source_run_id=run.memo_source_run_id,
             )
         )
+
+
+def _town_json(town: PlannedTown) -> dict[str, Any]:
+    return {
+        "item_id": town.item_id,
+        "name": town.name,
+        "lat": town.location.latitude,
+        "lon": town.location.longitude,
+        "into": _road_json(town.into),
+        "onward": _road_json(town.onward),
+    }
+
+
+def _road_json(leg: RoadLeg) -> dict[str, Any]:
+    return {
+        "distance_m": leg.distance_m,
+        "duration_s": leg.duration_s,
+        "level": leg.level,
+        "reason": leg.reason,
+    }
+
+
+def _read_town(row: RowMapping) -> PlannedTown:
+    """Raises when the row does not read as a town: a missing key, a value of the wrong kind, a blank name."""
+    stored = row["town"]
+    location = Coordinate(float(stored["lat"]), float(stored["lon"]))
+    return PlannedTown.picked(
+        cut_at=int(row["cut_at"]),
+        item_id=str(row["item_id"]),
+        name=str(stored["name"]),
+        location=location,
+        into=_read_road(stored["into"], location, location),
+        onward=_read_road(stored["onward"], location, location),
+    )
+
+
+def _read_road(stored: dict[str, Any], origin: Coordinate, destination: Coordinate) -> RoadLeg:
+    """The road as stored. Its ends are the town itself: a stored road carries its own distance and time, and the
+    points it was asked between are never read back."""
+    return RoadLeg(
+        origin=origin,
+        destination=destination,
+        distance_m=int(stored["distance_m"]),
+        duration_s=int(stored["duration_s"]),
+        level="unconfirmed" if stored["level"] == "unconfirmed" else "confirmed",
+        reason=stored["reason"],
+    )
 
 
 def _detail(row: RowMapping | None) -> PlanRunDetail | None:

@@ -25,6 +25,10 @@
   import { durationText, minutesText } from './duration';
   import type { StopFigures } from './stintLayout';
 
+  /** A town the planner added at a stint cut (D11, D37): the one mark that tells it from a stop Marco entered. */
+  const PLANNER_MARK = 'added by the planner';
+  const PLANNER_LINE = 'The planner added this town for the night at the end of the stint';
+
   /** The second figure line: the parts of the stop's time, in the words the owner chose, joined by " · ". */
   function partsLine(parts: StopFigures): string {
     const said = [`drive ${durationText(parts.drive_s)}`];
@@ -51,6 +55,9 @@
   <span class="disc" data-kind={kind}>{disc}</span>
   <span class="main">
     <span class="name" title={stop.name}>{stop.name}</span>
+    {#if stop.added_by_planner}
+      <span class="planner" title={PLANNER_LINE}>{PLANNER_MARK}</span>
+    {/if}
     {#if stop.check}
       <span class="tag" title={stop.check.sentence}>{stop.check.tag}</span>
     {/if}
@@ -102,6 +109,13 @@
     overflow: hidden;
     text-overflow: ellipsis;
     font-weight: 600;
+  }
+  /* The mark of a town the planner added: small, grey and never wrapped, so the row keeps its one line. */
+  .planner {
+    flex: none;
+    white-space: nowrap;
+    color: var(--color-text-muted);
+    font-size: 0.75rem;
   }
   .tag {
     flex: none;

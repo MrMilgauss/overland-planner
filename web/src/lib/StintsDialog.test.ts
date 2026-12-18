@@ -510,9 +510,11 @@ describe('StintsDialog', () => {
     await fireEvent.click(within(dialog()).getByRole('button', { name: 'Add Potes to stint 1' }));
 
     await waitFor(() => expect(cards()).toHaveLength(6));
-    const totals = [...dialog().querySelectorAll<HTMLElement>('.total')].map((one) =>
-      one.textContent?.trim(),
-    );
+    // The dialog writes a `.total` for every stop as well as for every stint heading (the figure block each card
+    // keeps); the stint figures are the ones that read "stint total".
+    const totals = [...dialog().querySelectorAll<HTMLElement>('.total')]
+      .map((one) => one.textContent?.trim() ?? '')
+      .filter((text) => text.startsWith('stint total'));
     expect(
       totals,
       "the night in the town is in the first stint's total, the road on in the second's",

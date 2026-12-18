@@ -18,8 +18,10 @@
     addPlace,
     changeItem,
     changeTripSettings,
+    deleteTownOfRun,
     dismissWarning,
     failureText,
+    PlannerError,
     importTracks,
     listItems,
     mergeTracks,
@@ -227,10 +229,22 @@
   const chooseStartAndEnd = (startId: string, endId: string): Promise<boolean> =>
     attempt(() => setAnchors(projectId, startId, endId));
 
-  /** The row's refusal is shown beside the row by the list, so this one rejects; the list and the panel's runs follow. */
+  /** The row's refusal is shown beside the row by the list, so this one rejects; the list and the panel's runs follow.
+   * The list holds no run id and hands the item up as it is, so the call is chosen here from the mark on it (D41): a
+   * town the planner added leaves the run by the planning delete, every other place by the catalog delete. */
   async function removeFromTrip(item: Item): Promise<void> {
-    await removeItem(projectId, item.id);
+    if (item.added_by_planner) await deleteTownOfRun(runOfTheTown(), item.id);
+    else await removeItem(projectId, item.id);
     await changed();
+  }
+
+  /** The run the planner put the town in: the one shown. A planner town exists only while a route is shown, so no
+   * shown run is a fault of this page, told as one rather than sent to the planner as an empty id. */
+  function runOfTheTown(): string {
+    if (shownRunId) return shownRunId;
+    throw new PlannerError(
+      'The planner cannot remove this town: no route is shown. Open the route again and remove the town from it.',
+    );
   }
 
   /** In the plan or out (D330): the list shows a refusal beside the row or in its bar, so these reject; the list and the
@@ -322,7 +336,8 @@
 
 {#snippet trip()}
   <p class="summary">Your trip cannot be changed while it is planned.</p>
-  <TripList {items} readonly />
+  <!-- Read-only but for the bin of a town the planner added, which the row itself draws (D40). -->
+  <TripList {items} readonly onremove={removeFromTrip} />
   <p class="summary">Plan for: {OBJECTIVES.find(([value]) => value === objective)?.[1]}</p>
 {/snippet}
 

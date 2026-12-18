@@ -439,6 +439,7 @@
       onstints={(stints) => {
         if (readyRun) readyRun = { ...readyRun, stints };
       }}
+      onrun={(run) => (readyRun = run)}
       onnewer={showLatestRuns}
     />
   {/if}

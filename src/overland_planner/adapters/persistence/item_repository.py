@@ -82,6 +82,7 @@ class SqlAlchemyItemRepository:
                     lon=item.location.longitude,
                     category=item.category,
                     visit_s=item.visit_s,
+                    added_by_planner=item.added_by_planner,
                 )
             )
         else:
@@ -276,7 +277,7 @@ def _segments_column(segments: tuple[tuple[int, int], ...] | None) -> list[list[
 
 def _with_details() -> Select[Any]:
     return (
-        select(items, tracks, pois.c.lat, pois.c.lon, pois.c.category, pois.c.visit_s)
+        select(items, tracks, pois.c.lat, pois.c.lon, pois.c.category, pois.c.visit_s, pois.c.added_by_planner)
         .outerjoin(tracks, tracks.c.item_id == items.c.id)
         .outerjoin(pois, pois.c.item_id == items.c.id)
     )
@@ -293,6 +294,7 @@ def _item(row: Any) -> CatalogItem:
             notes=row["notes"],
             category=row["category"],
             visit_s=row["visit_s"],
+            added_by_planner=bool(row["added_by_planner"]),
         )
     segments = row["source_segments"]
     return TrackItem(

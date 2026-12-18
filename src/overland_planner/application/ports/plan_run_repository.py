@@ -11,6 +11,7 @@ from overland_planner.application.ports.project_snapshot_reader import ProjectSn
 from overland_planner.application.ports.unit_of_work import UnitOfWork
 from overland_planner.domain.catalog.project import Objective
 from overland_planner.domain.planning.plan_run import PlanReport, PlanRun, PlanRunStatus, PlanStop, Totals
+from overland_planner.domain.planning.planned_town import PlannedTown, PlannedTowns
 from overland_planner.domain.planning.run_comparison import RunComparison
 from overland_planner.domain.planning.run_messages import NotFullyOptimised
 from overland_planner.domain.planning.stints import Stints
@@ -49,7 +50,9 @@ class PlanRunDetail:
     the results show for them, and `estimate` whether they were the offline road map (D267); the run queries fill
     both. `legs_new` and `legs_cached` are the roads its plan looked up and those it already knew, pairs of identical
     points left out (D353, D369), as its job's poll last showed them; a run whose job noted none reads them null.
-    `stints` are Marco's split of the run (D425): a run with none saved reads none at version 0. `created_at` is when
+    `stints` are Marco's split of the run (D425): a run with none saved reads none at version 0. `towns` are the towns
+    the planner added at its cuts (D6): a run that holds none reads none, and a stored row that does not read as a town
+    of one of its cuts is left out (B7). `created_at` is when
     the run was stored, an aware UTC instant (D498). `before_06b` marks a run whose stops were stored without the
     compromise keys of slice 06b, so its roads to check are not compared (D513 3). `changes` is what changed since the
     trip's ready run before, which the run queries fill (D496): null for a failed run, the trip's first ready run, or
@@ -78,6 +81,7 @@ class PlanRunDetail:
     legs_new: int | None = None
     legs_cached: int | None = None
     stints: RunStints = field(default_factory=RunStints.none)
+    towns: PlannedTowns = field(default_factory=PlannedTowns.none)
     created_at: datetime | None = None
     before_06b: bool = False
     changes: RunChanges | None = None
@@ -155,6 +159,20 @@ class PlanRunRepository(Protocol):
 
     def save_stints(self, plan_run_id: str, stints: Stints, version: int) -> None:
         """Stores the run's stints at `version` (> 0), replacing any saved before; the run itself is never updated."""
+        ...
+
+    def towns_of(self, plan_run_id: str) -> PlannedTowns:
+        """The towns the planner added to the run, at the cuts of its saved stints; none for a run that holds none.
+        A stored row that does not read as a town of one of those cuts is left out (B7)."""
+        ...
+
+    def add_town(self, plan_run_id: str, town: PlannedTown) -> None:
+        """Stores the town at its cut of the run, replacing the town that cut held before (D2); the run itself and
+        its stints are never updated."""
+        ...
+
+    def delete_town(self, plan_run_id: str, item_id: str) -> None:
+        """Deletes the town the run holds for the place `item_id`; an id the run holds no town for deletes nothing."""
         ...
 
 

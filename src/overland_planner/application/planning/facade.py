@@ -1,6 +1,10 @@
 """Planning module facade (brief §3, §11 contract 6): the only `application.planning` import other modules may use."""
 
-from overland_planner.application.planning.closest_town_service import ClosestTownService, TownsRefusedError
+from overland_planner.application.planning.closest_town_service import (
+    ClosestTownService,
+    PlannerTownNotFoundError,
+    TownsRefusedError,
+)
 from overland_planner.application.planning.fingerprint_memo import FingerprintMemo
 from overland_planner.application.planning.plan_job_registry import (
     PlanJobProgress,
@@ -50,6 +54,7 @@ __all__ = [
     "PlanRequestService",
     "PlanRunNotFoundError",
     "PlanRunQueries",
+    "PlannerTownNotFoundError",
     "PointFeature",
     "RoadLeg",
     "RunGeometry",

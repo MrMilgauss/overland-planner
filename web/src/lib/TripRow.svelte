@@ -8,6 +8,9 @@
   // The name is a button opening the item's details when the list gives `onopen` (D399). An item with an open import
   // warning shows the amber "Check this: {first warning}" icon in the status slot, only when neither "Not reached" nor
   // "Outside the road map" is shown (they win); the row never grows (D343).
+  // A town the planner added (D40) carries the mark beside its name and is the one row of a planned trip with a
+  // button, the bin, because deleting it is the only thing the owner may do with it; it never draws the in/out circle
+  // nor the S and E discs, in any state: the plan owns which towns it holds, and the Start and the End are the owner's.
   import { tick } from 'svelte';
   import CutName from './CutName.svelte';
   import TripIcons from './TripIcons.svelte';
@@ -52,6 +55,7 @@
 
   const ANCHOR_LINE =
     'Start and End are always in the plan. Set another Start or End to exclude this one.';
+  const PLANNER_MARK = 'added by the planner';
   const STATUS = {
     unreached: { label: 'Not reached', icon: 'unreached' },
     outside: { label: 'Outside the road map', icon: 'outside' },
@@ -75,6 +79,10 @@
   const statusTip = new TapTip();
 
   const isTrail = $derived(item.type === 'track');
+  /** A town the planner added: no in/out circle, no disc, and the bin even while the trip is planned (D40). */
+  const byPlanner = $derived(item.added_by_planner === true);
+  const choices = $derived(!readonly && !byPlanner);
+  const removable = $derived(!readonly || byPlanner);
   const discs = $derived(
     (['start', 'end'] as Role[]).map((role) => {
       const state = role === 'start' ? start : end;
@@ -134,6 +142,9 @@
   </span>
   <span class="cell name" data-cell="name">
     <CutName name={item.name} excluded={!item.included} {onopen} />
+    {#if byPlanner}
+      <span class="planner">{PLANNER_MARK}</span>
+    {/if}
   </span>
   <span class="cell status" data-cell="status" bind:this={statusCell}>
     {#if shown}
@@ -166,7 +177,7 @@
     {/if}
   </span>
   <span class="cell" data-cell="inout">
-    {#if !readonly}
+    {#if choices}
       {#if anchor}
         <button
           type="button"
@@ -198,7 +209,7 @@
   </span>
   {#each discs as disc (disc.role)}
     <span class="cell" data-cell={disc.role}>
-      {#if !readonly}
+      {#if choices}
         <button
           type="button"
           class="icon-button disc-button"
@@ -219,7 +230,7 @@
     </span>
   {/each}
   <span class="cell" data-cell="bin">
-    {#if !readonly}
+    {#if removable}
       <button
         type="button"
         class="icon-button"
@@ -298,6 +309,13 @@
     display: block;
     align-self: center;
     height: auto;
+  }
+  /* The planner's mark, beside the name on the same line: it never makes the row grow (D343). */
+  .planner {
+    margin-left: var(--space-1);
+    color: var(--color-text-muted);
+    font-size: 0.75rem;
+    white-space: nowrap;
   }
   .tag,
   .status-icon {

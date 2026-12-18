@@ -1,5 +1,5 @@
-"""Planning HTTP routes (brief §5, §8): Calculate, polling and stopping its job, a project's plan runs, and the towns
-offered at a cut."""
+"""Planning HTTP routes (brief §5, §8): Calculate, polling and stopping its job, a project's plan runs, the towns
+offered at a cut, and the town picked or deleted at one."""
 
 from __future__ import annotations
 
@@ -19,9 +19,11 @@ from overland_planner.adapters.http.schemas import (
     PlanRunDetailResource,
     PlanRunResource,
     RunGeometryResource,
+    RunTownResource,
     StintsChange,
     StintsResource,
     TownBody,
+    TownPickChange,
 )
 from overland_planner.application.planning.facade import (
     ClosestTownService,
@@ -45,6 +47,14 @@ _TOWNS_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     **ERROR_RESPONSES,
     422: {"model": ErrorEnvelope, "description": "validation_error (the Start, or the stint that ends at the End)"},
     503: {"model": ErrorEnvelope, "description": "towns_unavailable"},
+}
+_PICK_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **_STINTS_ERROR_RESPONSES,
+    503: {"model": ErrorEnvelope, "description": "road_unavailable"},
+}
+_TOWN_DELETE_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **ERROR_RESPONSES,
+    503: {"model": ErrorEnvelope, "description": "road_unavailable"},
 }
 
 
@@ -139,6 +149,31 @@ def planning_routes(use_cases: PlanningUseCases) -> APIRouter:
             return [TownBody.of(town) for town in towns.suggest(plan_run_id, cut_at)]
         except TownsRefusedError as refused:
             return envelope(refused.http_status, refused.reason, str(refused))
+
+    @router.post("/plan-runs/{plan_run_id}/cuts/{cut_at}/town", responses=_PICK_ERROR_RESPONSES)
+    def pick_plan_run_cut_town(plan_run_id: str, cut_at: int, change: TownPickChange) -> RunTownResource:
+        """ "Add {town} to stint {n}" (D37): the town Marco picked at the cut `cut_at` and the stints the dialog
+        holds, saved together in one transaction (D13), answered with the stints as they were saved and the route as
+        it now reads, the town the last stop of that stint and a place of his trip, both marked as added by the
+        planner. No revision raise and no plan run, so the route stays up to date and History gets no new plan (L9).
+        `cut_at` and the rows of `items` are rows of the itinerary as it reads now, the towns of the route included
+        (D8). Refused, nothing written: 404 `not_found` for an unknown run; 422 `run_has_no_route`; 409
+        `stints_not_latest` or `stints_changed`; 422 `validation_error` for a split the rules refuse or for a row
+        that is not a cut of those stints (the Start and the stint that ends at the End among them); 503
+        `road_unavailable` "The road to the town cannot be worked out now." when the road map cannot give the road
+        into the town or the road on from it."""
+        rows = [item.stint() for item in change.items]
+        return RunTownResource.of(towns.pick(plan_run_id, cut_at, change.expected_version, rows, change.town.hit()))
+
+    @router.delete("/plan-runs/{plan_run_id}/towns/{item_id}", responses=_TOWN_DELETE_ERROR_RESPONSES)
+    def delete_plan_run_town(plan_run_id: str, item_id: str) -> RunTownResource:
+        """The bin of a town the planner added, in the place list (D40, D41): the town leaves that stint and the
+        place leaves the trip, answered with the stints and the route as they now read. The cuts stay as Marco made
+        them, no revision is raised and no plan is added to History (D42, L10). Refused, nothing written: 404
+        `not_found` for an unknown run and for a place this route holds no town of the planner for, a place Marco
+        entered himself among them; 503 `road_unavailable` "The road to the town cannot be worked out now." when the
+        road the route drove before the town was picked cannot be worked out."""
+        return RunTownResource.of(towns.delete_town(plan_run_id, item_id))
 
     @router.get("/plan-runs/{plan_run_id}/geometry", responses=ERROR_RESPONSES)
     def plan_run_geometry(plan_run_id: str) -> RunGeometryResource:

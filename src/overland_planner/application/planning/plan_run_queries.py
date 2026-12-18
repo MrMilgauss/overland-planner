@@ -10,6 +10,11 @@ for a failed run, the first ready run, or when either run has no totals (stored 
 not compared when either was stored before slice 06b (D513 3). The history (D499) answers every run stale as `list`
 does, its roads to check and its lines, without the memo source's number, so no run is read one by one.
 
+The itinerary a reader sees is the stored stops with the run's planner towns woven in, its totals derived again and
+its stints read at the rows of that itinerary (`woven`, D6, D7, D8): the one place that builds what a reader sees.
+What changed since the route before keeps reading the stored stops (D19), so a town Marco picked after the plan is
+never reported as a stop the next plan added.
+
 A run read for its export (slice 11, D534) says whether the trip moved past it, the rule of `PlanRun.seen_at`, read in
 one unit of work with the trip's revision; never stored.
 """
@@ -20,8 +25,13 @@ from collections.abc import Callable
 from dataclasses import dataclass, fields, replace
 
 from overland_planner.application.catalog.facade import ProjectNotFoundError
-from overland_planner.application.ports.plan_run_repository import PlanningUnitOfWork, PlanRunDetail, RunChanges
-from overland_planner.domain.planning.plan_run import PlanRun
+from overland_planner.application.ports.plan_run_repository import (
+    PlanningUnitOfWork,
+    PlanRunDetail,
+    RunChanges,
+    RunStints,
+)
+from overland_planner.domain.planning.plan_run import PlanRun, Totals
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
 from overland_planner.domain.planning.run_comparison import RunComparison, StoredRoute, roads_to_check
 from overland_planner.domain.planning.run_messages import project_notices, run_messages
@@ -80,7 +90,7 @@ class PlanRunQueries:
             ready = detail.status == "ready"
             previous = uow.plan_runs.ready_before(detail.project_id, detail.number) if ready else None
         shown = _shown(detail, reused_from=None if source is None else source.number)
-        return replace(shown, changes=_changes(previous, detail))
+        return woven(replace(shown, changes=_changes(previous, detail)))
 
     def for_export(self, plan_run_id: str) -> ExportedRun | None:
         """The stored run and whether it is out of date, or `None` for an unknown id."""
@@ -91,7 +101,7 @@ class PlanRunQueries:
             revision = uow.project_snapshots.stamp(detail.project_id).revision
             runs = uow.plan_runs.list(detail.project_id)
         stale = any(run.seen_at(revision).stale for run in runs if run.id == plan_run_id)
-        return ExportedRun(detail, stale)
+        return ExportedRun(woven(detail), stale)
 
     def history(self, project_id: str) -> tuple[HistoryRow, ...]:
         """Every plan of the project in number order, as the history shows it (D499). Raises `ProjectNotFoundError`."""
@@ -109,6 +119,18 @@ class PlanRunQueries:
         with self._unit_of_work() as uow:
             snapshot = existing_snapshot(uow, project_id)
         return project_notices(len(snapshot.visited_items()))
+
+
+def woven(detail: PlanRunDetail) -> PlanRunDetail:
+    """The run as a reader sees it (D6, D7, D8): the stored stops with the planner towns woven in, its totals derived
+    again from those rows, and its stints read at the rows of that itinerary. A run that holds no town reads exactly
+    as it is stored. What changed since the route before is left as it was read, because that comparison is made on
+    the stored stops (D19)."""
+    if len(detail.towns) == 0:
+        return detail
+    stops = detail.towns.woven_into(detail.stops)
+    stints = RunStints(detail.towns.stints_shown(detail.stints.stints), detail.stints.version)
+    return replace(detail, stops=stops, totals=Totals.of(stops), stints=stints)
 
 
 def _shown(detail: PlanRunDetail, *, reused_from: int | None) -> PlanRunDetail:

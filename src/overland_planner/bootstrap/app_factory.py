@@ -60,7 +60,10 @@ from overland_planner.adapters.persistence.leg_store import SqlAlchemyLegStore
 from overland_planner.adapters.persistence.migrator import AlembicMigrator, DatabaseStartup
 from overland_planner.adapters.persistence.plan_job_log_repository import SqlAlchemyPlanJobLog
 from overland_planner.adapters.persistence.plan_refusal_repository import SqlAlchemyPlanRefusalLog
-from overland_planner.adapters.persistence.planning_unit_of_work import SqlAlchemyPlanningUnitOfWork
+from overland_planner.adapters.persistence.planning_unit_of_work import (
+    SqlAlchemyPlanningUnitOfWork,
+    SqlAlchemyStintTownUnitOfWork,
+)
 from overland_planner.adapters.roadmap.change_queue import ChangeQueueDir
 from overland_planner.adapters.roadmap.geofabrik_catalogue import DEFAULT_MIN_FEATURES, GeofabrikCatalogue
 from overland_planner.adapters.roadmap.tileset_dir_reader import TilesetDirReader
@@ -256,6 +259,10 @@ class _Wiring:
     def _planning_unit_of_work(self) -> SqlAlchemyPlanningUnitOfWork:
         return SqlAlchemyPlanningUnitOfWork(self._database, self._event_log)
 
+    def _stint_town_unit_of_work(self) -> SqlAlchemyStintTownUnitOfWork:
+        """The transaction a town of a cut is written with: the run, the trip's places and the trip (D15)."""
+        return SqlAlchemyStintTownUnitOfWork(self._database, self._event_log)
+
     def _plan_jobs(self) -> PlanJobRegistry:
         """The one registry of plan jobs: the planning routes start them, a forget of the known roads checks them."""
         if self._jobs is None:
@@ -301,7 +308,14 @@ class _Wiring:
                     self._clock,
                 ),
                 stints=RunStintsService(self._planning_unit_of_work, self._event_log),
-                towns=ClosestTownService(runs, self._nearby_towns, self._point_classifier, self._event_log),
+                towns=ClosestTownService(
+                    runs,
+                    self._nearby_towns,
+                    self._point_classifier,
+                    self._event_log,
+                    unit_of_work=self._stint_town_unit_of_work,
+                    roads=provider,
+                ),
             )
         )
 

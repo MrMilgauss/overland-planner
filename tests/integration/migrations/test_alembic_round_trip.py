@@ -35,7 +35,8 @@ LEG_TABLES = {"leg_cache", "leg_cache_project", "leg_cache_clears"}
 TABLES_OF_0011 = TABLES_OF_0010 | LEG_TABLES
 DETAIL_TABLES = {"import_warnings", "project_history"}
 TABLES_OF_0012 = TABLES_OF_0011 | DETAIL_TABLES
-HEAD_TABLES = TABLES_OF_0012 | {"plan_run_stints"}
+TABLES_OF_0013 = TABLES_OF_0012 | {"plan_run_stints"}
+HEAD_TABLES = TABLES_OF_0013 | {"plan_run_towns"}
 
 
 @pytest.fixture
@@ -396,7 +397,7 @@ def test_a_0006_release_refuses_a_0007_database(data_dir: Path, tmp_path: Path) 
     shutil.copytree(
         REPO_ROOT / "migrations",
         release_0006,
-        ignore=shutil.ignore_patterns("__pycache__", *(f"00{n:02d}_*.py" for n in range(7, 15))),
+        ignore=shutil.ignore_patterns("__pycache__", *(f"00{n:02d}_*.py" for n in range(7, 16))),
     )
     database = SqliteDatabase(data_dir)
     try:
@@ -773,7 +774,7 @@ def test_0013_adds_the_runs_stints_and_its_downgrade_drops_exactly_them(
     assert (_trip(file), _plan_runs(file)) == seeded
 
     command.upgrade(config, "0013")
-    assert (_tables(file), _revision(file)) == (HEAD_TABLES, ["0013"])
+    assert (_tables(file), _revision(file)) == (TABLES_OF_0013, ["0013"])
     with sqlite3.connect(file) as connection:
         assert connection.execute("SELECT count(*) FROM plan_run_stints").fetchone() == (0,), "the stints are lost"
         connection.execute("PRAGMA foreign_keys=ON")
@@ -876,7 +877,7 @@ def test_0014_forgets_every_legal_only_no_road_keeps_every_road_and_its_downgrad
     assert (_usage(file), (_trip(file), _plan_runs(file))) == (usage, trip)
 
     command.upgrade(config, "0014")
-    assert (_tables(file), _revision(file)) == (HEAD_TABLES, ["0014"])
+    assert (_tables(file), _revision(file)) == (TABLES_OF_0013, ["0014"])
     assert _legs(file) == [_CONFIRMED_ROAD], "a no road stored by a 0013 planner is asked again"
 
 

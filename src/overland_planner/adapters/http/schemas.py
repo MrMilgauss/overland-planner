@@ -17,6 +17,7 @@ from overland_planner.application.planning.facade import (
     RunGeometry,
 )
 from overland_planner.application.platform.facade import DiagnosticsReport
+from overland_planner.application.ports.nearby_towns import TownHit
 from overland_planner.application.ports.plan_run_repository import PlanRunDetail, RunChanges, RunStints
 from overland_planner.application.ports.repositories import StoredHistory, StoredWarning
 from overland_planner.application.roadmap.facade import (
@@ -476,7 +477,8 @@ class ItemResource(BaseModel):
     """A catalog item (D107, D390): `location` for a POI; `entry`, `exit` and `length_m` for a track; others null.
     `warnings`: its unresolved import warnings (D393). A track's `loop` is read at the trip's loop distance and its
     `estimated_min` at the trip's off-road speed; `elevation_gain_m`/`elevation_loss_m` null = n/a. A place's
-    `visit_min` is 0 unless set; the fields of the other type are null."""
+    `visit_min` is 0 unless set; the fields of the other type are null. `added_by_planner` marks a town the planner
+    added at a stint cut (D11, D40): false on every place Marco entered himself and on every trail."""
 
     id: str
     type: ItemType
@@ -500,6 +502,7 @@ class ItemResource(BaseModel):
     segment_label: str | None = None
     category: str | None = None
     visit_min: int | None = None
+    added_by_planner: bool = False
 
     @classmethod
     def of(cls, view: ItemView) -> ItemResource:
@@ -522,6 +525,7 @@ class ItemResource(BaseModel):
                 length_m=None,
                 category=item.category,
                 visit_min=item.visit_s // 60,
+                added_by_planner=item.added_by_planner,
             )
         return cls(
             **common,
@@ -762,7 +766,8 @@ class PlanStopResource(BaseModel):
     `visit_s` is its visit (0 at the Start and the End, and on a run stored before visits), null on a track or a
     retrace. `check` is what the row asks to check on the ground, a short `tag` and its `sentence` (D457), null when
     nothing; `leg_link_from_m`/`leg_link_to_m` the straight parts of a compromise road in metres, included in
-    `leg_km`/`leg_s`, null without one and on a run stored before slice 06b."""
+    `leg_km`/`leg_s`, null without one and on a run stored before slice 06b. `added_by_planner` marks a town the
+    planner added at a stint cut (D11, D37): false on every stop Marco entered himself."""
 
     name: str
     type: StopKind
@@ -782,9 +787,10 @@ class PlanStopResource(BaseModel):
     check: CheckResource | None
     leg_link_from_m: int | None
     leg_link_to_m: int | None
+    added_by_planner: bool = False
 
     @classmethod
-    def of(cls, stop: PlanStop, check: Check | None = None) -> PlanStopResource:
+    def of(cls, stop: PlanStop, check: Check | None = None, *, added_by_planner: bool = False) -> PlanStopResource:
         entry = None if stop.entry is None else PointResource.of(stop.entry)
         exit_ = None if stop.exit is None else PointResource.of(stop.exit)
         return cls(
@@ -806,6 +812,7 @@ class PlanStopResource(BaseModel):
             check=None if check is None else CheckResource(tag=check.tag, sentence=check.sentence),
             leg_link_from_m=stop.leg_link_from_m,
             leg_link_to_m=stop.leg_link_to_m,
+            added_by_planner=added_by_planner,
         )
 
 
@@ -931,6 +938,42 @@ class StintsChange(BaseModel):
     items: list[StintResource] = Field(max_length=1000)
 
 
+# The longest town name a pick may carry: the towns adapter keeps no longer name, so no name of the offer is refused.
+TOWN_NAME_LENGTH = 60
+
+
+class TownPick(BaseModel):
+    """The town Marco picked out of the offer (D37): its name and where it lies, as the offer gave them."""
+
+    name: str = Field(min_length=1, max_length=TOWN_NAME_LENGTH)
+    lat: float
+    lon: float
+
+    def hit(self) -> TownHit:
+        return TownHit(name=self.name, point=Coordinate(self.lat, self.lon))
+
+
+class TownPickChange(BaseModel):
+    """ "Add {town} to stint {n}" (D37): the version the dialog opened with, the stints it holds, as "Save stints"
+    takes them, and the town picked. The stints and the town are saved together or not at all (D13)."""
+
+    expected_version: int = Field(ge=0)
+    items: list[StintResource] = Field(max_length=1000)
+    town: TownPick
+
+
+class RunTownResource(BaseModel):
+    """What a pick and a delete of a town answer (D37, D41): the stints as they were saved and the route as it now
+    reads, so the dialog, the itinerary and the place list change at once from one answer."""
+
+    stints: StintsResource
+    run: PlanRunDetailResource
+
+    @classmethod
+    def of(cls, run: PlanRunDetail) -> RunTownResource:
+        return cls(stints=StintsResource.of(run.stints), run=PlanRunDetailResource.of(run))
+
+
 class ChangedStopResource(BaseModel):
     """A stop added, removed or moved since the route before (D494, D496): `row` in this route (null when removed),
     `was_row` in the route before (null when added), both 0-based itinerary rows."""
@@ -1042,7 +1085,8 @@ class PlanRunDetailResource(BaseModel):
             status=run.status,
             failure_reason=run.failure_reason,
             stops=[
-                PlanStopResource.of(stop, check) for stop, check in zip(run.stops, checks_of(run.stops), strict=True)
+                PlanStopResource.of(stop, check, added_by_planner=run.towns.holds(stop.item_id))
+                for stop, check in zip(run.stops, checks_of(run.stops), strict=True)
             ],
             totals=None if run.totals is None else TotalsResource.of(run.totals),
             report=None if run.report is None else PlanReportResource.of(run.report),

@@ -42,6 +42,7 @@ LEVEL_KEYS = ("confidence", "reason", "leg_confidence", "leg_reason")  # 07-06
 SHOWN_STOP_KEYS = {
     *{"name", "type", "leg_km", "entry", "exit", "visit_s", *COLUMNS, *LEVEL_KEYS},  # visit_s: D392
     *{"check", "leg_link_from_m", "leg_link_to_m"},  # the words and the straight parts (D457)
+    "added_by_planner",  # the mark of a town the planner added (slice closest town, D40)
 }
 STORED_STOP_KEYS = {
     *LEVEL_KEYS,

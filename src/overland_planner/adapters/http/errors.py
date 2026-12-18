@@ -11,7 +11,11 @@ End answers 422 `anchor_always_included` with the anchor line as its message (D3
 owner's sentence (D395, D396): 409 `direction_changed` or `track_file_changed`, 422 `not_a_track`, `merge_needs_two`,
 `merge_not_tracks` ("Only trails can be merged"), `merge_different_files` ("Only segments of the same file can be
 merged"), `merge_repeated_segment` ("These include the same part of the file twice"), `merge_source_unknown` or
-`validation_error` (more than 50 trails). A refused save of stints answers its own status and code with its sentence
+`validation_error` (more than 50 trails).
+A refused pick or delete of a town answers its own status and code with its sentence (D37, D41): 422
+`validation_error` for a row that is no cut of the stints being saved, 503 `towns_unavailable` or
+`road_unavailable`, and 404 `not_found` for a place the route holds no town of the planner for.
+A refused save of stints answers its own status and code with its sentence
 (D426, D427): 422 `run_has_no_route`, 409 `stints_not_latest` or `stints_changed`, or 422 `validation_error` with the
 rule's sentence. A forget of the known roads while a plan job is active answers 409 `plan_job_active` (D352), and
 so does a trip delete while a plan of that trip is being made, with the owner's sentence naming the trip (D526, D539).
@@ -45,7 +49,13 @@ from overland_planner.application.export.facade import (
     StintNotFoundError,
     TrackDataInconsistentError,
 )
-from overland_planner.application.planning.facade import PlanRefusedError, PlanRunNotFoundError, StintsRefusedError
+from overland_planner.application.planning.facade import (
+    PlannerTownNotFoundError,
+    PlanRefusedError,
+    PlanRunNotFoundError,
+    StintsRefusedError,
+    TownsRefusedError,
+)
 from overland_planner.application.ports.event_log import EventLog
 from overland_planner.application.routing.facade import PlanJobActiveError
 from overland_planner.domain.catalog.anchors import AnchorNotAPlaceError
@@ -108,6 +118,7 @@ _NOT_FOUND_MESSAGES: dict[type[Exception], str] = {
     ItemNotFoundError: "Item not found",
     WarningNotFoundError: "Warning not found",
     PlanRunNotFoundError: "Plan run not found",
+    PlannerTownNotFoundError: "This route holds no town the planner added for that place",
     StintNotFoundError: "Stint not found",
 }
 
@@ -156,6 +167,10 @@ def install_error_handlers(app: FastAPI, event_log: EventLog) -> None:
 
     @app.exception_handler(StintsRefusedError)
     async def on_refused_stints(request: Request, error: StintsRefusedError) -> Response:
+        return envelope(error.http_status, error.reason, str(error))
+
+    @app.exception_handler(TownsRefusedError)
+    async def on_refused_towns(request: Request, error: TownsRefusedError) -> Response:
         return envelope(error.http_status, error.reason, str(error))
 
     @app.exception_handler(PlanRefusedError)

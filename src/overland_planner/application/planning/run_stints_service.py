@@ -7,6 +7,10 @@ plan job stored meanwhile wins (`stints_not_latest`); stored stints at another v
 are saved at the next version. The latest ready run is the project's highest-numbered ready run, also when it is Out
 of date and also under a later Failed run. Logged as `plan_run.stints.saved` or `plan_run.stints.refused`, never with
 a stint's name.
+
+A stint row keeps one meaning in store, a row of the run's own stored stops, and is read at the row of the woven
+itinerary Marco sees (D8): the rows are translated on the way in and out through the run's planner towns, and the
+checks themselves are `checked_save`, which the pick of a town saves its split with as well (D13).
 """
 
 from __future__ import annotations
@@ -16,7 +20,12 @@ from typing import ClassVar
 
 from overland_planner.application.planning.plan_run_queries import PlanRunNotFoundError
 from overland_planner.application.ports.event_log import EventLog
-from overland_planner.application.ports.plan_run_repository import PlanningUnitOfWork, PlanRunDetail, RunStints
+from overland_planner.application.ports.plan_run_repository import (
+    PlanningUnitOfWork,
+    PlanRunDetail,
+    PlanRunRepository,
+    RunStints,
+)
 from overland_planner.domain.planning.stints import Stint, Stints
 
 
@@ -51,6 +60,30 @@ class StintsChangedError(StintsRefusedError):
         super().__init__("The stints were changed elsewhere. Open them again.")
 
 
+def checked_save(
+    plan_runs: PlanRunRepository, run: PlanRunDetail, expected_version: int, rows: Iterable[Stint]
+) -> RunStints:
+    """The stints `rows` save on `run`, normalised, at the version after the stored one, or the first refusal they
+    break: a Failed run, a run that is not its project's latest ready one, a stored version other than
+    `expected_version`, or a split the rules refuse (D426, D427). The rows are rows of the run's own stored stops.
+
+    Read inside the caller's transaction, so a run a plan job stored meanwhile wins. Picking a town saves its split
+    under these same rules (D13), which is why they are answered here rather than inside the save.
+    """
+    if run.status != "ready":
+        raise RunHasNoRouteToSplitError
+    ready = [other.number for other in plan_runs.list(run.project_id) if other.status == "ready"]
+    if run.number != max(ready):
+        raise StintsNotLatestError
+    stored = plan_runs.stints_of(run.id).version
+    if stored != expected_version:
+        raise StintsChangedError
+    stints = Stints.for_itinerary(rows, len(run.stops))
+    if not isinstance(stints, Stints):
+        raise StintsRefusedError(stints.sentence)
+    return RunStints(stints, stored + 1)
+
+
 class RunStintsService:
     def __init__(self, unit_of_work: Callable[[], PlanningUnitOfWork], event_log: EventLog) -> None:
         self._unit_of_work = unit_of_work
@@ -58,19 +91,20 @@ class RunStintsService:
 
     def save(self, plan_run_id: str, expected_version: int, rows: Iterable[Stint]) -> RunStints:
         """The stints saved, normalised, at the version after the stored one, which must be `expected_version`: the
-        version the dialog opened with."""
+        version the dialog opened with. The rows arrive and are answered as rows of the woven itinerary (D8)."""
         with self._unit_of_work() as uow:
             run = uow.plan_runs.get(plan_run_id)
             if run is None:
                 raise PlanRunNotFoundError(plan_run_id)
             try:
-                saved = self._checked(uow, run, expected_version, rows)
+                saved = checked_save(uow.plan_runs, run, expected_version, run.towns.stints_stored(rows))
             except StintsRefusedError as refused:
                 self._event_log.info(
                     "plan_run.stints.refused", project_id=run.project_id, plan_run_id=run.id, code=refused.reason
                 )
                 raise
             uow.plan_runs.save_stints(plan_run_id, saved.stints, saved.version)
+            shown = RunStints(run.towns.stints_shown(saved.stints), saved.version)
             uow.commit()
         self._event_log.info(
             "plan_run.stints.saved",
@@ -79,21 +113,4 @@ class RunStintsService:
             stints=[stint.starts_at for stint in saved.stints.items],
             version=saved.version,
         )
-        return saved
-
-    @staticmethod
-    def _checked(
-        uow: PlanningUnitOfWork, run: PlanRunDetail, expected_version: int, rows: Iterable[Stint]
-    ) -> RunStints:
-        if run.status != "ready":
-            raise RunHasNoRouteToSplitError
-        ready = [other.number for other in uow.plan_runs.list(run.project_id) if other.status == "ready"]
-        if run.number != max(ready):
-            raise StintsNotLatestError
-        stored = uow.plan_runs.stints_of(run.id).version
-        if stored != expected_version:
-            raise StintsChangedError
-        stints = Stints.for_itinerary(rows, len(run.stops))
-        if not isinstance(stints, Stints):
-            raise StintsRefusedError(stints.sentence)
-        return RunStints(stints, stored + 1)
+        return shown
