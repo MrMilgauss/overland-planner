@@ -331,3 +331,33 @@ describe('Trip icons', () => {
     expect(svg?.children.length).toBeGreaterThan(0);
   });
 });
+
+// A town the planner added (slice closest town): the row carries the mark, and while the trip is planned it is the
+// one row with a button, the bin, because that is the only thing the owner may do with it. The in/out circle and
+// the S and E discs are left out: the plan owns which towns it holds, and the Start and the End are the owner's own
+// choice. Every other row of a planned trip still draws no button, which the read-only case above holds.
+describe('Trip row: a town the planner added', () => {
+  const potes = { ...cuneo, id: 'p9', name: 'Potes', added_by_planner: true } as Item;
+
+  it('carries the mark and the bin alone while the trip is planned', () => {
+    draw({ item: potes, readonly: true });
+
+    expect(screen.getByText(/added by the planner/)).toBeInTheDocument();
+    expect(button('Remove Potes')).toHaveAccessibleDescription('Remove from the trip');
+    expect(screen.queryByRole('button', { name: 'In plan: Potes' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start: Potes' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'End: Potes' })).toBeNull();
+    expect(screen.queryByRole('switch')).toBeNull();
+  });
+
+  it('asks "Remove?" in place and hands the removal up once, on yes', async () => {
+    const { onremove } = draw({ item: potes, readonly: true });
+
+    await fireEvent.click(button('Remove Potes'));
+
+    expect(screen.getByText('Remove?')).toBeInTheDocument();
+    expect(onremove).not.toHaveBeenCalled();
+    await fireEvent.click(button('Remove Potes: yes'));
+    expect(onremove).toHaveBeenCalledOnce();
+  });
+});

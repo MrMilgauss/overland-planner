@@ -554,3 +554,29 @@ describe('Trip list: one status icon', () => {
     expect(statuses()).toEqual([[]]);
   });
 });
+
+// A town the planner added (slice closest town): the list is read-only while the trip is planned, and this is its one
+// exception. The bin of a planner row is drawn then, every other row still draws none, and the removal is handed up
+// with the item exactly as it already is, so the page can choose the call from the mark.
+describe('Trip list: a town the planner added', () => {
+  const potes = { ...poi('Potes'), added_by_planner: true } as Item;
+
+  it('draws the bin of the planner row alone while the trip is planned', () => {
+    render(TripList, { props: { items: [HOME, poi('Briancon'), potes], readonly: true } });
+
+    expect(screen.getAllByRole('button').map((one) => one.getAttribute('aria-label'))).toEqual([
+      'Remove Potes',
+    ]);
+    expect(names()).toEqual(['Casa Marco, Torino', 'Briancon', 'Potes']);
+  });
+
+  it('hands the removal of the planner row up with that item', async () => {
+    const onremove = vi.fn(async () => {});
+    render(TripList, { props: { items: [poi('Briancon'), potes], readonly: true, onremove } });
+
+    await fireEvent.click(button('Remove Potes'));
+    await fireEvent.click(button('Remove Potes: yes'));
+
+    await waitFor(() => expect(onremove).toHaveBeenCalledExactlyOnceWith(potes));
+  });
+});

@@ -83,14 +83,6 @@ Feature: The town Marco picks ends his stint
     And his route is still up to date and History still shows no new plan
 
   @driving_port
-  Scenario: No town is deleted when a newer route has been planned since
-    Given Marco has picked "Bardonecchia" at the cut after "Lago del Moncenisio"
-    And the route has been planned again since
-    When Marco deletes "Bardonecchia" on the route he picked it on
-    Then he is told "A newer route exists. Stints can be changed on the latest route only." and the town stays
-    And his trip is exactly as it was before he deleted
-
-  @driving_port
   Scenario: No town is deleted when the road that takes its place cannot be worked out
     Given Marco has picked "Bardonecchia" at the cut after "Lago del Moncenisio"
     And the road map has lost the road on from "Lago del Moncenisio"

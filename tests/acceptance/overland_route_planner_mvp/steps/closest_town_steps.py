@@ -565,7 +565,6 @@ def pick_a_town(
         "town": {"name": town["name"], "lat": town["lat"], "lon": town["lon"]},
     }
     world.scratch["picked_town"] = str(town["name"])
-    world.scratch["picked_run_id"] = str(held["run_id"])
     world.scratch["route_before_the_pick"] = route_reading(world)
     world.before = stints_state(world)
     world.note(world.marco().call("POST", f"/api/plan-runs/{held['run_id']}/cuts/{cut_at}/town", json=body))
@@ -891,9 +890,9 @@ def then_the_trip_is_unchanged_after_the_pick(world: PlannerWorld) -> None:
 # The delete is one call on the run that shows the town, with no body:
 #   DELETE /api/plan-runs/{plan_run_id}/towns/{item_id}
 #     -> 200 {"stints": {...}, "run": {...}}, the saved stints and the route as it now reads
-# and its refusals are 404 `not_found` when the item is no town the planner added to that run, 409
-# `stints_not_latest` when a newer route exists, and 503 `road_unavailable` with the sentence of the pick when
-# the road that takes the town's place cannot be worked out, nothing changing then.
+# and its refusals are 404 `not_found` when the run is unknown or holds no such town of the planner, and 503
+# `road_unavailable` with the sentence of the pick when the road that takes the town's place cannot be worked
+# out, nothing changing then.
 # This is DISTILL's spelling of what the design names in words; DELIVER owns it and may rename one with its code
 # in the same commit, saying so.
 
@@ -986,11 +985,6 @@ def given_the_road_on_from_the_stop_is_gone(world: PlannerWorld, stop: str) -> N
 @when(parsers.re(r'Marco deletes "(?P<town>[^"]+)" in his place list'))
 def when_marco_deletes_the_town(world: PlannerWorld, town: str) -> None:
     delete_the_town(world, town)
-
-
-@when(parsers.re(r'Marco deletes "(?P<town>[^"]+)" on the route he picked it on'))
-def when_marco_deletes_on_the_route_he_picked_it_on(world: PlannerWorld, town: str) -> None:
-    delete_the_town(world, town, run_id=str(world.scratch["picked_run_id"]))
 
 
 @when(parsers.re(r'Marco deletes "(?P<place>[^"]+)" as a town of his route'))

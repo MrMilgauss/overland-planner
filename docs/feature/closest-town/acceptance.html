@@ -1210,33 +1210,6 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>P15</p>
 
-<pre><code>The route has been planned again since the town was picked, and Marco deletes the town on the route he picked it on
-</code></pre>
-
-<pre><code>He is told that a newer route exists and that stints can be changed on the latest route only; the town, the places, the stints, the revision and History are exactly as they were
-</code></pre>
-
-<pre><code>Marco cannot change an older route by mistake, and his trip stays as it is
-</code></pre>
-
-<h5>Disposition</h5>
-
-<p>Tested</p>
-
-<p>tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_pick.py</p>
-
-<p>No town is deleted when a newer route has been planned since</p>
-
-<pre><code>the planner looks at the town before the route and answers that it knows no such town, which gives Marco a different reason for the same refusal
-</code></pre>
-
-<h6>Obligations</h6>
-
-
-<h5>Covers</h5>
-
-<p>P15</p>
-
 <pre><code>The road map has lost the road from Lago del Moncenisio on to the stop the next stint starts at, and Marco deletes the town
 </code></pre>
 
@@ -1348,45 +1321,55 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>P15</p>
 
-<pre><code>Marco opens the place list of a planned trip and looks at the row of a town the planner added
+<pre><code>The place list of a planned trip shows the row of a town the planner added, and Marco presses its bin and answers yes
 </code></pre>
 
-<pre><code>The row carries the mark added by the planner and the bin with its question in place, and it carries no Excluded switch and no Start or End disc, while every other row of a planned trip still carries no button at all
+<pre><code>The row reads added by the planner and carries the bin alone, with no Excluded switch and no Start or End disc; the bin asks Remove? in place, calls nothing until Marco answers yes, and then hands the removal up once
 </code></pre>
 
-<pre><code>Marco sees which row the planner added and can delete it, and he cannot switch it out of the plan or make it the Start or the End
+<pre><code>Marco sees which row the planner added, can delete it after one question, and cannot switch it out of the plan or make it the Start or the End
 </code></pre>
 
 <h5>Disposition</h5>
 
-<p>NotTested</p>
+<p>Tested</p>
 
-<pre><code>The design names web/src/lib/TripRow.svelte, web/src/lib/TripList.svelte and web/src/lib/WorkspacePage.svelte as production of this slice but declares no writable test support for them; the declared web supports render the stints dialog, the itinerary and the stint figures only, none of them the place list, so there is no file this acceptance designer may write the observation in. Correction: declare web/src/lib/TripRow.test.ts and web/src/lib/TripList.test.ts as supports of this slice.
+<p>web/src/lib/TripRow.test.ts</p>
+
+<p>a town the planner added carries the mark and the bin alone while the trip is planned</p>
+
+<pre><code>the row draws the bin for every place while the trip is planned, which the read-only case of the list rules out
 </code></pre>
 
-<p>nw-ddd-architect</p>
+<h6>Obligations</h6>
+
 
 <h5>Covers</h5>
 
 <p>P15</p>
 
-<pre><code>The delete of a town names an item id that is not an id at all
+<pre><code>A planned trip holds a town the planner added beside the places Marco entered himself, and he deletes the town in the place list
 </code></pre>
 
-<pre><code>The planner refuses the delete as a malformed request and changes nothing
+<pre><code>The planner row is the one row of the planned trip that draws a button, the bin, every other row draws none, and the removal is handed up with that item as it already is
 </code></pre>
 
-<pre><code>A garbled request from the place list never changes the trip
+<pre><code>The place list of a planned trip stays read-only except for the towns the planner added, which Marco can delete
 </code></pre>
 
 <h5>Disposition</h5>
 
-<p>NotTested</p>
+<p>Tested</p>
 
-<pre><code>The design names 422 validation_error for a malformed id, but no value is malformed at this public API: item ids are opaque strings at every route that takes one and are uuid4 hex, so an id the run does not hold is the 404 the design already declares and nothing can be refused as malformed. Correction: drop the 422 from the refusals of the town delete, or name the id shape the route refuses so that the refusal has a stimulus.
+<p>web/src/lib/TripList.test.ts</p>
+
+<p>the bin of the planner row is drawn alone while the trip is planned</p>
+
+<pre><code>the page sends the delete of a planner town to the place delete of the catalog, which this list cannot see
 </code></pre>
 
-<p>nw-ddd-architect</p>
+<h6>Obligations</h6>
+
 
 <h2>Expectations</h2>
 

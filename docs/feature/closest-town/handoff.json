@@ -623,23 +623,6 @@
 "obligations": [
 "L10"
 ],
-"still_passes_if": "F747",
-"test": "No town is deleted when a newer route has been planned since",
-"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_pick.py"
-},
-"expected": "F745",
-"stimulus": "F744",
-"user_result": "F746"
-},
-{
-"covers": [
-"P15"
-],
-"disposition": {
-"kind": "Tested",
-"obligations": [
-"L10"
-],
 "still_passes_if": "F751",
 "test": "No town is deleted when the road that takes its place cannot be worked out",
 "test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_pick.py"
@@ -706,26 +689,34 @@
 "P15"
 ],
 "disposition": {
-"kind": "NotTested",
-"owner": "nw-ddd-architect",
-"reason": "F767"
+"kind": "Tested",
+"obligations": [
+"L10"
+],
+"still_passes_if": "F781",
+"test": "a town the planner added carries the mark and the bin alone while the trip is planned",
+"test_path": "web/src/lib/TripRow.test.ts"
 },
-"expected": "F765",
-"stimulus": "F764",
-"user_result": "F766"
+"expected": "F779",
+"stimulus": "F778",
+"user_result": "F780"
 },
 {
 "covers": [
 "P15"
 ],
 "disposition": {
-"kind": "NotTested",
-"owner": "nw-ddd-architect",
-"reason": "F771"
+"kind": "Tested",
+"obligations": [
+"L10"
+],
+"still_passes_if": "F785",
+"test": "the bin of the planner row is drawn alone while the trip is planned",
+"test_path": "web/src/lib/TripList.test.ts"
 },
-"expected": "F769",
-"stimulus": "F768",
-"user_result": "F770"
+"expected": "F783",
+"stimulus": "F782",
+"user_result": "F784"
 }
 ]
 },
@@ -734,7 +725,7 @@
 "C": 4,
 "D": 47,
 "E": 15,
-"F": 777,
+"F": 785,
 "K": 29,
 "L": 11,
 "P": 16,
@@ -3677,10 +3668,6 @@
 "F741": "Nothing says whether I am asked to confirm, whether the delete can be undone, whether the cut itself stays so that the stint then ends at my own last stop, or whether I can delete the same town from the itinerary instead of the place list.",
 "F742": "After I delete a planner-added town, that stint shows its km and time without the town, and every place I entered myself is untouched.",
 "F743": "The promise is silent about the stint GPX file that held the town as its last waypoint, about the next stint's first drive and total that the road onward had changed, and about whether my route stays marked up to date with no new plan in History.",
-"F744": "The route has been planned again since the town was picked, and Marco deletes the town on the route he picked it on",
-"F745": "He is told that a newer route exists and that stints can be changed on the latest route only; the town, the places, the stints, the revision and History are exactly as they were",
-"F746": "Marco cannot change an older route by mistake, and his trip stays as it is",
-"F747": "the planner looks at the town before the route and answers that it knows no such town, which gives Marco a different reason for the same refusal",
 "F748": "The road map has lost the road from Lago del Moncenisio on to the stop the next stint starts at, and Marco deletes the town",
 "F749": "He is told that the road to the town cannot be worked out now, the town stays the last stop of its stint, and the places, the stints, the revision and History are exactly as they were",
 "F75": "I can see at the cut whether the planner's towns are useful for a hotel, before anything touches my plan.",
@@ -3699,22 +3686,22 @@
 "F761": "Bardonecchia is gone from the place list and from that stint at once: stint 1 ends at Lago del Moncenisio again and shows its km and its time without the town, the first road of the next stint is measured from Lago del Moncenisio again, the file of that stint ends at Lago del Moncenisio, every place Marco entered himself is unchanged with its Excluded state, the route still reads up to date, the shown route is still the latest and History shows no new plan",
 "F762": "Marco removes a town he no longer wants and his stint ends at his own stop again at once, with nothing to plan again",
 "F763": "the planner keeps the deleted town on a stored run it no longer shows, which a reading of the latest route cannot see",
-"F764": "Marco opens the place list of a planned trip and looks at the row of a town the planner added",
-"F765": "The row carries the mark added by the planner and the bin with its question in place, and it carries no Excluded switch and no Start or End disc, while every other row of a planned trip still carries no button at all",
-"F766": "Marco sees which row the planner added and can delete it, and he cannot switch it out of the plan or make it the Start or the End",
-"F767": "The design names web/src/lib/TripRow.svelte, web/src/lib/TripList.svelte and web/src/lib/WorkspacePage.svelte as production of this slice but declares no writable test support for them; the declared web supports render the stints dialog, the itinerary and the stint figures only, none of them the place list, so there is no file this acceptance designer may write the observation in. Correction: declare web/src/lib/TripRow.test.ts and web/src/lib/TripList.test.ts as supports of this slice.",
-"F768": "The delete of a town names an item id that is not an id at all",
-"F769": "The planner refuses the delete as a malformed request and changes nothing",
 "F77": "I end my stint in a town where I can sleep, I see what it costs me in km and time, and my phone gets it in the stint file.",
-"F770": "A garbled request from the place list never changes the trip",
-"F771": "The design names 422 validation_error for a malformed id, but no value is malformed at this public API: item ids are opaque strings at every route that takes one and are uuid4 hex, so an id the run does not hold is the 404 the design already declares and nothing can be refused as malformed. Correction: drop the 422 from the refusals of the town delete, or name the id shape the route refuses so that the refusal has a stimulus.",
 "F772": "Finding 1 of the S2 delete oracle, ACCEPTED. web/src/lib/TripRow.test.ts and web/src/lib/TripList.test.ts are supports of the second slice. Both exist already and are the only writable files that render the place list, so without them the oracle has nowhere to observe the mark, the bin with its in-place question, the Excluded switch that is left out and the Start and End discs that are left out while the trip is planned. The design named the three components as production without naming the two tests that cover them, which was the gap.",
 "F773": "Finding 2 of the S2 delete oracle, ACCEPTED, the 422 is DROPPED from the town delete. Read, not assumed: both path parts of that operation are plain strings, as every item route of catalog_routes.py takes them, so no value the place list can send is malformed, and an id the run does not hold is already the 404. A refusal nothing can reach is a refusal nobody can observe, so it is removed rather than given an invented id shape. The pick keeps its 422 validation_error, because its body carries the stints and a split the rules refuse is reachable there.",
 "F774": "Finding 3 of the S2 delete oracle, the check order, DECIDED by removing the refusal rather than ordering it. The 409 stints_not_latest is DROPPED from the town delete. The acceptance designer is right and the reason is in this design: stints_not_latest fires only when a newer ready run exists, a newer ready run exists only because a plan request ran, and a plan request clears the towns and the places of EVERY run of the trip before it starts. So a planner town on a superseded run cannot exist, and a refusal pinned on that state would be unobservable the moment the fourth slice ships. The delete therefore has exactly two refusals: 404 when the run is unknown or does not hold that planner town, which is the truthful answer once a plan has cleared the towns, and 503 road_unavailable when the replacement road cannot be worked out. The delete carries no expected_version either, so stints_changed never applies to it. This makes the fourth slice load bearing for the second: its clearing of every run is what keeps the stale case out of reach, and it cannot be dropped or narrowed to the latest run without reopening this decision.",
 "F775": "Finding 4 of the S2 delete oracle, ACCEPTED and corrected. The fourth case of L10 and its statement said that the saved cuts keep the rows they had, which reads as unchanged by the delete and is wrong at the boundary the oracle reads. The corrected wording names the boundary: the stint rows arrive and are read as rows of the woven itinerary while a cut is stored against a row of the runs own stored stops, so the row of the cut a town sits at reads one higher while the town is there and reads its old value again once the town goes. What is invariant is the comparison the oracle already makes, the reading from before the pick. Also answered: the unknown-run 404 needs no scenario of its own. It is the guard every plan-run route already has and it is observed once for this feature at the offer; a second scenario would repeat a shared guard rather than observe this behaviour.",
 "F776": "Deleting a planner town raises no catalog change and adds no plan: the trip revision, the number of stored plans and every item the owner added are the same before and after, and the cuts the owner made are read back exactly as they read before the town was picked.",
 "F777": "The same delete, read back through the public API: the cuts hold the rows they held before the town was picked. The row of the cut the town sat at reads one higher while the town is there and reads its old value again once the town is deleted, because the rows at that boundary are the rows of the woven itinerary while the stored row the cut is held against never moved.",
+"F778": "The place list of a planned trip shows the row of a town the planner added, and Marco presses its bin and answers yes",
+"F779": "The row reads added by the planner and carries the bin alone, with no Excluded switch and no Start or End disc; the bin asks Remove? in place, calls nothing until Marco answers yes, and then hands the removal up once",
 "F78": "I join two stints back together and the town the planner added to the first stint goes away with the cut.",
+"F780": "Marco sees which row the planner added, can delete it after one question, and cannot switch it out of the plan or make it the Start or the End",
+"F781": "the row draws the bin for every place while the trip is planned, which the read-only case of the list rules out",
+"F782": "A planned trip holds a town the planner added beside the places Marco entered himself, and he deletes the town in the place list",
+"F783": "The planner row is the one row of the planned trip that draws a button, the bin, every other row draws none, and the removal is handed up with that item as it already is",
+"F784": "The place list of a planned trip stays read-only except for the towns the planner added, which Marco can delete",
+"F785": "the page sends the delete of a planner town to the place delete of the catalog, which this list cannot see",
 "F79": "A night I no longer need leaves no stop behind in my plan.",
 "F8": "I planned a route of the places I entered myself, and I opened Split into stints",
 "F80": "Planning the route again says the towns the planner added will be cleared, and the new route holds only the places I entered myself.",

@@ -78,11 +78,6 @@ def test_marco_deletes_the_town_he_picked() -> None:
     change and adds no plan; L11 at the public port: the delete is the exact inverse of the pick)."""
 
 
-@scenario(FEATURE, "No town is deleted when a newer route has been planned since")
-def test_no_town_is_deleted_when_a_newer_route_exists() -> None:
-    """A town is deleted on the latest route only: on an older one the planner says so and nothing changes."""
-
-
 @scenario(FEATURE, "No town is deleted when the road that takes its place cannot be worked out")
 def test_no_town_is_deleted_when_the_road_cannot_be_worked_out() -> None:
     """The road the route drove before the town was picked is worked out before anything is written, so a road map

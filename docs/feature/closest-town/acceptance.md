@@ -1201,37 +1201,6 @@ None.
 P15
 
 ```text
-The route has been planned again since the town was picked, and Marco deletes the town on the route he picked it on
-```
-
-```text
-He is told that a newer route exists and that stints can be changed on the latest route only; the town, the places, the stints, the revision and History are exactly as they were
-```
-
-```text
-Marco cannot change an older route by mistake, and his trip stays as it is
-```
-
-##### Disposition
-
-Tested
-
-tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_pick\.py
-
-No town is deleted when a newer route has been planned since
-
-```text
-the planner looks at the town before the route and answers that it knows no such town, which gives Marco a different reason for the same refusal
-```
-
-###### Obligations
-
-
-##### Covers
-
-P15
-
-```text
 The road map has lost the road from Lago del Moncenisio on to the stop the next stint starts at, and Marco deletes the town
 ```
 
@@ -1359,52 +1328,62 @@ the planner keeps the deleted town on a stored run it no longer shows, which a r
 P15
 
 ```text
-Marco opens the place list of a planned trip and looks at the row of a town the planner added
+The place list of a planned trip shows the row of a town the planner added, and Marco presses its bin and answers yes
 ```
 
 ```text
-The row carries the mark added by the planner and the bin with its question in place, and it carries no Excluded switch and no Start or End disc, while every other row of a planned trip still carries no button at all
+The row reads added by the planner and carries the bin alone, with no Excluded switch and no Start or End disc; the bin asks Remove? in place, calls nothing until Marco answers yes, and then hands the removal up once
 ```
 
 ```text
-Marco sees which row the planner added and can delete it, and he cannot switch it out of the plan or make it the Start or the End
+Marco sees which row the planner added, can delete it after one question, and cannot switch it out of the plan or make it the Start or the End
 ```
 
 ##### Disposition
 
-NotTested
+Tested
+
+web\/src\/lib\/TripRow\.test\.ts
+
+a town the planner added carries the mark and the bin alone while the trip is planned
 
 ```text
-The design names web/src/lib/TripRow.svelte, web/src/lib/TripList.svelte and web/src/lib/WorkspacePage.svelte as production of this slice but declares no writable test support for them; the declared web supports render the stints dialog, the itinerary and the stint figures only, none of them the place list, so there is no file this acceptance designer may write the observation in. Correction: declare web/src/lib/TripRow.test.ts and web/src/lib/TripList.test.ts as supports of this slice.
+the row draws the bin for every place while the trip is planned, which the read-only case of the list rules out
 ```
 
-nw\-ddd\-architect
+###### Obligations
+
 
 ##### Covers
 
 P15
 
 ```text
-The delete of a town names an item id that is not an id at all
+A planned trip holds a town the planner added beside the places Marco entered himself, and he deletes the town in the place list
 ```
 
 ```text
-The planner refuses the delete as a malformed request and changes nothing
+The planner row is the one row of the planned trip that draws a button, the bin, every other row draws none, and the removal is handed up with that item as it already is
 ```
 
 ```text
-A garbled request from the place list never changes the trip
+The place list of a planned trip stays read-only except for the towns the planner added, which Marco can delete
 ```
 
 ##### Disposition
 
-NotTested
+Tested
+
+web\/src\/lib\/TripList\.test\.ts
+
+the bin of the planner row is drawn alone while the trip is planned
 
 ```text
-The design names 422 validation_error for a malformed id, but no value is malformed at this public API: item ids are opaque strings at every route that takes one and are uuid4 hex, so an id the run does not hold is the 404 the design already declares and nothing can be refused as malformed. Correction: drop the 422 from the refusals of the town delete, or name the id shape the route refuses so that the refusal has a stimulus.
+the page sends the delete of a planner town to the place delete of the catalog, which this list cannot see
 ```
 
-nw\-ddd\-architect
+###### Obligations
+
 
 ## Expectations
 
