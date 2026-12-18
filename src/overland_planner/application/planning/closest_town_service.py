@@ -58,14 +58,11 @@ class TownsUnavailableError(TownsRefusedError):
 
 def departure_of(stops: tuple[PlanStop, ...], cut_at: int) -> Coordinate | None:
     """Where the route leaves the last stop of the stint that ends at `cut_at`: the point Marco's night starts at
-    (D26, HC-1), a place at its location and a trail or a retrace at its exit. None when `cut_at` is not a row Marco
-    can be asked about (K6), or when that stop holds no point at all."""
+    (D26), which the stop itself owns. None when `cut_at` is not a row Marco can be asked about (K6), or when that
+    stop holds no point at all."""
     if not FIRST_CUT_ROW <= cut_at < len(stops):
         return None
-    stop = stops[cut_at - 1]
-    if stop.kind == "poi":
-        return stop.location
-    return stop.exit
+    return stops[cut_at - 1].left_at
 
 
 class ClosestTownService:

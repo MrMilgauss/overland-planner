@@ -97,6 +97,15 @@ class PlanStop:
     leg_link_to_m: int | None = None
 
     @property
+    def left_at(self) -> Coordinate | None:
+        """Where the route leaves this stop (HC-1, D26): a place at its location, a trail or a retrace at its exit;
+        none for a stop that has lost the coordinate it is left at. A retrace holds the track's exit as its entry and
+        the track's entry as its exit, so the same reading gives the entry a trail driven back is left at."""
+        if self.kind == "poi":
+            return self.location
+        return self.exit
+
+    @property
     def has_compromise(self) -> bool:
         """A road found on the ladder (D457): it keeps whether it is closed to traffic or its straight links."""
         return any(value is not None for value in (self.leg_closed_road, self.leg_link_from_m, self.leg_link_to_m))
