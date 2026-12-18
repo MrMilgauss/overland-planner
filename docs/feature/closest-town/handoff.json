@@ -305,12 +305,30 @@
 "obligations": [
 "L8"
 ],
+"still_passes_if": "F626",
 "test": "No town is offered when a road comes near none of the towns around the stop",
 "test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py"
 },
-"expected": "F604",
+"expected": "F624",
 "stimulus": "F603",
-"user_result": "F605"
+"user_result": "F625"
+},
+{
+"covers": [
+"P2"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"T2"
+],
+"still_passes_if": "F630",
+"test": "a recorded answer is read into the towns it names with their points",
+"test_path": "tests/contract/nearby_towns/test_recorded_town_answers.py"
+},
+"expected": "F628",
+"stimulus": "F627",
+"user_result": "F629"
 }
 ]
 },
@@ -319,7 +337,7 @@
 "C": 4,
 "D": 36,
 "E": 13,
-"F": 623,
+"F": 630,
 "K": 28,
 "L": 9,
 "P": 14,
@@ -2966,8 +2984,6 @@
 "F601": "Only where I want to sleep goes out, and even that is not written down.",
 "F602": "the planner wrote the point into a file of its own instead of its log: what is read here is the request that left the house and the lines the planner wrote while it answered",
 "F603": "Marco answers yes at a cut, the towns service names five settlements, and the road map comes near none of them.",
-"F604": "The offer comes back empty, with the sentence that no town lies near this stop and not the one about a service that cannot answer, and no stop, no place and no stint changes.",
-"F605": "When every town near me has no road, the planner says there is none rather than pretending it is broken.",
 "F606": "Two non-blocking notes of the second S1 oracle review are accepted. First, tests/acceptance/overland_route_planner_mvp/steps/road_map_fakes.py is now a declared support of the first slice: the oracle extends it with the seen body, the POST handler and the towns responder, so it is a support the acceptance designer owns, not a production target. Second, the field order of the town record of the nearby towns port is declared and no longer left to the reader: TownHit carries the name first and the point second, the point being a Coordinate of latitude then longitude, so a positional build in a property test and the adapter agree by declaration rather than by accident. The reading of the end of a trail stays as already declared in D26, left_at; the acceptance designer raised it before that declaration was written and no change follows.",
 "F607": "Craft blocker 1, wording clash, DECIDED as the host recommends. The empty-offer sentence of D25 is corrected to: The planner found no town near the last stop of this stint. Reason: the stop-time-split feature retired the two words this stop from the whole web source and web/src/lib/StopRow.test.ts guards that retirement for every file under web/src, so the old sentence could only ship by breaking a guard that protects a wording the owner already chose against. The new sentence is also the truer one: the search runs around the last stop of the stint that was cut, not around whatever stop the reader is looking at. D25 stands unchanged in every other part: the list shape, 503 towns_unavailable, 422 validation_error, the setting names, the dialog question and the unavailable-service sentence.",
 "F608": "Craft blocker 2, mutation gate, DECIDED. A new support of the first slice, tests/unit/application/planning/test_closest_town_service.py, carries the unit observations of the town service, following the repository pattern of tests/unit/application/planning/test_run_stints_service.py: the cut check that refuses the Start and the last stint, the refusal when the service is off or cannot answer, the filter that drops a town no road reaches, the order of the answer with the nearest first and at most three, and one observation of the point of an offered town, which is the observation the one surviving domain mutant needs, the mutant that answers None for the point of a town suggestion. Reason: the mutation selection of this repository runs tests/unit, tests/property and tests/integration only, so the twelve passing acceptance scenarios cannot kill a single mutant and the gate read 19.6 per cent with 73 mutants of closest_town_service.py marked as having no test at all. The gate is a project rule at 80 per cent and it is not weakened for this feature.",
@@ -2988,7 +3004,14 @@
 "F621": "A private function is removed and its two call sites read the owner instead; the produced GPX is byte for byte what it was.",
 "F622": "Three environment lines are added; every existing setting and mount is untouched, and an unset value keeps the planner on its default.",
 "F623": "One answer per file this slice touches. src/overland_planner/application/ports/nearby_towns.py, src/overland_planner/adapters/geocoding/overpass_nearby_towns.py, src/overland_planner/domain/planning/town_suggestion.py and src/overland_planner/application/planning/closest_town_service.py: not applicable, each is a new file holding its own type. src/overland_planner/application/planning/facade.py: not applicable, it holds no type, only the exports of the module. src/overland_planner/adapters/http/planning_routes.py: not applicable, its two top level items are the one router builder and the record of services that builder takes, which is that builder own argument, not a second concept. src/overland_planner/adapters/http/schemas.py: this file does hold many types, and the honest answer for it is still not applicable in this slice, because bringing roughly sixty HTTP resources to one type per file would change every route module and the recorded API shape at once, a change several times the size of this slice, while this slice adds one resource and changes none. src/overland_planner/bootstrap/settings.py and src/overland_planner/bootstrap/app_factory.py: not applicable, each holds one settings type or the composition functions of the root. src/overland_planner/domain/planning/plan_run.py: this file does hold several types, PlanStop, Totals and PlanRun, and the honest answer for it is still not applicable in this slice, because those three are one itinerary read at three grains, every planning module and every stored run reads them together, and splitting them would touch far more than this slice while this slice adds one reading to one of them. src/overland_planner/domain/export/gpx_document_builder.py: not applicable, it holds the one builder of the GPX document and the private functions that builder uses, and this slice removes one of those private functions rather than adding anything. web/src/lib/StintsDialog.svelte: not applicable, one component. web/src/lib/api.ts: this file does hold many exported types beside its calls, and the honest answer for it is still not applicable in this slice, because that module is the single declaration of the API contract the web app reads and splitting it would scatter that contract across dozens of files while this slice adds one call and one type. .github/workflows/weekly.yml: not applicable, a workflow holds no type at all, only jobs and the list of test folders the CI contract enumerates, and this slice adds one line to that list. deploy/compose.yaml: not applicable, a compose file holds no type at all, only services and their settings, and this slice adds three environment lines to one service. tests/contract/http/openapi.json and .env.example also hold no type.\n",
+"F624": "The offer comes back empty, and the dialog says that the planner found no town near the last stop of this stint, not that it cannot look towns up now, and no stop, no place and no stint changes.",
+"F625": "When every town near me has no road, the planner tells me there is none near the last stop of that stint rather than pretending it is broken.",
+"F626": "the dialog showed that sentence for a service that cannot answer too: the two sentences are read apart in the dialog's own cases",
+"F627": "The towns service answers as it does today: settlements as single points and as areas with their centre, rows whose name or place cannot be read, and answers that are not settlements at all.",
+"F628": "Every settlement that can be read comes back as a town with its name and where it lies, in the order the service gave them; a row without a readable name or point is left out; and anything that cannot be read as settlements is the one sentence that the towns cannot be looked up now.",
+"F629": "The planner keeps offering me towns when the map service changes its answers, and never shows me a half-read one.",
 "F63": "When I pick a town, the planner works out the road to it at once and for that stint only: the stint shows its new km and time, the route stays up to date, and History gets no new plan. Reason: owner answer Q2 of 2026-12-17; 'Plan the route' clears the planner's towns and would delete the town just picked.",
+"F630": "the live service changed its shape since these answers were recorded: they are replayed, so only a new shape would be read here",
 "F64": "Joining two stints back together removes the town the planner added to the first stint. Reason: owner answer Q3 of 2026-12-17; the town was there for that night only.",
 "F65": "Quint exploration of the add-and-clear rules is waived for this feature. Reason: the owner chose 'Skip it' on 2026-12-17 (to save Mac disk space, 12 GB free, and time); quint is not installed (command not found). The edge cases (last stint, pick, join back, trip change, plan again) are written by hand as scenarios here, and the independent review and the examiner still check them.",
 "F66": "I plan a route that holds only the places and trails I entered myself",

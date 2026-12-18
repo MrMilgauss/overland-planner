@@ -557,11 +557,11 @@ Marco answers yes at a cut, the towns service names five settlements, and the ro
 ```
 
 ```text
-The offer comes back empty, with the sentence that no town lies near this stop and not the one about a service that cannot answer, and no stop, no place and no stint changes.
+The offer comes back empty, and the dialog says that the planner found no town near the last stop of this stint, not that it cannot look towns up now, and no stop, no place and no stint changes.
 ```
 
 ```text
-When every town near me has no road, the planner says there is none rather than pretending it is broken.
+When every town near me has no road, the planner tells me there is none near the last stop of that stint rather than pretending it is broken.
 ```
 
 ##### Disposition
@@ -572,7 +572,40 @@ tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_su
 
 No town is offered when a road comes near none of the towns around the stop
 
-None.
+```text
+the dialog showed that sentence for a service that cannot answer too: the two sentences are read apart in the dialog's own cases
+```
+
+###### Obligations
+
+
+##### Covers
+
+P2
+
+```text
+The towns service answers as it does today: settlements as single points and as areas with their centre, rows whose name or place cannot be read, and answers that are not settlements at all.
+```
+
+```text
+Every settlement that can be read comes back as a town with its name and where it lies, in the order the service gave them; a row without a readable name or point is left out; and anything that cannot be read as settlements is the one sentence that the towns cannot be looked up now.
+```
+
+```text
+The planner keeps offering me towns when the map service changes its answers, and never shows me a half-read one.
+```
+
+##### Disposition
+
+Tested
+
+tests\/contract\/nearby\_towns\/test\_recorded\_town\_answers\.py
+
+a recorded answer is read into the towns it names with their points
+
+```text
+the live service changed its shape since these answers were recorded: they are replayed, so only a new shape would be read here
+```
 
 ###### Obligations
 

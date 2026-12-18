@@ -793,7 +793,7 @@ def test_weekly_workflow_rescans_audits_and_reports_without_gating_deploys() -> 
     # compose stack runs only the home page, as the other specs stub the planner or need the road-map helper.
     folders = deep[0]["strategy"]["matrix"]["folder"]
     assert deep[0]["strategy"]["fail-fast"] is False, "each folder reports on its own"
-    # Every folder that holds tests runs once (tests/property holds none: pytest would exit 5 on it).
+    # Every folder that holds tests runs once; tests/property holds the pure-core properties of the towns of a cut.
     # tests/unit runs in its subfolders; tests/acceptance runs at profile ci on every push only (D377).
     covered = {folder for entry in folders for folder in entry.split()}
     tests = REPO_ROOT / "tests"

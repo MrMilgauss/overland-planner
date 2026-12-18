@@ -645,10 +645,10 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <pre><code>Marco answers yes at a cut, the towns service names five settlements, and the road map comes near none of them.
 </code></pre>
 
-<pre><code>The offer comes back empty, with the sentence that no town lies near this stop and not the one about a service that cannot answer, and no stop, no place and no stint changes.
+<pre><code>The offer comes back empty, and the dialog says that the planner found no town near the last stop of this stint, not that it cannot look towns up now, and no stop, no place and no stint changes.
 </code></pre>
 
-<pre><code>When every town near me has no road, the planner says there is none rather than pretending it is broken.
+<pre><code>When every town near me has no road, the planner tells me there is none near the last stop of that stint rather than pretending it is broken.
 </code></pre>
 
 <h5>Disposition</h5>
@@ -659,7 +659,35 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>No town is offered when a road comes near none of the towns around the stop</p>
 
-<p>None.</p>
+<pre><code>the dialog showed that sentence for a service that cannot answer too: the two sentences are read apart in the dialog&#x27;s own cases
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P2</p>
+
+<pre><code>The towns service answers as it does today: settlements as single points and as areas with their centre, rows whose name or place cannot be read, and answers that are not settlements at all.
+</code></pre>
+
+<pre><code>Every settlement that can be read comes back as a town with its name and where it lies, in the order the service gave them; a row without a readable name or point is left out; and anything that cannot be read as settlements is the one sentence that the towns cannot be looked up now.
+</code></pre>
+
+<pre><code>The planner keeps offering me towns when the map service changes its answers, and never shows me a half-read one.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/contract/nearby_towns/test_recorded_town_answers.py</p>
+
+<p>a recorded answer is read into the towns it names with their points</p>
+
+<pre><code>the live service changed its shape since these answers were recorded: they are replayed, so only a new shape would be read here
+</code></pre>
 
 <h6>Obligations</h6>
 

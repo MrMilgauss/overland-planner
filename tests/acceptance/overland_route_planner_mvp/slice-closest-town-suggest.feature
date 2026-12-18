@@ -57,7 +57,7 @@ Feature: A town for the night where Marco cut his route
     And his trip is exactly as it was before he asked
 
   @driving_port
-  Scenario: The planner finds no town near the stop where Marco cut
+  Scenario: The planner finds no town near the last stop of the stint Marco cut
     Given no town lies near "Lago del Moncenisio"
     When Marco asks for the towns at the cut after "Lago del Moncenisio"
     Then Marco is offered no town at all

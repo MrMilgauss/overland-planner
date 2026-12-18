@@ -83,8 +83,8 @@ def test_no_town_is_offered_at_the_start_of_the_trip() -> None:
     """L7: the Start is never asked about, and nothing leaves the house for it."""
 
 
-@scenario(FEATURE, "The planner finds no town near the stop where Marco cut")
-def test_the_planner_finds_no_town_near_the_stop_where_marco_cut() -> None:
+@scenario(FEATURE, "The planner finds no town near the last stop of the stint Marco cut")
+def test_the_planner_finds_no_town_near_the_last_stop_of_the_stint() -> None:
     """L8: no settlement near the stop is an empty offer, told apart from a service that cannot answer."""
 
 
