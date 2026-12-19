@@ -307,7 +307,7 @@ class _Wiring:
                     self._event_log,
                     self._clock,
                 ),
-                stints=RunStintsService(self._planning_unit_of_work, self._event_log),
+                stints=RunStintsService(self._stint_town_unit_of_work, self._event_log),
                 towns=ClosestTownService(
                     runs,
                     self._nearby_towns,

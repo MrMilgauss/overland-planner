@@ -18,6 +18,9 @@
   // shows, the town the last row of its stint with the road into it in that stint's total. No new stint may start at
   // a town the planner added, because the town ends the stint before it. A refusal stays in the dialog and leaves the
   // stops and the cuts exactly as Marco made them.
+  // The join back line of a cut the planner added a town to names that town (D17): pressing it takes the town's row
+  // out of the itinerary the dialog shows at once, every later cut reading one row lower, and "Save stints" then sends
+  // the split without that cut, which is what makes the planner drop the night and its place.
   import Modal from './Modal.svelte';
   import StopRow, { discText } from './StopRow.svelte';
   import TripIcons from './TripIcons.svelte';
@@ -70,10 +73,12 @@
   /** Per cut row: no entry while the question still stands, 'none' once Marco said no, else what he was offered. */
   let answers = $state<Record<number, Offer | 'none'>>({});
   let asking = $state<number | null>(null);
-  /** The route as the planner answered the last pick, which is what the dialog then shows; none before a pick. */
-  let picked = $state<PlanStop[] | null>(null);
+  /** Whether a cut Marco joined back took a night with it, so the save gives that night and its place up. */
+  let lostNight = false;
+  /** The itinerary the dialog shows once a pick or a join back changed it; none while it shows what the page read. */
+  let shown = $state<PlanStop[] | null>(null);
 
-  const rows = $derived(picked ?? stops);
+  const rows = $derived(shown ?? stops);
   const layout = $derived(
     new StintLayout(
       rows,
@@ -86,11 +91,12 @@
     draft = items.map(({ starts_at, name }) => ({ starts_at, name: name ?? '' }));
     version = from.version;
     answers = {};
+    lostNight = false;
   }
 
   function show(): void {
     edit(stints);
-    picked = null;
+    shown = null;
     problem = '';
     open = true;
   }
@@ -109,9 +115,32 @@
     draft = [...draft.slice(0, index), { starts_at: row, name: '' }, ...draft.slice(index)];
   }
 
+  /** The town the planner added for the night of that cut: the row right above it, which ends the stint there. */
+  const townOf = (cut: number): PlanStop | null => {
+    const above = rows[cut - 1];
+    return above?.added_by_planner ? above : null;
+  };
+
+  /** Marco joins a stint back into the next one: the night of that cut goes with it, here and in the save. */
   function joinBack(index: number): void {
-    closeTowns(draft[index].starts_at);
+    const cut = draft[index].starts_at;
+    closeTowns(cut);
     draft = draft.filter((_, at) => at !== index);
+    if (townOf(cut) !== null) dropRow(cut - 1);
+  }
+
+  /** The row of a night that is gone leaves the itinerary at once; every cut and offer after it reads one row lower. */
+  function dropRow(row: number): void {
+    lostNight = true;
+    shown = rows.filter((_, at) => at !== row);
+    draft = draft.map((cut) =>
+      cut.starts_at > row ? { ...cut, starts_at: cut.starts_at - 1 } : cut,
+    );
+    const moved: Record<number, Offer | 'none'> = {};
+    for (const [at, offer] of Object.entries(answers)) {
+      moved[Number(at) > row ? Number(at) - 1 : Number(at)] = offer;
+    }
+    answers = moved;
   }
 
   /** Marco answers yes at a cut: the planner is asked for the towns near the last stop of the stint ending there. */
@@ -138,7 +167,7 @@
         lat: town.lat,
         lon: town.lon,
       });
-      picked = answer.run.stops;
+      shown = answer.run.stops;
       edit(answer.run.stints ?? answer.stints);
       onstints(answer.stints);
       onrun?.(answer.run);
@@ -170,6 +199,7 @@
       busy = false;
       open = false;
       onstints(saved);
+      if (lostNight) await nightGone();
     } catch (error) {
       problem = failureText(error);
       if (error instanceof PlannerError && error.code === 'stints_changed') await reload();
@@ -179,6 +209,16 @@
       }
     } finally {
       busy = false;
+    }
+  }
+
+  /** A night went with a cut: the page reads the route again, so its itinerary and its figures hold the road the
+   *  route drove before that night was ever added. */
+  async function nightGone(): Promise<void> {
+    try {
+      onrun?.(await readPlanRun(runId));
+    } catch {
+      // the page keeps the route it has; it reads the stored one again when the dialog is opened
     }
   }
 
@@ -206,6 +246,7 @@
           {#if index > 0}
             {@const cutRow = group.first}
             {@const ending = index}
+            {@const night = townOf(cutRow)}
             <p class="cut">
               New stint starts here ·
               <button
@@ -215,7 +256,8 @@
                 onclick={() => joinBack(index)}
               >
                 ✕
-              </button> join back
+              </button>
+              join back{night === null ? '' : `, and ${night.name} goes with it`}
             </p>
             {#if answers[cutRow] === undefined}
               <div class="town-question">

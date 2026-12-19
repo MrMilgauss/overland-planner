@@ -11,6 +11,11 @@ a stint's name.
 A stint row keeps one meaning in store, a row of the run's own stored stops, and is read at the row of the woven
 itinerary Marco sees (D8): the rows are translated on the way in and out through the run's planner towns, and the
 checks themselves are `checked_save`, which the pick of a town saves its split with as well (D13).
+
+A save is also what joins two stints back together, so it is where a night the owner gave up goes (D17): once the
+split is accepted, the towns of the cuts it no longer holds and the places they became are deleted in the same
+transaction, which is why the save writes through the unit of work a pick writes through. A refused save deletes
+nothing: the checks come first.
 """
 
 from __future__ import annotations
@@ -21,11 +26,11 @@ from typing import ClassVar
 from overland_planner.application.planning.plan_run_queries import PlanRunNotFoundError
 from overland_planner.application.ports.event_log import EventLog
 from overland_planner.application.ports.plan_run_repository import (
-    PlanningUnitOfWork,
     PlanRunDetail,
     PlanRunRepository,
     RunStints,
 )
+from overland_planner.application.ports.stint_town_unit_of_work import StintTownUnitOfWork
 from overland_planner.domain.planning.stints import Stint, Stints
 
 
@@ -85,13 +90,17 @@ def checked_save(
 
 
 class RunStintsService:
-    def __init__(self, unit_of_work: Callable[[], PlanningUnitOfWork], event_log: EventLog) -> None:
+    def __init__(self, unit_of_work: Callable[[], StintTownUnitOfWork], event_log: EventLog) -> None:
         self._unit_of_work = unit_of_work
         self._event_log = event_log
 
     def save(self, plan_run_id: str, expected_version: int, rows: Iterable[Stint]) -> RunStints:
         """The stints saved, normalised, at the version after the stored one, which must be `expected_version`: the
-        version the dialog opened with. The rows arrive and are answered as rows of the woven itinerary (D8)."""
+        version the dialog opened with. The rows arrive and are answered as rows of the woven itinerary (D8).
+
+        The nights of the cuts the saved split no longer holds go with them, and so do the places they became, in
+        this same transaction: joining two stints back together is exactly that save (D17).
+        """
         with self._unit_of_work() as uow:
             run = uow.plan_runs.get(plan_run_id)
             if run is None:
@@ -104,7 +113,9 @@ class RunStintsService:
                 )
                 raise
             uow.plan_runs.save_stints(plan_run_id, saved.stints, saved.version)
-            shown = RunStints(run.towns.stints_shown(saved.stints), saved.version)
+            kept, lost = run.towns.kept_by(saved.stints.cuts())
+            self._lose(uow, plan_run_id, lost)
+            shown = RunStints(kept.stints_shown(saved.stints), saved.version)
             uow.commit()
         self._event_log.info(
             "plan_run.stints.saved",
@@ -114,3 +125,11 @@ class RunStintsService:
             version=saved.version,
         )
         return shown
+
+    @staticmethod
+    def _lose(uow: StintTownUnitOfWork, plan_run_id: str, places: Iterable[str]) -> None:
+        """The nights the save gave up: each town of the run and the place it became, in the save's own transaction,
+        so a place list and an itinerary never disagree about a night (D17)."""
+        for item_id in places:
+            uow.plan_runs.delete_town(plan_run_id, item_id)
+            uow.items.remove(item_id)

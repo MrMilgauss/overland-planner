@@ -12,7 +12,8 @@ answers live here and nowhere else:
   itinerary (`shown_row` and `stored_row`), which is the only place a row is ever shifted.
 
 Deleting a town is `without`: the row and both its roads go, the stop that follows gets its stored road back, and the
-cut stays the cut Marco made (L11).
+cut stays the cut Marco made (L11). Saving a split asks `kept_by` which towns its own cuts keep and which places go
+with the rest, so a cut joined back takes its night with it (D17).
 """
 
 from __future__ import annotations
@@ -139,6 +140,17 @@ class PlannedTowns:
     def without(self, cut_at: int) -> PlannedTowns:
         """These towns with the town of that cut deleted; unchanged when that cut holds none (L11)."""
         return PlannedTowns(tuple(town for town in self.items if town.cut_at != cut_at))
+
+    def kept_by(self, cuts: Iterable[int]) -> tuple[PlannedTowns, tuple[str, ...]]:
+        """The towns a split saved at `cuts` keeps, and the places of the towns it loses (D17, L2).
+
+        One answer, because a save needs both in the same breath: what the run still holds, and what leaves the trip
+        with the nights that are gone. A cut Marco joined back takes its town with it; a cut he kept keeps its own.
+        """
+        saved = set(cuts)
+        kept = tuple(town for town in self.items if town.cut_at in saved)
+        lost = tuple(town.item_id for town in self.items if town.cut_at not in saved)
+        return PlannedTowns(kept), lost
 
     def with_town(self, town: PlannedTown) -> PlannedTowns:
         """These towns with `town` at its cut, in place of the town that cut held before."""
