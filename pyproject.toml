@@ -34,7 +34,7 @@ dev = [
     # State-delta port (Mandate 8). Re-exported by tests/common/state_delta.py.
     "nwave-ai>=3.21",
     # Tooling (DELIVER 01-01, D85): exact pins.
-    "ruff==0.17.6",
+    "ruff==0.17.7",
     "mypy==2.4.1",
     "import-linter==2.17",
     "pytest-cov==7.1.0",
