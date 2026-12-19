@@ -61,6 +61,10 @@ class Stints:
             return cls.none()
         return cls(stints)
 
+    def cuts(self) -> tuple[int, ...]:
+        """The rows Marco cut the route at: the first row of every stint but the first, which starts at the Start."""
+        return tuple(stint.starts_at for stint in self.items[1:])
+
     def span(self, k: int, stop_count: int) -> StintSpan | None:
         """The rows of stint `k` (1-based, as on screen) on an itinerary of `stop_count` rows, as `StintLayout` groups
         them (D535): from its first row to the row before the next stint's first, the last stint to the End; none for

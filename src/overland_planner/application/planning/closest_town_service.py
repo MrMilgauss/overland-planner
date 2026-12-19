@@ -250,7 +250,7 @@ class ClosestTownService:
         """The stored row of the cut named, once the stints being saved hold a cut there: the Start, the stint that
         ends at the End Marco chose and a row he did not cut are all rows no stint of that split starts at (B6)."""
         cut_row = run.towns.stored_row(cut_at)
-        if cut_row not in {stint.starts_at for stint in saved.stints.items if stint.starts_at > 0}:
+        if cut_row not in saved.stints.cuts():
             raise CutNotPickedError
         return cut_row
 
