@@ -1332,7 +1332,7 @@ def then_the_stint_file_ends_on_the_trail(world: PlannerWorld, k: int, trail: st
 
 
 # ====================================================================== a new plan starts from Marco's own places
-# What a plan does to the towns the planner added (D6, law L12): every town of every route of the trip goes with the
+# What a plan does to the towns the planner added (D6, law L6): every town of every route of the trip goes with the
 # place it became, before the plan starts and also when the planner refuses to start it, so the next route holds the
 # places Marco entered himself and nothing else. The line he reads beside Plan the route before it starts is the
 # web's (web/src/lib/stintText.ts), and that every route is cleared and not only the latest is read at the

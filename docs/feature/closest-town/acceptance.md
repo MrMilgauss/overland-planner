@@ -2332,6 +2332,37 @@ None.
 
 None.
 
+##### Covers
+
+P4
+
+```text
+The place list of the trip on the page holds a town the planner added beside the places Marco entered himself, and he presses Plan the route.
+```
+
+```text
+Once the new route is the one the page reads, the list holds the town no more and every place Marco entered himself is still in it.
+```
+
+```text
+On the page where Marco reads his places, the nights the planner suggested are gone as soon as he has planned again.
+```
+
+##### Disposition
+
+Tested
+
+web\/src\/lib\/WorkspacePage\.test\.ts
+
+takes the town the planner added out of the list when the owner plans the route again
+
+```text
+the page read its list again for some other reason than the plan, which this case cannot tell from the plan trigger
+```
+
+###### Obligations
+
+
 ## Expectations
 
 ### Rows

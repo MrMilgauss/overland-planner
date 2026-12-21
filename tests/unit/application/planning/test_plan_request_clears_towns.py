@@ -23,7 +23,9 @@ offered, because none is designed.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
+from inspect import signature
 from types import TracebackType
 from typing import Any, Self
 
@@ -120,8 +122,23 @@ class _Runs:
         return getattr(self._runs, operation)
 
 
-class _TripUnitOfWork:
-    """One transaction over the runs, their towns, the places of the trip and the project snapshots."""
+class _Projects:
+    """`ProjectRepository` of the stint-town unit of work: the clearing neither reads nor writes the trip itself, so
+    this double answers the one question that needs no row and refuses the rest, as a wrong call must not pass."""
+
+    def __init__(self, planning: InMemoryPlanning) -> None:
+        self._planning = planning
+
+    def plan_count(self, project_id: str) -> int:
+        return len([run for run in self._planning.runs if run.project_id == project_id])
+
+    def __getattr__(self, operation: str) -> Any:
+        raise AssertionError(f"clearing the towns of a trip neither reads nor writes the trip itself ({operation})")
+
+
+class _Transaction:
+    """One transaction of the planner's database: the runs with the towns they hold and the places of the trips,
+    staged on entry and published on commit, over the writer lock the in-memory double holds."""
 
     def __init__(self, planning: InMemoryPlanning, trip: Trip) -> None:
         self._trip = trip
@@ -129,8 +146,6 @@ class _TripUnitOfWork:
         self._places: dict[str, PoiItem] = {}
         self._towns: dict[str, list[PlannedTown]] = {}
         self.plan_runs = _Runs(self._inner.plan_runs, self._towns)
-        self.items = _Places(self._places)
-        self.project_snapshots = self._inner.project_snapshots
 
     def __enter__(self) -> Self:
         self._inner.__enter__()
@@ -149,6 +164,25 @@ class _TripUnitOfWork:
         self._trip.places = dict(self._places)
         self._trip.towns = {run_id: list(held) for run_id, held in self._towns.items() if held}
         self._inner.commit()
+
+
+class _PlanningUnitOfWork(_Transaction):
+    """`PlanningUnitOfWork` as the port names it: the runs of a project and the snapshots, and nothing else."""
+
+    def __init__(self, planning: InMemoryPlanning, trip: Trip) -> None:
+        super().__init__(planning, trip)
+        self.project_snapshots = self._inner.project_snapshots
+
+
+class _StintTownUnitOfWork(_Transaction):
+    """`StintTownUnitOfWork` as the port names it: the run, the places of the trip and the trip, on one
+    transaction. This is the unit of work the plan request is given beside its planning one, so that the towns of
+    the runs and the places they became go together or not at all."""
+
+    def __init__(self, planning: InMemoryPlanning, trip: Trip) -> None:
+        super().__init__(planning, trip)
+        self.items = _Places(self._places)
+        self.projects = _Projects(planning)
 
 
 # ============================================================================================== what is read
@@ -203,12 +237,28 @@ def a_planner_that_plans(trip: Trip, *, start: str | None = ANCHOR) -> PlanReque
     health = HealthService({"tour_solver": ProbeResult("ok"), "data_dir": ProbeResult("ok")})
     jobs = PlanJobRegistry(FakeClock(), _NoWork(), RecordingEventLog())
     return PlanRequestService(
-        lambda: _TripUnitOfWork(planning, trip),
+        lambda: _PlanningUnitOfWork(planning, trip),
         health,
         RecordingEventLog(),
         jobs,
         refusals=InMemoryPlanRefusalLog(),
+        **_beside_its_planning_one(lambda: _StintTownUnitOfWork(planning, trip)),
     )
+
+
+def _beside_its_planning_one(stint_towns: Callable[[], _StintTownUnitOfWork]) -> dict[str, Any]:
+    """The stint-town unit of work the service is given beside its planning one: the one more argument of the same
+    composition. The craft names that argument, so the helper fills whichever name the service takes beyond the
+    four it has today and its refusals; while the service takes none, it is built as it stands and the law reads
+    red on the towns that are still there, never on a construction that could not be made."""
+    taken = {"self", "unit_of_work", "health", "event_log", "jobs", "refusals"}
+    spare = [
+        parameter
+        for parameter in signature(PlanRequestService.__init__).parameters.values()
+        if parameter.name not in taken and parameter.kind not in (parameter.VAR_POSITIONAL, parameter.VAR_KEYWORD)
+    ]
+    assert len(spare) <= 1, f"the design gives the plan request one more unit of work, not {len(spare)}"
+    return {parameter.name: stint_towns for parameter in spare}
 
 
 def a_trip_with(*towns: tuple[int, PlannedTown], own: tuple[PoiItem, ...] = ()) -> Trip:

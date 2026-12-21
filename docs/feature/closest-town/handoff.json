@@ -1198,6 +1198,23 @@
 "expected": "F976",
 "stimulus": "F975",
 "user_result": "F977"
+},
+{
+"covers": [
+"P4"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L6"
+],
+"still_passes_if": "F997",
+"test": "takes the town the planner added out of the list when the owner plans the route again",
+"test_path": "web/src/lib/WorkspacePage.test.ts"
+},
+"expected": "F995",
+"stimulus": "F994",
+"user_result": "F996"
 }
 ]
 },
@@ -1206,7 +1223,7 @@
 "C": 4,
 "D": 60,
 "E": 15,
-"F": 993,
+"F": 997,
 "K": 29,
 "L": 12,
 "P": 16,
@@ -4629,7 +4646,11 @@
 "F990": "the page read its places again only because something else on it asked for a reload",
 "F991": "On the page of his trip, Marco joins that stint back, saves the stints and opens his trip again.",
 "F992": "The list of his places no longer shows the town, his own places are all still there, no reload of the page was needed and no new plan started.",
-"F993": "Marco list of places always agrees with the route the planner answered."
+"F993": "Marco list of places always agrees with the route the planner answered.",
+"F994": "The place list of the trip on the page holds a town the planner added beside the places Marco entered himself, and he presses Plan the route.",
+"F995": "Once the new route is the one the page reads, the list holds the town no more and every place Marco entered himself is still in it.",
+"F996": "On the page where Marco reads his places, the nights the planner suggested are gone as soon as he has planned again.",
+"F997": "the page read its list again for some other reason than the plan, which this case cannot tell from the plan trigger"
 },
 "product": {
 "decisions": [

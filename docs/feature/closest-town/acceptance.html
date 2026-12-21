@@ -2213,6 +2213,33 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>None.</p>
 
+<h5>Covers</h5>
+
+<p>P4</p>
+
+<pre><code>The place list of the trip on the page holds a town the planner added beside the places Marco entered himself, and he presses Plan the route.
+</code></pre>
+
+<pre><code>Once the new route is the one the page reads, the list holds the town no more and every place Marco entered himself is still in it.
+</code></pre>
+
+<pre><code>On the page where Marco reads his places, the nights the planner suggested are gone as soon as he has planned again.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>web/src/lib/WorkspacePage.test.ts</p>
+
+<p>takes the town the planner added out of the list when the owner plans the route again</p>
+
+<pre><code>the page read its list again for some other reason than the plan, which this case cannot tell from the plan trigger
+</code></pre>
+
+<h6>Obligations</h6>
+
+
 <h2>Expectations</h2>
 
 <h3>Rows</h3>

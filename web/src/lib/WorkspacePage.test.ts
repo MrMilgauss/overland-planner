@@ -1124,6 +1124,13 @@ describe('Workspace page: the places of a trip the planner added a town to', () 
   }
 
   const RUNS: Reply = { status: 200, body: [{ id: 'r1', number: 1, status: 'ready' }] };
+  const PLANNED_AGAIN: Reply = {
+    status: 200,
+    body: [
+      { id: 'r1', number: 1, status: 'ready' },
+      { id: 'r2', number: 2, status: 'ready' },
+    ],
+  };
 
   /** The owner leaves the route and opens his trip again, which is where his places are listed. */
   async function backToTheTrip(): Promise<HTMLElement> {
@@ -1206,5 +1213,54 @@ describe('Workspace page: the places of a trip the planner added a town to', () 
     expect(writes(calls).map((c) => `${c.method} ${c.url}`)).toEqual([
       'PUT /api/plan-runs/r1/stints',
     ]);
+  });
+
+  // Planning again flushes the towns the planner added (D6, promise P4): the list the owner reads on the page loses
+  // them with the new route, and the places he entered himself stay.
+  it('takes the town the planner added out of the list when the owner plans the route again', async () => {
+    const calls = stubPlanner(
+      [
+        [place('i1', 'Briancon'), place('i2', 'Lago del Moncenisio'), potes],
+        [place('i1', 'Briancon'), place('i2', 'Lago del Moncenisio')],
+      ],
+      {
+        'GET /api/projects/p1/plan-runs': [RUNS, PLANNED_AGAIN],
+        'GET /api/plan-runs/r1': route(WITH_POTES, CUT_WITH_POTES),
+        'GET /api/plan-runs/r2': route(STOPS, JOINED),
+        'POST /api/projects/p1/plan-runs': { status: 202, body: { job_id: 'j1' } },
+        'GET /api/plan-jobs/j1': {
+          status: 200,
+          body: {
+            state: 'done',
+            reason: null,
+            message: null,
+            plan_run_id: 'r2',
+            elapsed_s: 2,
+          },
+        },
+      },
+    );
+    render(WorkspacePage, { props: { projectId: 'p1' } });
+    await screen.findByRole('button', { name: 'Build the trip' }); // the route is read
+    const listed = await backToTheTrip();
+    await vi.waitFor(() => expect(within(listed).getByText('Potes')).toBeInTheDocument());
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Plan the route' }));
+    await vi.waitFor(
+      () => expect(calls.some((call) => call.url === '/api/plan-runs/r2')).toBe(true),
+      { timeout: 3000 }, // the plan ended and the new route is the one the page reads
+    );
+
+    const list = await backToTheTrip();
+    await vi.waitFor(
+      () =>
+        expect(
+          within(list).queryByText('Potes'),
+          'the plan flushed the night the planner added, so the list the owner reads holds it no more',
+        ).toBeNull(),
+      { timeout: 3000 },
+    );
+    expect(within(list).getByText('Briancon')).toBeInTheDocument();
+    expect(within(list).getByText('Lago del Moncenisio')).toBeInTheDocument();
   });
 });
