@@ -320,6 +320,42 @@ Potes is gone from the place list and from that stint at once, the stint shows i
 
 None.
 
+### P17
+
+Outcome
+
+```text
+I turn the planner's town lookup off and on in the app itself, not in a file or a script on the home server; while it is off, no cut offers me a town and nothing about my stop is sent to the towns service, and my choice is still there after a restart.
+```
+
+#### Amendment
+
+None.
+
+### P18
+
+Scenario
+
+```text
+I switch the town lookup off in the app and my next cut asks nothing about towns
+```
+
+```text
+The planner's town lookup is on, as it is today, and my route is planned
+```
+
+```text
+I switch the town lookup off in the app
+```
+
+```text
+The next cut I make offers me no town and nothing about that stop is sent to the towns service; the lookup is still off after the planner restarts, until I switch it back on in the app
+```
+
+#### Amendment
+
+None.
+
 ## Scope
 
 ```text
@@ -359,6 +395,10 @@ Delete, in the place list, of a town the planner added, which leaves its stint a
 ```
 
 ```text
+An on/off switch for the planner's town lookup on a screen of the app, which I set myself and which is still as I left it after a restart
+```
+
+```text
 No hotel, campsite or booking search: the planner gives the town, and I find the place to sleep myself
 ```
 
@@ -372,6 +412,14 @@ No town question for the last stint, which ends at the End I chose; none for the
 
 ```text
 The request does not ask to keep an added town through a replan: turning a suggested town into one of my own places is not included
+```
+
+```text
+Where the switch sits on screen, and how the planner keeps my choice, are not decided here: that is for the design step
+```
+
+```text
+Only the town lookup's own switch comes into the app here: the towns service address and the search radius stay as they are, and no other setting of the home server moves in this feature
 ```
 
 ## Decisions
@@ -520,6 +568,52 @@ The row of a town the planner added shows no Exclude switch and no Start or End 
 Proposed
 
 
+```text
+No source-blind check of the running app before this feature goes live. Reason: owner decision of 2026-12-21; the project has no program yet that starts the app and acts on it for a checker who cannot see the code. The feature is checked by its tests, by the independent reviews and by the browser test.
+```
+
+#### Status
+
+Confirmed
+
+
+```text
+The on/off switch for the town lookup belongs on a screen of the app, and it is built in this feature. Reason: owner decision of 2026-12-21; today the switch is only a setting on the home server (on by default), which breaks the owner's standing rule that his own settings and operations belong in the app, never in a file or a script.
+```
+
+#### Status
+
+Confirmed
+
+
+```text
+The town lookup is on for everybody until the owner switches it off, as it is today. Reason: owner decision of 2026-12-17 that the planner offers towns at a cut; the switch only gives the owner a way to stop the offer, it does not change what happens when the lookup is on.
+```
+
+#### Status
+
+Confirmed
+
+
+```text
+Quint exploration is waived for the town lookup switch too. Reason: the value is one switch the owner sets and reads back, and its one sad path (off: no town offered, nothing sent) is written here by hand; the owner waived Quint for this feature on 2026-12-17 and quint is still not installed on this machine (command not found, checked 2026-12-21).
+```
+
+#### Status
+
+Confirmed
+
+
+```text
+What a cut shows while the town lookup is off is open: either the cut says nothing about towns at all, or it still asks and then answers in plain words that the lookup is off (what the planner does today, because off reads like 'cannot look towns up now'). This blocks only the wording and the example of the switch slice; it blocks neither the switch itself nor the four slices already built.
+```
+
+#### Status
+
+Open
+
+Product
+
 ## Journey
 
 ```text
@@ -572,6 +666,14 @@ Not supplied by the owner
 
 ```text
 Later I change the trip and plan the route again: the towns the planner added are cleared with the stints, and I cut the new route again from my own places
+```
+
+```text
+Not supplied by the owner
+```
+
+```text
+At any time I can switch the planner's town lookup off in the app; while it is off, a cut offers me no town and nothing about my stops is sent to the towns service, and I switch it back on in the app when I want the offers again
 ```
 
 ```text
@@ -702,6 +804,34 @@ S
 
 ```text
 A new plan starts from my own places only, so a town that suited the last plan cannot stay in the way.
+```
+
+##### Rework
+
+None.
+
+### S5
+
+```text
+I switch the planner's town lookup off in the app and my next cut offers me no town, with nothing about that stop sent to the towns service; I switch it back on in the app and the cut offers towns again; either way the switch is still as I left it after a restart.
+```
+
+#### Promises
+
+P17
+
+P18
+
+#### Depends on
+
+S1
+
+#### Slice work
+
+S
+
+```text
+I keep the planner's town lookup under my own hand, in the app, without touching a file or a script on the home server.
 ```
 
 ##### Rework
