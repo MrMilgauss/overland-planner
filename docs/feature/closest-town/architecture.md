@@ -410,6 +410,12 @@ Open decision 21 of the product record, what a cut shows while the lookup is off
 The unit supports the mutation rule needs for this slice, declared up front rather than found at the gate as the first three slices were: tests/unit/application/platform/test_town_lookup_service.py for the service that decides between the stored choice and the server default, and tests/unit/adapters/geocoding/test_switchable_nearby_towns.py for the adapter that decides whether the towns service is asked at all, with their own command; and tests/integration/adapters/persistence/test_app_settings_repository.py for the row that must survive a restart, with the migration round trip, under the integration command. mutmut selects tests/unit, tests/property and tests/integration only, so the acceptance scenario kills nothing; these three files are where the mutants of this slice die. No property is designed for this slice: both its laws are finite, four readings each over a closed pair of states, and a generated run would add no case that is not already named.
 ```
 
+#### D68
+
+```text
+Open decision 21 is settled by the owner on 2026-12-21, answer A: while the lookup is off a cut asks nothing about towns at all, no question and no message. The B branch of this design is dropped, because it existed only to keep the open question open: the stints dialog shows no off sentence and writes no line about towns, so no wording of that kind is designed anywhere in the web app. The distinct server outcome is KEPT, 503 with the reason towns_switched_off, and the reason it is still needed is not wording: the offer endpoint must answer something when it is called while the switch is off, and answering the unavailable outcome would say the towns service cannot be reached when it is perfectly reachable and the owner simply switched it off. That difference is what the adapter law observes, it is what a page opened before the switch changed receives, and it keeps the two causes apart in the log. It is a server fact with no sentence on screen.
+```
+
 ### Constraints
 
 #### K1
@@ -554,6 +560,12 @@ Quint exploration is waived for the town lookup switch too. Reason: the value is
 
 ```text
 No source-blind check of the running app before this feature goes live. Reason: owner decision of 2026-12-21; the project has no program yet that starts the app and acts on it for a checker who cannot see the code. The feature is checked by its tests, by the independent reviews and by the browser test.
+```
+
+#### K34
+
+```text
+While the town lookup is off, a cut says nothing about towns at all: no question and no message. Reason: owner decision of 2026-12-21; the owner switched the lookup off himself in the app, so a question he cannot answer has no place at the cut. A cut asks about towns again as soon as the lookup is on.
 ```
 
 ### Reuse
@@ -4925,16 +4937,18 @@ On a trip with a ready route, the owner opens the Road map screen and switches t
 ```
 
 ```text
-While the switch is off the cut offers no town and the towns service received no request at all for that stop, not from the cut and not from the start-up probe of the restarted planner; the Road map screen still shows the lookup off after the restart. Once it is switched back on, the next cut offers towns again and the screen shows it on.
+While the switch is off the cut asks nothing about towns at all, no question and no message, and the towns service received no request for that stop, not from the cut and not from the start-up probe of the restarted planner; the Road map screen still shows the lookup off after the restart. Once it is switched back on, the next cut offers towns again and the screen shows it on.
 ```
 
 ```text
-A planner that keeps the start-up decision answers the first cut from the service it built at start-up, so the towns service records a request for that stop while the screen says off; and a planner that keeps the choice in memory shows the lookup on again after the restart.
+A planner that keeps the start-up decision answers the first cut from the service it built at start-up, so the towns service records a request for that stop while the screen says off; a cut that still asks the question or writes a message about towns while off; and a planner that keeps the choice in memory shows the lookup on again after the restart.
 ```
 
 ##### Promises
 
-None.
+P17
+
+P18
 
 #### Prefactoring
 
