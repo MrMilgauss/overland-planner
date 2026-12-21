@@ -203,6 +203,41 @@ describe('CheckDialog', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     },
   );
+
+  // Planning again clears the towns the planner added at the cuts as well as the stints (D6, promise P9): the dialog
+  // shows the same sentence as the plan panel and the route card, so it names the towns too.
+  it('says beside Search again that the towns the planner added will be cleared with the stints', async () => {
+    const stop = (name: string, byThePlanner = false) => ({
+      name,
+      type: 'poi',
+      leg_km: 20,
+      entry: null,
+      exit: null,
+      added_by_planner: byThePlanner,
+    });
+    render(CheckDialog, {
+      props: {
+        run: run({
+          not_fully_optimised: 'stopped',
+          stops: [
+            stop('Casa Marco, Torino'),
+            stop('Bardonecchia', true),
+            stop('Lago del Moncenisio'),
+            stop('Susa', true),
+            stop('Casa Marco, Torino'),
+          ],
+        }),
+        stints: 3,
+        onsearchagain: vi.fn(),
+      },
+    });
+
+    const dialog = await openDialog();
+    const search = within(dialog).getByRole('button', { name: 'Search again' });
+
+    expect(search.parentElement).toHaveTextContent('3 stints');
+    expect(search.parentElement).toHaveTextContent('2 towns the planner added');
+  });
 });
 
 describe('CheckDialog of an earlier plan (D503)', () => {

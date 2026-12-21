@@ -1769,34 +1769,6 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <h5>Covers</h5>
 
-<p>P4</p>
-
-<pre><code>Any trip cut into one to eight stints with a town the planner added on any subset of those cuts, some places of Marco&#x27;s own beside them, and the Start either set or off, with a plan asked for.
-</code></pre>
-
-<pre><code>Afterwards the trip holds no town the planner added and no place of one, whether the plan started or was refused; a trip the planner added nothing to is left exactly as it was.
-</code></pre>
-
-<pre><code>Whatever Marco&#x27;s trip holds when he asks for a plan, the nights the planner suggested are gone and his own places are not.
-</code></pre>
-
-<h5>Disposition</h5>
-
-<p>Tested</p>
-
-<p>tests/unit/application/planning/test_plan_request_clears_towns.py</p>
-
-<p>test_a_plan_leaves_no_town_and_no_planner_place_whatever_the_trip_holds</p>
-
-<pre><code>the planner cleared the towns of every trip instead of this one, were the second trip of the reading not watched beside it
-</code></pre>
-
-<h6>Obligations</h6>
-
-
-
-<h5>Covers</h5>
-
 <p>P12</p>
 
 <p>P1</p>
@@ -1935,6 +1907,227 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <h6>Obligations</h6>
 
+
+<h5>Covers</h5>
+
+<p>P4</p>
+
+<pre><code>Any trip cut into one to eight stints with a town the planner added on any subset of those cuts, spread over the routes it has stored, places of Marco&#x27;s own beside them and the Start either set or off, with a plan asked for.
+</code></pre>
+
+<pre><code>Afterwards no route of the trip holds a town the planner added and the trip holds no place of one, whether the plan started or was refused for a missing anchor; a trip the planner added nothing to is left exactly as it was, and every place Marco entered himself is still where he put it, the one at the very spot a town stands at included.
+</code></pre>
+
+<pre><code>Whatever Marco&#x27;s trip holds when he asks for a plan, the nights the planner suggested are gone from every route and his own places are not.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/unit/application/planning/test_plan_request_clears_towns.py</p>
+
+<p>test_a_plan_leaves_no_town_and_no_planner_place_whatever_the_trip_holds</p>
+
+<pre><code>the planner cleared the towns of every trip instead of this one, were the second trip of the reading not watched beside it
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+
+
+
+<h5>Covers</h5>
+
+<p>P4</p>
+
+<p>P9</p>
+
+<pre><code>Marco&#x27;s route is cut into three stints and the planner has added a town to two of those cuts; he changes his trip and presses Plan the route.
+</code></pre>
+
+<pre><code>The new route holds only the places he entered himself, his place list holds no place the planner added, and no route of his trip still holds one.
+</code></pre>
+
+<pre><code>Planning again gives Marco a route made of his own places, and the towns the planner suggested are gone from his list and from every route.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_replan.py</p>
+
+<p>test_planning_again_leaves_marco_with_the_places_he_entered_himself</p>
+
+<pre><code>the planner deleted the places of the towns but left a town held against an earlier route, which only the generated reading of every route catches
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P4</p>
+
+<pre><code>With a town the planner added at two cuts, Marco takes the Start off his trip and presses Plan the route.
+</code></pre>
+
+<pre><code>He is told to set the Start before calculating, no new route is made, and the towns and their places are cleared just the same.
+</code></pre>
+
+<pre><code>A press the planner refuses makes no route and still leaves Marco&#x27;s list free of the towns it had added.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_replan.py</p>
+
+<p>test_a_plan_the_planner_refuses_clears_the_towns_just_the_same</p>
+
+<p>None.</p>
+
+<h6>Obligations</h6>
+
+
+
+<h5>Covers</h5>
+
+<p>P4</p>
+
+<pre><code>Marco enters a place of his own at the very spot a town the planner added stands at, then changes his trip and presses Plan the route.
+</code></pre>
+
+<pre><code>His own place is still in his list, where he put it, and only the places marked as added by the planner are gone.
+</code></pre>
+
+<pre><code>Marco keeps every place he entered himself, even one at a spot the planner had suggested.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_replan.py</p>
+
+<p>test_a_place_marco_entered_where_a_town_stands_stays</p>
+
+<p>None.</p>
+
+<h6>Obligations</h6>
+
+
+
+<h5>Covers</h5>
+
+<p>P9</p>
+
+<pre><code>The sentence the planner shows before it plans again is read for a route of three stints with two towns the planner added, for one of two stints with one town, and for one with no town.
+</code></pre>
+
+<pre><code>It names the stints and the towns the planner added and says they will be cleared; with no town it reads as it does today, and with no stint it says nothing.
+</code></pre>
+
+<pre><code>Marco reads in one line what planning again will clear: his stints and the nights the planner suggested.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>web/src/lib/stintLayout.test.ts</p>
+
+<p>clearedLine with the towns the planner added</p>
+
+<p>None.</p>
+
+<h6>Obligations</h6>
+
+<p>None.</p>
+
+<h5>Covers</h5>
+
+<p>P9</p>
+
+<pre><code>Marco is on the step that builds his trip, with a route of three stints holding two towns the planner added, and looks at Plan the route.
+</code></pre>
+
+<pre><code>The line beside Plan the route says that the three stints and the two towns the planner added will be cleared.
+</code></pre>
+
+<pre><code>Before Marco plans again he is told, where he presses, that the nights the planner suggested go with his stints.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>web/src/lib/PlanPanel.test.ts</p>
+
+<p>says beside Plan the route that the towns the planner added will be cleared with the stints</p>
+
+<p>None.</p>
+
+<h6>Obligations</h6>
+
+<p>None.</p>
+
+<h5>Covers</h5>
+
+<p>P9</p>
+
+<pre><code>Marco looks at the card of a route that is out of date, cut into three stints with two towns the planner added.
+</code></pre>
+
+<pre><code>The same line under Plan the route on the route card says that the three stints and the two towns the planner added will be cleared.
+</code></pre>
+
+<pre><code>Wherever Marco presses Plan the route, he reads the same warning about the nights the planner suggested.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>web/src/lib/RouteCard.test.ts</p>
+
+<p>says under Plan the route that the towns the planner added will be cleared with the stints</p>
+
+<p>None.</p>
+
+<h6>Obligations</h6>
+
+<p>None.</p>
+
+<h5>Covers</h5>
+
+<p>P9</p>
+
+<pre><code>Marco opens what the planner wants him to check on a route of three stints holding two towns the planner added, and reads it beside Search again.
+</code></pre>
+
+<pre><code>The same line says that the three stints and the two towns the planner added will be cleared.
+</code></pre>
+
+<pre><code>Searching again from the check tells Marco the same thing as Plan the route: the nights the planner suggested go too.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>web/src/lib/CheckDialog.test.ts</p>
+
+<p>says beside Search again that the towns the planner added will be cleared with the stints</p>
+
+<p>None.</p>
+
+<h6>Obligations</h6>
+
+<p>None.</p>
 
 <h2>Expectations</h2>
 

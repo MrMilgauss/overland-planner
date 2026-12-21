@@ -1835,38 +1835,6 @@ None.
 
 ##### Covers
 
-P4
-
-```text
-Any trip cut into one to eight stints with a town the planner added on any subset of those cuts, some places of Marco's own beside them, and the Start either set or off, with a plan asked for.
-```
-
-```text
-Afterwards the trip holds no town the planner added and no place of one, whether the plan started or was refused; a trip the planner added nothing to is left exactly as it was.
-```
-
-```text
-Whatever Marco's trip holds when he asks for a plan, the nights the planner suggested are gone and his own places are not.
-```
-
-##### Disposition
-
-Tested
-
-tests\/unit\/application\/planning\/test\_plan\_request\_clears\_towns\.py
-
-test\_a\_plan\_leaves\_no\_town\_and\_no\_planner\_place\_whatever\_the\_trip\_holds
-
-```text
-the planner cleared the towns of every trip instead of this one, were the second trip of the reading not watched beside it
-```
-
-###### Obligations
-
-
-
-##### Covers
-
 P12
 
 P1
@@ -2020,6 +1988,253 @@ None.
 
 ###### Obligations
 
+
+##### Covers
+
+P4
+
+```text
+Any trip cut into one to eight stints with a town the planner added on any subset of those cuts, spread over the routes it has stored, places of Marco's own beside them and the Start either set or off, with a plan asked for.
+```
+
+```text
+Afterwards no route of the trip holds a town the planner added and the trip holds no place of one, whether the plan started or was refused for a missing anchor; a trip the planner added nothing to is left exactly as it was, and every place Marco entered himself is still where he put it, the one at the very spot a town stands at included.
+```
+
+```text
+Whatever Marco's trip holds when he asks for a plan, the nights the planner suggested are gone from every route and his own places are not.
+```
+
+##### Disposition
+
+Tested
+
+tests\/unit\/application\/planning\/test\_plan\_request\_clears\_towns\.py
+
+test\_a\_plan\_leaves\_no\_town\_and\_no\_planner\_place\_whatever\_the\_trip\_holds
+
+```text
+the planner cleared the towns of every trip instead of this one, were the second trip of the reading not watched beside it
+```
+
+###### Obligations
+
+
+
+
+
+##### Covers
+
+P4
+
+P9
+
+```text
+Marco's route is cut into three stints and the planner has added a town to two of those cuts; he changes his trip and presses Plan the route.
+```
+
+```text
+The new route holds only the places he entered himself, his place list holds no place the planner added, and no route of his trip still holds one.
+```
+
+```text
+Planning again gives Marco a route made of his own places, and the towns the planner suggested are gone from his list and from every route.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_replan\.py
+
+test\_planning\_again\_leaves\_marco\_with\_the\_places\_he\_entered\_himself
+
+```text
+the planner deleted the places of the towns but left a town held against an earlier route, which only the generated reading of every route catches
+```
+
+###### Obligations
+
+
+##### Covers
+
+P4
+
+```text
+With a town the planner added at two cuts, Marco takes the Start off his trip and presses Plan the route.
+```
+
+```text
+He is told to set the Start before calculating, no new route is made, and the towns and their places are cleared just the same.
+```
+
+```text
+A press the planner refuses makes no route and still leaves Marco's list free of the towns it had added.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_replan\.py
+
+test\_a\_plan\_the\_planner\_refuses\_clears\_the\_towns\_just\_the\_same
+
+None.
+
+###### Obligations
+
+
+
+##### Covers
+
+P4
+
+```text
+Marco enters a place of his own at the very spot a town the planner added stands at, then changes his trip and presses Plan the route.
+```
+
+```text
+His own place is still in his list, where he put it, and only the places marked as added by the planner are gone.
+```
+
+```text
+Marco keeps every place he entered himself, even one at a spot the planner had suggested.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_replan\.py
+
+test\_a\_place\_marco\_entered\_where\_a\_town\_stands\_stays
+
+None.
+
+###### Obligations
+
+
+
+##### Covers
+
+P9
+
+```text
+The sentence the planner shows before it plans again is read for a route of three stints with two towns the planner added, for one of two stints with one town, and for one with no town.
+```
+
+```text
+It names the stints and the towns the planner added and says they will be cleared; with no town it reads as it does today, and with no stint it says nothing.
+```
+
+```text
+Marco reads in one line what planning again will clear: his stints and the nights the planner suggested.
+```
+
+##### Disposition
+
+Tested
+
+web\/src\/lib\/stintLayout\.test\.ts
+
+clearedLine with the towns the planner added
+
+None.
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P9
+
+```text
+Marco is on the step that builds his trip, with a route of three stints holding two towns the planner added, and looks at Plan the route.
+```
+
+```text
+The line beside Plan the route says that the three stints and the two towns the planner added will be cleared.
+```
+
+```text
+Before Marco plans again he is told, where he presses, that the nights the planner suggested go with his stints.
+```
+
+##### Disposition
+
+Tested
+
+web\/src\/lib\/PlanPanel\.test\.ts
+
+says beside Plan the route that the towns the planner added will be cleared with the stints
+
+None.
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P9
+
+```text
+Marco looks at the card of a route that is out of date, cut into three stints with two towns the planner added.
+```
+
+```text
+The same line under Plan the route on the route card says that the three stints and the two towns the planner added will be cleared.
+```
+
+```text
+Wherever Marco presses Plan the route, he reads the same warning about the nights the planner suggested.
+```
+
+##### Disposition
+
+Tested
+
+web\/src\/lib\/RouteCard\.test\.ts
+
+says under Plan the route that the towns the planner added will be cleared with the stints
+
+None.
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P9
+
+```text
+Marco opens what the planner wants him to check on a route of three stints holding two towns the planner added, and reads it beside Search again.
+```
+
+```text
+The same line says that the three stints and the two towns the planner added will be cleared.
+```
+
+```text
+Searching again from the check tells Marco the same thing as Plan the route: the nights the planner suggested go too.
+```
+
+##### Disposition
+
+Tested
+
+web\/src\/lib\/CheckDialog\.test\.ts
+
+says beside Search again that the towns the planner added will be cleared with the stints
+
+None.
+
+###### Obligations
+
+None.
 
 ## Expectations
 

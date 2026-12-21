@@ -947,24 +947,6 @@
 "S4": [
 {
 "covers": [
-"P4"
-],
-"disposition": {
-"kind": "Tested",
-"obligations": [
-"L6",
-"L6/F183"
-],
-"still_passes_if": "F896",
-"test": "test_a_plan_leaves_no_town_and_no_planner_place_whatever_the_trip_holds",
-"test_path": "tests/unit/application/planning/test_plan_request_clears_towns.py"
-},
-"expected": "F894",
-"stimulus": "F893",
-"user_result": "F895"
-},
-{
-"covers": [
 "P12",
 "P1"
 ],
@@ -1050,6 +1032,130 @@
 "expected": "F910",
 "stimulus": "F909",
 "user_result": "F911"
+},
+{
+"covers": [
+"P4"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L6",
+"L6/F921",
+"L6/F922",
+"L6/F923"
+],
+"still_passes_if": "F896",
+"test": "test_a_plan_leaves_no_town_and_no_planner_place_whatever_the_trip_holds",
+"test_path": "tests/unit/application/planning/test_plan_request_clears_towns.py"
+},
+"expected": "F954",
+"stimulus": "F953",
+"user_result": "F955"
+},
+{
+"covers": [
+"P4",
+"P9"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L6"
+],
+"still_passes_if": "F959",
+"test": "test_planning_again_leaves_marco_with_the_places_he_entered_himself",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_replan.py"
+},
+"expected": "F957",
+"stimulus": "F956",
+"user_result": "F958"
+},
+{
+"covers": [
+"P4"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L6",
+"L6/F922"
+],
+"test": "test_a_plan_the_planner_refuses_clears_the_towns_just_the_same",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_replan.py"
+},
+"expected": "F961",
+"stimulus": "F960",
+"user_result": "F962"
+},
+{
+"covers": [
+"P4"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L6",
+"L6/F923"
+],
+"test": "test_a_place_marco_entered_where_a_town_stands_stays",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_replan.py"
+},
+"expected": "F964",
+"stimulus": "F963",
+"user_result": "F965"
+},
+{
+"covers": [
+"P9"
+],
+"disposition": {
+"kind": "Tested",
+"test": "clearedLine with the towns the planner added",
+"test_path": "web/src/lib/stintLayout.test.ts"
+},
+"expected": "F967",
+"stimulus": "F966",
+"user_result": "F968"
+},
+{
+"covers": [
+"P9"
+],
+"disposition": {
+"kind": "Tested",
+"test": "says beside Plan the route that the towns the planner added will be cleared with the stints",
+"test_path": "web/src/lib/PlanPanel.test.ts"
+},
+"expected": "F970",
+"stimulus": "F969",
+"user_result": "F971"
+},
+{
+"covers": [
+"P9"
+],
+"disposition": {
+"kind": "Tested",
+"test": "says under Plan the route that the towns the planner added will be cleared with the stints",
+"test_path": "web/src/lib/RouteCard.test.ts"
+},
+"expected": "F973",
+"stimulus": "F972",
+"user_result": "F974"
+},
+{
+"covers": [
+"P9"
+],
+"disposition": {
+"kind": "Tested",
+"test": "says beside Search again that the towns the planner added will be cleared with the stints",
+"test_path": "web/src/lib/CheckDialog.test.ts"
+},
+"expected": "F976",
+"stimulus": "F975",
+"user_result": "F977"
 }
 ]
 },
@@ -1058,7 +1164,7 @@
 "C": 4,
 "D": 60,
 "E": 15,
-"F": 952,
+"F": 977,
 "K": 29,
 "L": 12,
 "P": 16,
@@ -4378,9 +4484,6 @@
 "F87": "The stored plan run is never rewritten. A picked town is a separate per-run record, held against its cut, and the itinerary a reader sees is the stored stops with the towns woven in. Carrier: PlannedTown (one cut, one place, the road into it and the road on from it) and PlannedTowns (the towns of one run, at most one per cut), in domain/planning/planned_town.py.",
 "F88": "The weaving is one domain operation: PlannedTowns.woven_into(stops) keeps every stored stop in order, inserts one row per town before its cut, replaces the road into the stop that follows the town, and derives every cumulative km and second again with PlanStop.ending. No other module weaves.",
 "F89": "Stint rows keep one meaning in store: a stint starts_at is a row of the run own stored stops. At the HTTP boundary the rows are the rows of the woven itinerary, because that is the list the owner sees. PlannedTowns owns both directions of that translation; it is the only place that shifts a row.",
-"F893": "Any trip cut into one to eight stints with a town the planner added on any subset of those cuts, some places of Marco's own beside them, and the Start either set or off, with a plan asked for.",
-"F894": "Afterwards the trip holds no town the planner added and no place of one, whether the plan started or was refused; a trip the planner added nothing to is left exactly as it was.",
-"F895": "Whatever Marco's trip holds when he asks for a plan, the nights the planner suggested are gone and his own places are not.",
 "F896": "the planner cleared the towns of every trip instead of this one, were the second trip of the reading not watched beside it",
 "F897": "Routes of one stint, of two stints and of four stints are opened in Split into stints.",
 "F898": "A route of one stint asks nothing at all, a route cut once asks at the first stint only, and a route cut three times asks at the first three and never at the fourth.",
@@ -4445,8 +4548,33 @@
 "F950": "The sentence it already shows gains the towns; no new control and no new call.",
 "F951": "No new code beyond the trigger the third slice introduces; the list is read again when the plan clears the towns.",
 "F952": "One answer per file this slice touches. src/overland_planner/application/planning/plan_request_service.py: not applicable, it holds one service with the refusals that service raises. src/overland_planner/bootstrap/app_factory.py: not applicable, it holds the composition functions of the root and no type, answered the same way in the third slice. web/src/lib/stintText.ts: not applicable, it is the file the second slice move created and it holds sentence builders of one concern and no type. web/src/lib/PlanPanel.svelte, RouteCard.svelte, CheckDialog.svelte and WorkspacePage.svelte: not applicable, one component each and one page, each answered the same way in the second and third slices.\n",
+"F953": "Any trip cut into one to eight stints with a town the planner added on any subset of those cuts, spread over the routes it has stored, places of Marco's own beside them and the Start either set or off, with a plan asked for.",
+"F954": "Afterwards no route of the trip holds a town the planner added and the trip holds no place of one, whether the plan started or was refused for a missing anchor; a trip the planner added nothing to is left exactly as it was, and every place Marco entered himself is still where he put it, the one at the very spot a town stands at included.",
+"F955": "Whatever Marco's trip holds when he asks for a plan, the nights the planner suggested are gone from every route and his own places are not.",
+"F956": "Marco's route is cut into three stints and the planner has added a town to two of those cuts; he changes his trip and presses Plan the route.",
+"F957": "The new route holds only the places he entered himself, his place list holds no place the planner added, and no route of his trip still holds one.",
+"F958": "Planning again gives Marco a route made of his own places, and the towns the planner suggested are gone from his list and from every route.",
+"F959": "the planner deleted the places of the towns but left a town held against an earlier route, which only the generated reading of every route catches",
 "F96": "One unit of work spans the run, its towns, the trip places and the trip itself: a new StintTownUnitOfWork port exposing plan_runs, items and projects on one transaction, both adapters already being the same SQLAlchemy unit of work on the one database.",
+"F960": "With a town the planner added at two cuts, Marco takes the Start off his trip and presses Plan the route.",
+"F961": "He is told to set the Start before calculating, no new route is made, and the towns and their places are cleared just the same.",
+"F962": "A press the planner refuses makes no route and still leaves Marco's list free of the towns it had added.",
+"F963": "Marco enters a place of his own at the very spot a town the planner added stands at, then changes his trip and presses Plan the route.",
+"F964": "His own place is still in his list, where he put it, and only the places marked as added by the planner are gone.",
+"F965": "Marco keeps every place he entered himself, even one at a spot the planner had suggested.",
+"F966": "The sentence the planner shows before it plans again is read for a route of three stints with two towns the planner added, for one of two stints with one town, and for one with no town.",
+"F967": "It names the stints and the towns the planner added and says they will be cleared; with no town it reads as it does today, and with no stint it says nothing.",
+"F968": "Marco reads in one line what planning again will clear: his stints and the nights the planner suggested.",
+"F969": "Marco is on the step that builds his trip, with a route of three stints holding two towns the planner added, and looks at Plan the route.",
 "F97": "New driven port NearbyTowns (towns_near a point) with its own unavailable error, beside the existing PlaceSearch port. The adapter asks the public Overpass service for the named settlements in a radius and is switched off by one setting. The port is what keeps the town source replaceable: an offline source built from the kept region downloads would change the adapter and nothing else.",
+"F970": "The line beside Plan the route says that the three stints and the two towns the planner added will be cleared.",
+"F971": "Before Marco plans again he is told, where he presses, that the nights the planner suggested go with his stints.",
+"F972": "Marco looks at the card of a route that is out of date, cut into three stints with two towns the planner added.",
+"F973": "The same line under Plan the route on the route card says that the three stints and the two towns the planner added will be cleared.",
+"F974": "Wherever Marco presses Plan the route, he reads the same warning about the nights the planner suggested.",
+"F975": "Marco opens what the planner wants him to check on a route of three stints holding two towns the planner added, and reads it beside Search again.",
+"F976": "The same line says that the three stints and the two towns the planner added will be cleared.",
+"F977": "Searching again from the check tells Marco the same thing as Plan the route: the nights the planner suggested go too.",
 "F98": "Saving stints deletes every planner town whose cut is no longer a cut of the saved stints, with its place of the trip, in the same transaction as the save. Joining two stints back together is exactly that case.",
 "F99": "Asking for a plan deletes every planner town of the trip and every place the planner added, before the job reads its snapshot, so no planner town ever reaches the solver, the consideration report or the memo key."
 },
