@@ -1580,7 +1580,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <pre><code>Marco cut his route after the lake and after the trail, the planner added the closest town as the last stop of the first stint, and he then joined that stint back into the next one and saved the stints.
 </code></pre>
 
-<pre><code>Read back from the planner: the town is gone from the itinerary, gone from the places of the trip and gone from every stint file; the joined stint ends at the stop Marco entered himself; the cut he kept is still cut after that stop; the route still reads up to date and History holds no new plan.
+<pre><code>Read back from the planner: the town is gone from the itinerary, gone from the places of the trip and in no stint file; the file of the joined stint ends at the last place Marco entered himself and its last track is his own trail; the cut he kept is still cut after that stop; the route still reads up to date and History holds no new plan.
 </code></pre>
 
 <pre><code>A night Marco no longer needs leaves no stop behind in his plan.
@@ -1741,13 +1741,13 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>P11</p>
 
-<pre><code>In Split into stints, on a route whose first stint ends in a town the planner added, Marco reads the join back line of that cut and then presses it and saves.
+<pre><code>In Split into stints, on a route whose first stint ends in a town the planner added, Marco reads the join back line of that cut.
 </code></pre>
 
-<pre><code>The line names the town that goes back with the cut; pressing it takes the town row out of the itinerary the dialog shows at once, and Save stints sends the split without that cut at the version the dialog opened with.
+<pre><code>The line names the town that goes back with the cut.
 </code></pre>
 
-<pre><code>Marco sees which night he gives up before he gives it up, and the screen agrees with what he saves.
+<pre><code>Marco sees which night he gives up before he gives it up.
 </code></pre>
 
 <h5>Disposition</h5>
@@ -1756,9 +1756,93 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>web/src/lib/StintsDialog.test.ts</p>
 
-<p>names on the cut line the town that goes back with the cut and drops the row of the town with the cut it belonged to, and saves the split without that cut</p>
+<p>names on the cut line the town that goes back with the cut</p>
 
-<pre><code>the dialog named the town but kept its row in the list until the planner answered the save
+<pre><code>the line named a town on every cut, whatever that cut ends with
+</code></pre>
+
+<h6>Obligations</h6>
+
+<p>None.</p>
+
+<h5>Covers</h5>
+
+<p>P11</p>
+
+<pre><code>Marco presses the join back of the cut his night sits at and then Save stints.
+</code></pre>
+
+<pre><code>The town row leaves the itinerary the dialog shows at once, and the save sends the split without that cut, at the version the dialog opened with.
+</code></pre>
+
+<pre><code>What Marco reads on the screen is what he saves.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>web/src/lib/StintsDialog.test.ts</p>
+
+<p>drops the row of the town with the cut it belonged to, and saves the split without that cut</p>
+
+<pre><code>the dialog kept the town row until the planner answered the save
+</code></pre>
+
+<h6>Obligations</h6>
+
+<p>None.</p>
+
+<h5>Covers</h5>
+
+<p>P14</p>
+
+<pre><code>On the page of his trip, Marco picks the closest town at a cut and then opens his trip again.
+</code></pre>
+
+<pre><code>The list of his places shows the town with its planner mark, with no reload of the page and no new plan started.
+</code></pre>
+
+<pre><code>The night the planner added is one of Marco places as soon as he picks it.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>web/src/lib/WorkspacePage.test.ts</p>
+
+<p>lists the town the planner added as soon as the owner picks it, marked as the planner added it</p>
+
+<pre><code>the page read its places again only because something else on it asked for a reload
+</code></pre>
+
+<h6>Obligations</h6>
+
+<p>None.</p>
+
+<h5>Covers</h5>
+
+<p>P11</p>
+
+<pre><code>On the page of his trip, Marco joins that stint back, saves the stints and opens his trip again.
+</code></pre>
+
+<pre><code>The list of his places no longer shows the town, his own places are all still there, no reload of the page was needed and no new plan started.
+</code></pre>
+
+<pre><code>Marco list of places always agrees with the route the planner answered.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>web/src/lib/WorkspacePage.test.ts</p>
+
+<p>takes the town out of the list when the owner joins that stint back and saves the stints</p>
+
+<pre><code>the page read its places again only because something else on it asked for a reload
 </code></pre>
 
 <h6>Obligations</h6>

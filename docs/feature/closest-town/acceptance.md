@@ -1620,7 +1620,7 @@ Marco cut his route after the lake and after the trail, the planner added the cl
 ```
 
 ```text
-Read back from the planner: the town is gone from the itinerary, gone from the places of the trip and gone from every stint file; the joined stint ends at the stop Marco entered himself; the cut he kept is still cut after that stop; the route still reads up to date and History holds no new plan.
+Read back from the planner: the town is gone from the itinerary, gone from the places of the trip and in no stint file; the file of the joined stint ends at the last place Marco entered himself and its last track is his own trail; the cut he kept is still cut after that stop; the route still reads up to date and History holds no new plan.
 ```
 
 ```text
@@ -1804,15 +1804,15 @@ the save never deleted a town at all
 P11
 
 ```text
-In Split into stints, on a route whose first stint ends in a town the planner added, Marco reads the join back line of that cut and then presses it and saves.
+In Split into stints, on a route whose first stint ends in a town the planner added, Marco reads the join back line of that cut.
 ```
 
 ```text
-The line names the town that goes back with the cut; pressing it takes the town row out of the itinerary the dialog shows at once, and Save stints sends the split without that cut at the version the dialog opened with.
+The line names the town that goes back with the cut.
 ```
 
 ```text
-Marco sees which night he gives up before he gives it up, and the screen agrees with what he saves.
+Marco sees which night he gives up before he gives it up.
 ```
 
 ##### Disposition
@@ -1821,10 +1821,106 @@ Tested
 
 web\/src\/lib\/StintsDialog\.test\.ts
 
-names on the cut line the town that goes back with the cut and drops the row of the town with the cut it belonged to\, and saves the split without that cut
+names on the cut line the town that goes back with the cut
 
 ```text
-the dialog named the town but kept its row in the list until the planner answered the save
+the line named a town on every cut, whatever that cut ends with
+```
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P11
+
+```text
+Marco presses the join back of the cut his night sits at and then Save stints.
+```
+
+```text
+The town row leaves the itinerary the dialog shows at once, and the save sends the split without that cut, at the version the dialog opened with.
+```
+
+```text
+What Marco reads on the screen is what he saves.
+```
+
+##### Disposition
+
+Tested
+
+web\/src\/lib\/StintsDialog\.test\.ts
+
+drops the row of the town with the cut it belonged to\, and saves the split without that cut
+
+```text
+the dialog kept the town row until the planner answered the save
+```
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P14
+
+```text
+On the page of his trip, Marco picks the closest town at a cut and then opens his trip again.
+```
+
+```text
+The list of his places shows the town with its planner mark, with no reload of the page and no new plan started.
+```
+
+```text
+The night the planner added is one of Marco places as soon as he picks it.
+```
+
+##### Disposition
+
+Tested
+
+web\/src\/lib\/WorkspacePage\.test\.ts
+
+lists the town the planner added as soon as the owner picks it\, marked as the planner added it
+
+```text
+the page read its places again only because something else on it asked for a reload
+```
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P11
+
+```text
+On the page of his trip, Marco joins that stint back, saves the stints and opens his trip again.
+```
+
+```text
+The list of his places no longer shows the town, his own places are all still there, no reload of the page was needed and no new plan started.
+```
+
+```text
+Marco list of places always agrees with the route the planner answered.
+```
+
+##### Disposition
+
+Tested
+
+web\/src\/lib\/WorkspacePage\.test\.ts
+
+takes the town out of the list when the owner joins that stint back and saves the stints
+
+```text
+the page read its places again only because something else on it asked for a reload
 ```
 
 ###### Obligations
