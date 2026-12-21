@@ -390,6 +390,7 @@
     failedRun = undefined;
     closeEarlierPlan();
     incumbent = undefined;
+    let refused = false;
     try {
       const accepted = await startPlan(projectId, ignoreMemo);
       notices = accepted.notices ?? [];
@@ -397,10 +398,14 @@
       watch(accepted.job_id);
     } catch (error) {
       problem = failureText(error);
+      refused = true;
     }
-    // The nights are cleared by the request itself, so the page reads its places again as soon as the press is
-    // answered: a refusal clears them just the same, and the job's own end changes nothing about them (D6).
-    if (clearsTowns) onplaceschanged?.();
+    if (clearsTowns) {
+      // A refused press leaves the route on show in front of Marco, and the nights are already gone from it, so that
+      // route is read again; an accepted press shows the trip, and its job's own run is read when the job ends.
+      if (refused) await showLatestRuns();
+      onplaceschanged?.();
+    }
     pressing = false;
   }
 
