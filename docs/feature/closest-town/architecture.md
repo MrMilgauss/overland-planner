@@ -326,6 +326,48 @@ What the fourth slice still has to build, checked against the code as built. Not
 The clearing of EVERY run by the fourth slice is load bearing for the second, and an obligation of the fourth slice now states it. The second slice dropped the 409 stints_not_latest from the town delete because a planner town cannot sit on a superseded run once the fourth slice clears every run; if that clearing were narrowed to the latest run, a planner town could outlive its run and the delete would answer 404 for a town the owner can still see. The obligation is a finite law on the plan request with one case for an earlier run, so the narrowing cannot pass unnoticed.
 ```
 
+#### D54
+
+```text
+Product defect of the second and third slices, ACCEPTED as a defect of this design, not of the craft. The owner decision says a picked town is added to the stint AND to the plan, and that joining a stint back removes it; but the place list on the page goes stale. Read in the code: web/src/lib/WorkspacePage.svelte keeps items from listItems at line 51 and re-reads them only in its own refresh() at line 82 and changed() at line 161, while PlanPanel takes the answered run from the dialog with onrun at line 442 and tells the page nothing. The page already hears about the shown run through onrunshown, so the gap is one callback, not a new mechanism: PlanPanel gains one more callback up, fired whenever a dialog answer or a plan changes the trip places, and WorkspacePage passes its existing refresh() into it, so the list is read again from the planner without a second plan and without a reload. The delete from the place list already refreshes, because the page itself owns that call. The same channel serves the fourth slice: when a plan clears the towns, the page must lose them the same way. The design named the three components in the second slice without naming this channel, which is why the craft could pass every declared check and still leave a stale list.
+```
+
+#### D55
+
+```text
+Reconciliation of the third slice with what was really built, read from docs/feature/closest-town/runs/craft.S3.json and the commits. The declared target src/overland_planner/adapters/persistence/plan_run_repository.py needed NO change and is removed from the slice with its reuse and impact rows: PlannedTowns.kept_by answers the PLACES of the towns whose cut is gone, pinned as a law at tests/property/test_planned_towns.py:205, and the existing delete_town(plan_run_id, item_id) with items.remove already does the write inside the save transaction. Two files the crafter had to change were not declared and now are: src/overland_planner/domain/planning/stints.py, which gains Stints.cuts(), the one owner of where the stints start, and src/overland_planner/bootstrap/app_factory.py, which builds the stints service with the stint-town unit of work so the save can write the places with the towns. Both are the right owners: the rows a split is cut at are a reading of the split itself, not of the service, and the wiring of a use case belongs to the root.
+```
+
+#### D56
+
+```text
+Finding (a) of the S4 oracle author, CONFIRMED, read in the ports. PlanRequestService takes a PlanningUnitOfWork, which names plan_runs and project_snapshots only, so it cannot remove the PLACES of the planner towns. StintTownUnitOfWork already names plan_runs, items and projects, which is exactly the three the clearing writes, so no new port is created. The clearing runs in its own transaction on that unit of work BEFORE the snapshot is read and before the pre-check, which is also what makes the promise true that a request refused for a missing anchor clears the towns just the same; the service keeps its planning unit of work for the snapshot it reads. The root therefore builds the plan request service with both factories, which makes src/overland_planner/bootstrap/app_factory.py a declared target of the fourth slice.
+```
+
+#### D57
+
+```text
+Finding (b) of the S4 oracle author, CONFIRMED, and narrowed by what the third slice proved: no trip-wide repository operation is designed, and the two repository files are removed from the targets of the fourth slice. The third slice showed that the existing delete_town(plan_run_id, item_id) with items.remove already drops a town and its place inside one transaction, and PlanRunRepository.list(project_id) already answers the runs of a trip. So the clearing is the service walking the runs of the trip and dropping each planner town with its place, using operations that exist. If the crafter finds a reason to add one operation after all, the design states the obligation, that after a plan request no run of the trip holds a planner town and no marked place remains, and the name is the crafter own; the unit double follows that name.
+```
+
+#### D58
+
+```text
+Finding (c) of the S4 oracle author, ACCEPTED: L6 and L12 state the same promise at the same boundary and two authorities for one promise is the duplicate this design forbids elsewhere, so L12 is removed and L6 is the one law. L6 keeps its generated form at the application boundary, 100 examples over trips of 1 to 8 stints with a town on any subset of the cuts, and its statement is extended to say what the finite cases added: every run of the trip is cleared, not only the latest, and a request refused for a missing anchor clears them just the same. Its generated cases must include a town on an earlier run as well as the latest, a request refused for a missing anchor, and an owner place entered at the same spot as a planner town, which stays. A property at the public port is out of budget and is not asked for.
+```
+
+#### D59
+
+```text
+Finding (d) of the S4 oracle author, CONFIRMED, and recorded as an observation limit rather than a missing test: once the clearing works, a town on an earlier run as well as on the latest cannot be built through the public port, because the only way to make a newer run is a plan request and that request clears the towns of every run. That case is therefore observed at the application boundary only, inside L6, and the acceptance oracle does not try to build it. This is the same reason the second slice dropped its 409, so the two readings agree.
+```
+
+#### D60
+
+```text
+The files the fourth slice will need are declared now rather than found during craft, which is what cost the second and third slices a rejection each. Beside the service and the sentence: src/overland_planner/bootstrap/app_factory.py for the wiring, web/src/lib/stintText.ts for the sentence itself, and the three places that show that sentence, PlanPanel.svelte, RouteCard.svelte and CheckDialog.svelte, plus WorkspacePage.svelte for the place list that must lose the towns. The unit support the mutation rule needs is tests/unit/application/planning/test_plan_request_clears_towns.py, with its own command, because this repository holds no test of the request itself; the web files that render what the slice changes are PlanPanel.test.ts, RouteCard.test.ts, CheckDialog.test.ts, WorkspacePage.test.ts and stintLayout.test.ts, the last being where the cleared sentence is observed after the move.
+```
+
 ### Constraints
 
 #### K1
@@ -1011,7 +1053,7 @@ None.
 #### L6
 
 ```text
-Asking for a plan leaves the trip with no planner town and no place the planner added.
+Asking for a plan leaves the trip with no planner town and no place the planner added: every run of the trip is cleared, not only the latest, and a request refused for a missing anchor clears them just the same.
 ```
 
 Invariant
@@ -1027,7 +1069,7 @@ Broad
 ###### Generator
 
 ```text
-Trips with a ready route cut into 1 to 8 stints, with a planner town on any subset of the cuts.
+Trips with a ready route cut into 1 to 8 stints, with a planner town on any subset of the cuts, over one or more stored runs, with the request either started or refused for a missing anchor.
 ```
 
 8 stints\, 100 examples
@@ -1037,21 +1079,29 @@ Hypothesis default example database in \.hypothesis\; a failing case is pinned a
 ###### Must include
 
 ```text
-no planner town; a town on every cut; a trip whose every place but the anchors is a planner town; a plan that is refused for a missing anchor
-```
-
-two levels\: stints and towns
-
-```text
-Hypothesis shrinking; the shrunk trip is pinned
+A town on an earlier run as well as on the latest run.
 ```
 
 ```text
-The planner places are counted in the item list and the planner towns in the run records, both read through the public API before and after, and compared with zero.
+A request refused for a missing anchor.
 ```
 
 ```text
-A planner place left in the item list, or a planner town left on any run, after a plan was asked for, the refused plan included.
+An owner place entered at the same spot as a planner town, which stays.
+```
+
+two levels\: runs and towns
+
+```text
+Hypothesis shrinks to the fewest stints and the fewest towns that still leave one behind; the printed seed replays it.
+```
+
+```text
+The towns of every run and the marked places of the trip, read back after the request through the application boundary, counted against zero rather than against a replay of the clearing.
+```
+
+```text
+A clearing that walks only the latest run leaves the town of an earlier run in place and the count is not zero.
 ```
 
 ##### Evidence
@@ -3805,20 +3855,52 @@ Extend
 A save deletes the towns whose cut is gone, with their places.
 ```
 
-src\/overland\_planner\/adapters\/persistence\/plan\_run\_repository\.py
-
-Extend
-
-```text
-Deleting the towns of named cuts.
-```
-
 web\/src\/lib\/StintsDialog\.svelte
 
 Extend
 
 ```text
 Joining back says the town goes with the cut.
+```
+
+src\/overland\_planner\/domain\/planning\/stints\.py
+
+Extend
+
+```text
+Stints gains cuts(), the rows the route is cut at, so the save and the towns read the same one owner.
+```
+
+src\/overland\_planner\/bootstrap\/app\_factory\.py
+
+Extend
+
+```text
+The stints service is built with the stint-town unit of work, so a save can drop a town and its place in one transaction.
+```
+
+web\/src\/lib\/WorkspacePage\.svelte
+
+Extend
+
+```text
+The page passes its existing refresh() into the panel, so the place list is read again when a dialog answer changes the trip places.
+```
+
+web\/src\/lib\/PlanPanel\.svelte
+
+Extend
+
+```text
+The panel tells the page that the trip places changed, beside the run it already hands up through onrunshown.
+```
+
+src\/overland\_planner\/application\/planning\/closest\_town\_service\.py
+
+Extend
+
+```text
+The town service reads the towns the saved cuts keep, so a town whose cut is gone is no longer offered or shown.
 ```
 
 tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_join\_back\.py
@@ -3841,6 +3923,8 @@ tests\/acceptance\/overland\_route\_planner\_mvp\/steps\/closest\_town\_steps\.p
 
 web\/src\/lib\/StintsDialog\.test\.ts
 
+web\/src\/lib\/WorkspacePage\.test\.ts
+
 web\/src\/lib\/TripList\.test\.ts
 
 web\/src\/lib\/TripRow\.test\.ts
@@ -3848,6 +3932,8 @@ web\/src\/lib\/TripRow\.test\.ts
 tests\/property\/test\_planned\_towns\.py
 
 tests\/unit\/application\/planning\/test\_run\_stints\_service\.py
+
+tests\/e2e\/closest\-town\.spec\.ts
 
 None.
 
@@ -3899,16 +3985,6 @@ Extend
 The save is already the one writer of the stints and already holds the transaction; joining a stint back is a save, so the delete happens there or it happens too late.
 ```
 
-SqlAlchemyPlanRunRepository
-
-src\/overland\_planner\/adapters\/persistence\/plan\_run\_repository\.py\:69
-
-Extend
-
-```text
-The only writer of a run child row, which already deletes and replaces the stints.
-```
-
 joinBack
 
 web\/src\/lib\/StintsDialog\.svelte\:83
@@ -3927,6 +4003,56 @@ CreateNew
 
 ```text
 The owner of this responsibility is created by the second slice of this same feature, at this path, so no existing file can be named here and the tool accepts no other value for a path that does not exist yet; the real decision for this slice is to extend that one owner. Consulted owner: Stints at src/overland_planner/domain/planning/stints.py:45, which owns where a stint starts and must not learn about places or roads.
+```
+
+Stints
+
+src\/overland\_planner\/domain\/planning\/stints\.py\:64
+
+Extend
+
+```text
+The collection that already knows where each stint starts answers which rows are cuts; a second place working it out would be the duplicate this design forbids.
+```
+
+app\_factory
+
+src\/overland\_planner\/bootstrap\/app\_factory\.py\:1
+
+Extend
+
+```text
+The root already composes every use case with its unit of work; this is one argument of one existing composition.
+```
+
+refresh
+
+web\/src\/lib\/WorkspacePage\.svelte\:82
+
+Extend
+
+```text
+The page already owns reading the items and already re-reads them after its own changes; the dialog answer is one more trigger of that same reading.
+```
+
+onrunshown
+
+web\/src\/lib\/PlanPanel\.svelte\:105
+
+Extend
+
+```text
+The panel already reports upward what the page must know; the places are one more such report, not a new channel.
+```
+
+ClosestTownService
+
+src\/overland\_planner\/application\/planning\/closest\_town\_service\.py\:1
+
+Extend
+
+```text
+The service that offers, picks and deletes a town is the owner of what the towns of a run are; the join back is one more way they change.
 ```
 
 ##### Impact
@@ -3951,16 +4077,6 @@ Changed
 The save asks the collection which towns the saved cuts keep and deletes the rest with their places in the same transaction; every existing refusal is unchanged.
 ```
 
-persistence adapter
-
-src\/overland\_planner\/adapters\/persistence\/plan\_run\_repository\.py
-
-Changed
-
-```text
-One delete added that removes the named towns; the place rows go with them through the declared cascade.
-```
-
 web component
 
 web\/src\/lib\/StintsDialog\.svelte
@@ -3969,6 +4085,56 @@ Changed
 
 ```text
 The join back line names the town it removes, and the draft drops the town row with the cut.
+```
+
+domain collection
+
+src\/overland\_planner\/domain\/planning\/stints\.py
+
+Changed
+
+```text
+One reading added; no field, no refusal and no caller of the existing readings changes.
+```
+
+composition root
+
+src\/overland\_planner\/bootstrap\/app\_factory\.py
+
+Changed
+
+```text
+One service is built with a wider unit of work; every other wiring is untouched.
+```
+
+web page
+
+web\/src\/lib\/WorkspacePage\.svelte
+
+Changed
+
+```text
+One callback is passed down; no new state, no new call and no second list.
+```
+
+web component
+
+web\/src\/lib\/PlanPanel\.svelte
+
+Changed
+
+```text
+One callback prop added and fired where a dialog answer arrives; the panel keeps its own state as it was.
+```
+
+application service
+
+src\/overland\_planner\/application\/planning\/closest\_town\_service\.py
+
+Changed
+
+```text
+The town readings follow the saved cuts; the offer, the pick and the delete keep their rules.
 ```
 
 ##### Agreement
@@ -3980,7 +4146,7 @@ None.
 prefactoring
 
 ```text
-One answer per file this slice touches. src/overland_planner/domain/planning/planned_town.py: not applicable, it is the file the second slice created and it holds one collection with its value and its refusal. src/overland_planner/application/planning/run_stints_service.py: not applicable, its four refusal classes are variants of one save refusal and stay in one file with the service that raises them, and the second slice already answered for it. src/overland_planner/adapters/persistence/plan_run_repository.py: not applicable, one adapter. web/src/lib/StintsDialog.svelte: not applicable, one component.
+One answer per file this slice touches. src/overland_planner/domain/planning/planned_town.py: not applicable, it is the file the second slice created and it holds one collection with its value and its refusal. src/overland_planner/application/planning/run_stints_service.py: not applicable, its four refusal classes are variants of one save refusal and stay in one file with the service that raises them, and the second slice already answered for it. src/overland_planner/application/planning/closest_town_service.py: not applicable, one service with the refusals it raises, answered the same way in the first slice. src/overland_planner/domain/planning/stints.py: not applicable, it holds the stint value, the collection of stints, its span and its refusal, which are the parts of one split rather than separate concepts, and this slice adds one reading to the collection. src/overland_planner/bootstrap/app_factory.py: not applicable, it holds the composition functions of the root and no type. web/src/lib/StintsDialog.svelte, web/src/lib/PlanPanel.svelte and web/src/lib/WorkspacePage.svelte: not applicable, one component each and one page, each answered the same way in the second slice.
 ```
 
 ##### Boundaries
@@ -4047,22 +4213,6 @@ Extend
 A plan request clears the planner towns and places first.
 ```
 
-src\/overland\_planner\/application\/ports\/plan\_run\_repository\.py
-
-Extend
-
-```text
-Deleting every planner town of a trip.
-```
-
-src\/overland\_planner\/adapters\/persistence\/plan\_run\_repository\.py
-
-Extend
-
-```text
-The delete over a trip.
-```
-
 web\/src\/lib\/stintText\.ts
 
 Extend
@@ -4087,6 +4237,30 @@ Extend
 The same line on the route card.
 ```
 
+src\/overland\_planner\/bootstrap\/app\_factory\.py
+
+Extend
+
+```text
+The plan request service is built with the stint-town unit of work beside its planning one, so the clearing can remove the places with the towns.
+```
+
+web\/src\/lib\/CheckDialog\.svelte
+
+Extend
+
+```text
+It shows the cleared sentence before the plan starts, so it names the towns with the stints.
+```
+
+web\/src\/lib\/WorkspacePage\.svelte
+
+Extend
+
+```text
+After a plan clears the towns, the place list on the page loses them through the same channel the third slice adds.
+```
+
 tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_replan\.py
 
 #### Verification
@@ -4108,6 +4282,10 @@ tests\/acceptance\/overland\_route\_planner\_mvp\/steps\/closest\_town\_steps\.p
 web\/src\/lib\/PlanPanel\.test\.ts
 
 web\/src\/lib\/RouteCard\.test\.ts
+
+web\/src\/lib\/CheckDialog\.test\.ts
+
+web\/src\/lib\/WorkspacePage\.test\.ts
 
 web\/src\/lib\/stintLayout\.test\.ts
 
@@ -4163,26 +4341,6 @@ Extend
 The plan request is already the one place that checks the anchors, the active job and the memo before a job starts; the clear has to happen before the job reads its snapshot, which is exactly this path.
 ```
 
-PlanRunRepository
-
-src\/overland\_planner\/application\/ports\/plan\_run\_repository\.py\:89
-
-Extend
-
-```text
-The port already reaches a trip runs as a set; clearing the towns of a trip is one more operation on the same aggregate.
-```
-
-SqlAlchemyPlanRunRepository
-
-src\/overland\_planner\/adapters\/persistence\/plan\_run\_repository\.py\:69
-
-Extend
-
-```text
-The only writer of these rows.
-```
-
 shownStints
 
 web\/src\/lib\/PlanPanel\.svelte\:209
@@ -4213,6 +4371,36 @@ CreateNew
 This file is created by the prefactoring move of the second slice of this same feature, so no existing file can be named here and the tool accepts no other value for a path that does not exist yet; the real decision for this slice is to extend the one cleared sentence. Consulted owner: clearedLine at web/src/lib/stintLayout.ts:134, the single sentence that says what planning again clears.
 ```
 
+app\_factory
+
+src\/overland\_planner\/bootstrap\/app\_factory\.py\:1
+
+Extend
+
+```text
+The root already composes every use case with its units of work; this is one more argument of one existing composition, as the third slice did for the stints service.
+```
+
+clearedLine
+
+web\/src\/lib\/CheckDialog\.svelte\:62
+
+Extend
+
+```text
+The dialog already shows the one sentence that says what planning again clears; the towns belong in that same sentence, in all three places that show it.
+```
+
+refresh
+
+web\/src\/lib\/WorkspacePage\.svelte\:82
+
+Extend
+
+```text
+The channel the third slice adds is reused as it is; a plan that clears the towns is one more trigger of the reading the page already owns.
+```
+
 ##### Impact
 
 application service
@@ -4223,26 +4411,6 @@ Changed
 
 ```text
 Every planner town of the trip and every place the planner added is deleted in the request own transaction, before the job starts and also when the request is refused; the revision is not raised.
-```
-
-driven port
-
-src\/overland\_planner\/application\/ports\/plan\_run\_repository\.py
-
-Changed
-
-```text
-One operation added that clears the towns of every run of a trip.
-```
-
-persistence adapter
-
-src\/overland\_planner\/adapters\/persistence\/plan\_run\_repository\.py
-
-Changed
-
-```text
-One delete over the runs of a trip, in the request own transaction.
 ```
 
 web module
@@ -4275,6 +4443,36 @@ Changed
 The count of planner towns passed to the sentence; nothing else on the card changes.
 ```
 
+composition root
+
+src\/overland\_planner\/bootstrap\/app\_factory\.py
+
+Changed
+
+```text
+One service is built with one more unit of work; every other wiring is untouched.
+```
+
+web component
+
+web\/src\/lib\/CheckDialog\.svelte
+
+Changed
+
+```text
+The sentence it already shows gains the towns; no new control and no new call.
+```
+
+web page
+
+web\/src\/lib\/WorkspacePage\.svelte
+
+Changed
+
+```text
+No new code beyond the trigger the third slice introduces; the list is read again when the plan clears the towns.
+```
+
 ##### Agreement
 
 None.
@@ -4284,7 +4482,7 @@ None.
 prefactoring
 
 ```text
-One answer per file this slice touches. src/overland_planner/application/planning/plan_request_service.py: not applicable, it holds one service with the refusals that service raises. src/overland_planner/application/ports/plan_run_repository.py and src/overland_planner/adapters/persistence/plan_run_repository.py: answered in the second slice and unchanged here. web/src/lib/stintText.ts: not applicable, it is the file the second slice move created and it holds sentence builders of one concern and no type. web/src/lib/PlanPanel.svelte and RouteCard.svelte: not applicable, one component each.
+One answer per file this slice touches. src/overland_planner/application/planning/plan_request_service.py: not applicable, it holds one service with the refusals that service raises. src/overland_planner/bootstrap/app_factory.py: not applicable, it holds the composition functions of the root and no type, answered the same way in the third slice. web/src/lib/stintText.ts: not applicable, it is the file the second slice move created and it holds sentence builders of one concern and no type. web/src/lib/PlanPanel.svelte, RouteCard.svelte, CheckDialog.svelte and WorkspacePage.svelte: not applicable, one component each and one page, each answered the same way in the second and third slices.
 ```
 
 ##### Boundaries
@@ -4304,46 +4502,6 @@ None.
 None.
 
 ##### Laws
-
-###### L12
-
-```text
-After a plan request, no run of the trip holds a planner town and the trip holds no place marked as added by the planner: every run is cleared, not only the latest, and a request refused for a missing anchor clears them just the same.
-```
-
-Invariant
-
-Application
-
-src\/overland\_planner\/application\/planning\/plan\_request\_service\.py
-
-###### Treatment
-
-Finite
-
-###### Cases
-
-```text
-A trip with a town on its latest run: after the request, that run holds no town and the place is gone from the list.
-```
-
-```text
-A trip with a town on an earlier run as well as on the latest: after the request, neither run holds a town.
-```
-
-```text
-A request refused for a missing anchor: the towns and the places are cleared all the same.
-```
-
-```text
-A trip whose owner places include one the owner entered himself at the same spot: that place stays, only the marked ones go.
-```
-
-```text
-The domain is closed: a run either holds planner towns or it does not, and a request either starts or is refused. Four readings cover the latest run, an earlier run, the refused request and the owner own place, which is every case this invariant can be broken in.
-```
-
-###### Evidence
 
 None.
 
