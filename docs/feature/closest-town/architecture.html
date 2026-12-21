@@ -462,6 +462,41 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <pre><code>The files the fourth slice will need are declared now rather than found during craft, which is what cost the second and third slices a rejection each. Beside the service and the sentence: src/overland_planner/bootstrap/app_factory.py for the wiring, web/src/lib/stintText.ts for the sentence itself, and the three places that show that sentence, PlanPanel.svelte, RouteCard.svelte and CheckDialog.svelte, plus WorkspacePage.svelte for the place list that must lose the towns. The unit support the mutation rule needs is tests/unit/application/planning/test_plan_request_clears_towns.py, with its own command, because this repository holds no test of the request itself; the web files that render what the slice changes are PlanPanel.test.ts, RouteCard.test.ts, CheckDialog.test.ts, WorkspacePage.test.ts and stintLayout.test.ts, the last being where the cleared sentence is observed after the move.
 </code></pre>
 
+<h4>D61</h4>
+
+<pre><code>Where the switch sits on screen, DECIDED: on the Road map screen, web/src/lib/RoadMapPage.svelte, in its own small block for what the planner may fetch from outside, not in a new settings screen and not inside the cut question. Reason, read rather than assumed: the app has no settings surface at all, and the Road map screen is already the owner operations screen for what the planner fetches from the internet, the road map downloads and the regions, so a switch over one more outside service belongs with them; a switch inside the stints dialog would be a setting hidden in a per-plan dialog, where the owner would not look for it and would meet it only while cutting a route. Inventing a settings screen for one switch would be a screen the owner never asked for.
+</code></pre>
+
+<h4>D62</h4>
+
+<pre><code>How the choice survives a restart, DECIDED: one row in the projects database, through a new table app_settings with a key and a value and a new migration 0016, read and written by a new persistence adapter behind a new port. Reason: this repository keeps every durable fact in that database with an Alembic migration and a round-trip test, and it holds no settings store of any kind today, neither a table nor a file: every table is a trip, a plan or a cache. A key and a value rather than one column per setting, because the owner rule brings more settings into the app later and a second one must not cost a migration; exactly one key is declared today, the town lookup, and its value is a closed choice of on and off refused at construction, so no free text can be stored.
+</code></pre>
+
+<h4>D63</h4>
+
+<pre><code>What the server setting does now, DECIDED: NEARBY_TOWNS stays, and only as the default of a fresh install. The stored choice wins whenever one is stored; the environment is read once, when nothing is stored for that key, and never overrides the owner. So an existing Pi keeps the behaviour it has today until the owner touches the switch, and a new install still starts with the lookup on. The address and the radius, NEARBY_TOWNS_URL and NEARBY_TOWNS_RADIUS_KM, stay server settings and do not come into the app in this feature, as the product record says.
+</code></pre>
+
+<h4>D64</h4>
+
+<pre><code>The one thing this slice must not get wrong, and how it is built so it cannot: while the lookup is off, nothing about the stop reaches the towns service. Today the off state is decided once at start-up, app_factory._nearby_towns returning SwitchedOffNearbyTowns at line 392, which cannot answer a switch the owner changes while the planner runs. So the root always builds the real adapter and wraps it: one decorator holds the port and the switch, answers the off outcome itself and makes no call at all, and it is the only thing registered as the towns service, so both ways to the outside, the offer at a cut and the start-up probe the registry calls, go through that one place. The existing SwitchedOffNearbyTowns is what the decorator answers with while off, so the off behaviour keeps one owner rather than being written twice.
+</code></pre>
+
+<h4>D65</h4>
+
+<pre><code>The API, DECIDED: GET /api/config/town-lookup answers the switch and PUT /api/config/town-lookup sets it, both on the existing platform routes beside GET /api/config/map, which is already the app-wide configuration the web app reads. No new routes module and no per-trip setting: the switch is the owner own, one for the whole planner, not a property of a trip. The body is the closed choice on or off, refused as 422 validation_error for anything else, and the answer is the stored choice after the write, so the screen shows what was really kept.
+</code></pre>
+
+<h4>D66</h4>
+
+<pre><code>Open decision 21 of the product record, what a cut shows while the lookup is off, stays with the owner and the design carries both answers at no cost. The planner answers a distinct outcome for off, 503 with the reason towns_switched_off and its own plain sentence, which is not the same as the service being unreachable; and the web app knows the switch from the configuration it already reads when the workspace loads. So answer A, the cut says nothing about towns, is the dialog not asking the question while the switch is off, and answer B, the cut asks and then says the lookup is off, is the dialog asking and showing the sentence of that outcome. Only the wording and the acceptance example of this slice change with the answer; no port, no table, no route and no other slice depends on it.
+</code></pre>
+
+<h4>D67</h4>
+
+<pre><code>The unit supports the mutation rule needs for this slice, declared up front rather than found at the gate as the first three slices were: tests/unit/application/platform/test_town_lookup_service.py for the service that decides between the stored choice and the server default, and tests/unit/adapters/geocoding/test_switchable_nearby_towns.py for the adapter that decides whether the towns service is asked at all, with their own command; and tests/integration/adapters/persistence/test_app_settings_repository.py for the row that must survive a restart, with the migration round trip, under the integration command. mutmut selects tests/unit, tests/property and tests/integration only, so the acceptance scenario kills nothing; these three files are where the mutants of this slice die. No property is designed for this slice: both its laws are finite, four readings each over a closed pair of states, and a generated run would add no case that is not already named.
+</code></pre>
+
 <h3>Constraints</h3>
 
 <h4>K1</h4>
@@ -562,6 +597,26 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <h4>K29</h4>
 
 <pre><code>A town the planner added can be deleted in the place list, and it leaves its stint at once. Reason: owner decision of 2026-12-18; the owner keeps control of every place in the trip, also of the ones the planner suggested.
+</code></pre>
+
+<h4>K30</h4>
+
+<pre><code>The on/off switch for the town lookup belongs on a screen of the app, and it is built in this feature. Reason: owner decision of 2026-12-21; today the switch is only a setting on the home server (on by default), which breaks the owner&#x27;s standing rule that his own settings and operations belong in the app, never in a file or a script.
+</code></pre>
+
+<h4>K31</h4>
+
+<pre><code>The town lookup is on for everybody until the owner switches it off, as it is today. Reason: owner decision of 2026-12-17 that the planner offers towns at a cut; the switch only gives the owner a way to stop the offer, it does not change what happens when the lookup is on.
+</code></pre>
+
+<h4>K32</h4>
+
+<pre><code>Quint exploration is waived for the town lookup switch too. Reason: the value is one switch the owner sets and reads back, and its one sad path (off: no town offered, nothing sent) is written here by hand; the owner waived Quint for this feature on 2026-12-17 and quint is still not installed on this machine (command not found, checked 2026-12-21).
+</code></pre>
+
+<h4>K33</h4>
+
+<pre><code>No source-blind check of the running app before this feature goes live. Reason: owner decision of 2026-12-21; the project has no program yet that starts the app and acts on it for a checker who cannot see the code. The feature is checked by its tests, by the independent reviews and by the browser test.
 </code></pre>
 
 <h3>Reuse</h3>
@@ -1292,6 +1347,78 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>None.</p>
 
+<h4>L13</h4>
+
+<pre><code>While the switch is off, no request whatever reaches the towns service: neither the offer at a cut nor the start-up probe makes a call, and the answer is the off outcome.
+</code></pre>
+
+<p>Invariant</p>
+
+<p>Adapter</p>
+
+<p>src/overland_planner/adapters/geocoding/switchable_nearby_towns.py</p>
+
+<h5>Treatment</h5>
+
+<p>Finite</p>
+
+<h6>Cases</h6>
+
+<pre><code>The offer at a cut while off: the town port is never called and the off outcome comes back.
+</code></pre>
+
+<pre><code>The start-up probe while off: the port is never called and the probe answers without reaching outside.
+</code></pre>
+
+<pre><code>The offer at a cut while on: the port is called exactly once with the point and the radius.
+</code></pre>
+
+<pre><code>The switch changed from on to off between two calls, with no restart: the second call does not reach the port.
+</code></pre>
+
+<pre><code>The domain is closed: there are two ways to the towns service, the offer and the probe, and two states of the switch, so four readings cover every pair, including the change between two calls that a start-up decision cannot see.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<h4>L14</h4>
+
+<pre><code>The switch the owner set is the switch the planner reads back, before and after a restart, and the server setting is only the default of a fresh install: it is read when nothing is stored for that key and never overrides a stored choice.
+</code></pre>
+
+<p>Invariant</p>
+
+<p>Application</p>
+
+<p>src/overland_planner/application/platform/town_lookup_service.py</p>
+
+<h5>Treatment</h5>
+
+<p>Finite</p>
+
+<h6>Cases</h6>
+
+<pre><code>Nothing stored and the server setting on: the planner reads on.
+</code></pre>
+
+<pre><code>Nothing stored and the server setting off: the planner reads off.
+</code></pre>
+
+<pre><code>Stored off and the server setting on: the planner reads off, before and after a restart.
+</code></pre>
+
+<pre><code>Set on, then set off, then read: the planner reads off, and one row holds the choice rather than two.
+</code></pre>
+
+<pre><code>The domain is closed: a key is either stored or not, and the server default is either on or off, so four readings cover every pair, which is the whole of what this service decides.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
 <h3>Refuted</h3>
 
 <pre><code>A planner town can be held against its stint number.
@@ -1648,6 +1775,38 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>None.</p>
 
+<pre><code>The owner can reach the town lookup switch and its effect from the screen: switch on the Road map screen, PUT and GET on the platform routes, the stored row, the switchable adapter, and back to the cut that offers or does not offer towns.
+</code></pre>
+
+<p>PublicReachability</p>
+
+<p>Pass</p>
+
+<p>DesignedNotBuilt</p>
+
+<pre><code>Every step of the path is a declared target of this slice with its owner named: RoadMapPage.svelte to api.ts to platform_routes.py to town_lookup_service.py to the port to app_settings_repository.py and the app_settings row, and the same port read by switchable_nearby_towns.py, which is what app_factory registers as the towns service. Nothing on the path is built yet, so the runtime is designed and not built.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<pre><code>A stored switch value other than on or off is unrepresentable: the closed choice is refused at the boundary, at the port value and at the row the adapter writes.
+</code></pre>
+
+<p>Safety</p>
+
+<p>Pass</p>
+
+<p>DesignedNotBuilt</p>
+
+<pre><code>The value is a closed choice declared with the port, the HTTP body is the same closed choice refused as 422 validation_error, and the adapter writes only what the value allows, so no free text can reach the row and no third state can be read back.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
 <h3>Risks</h3>
 
 <h4>Y1</h4>
@@ -1946,7 +2105,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>tests/contract/http/openapi.json</p>
 
-<pre><code>The served OpenAPI document equals the recorded one, the two town operations and the two marks included.
+<pre><code>The served OpenAPI document equals the recorded one, the two town operations, the two marks and the two switch operations included.
 </code></pre>
 
 <p>tests/contract/http</p>
@@ -4108,6 +4267,654 @@ uv run pytest -q tests/unit/application/planning/test_plan_request_clears_towns.
 
 <pre><code>One answer per file this slice touches. src/overland_planner/application/planning/plan_request_service.py: not applicable, it holds one service with the refusals that service raises. src/overland_planner/bootstrap/app_factory.py: not applicable, it holds the composition functions of the root and no type, answered the same way in the third slice. web/src/lib/stintText.ts: not applicable, it is the file the second slice move created and it holds sentence builders of one concern and no type. web/src/lib/PlanPanel.svelte, RouteCard.svelte, CheckDialog.svelte and WorkspacePage.svelte: not applicable, one component each and one page, each answered the same way in the second and third slices.
 </code></pre>
+
+<h5>Boundaries</h5>
+
+<p>None.</p>
+
+<h5>Observations</h5>
+
+<p>None.</p>
+
+<h5>Equality</h5>
+
+<p>None.</p>
+
+<h5>Constructors</h5>
+
+<p>None.</p>
+
+<h5>Laws</h5>
+
+<p>None.</p>
+
+<h5>Refuted</h5>
+
+<p>None.</p>
+
+<h5>Claims</h5>
+
+<p>None.</p>
+
+<h5>States</h5>
+
+<p>None.</p>
+
+<h5>Models</h5>
+
+<p>None.</p>
+
+<h5>Closure</h5>
+
+<p>None.</p>
+
+<h5>Risks</h5>
+
+<p>None.</p>
+
+<h5>Architectural tests</h5>
+
+<p>None.</p>
+
+<h5>Contract tests</h5>
+
+<p>None.</p>
+
+<h3>S5</h3>
+
+<h4>Targets</h4>
+
+<p>src/overland_planner/application/ports/town_lookup_switch.py</p>
+
+<p>Create</p>
+
+<pre><code>The port the planner reads and writes the switch through, holding the closed on or off value beside it as the towns port holds its hit.
+</code></pre>
+
+<p>src/overland_planner/adapters/persistence/app_settings_repository.py</p>
+
+<p>Create</p>
+
+<pre><code>Reads and writes one row of app_settings, refusing any value that is not the closed choice.
+</code></pre>
+
+<p>src/overland_planner/adapters/persistence/tables.py</p>
+
+<p>Extend</p>
+
+<pre><code>One table added, app_settings, a key and a value.
+</code></pre>
+
+<p>migrations/versions/0016_app_settings.py</p>
+
+<p>Create</p>
+
+<pre><code>Creates app_settings, with its down path, as every other table of this planner has.
+</code></pre>
+
+<p>src/overland_planner/application/platform/town_lookup_service.py</p>
+
+<p>Create</p>
+
+<pre><code>Reads the switch and sets it, falling back to the server default only when nothing is stored.
+</code></pre>
+
+<p>src/overland_planner/application/platform/facade.py</p>
+
+<p>Extend</p>
+
+<pre><code>The new service is exported, so the root and the routes reach it the one allowed way.
+</code></pre>
+
+<p>src/overland_planner/adapters/geocoding/switchable_nearby_towns.py</p>
+
+<p>Create</p>
+
+<pre><code>The one place that decides, per call, whether the towns service is asked at all.
+</code></pre>
+
+<p>src/overland_planner/adapters/geocoding/overpass_nearby_towns.py</p>
+
+<p>Extend</p>
+
+<pre><code>SwitchedOffNearbyTowns moves to its own file in the declared move of this slice and stays the answer the new adapter gives while the switch is off.
+</code></pre>
+
+<p>src/overland_planner/adapters/http/platform_routes.py</p>
+
+<p>Extend</p>
+
+<pre><code>The read and the set of the switch, beside the map configuration the web app already reads.
+</code></pre>
+
+<p>src/overland_planner/adapters/http/schemas.py</p>
+
+<p>Extend</p>
+
+<pre><code>One body and one answer for the switch, the closed choice refused at the boundary.
+</code></pre>
+
+<p>src/overland_planner/bootstrap/app_factory.py</p>
+
+<p>Extend</p>
+
+<pre><code>The root always builds the real towns adapter, wraps it in the switchable one with the stored switch, and builds the new service and its repository.
+</code></pre>
+
+<p>src/overland_planner/bootstrap/settings.py</p>
+
+<p>Extend</p>
+
+<pre><code>NEARBY_TOWNS is documented as the default of a fresh install only; the stored choice wins.
+</code></pre>
+
+<p>tests/contract/http/openapi.json</p>
+
+<p>Extend</p>
+
+<pre><code>The recorded API shape gains the two switch operations.
+</code></pre>
+
+<p>web/src/lib/api.ts</p>
+
+<p>Extend</p>
+
+<pre><code>Two calls, read the switch and set it.
+</code></pre>
+
+<p>web/src/lib/RoadMapPage.svelte</p>
+
+<p>Extend</p>
+
+<pre><code>The switch sits here, in its own small block for what the planner may fetch from outside.
+</code></pre>
+
+<p>web/src/lib/WorkspacePage.svelte</p>
+
+<p>Extend</p>
+
+<pre><code>Reads the switch with the configuration it already reads and hands it down, so the cut knows whether to ask.
+</code></pre>
+
+<p>web/src/lib/PlanPanel.svelte</p>
+
+<p>Extend</p>
+
+<pre><code>Hands the switch on to the stints dialog.
+</code></pre>
+
+<p>web/src/lib/StintsDialog.svelte</p>
+
+<p>Extend</p>
+
+<pre><code>What the cut shows while the lookup is off, in the wording the owner picks for the open decision.
+</code></pre>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_switch.py</p>
+
+<h4>Verification</h4>
+
+<pre><code>uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_switch.py
+uv run pytest -q -m &quot;not slow and not solver_child&quot;
+sh -c &#x27;cd web &amp;&amp; npx vitest run&#x27;
+uv run lint-imports
+uv run pytest -q tests/unit/application/platform/test_town_lookup_service.py tests/unit/adapters/geocoding/test_switchable_nearby_towns.py
+uv run pytest -q tests/integration/adapters/persistence/test_app_settings_repository.py tests/integration/migrations/test_alembic_round_trip.py
+</code></pre>
+
+<h4>Supports</h4>
+
+<p>tests/acceptance/overland_route_planner_mvp/slice-closest-town-switch.feature</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/steps/closest_town_steps.py</p>
+
+<p>tests/unit/application/platform/test_town_lookup_service.py</p>
+
+<p>tests/unit/adapters/geocoding/test_switchable_nearby_towns.py</p>
+
+<p>tests/integration/adapters/persistence/test_app_settings_repository.py</p>
+
+<p>tests/integration/migrations/test_alembic_round_trip.py</p>
+
+<p>tests/integration/adapters/persistence/test_migrator.py</p>
+
+<p>tests/integration/adapters/persistence/test_sqlite_probe.py</p>
+
+<p>tests/integration/bootstrap/test_composition_root.py</p>
+
+<p>tests/integration/bootstrap/test_server_start.py</p>
+
+<p>web/src/lib/RoadMapPage.test.ts</p>
+
+<p>web/src/lib/WorkspacePage.test.ts</p>
+
+<p>web/src/lib/StintsDialog.test.ts</p>
+
+<p>web/src/lib/PlanPanel.test.ts</p>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<h4>Public oracle</h4>
+
+<pre><code>On a trip with a ready route, the owner opens the Road map screen and switches the planner town lookup off; then he opens Split into stints and cuts the route after a stop; then he goes back to the Road map screen, switches the lookup back on, and cuts again. The planner is restarted between the two cuts, with the towns service recording every request it receives.
+</code></pre>
+
+<pre><code>While the switch is off the cut offers no town and the towns service received no request at all for that stop, not from the cut and not from the start-up probe of the restarted planner; the Road map screen still shows the lookup off after the restart. Once it is switched back on, the next cut offers towns again and the screen shows it on.
+</code></pre>
+
+<pre><code>A planner that keeps the start-up decision answers the first cut from the service it built at start-up, so the towns service records a request for that stop while the screen says off; and a planner that keeps the choice in memory shows the lookup on again after the restart.
+</code></pre>
+
+<h5>Promises</h5>
+
+<p>None.</p>
+
+<h4>Prefactoring</h4>
+
+<pre><code>One answer per file this slice touches, and one move. The move: src/overland_planner/adapters/geocoding/overpass_nearby_towns.py holds OverpassNearbyTowns and SwitchedOffNearbyTowns, two types that are no variants of one sum type, so SwitchedOffNearbyTowns moves to its own file src/overland_planner/adapters/geocoding/switched_off_nearby_towns.py, behaviour unchanged, as a separate commit before the behaviour change; it makes the following change easier because the new switchable adapter answers with that type while the switch is off, and today it would have to import it from the file that holds the outbound adapter. The other files, one answer each. src/overland_planner/application/ports/town_lookup_switch.py, src/overland_planner/adapters/persistence/app_settings_repository.py, src/overland_planner/application/platform/town_lookup_service.py, src/overland_planner/adapters/geocoding/switchable_nearby_towns.py and migrations/versions/0016_app_settings.py: not applicable, new files, each holding its own single type or, for the migration, no type at all. src/overland_planner/adapters/persistence/tables.py: not applicable, it is the one declaration of the schema and holds no type. src/overland_planner/application/platform/facade.py and src/overland_planner/adapters/http/platform_routes.py: not applicable, the first holds the exports of the module and no type, the second the route builder of one concern. src/overland_planner/adapters/http/schemas.py: this file does hold many types, and the honest answer is still not applicable in this slice, for the reason the first slice gave: bringing roughly sixty HTTP resources to one type per file would change every route module and the recorded API shape at once, while this slice adds one resource. src/overland_planner/bootstrap/app_factory.py and settings.py: not applicable, the first holds the composition functions of the root, the second the one settings type. web/src/lib/api.ts: a reasoned no for the reason the first slice gave. web/src/lib/RoadMapPage.svelte, WorkspacePage.svelte, PlanPanel.svelte and StintsDialog.svelte: not applicable, one component each and one page. tests/contract/http/openapi.json holds no type.
+</code></pre>
+
+<pre><code>What the planner answers at a cut, on and off, for every route the existing tests cover, and every import of the two adapters; only the file one type lives in changes, and every caller is updated in the same commit.
+</code></pre>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py</p>
+
+<h5>Verification</h5>
+
+<pre><code>uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py
+uv run pytest -q -m &quot;not slow and not solver_child&quot;
+uv run lint-imports
+</code></pre>
+
+<h4>Records</h4>
+
+<h5>Decisions</h5>
+
+<p>None.</p>
+
+<h5>Constraints</h5>
+
+<p>None.</p>
+
+<h5>Reuse</h5>
+
+<p>TownLookupSwitch</p>
+
+<p>src/overland_planner/application/ports/town_lookup_switch.py:1</p>
+
+<p>CreateNew</p>
+
+<pre><code>No port answers an owner setting today: every port of this folder names a service or a store of trip data, and none of them owns a value the owner sets for the whole planner.
+</code></pre>
+
+<p>SqlAlchemyAppSettings</p>
+
+<p>src/overland_planner/adapters/persistence/app_settings_repository.py:1</p>
+
+<p>CreateNew</p>
+
+<pre><code>Every repository of this folder is bound to a trip, a plan or a cache; none of them can hold a setting of the whole planner.
+</code></pre>
+
+<p>plan_run_towns</p>
+
+<p>src/overland_planner/adapters/persistence/tables.py:280</p>
+
+<p>Extend</p>
+
+<pre><code>This file is the one declaration of the schema, and the previous slice added its table here the same way.
+</code></pre>
+
+<p>upgrade</p>
+
+<p>migrations/versions/0016_app_settings.py:1</p>
+
+<p>CreateNew</p>
+
+<pre><code>A new table needs its own revision; 0015 is the head today.
+</code></pre>
+
+<p>TownLookupService</p>
+
+<p>src/overland_planner/application/platform/town_lookup_service.py:1</p>
+
+<p>CreateNew</p>
+
+<pre><code>The platform module holds the health and the diagnostics services and no service that owns an owner setting; the planning module owns plans, not settings.
+</code></pre>
+
+<p>HealthService</p>
+
+<p>src/overland_planner/application/platform/facade.py:1</p>
+
+<p>Extend</p>
+
+<pre><code>The facade is the only door into this module, as the import rules require; one more name joins it.
+</code></pre>
+
+<p>SwitchableNearbyTowns</p>
+
+<p>src/overland_planner/adapters/geocoding/switchable_nearby_towns.py:1</p>
+
+<p>CreateNew</p>
+
+<pre><code>The decision is per call now, so it can no longer live in the composition; it is its own adapter holding the real towns port and the switch, and it is what the root registers.
+</code></pre>
+
+<p>SwitchedOffNearbyTowns</p>
+
+<p>src/overland_planner/adapters/geocoding/overpass_nearby_towns.py:1</p>
+
+<p>Extend</p>
+
+<pre><code>The off answer already exists and is kept as the one owner of what off looks like; only the file it lives in and who asks for it change.
+</code></pre>
+
+<p>platform_routes</p>
+
+<p>src/overland_planner/adapters/http/platform_routes.py:14</p>
+
+<p>Extend</p>
+
+<pre><code>This module already serves the app-wide configuration; the switch is one more app-wide value, not a trip one.
+</code></pre>
+
+<p>MapConfig</p>
+
+<p>src/overland_planner/adapters/http/schemas.py:55</p>
+
+<p>Extend</p>
+
+<pre><code>The app-wide configuration resource already lives here; the switch resource joins it.
+</code></pre>
+
+<p>_nearby_towns</p>
+
+<p>src/overland_planner/bootstrap/app_factory.py:392</p>
+
+<p>Extend</p>
+
+<pre><code>The function that decides on or off at start-up loses that decision and only builds; the decision moves to the per-call adapter.
+</code></pre>
+
+<p>nearby_towns</p>
+
+<p>src/overland_planner/bootstrap/settings.py:139</p>
+
+<p>Extend</p>
+
+<pre><code>The setting stays where it is and keeps its name and its default; only what it means changes, and that is written where it is declared.
+</code></pre>
+
+<p>openapi</p>
+
+<p>tests/contract/http/openapi.json:1</p>
+
+<p>Extend</p>
+
+<pre><code>The one recorded shape of this API; the snapshot command rewrites it.
+</code></pre>
+
+<p>saveStints</p>
+
+<p>web/src/lib/api.ts:749</p>
+
+<p>Extend</p>
+
+<pre><code>The one declaration of the API the web app reads; two calls join it.
+</code></pre>
+
+<p>KnownRoadsBox</p>
+
+<p>web/src/lib/RoadMapPage.svelte:30</p>
+
+<p>Extend</p>
+
+<pre><code>The screen already groups the owner own operations over outside data in boxes; the switch is one more box, not a new screen.
+</code></pre>
+
+<p>refresh</p>
+
+<p>web/src/lib/WorkspacePage.svelte:82</p>
+
+<p>Extend</p>
+
+<pre><code>The page already reads what the screen needs and hands it to the panel; the switch is one more such value.
+</code></pre>
+
+<p>onrunshown</p>
+
+<p>web/src/lib/PlanPanel.svelte:105</p>
+
+<p>Extend</p>
+
+<pre><code>The panel already passes what the dialog needs; one more value joins it.
+</code></pre>
+
+<p>joinBack</p>
+
+<p>web/src/lib/StintsDialog.svelte:83</p>
+
+<p>Extend</p>
+
+<pre><code>The dialog already owns the question at a cut and its answers; the off case is one more answer of that same question.
+</code></pre>
+
+<h5>Impact</h5>
+
+<p>driven port</p>
+
+<p>src/overland_planner/application/ports/town_lookup_switch.py</p>
+
+<p>Changed</p>
+
+<pre><code>New file holding the port and its closed value.
+</code></pre>
+
+<p>persistence adapter</p>
+
+<p>src/overland_planner/adapters/persistence/app_settings_repository.py</p>
+
+<p>Changed</p>
+
+<pre><code>New adapter over the new table.
+</code></pre>
+
+<p>database schema</p>
+
+<p>src/overland_planner/adapters/persistence/tables.py</p>
+
+<p>Changed</p>
+
+<pre><code>One table declared; every existing table is untouched.
+</code></pre>
+
+<p>migration</p>
+
+<p>migrations/versions/0016_app_settings.py</p>
+
+<p>Changed</p>
+
+<pre><code>New revision on top of 0015; the head pins of the integration tests move with it.
+</code></pre>
+
+<p>application service</p>
+
+<p>src/overland_planner/application/platform/town_lookup_service.py</p>
+
+<p>Changed</p>
+
+<pre><code>New service, read and set.
+</code></pre>
+
+<p>module facade</p>
+
+<p>src/overland_planner/application/platform/facade.py</p>
+
+<p>Changed</p>
+
+<pre><code>One export added.
+</code></pre>
+
+<p>driven adapter</p>
+
+<p>src/overland_planner/adapters/geocoding/switchable_nearby_towns.py</p>
+
+<p>Changed</p>
+
+<pre><code>New adapter wrapping the towns port; the only thing registered as the towns service.
+</code></pre>
+
+<p>driven adapter</p>
+
+<p>src/overland_planner/adapters/geocoding/overpass_nearby_towns.py</p>
+
+<p>Changed</p>
+
+<pre><code>One type moves out in the declared move; the Overpass adapter itself is unchanged.
+</code></pre>
+
+<p>HTTP route</p>
+
+<p>src/overland_planner/adapters/http/platform_routes.py</p>
+
+<p>Changed</p>
+
+<pre><code>Two operations added; the health and map routes are untouched.
+</code></pre>
+
+<p>HTTP resource</p>
+
+<p>src/overland_planner/adapters/http/schemas.py</p>
+
+<p>Changed</p>
+
+<pre><code>One resource added; the recorded API shape gains two operations.
+</code></pre>
+
+<p>composition root</p>
+
+<p>src/overland_planner/bootstrap/app_factory.py</p>
+
+<p>Changed</p>
+
+<pre><code>The towns service is wired through the switchable adapter and the new service is composed; no other wiring changes.
+</code></pre>
+
+<p>settings</p>
+
+<p>src/overland_planner/bootstrap/settings.py</p>
+
+<p>Changed</p>
+
+<pre><code>One docstring changed; no field added or removed, so an existing .env and the compose passthrough keep working.
+</code></pre>
+
+<p>API contract</p>
+
+<p>tests/contract/http/openapi.json</p>
+
+<p>Changed</p>
+
+<pre><code>Two operations recorded.
+</code></pre>
+
+<p>web api client</p>
+
+<p>web/src/lib/api.ts</p>
+
+<p>Changed</p>
+
+<pre><code>Two calls added; no existing call changes.
+</code></pre>
+
+<p>web component</p>
+
+<p>web/src/lib/RoadMapPage.svelte</p>
+
+<p>Changed</p>
+
+<pre><code>One block added with the switch and its state; every existing block is untouched.
+</code></pre>
+
+<p>web page</p>
+
+<p>web/src/lib/WorkspacePage.svelte</p>
+
+<p>Changed</p>
+
+<pre><code>One value read and passed down; no new screen and no second source of the setting.
+</code></pre>
+
+<p>web component</p>
+
+<p>web/src/lib/PlanPanel.svelte</p>
+
+<p>Changed</p>
+
+<pre><code>One value passed through.
+</code></pre>
+
+<p>web component</p>
+
+<p>web/src/lib/StintsDialog.svelte</p>
+
+<p>Changed</p>
+
+<pre><code>The question at a cut is either not asked or answered with the off sentence; the pick and the join back are untouched.
+</code></pre>
+
+<h5>Agreement</h5>
+
+<p>The planner HTTP API</p>
+
+<p>tests/contract/http/openapi.json</p>
+
+<p>Consumer</p>
+
+<p>Migrated</p>
+
+<pre><code>The recorded shape of the API gains the two switch operations; the snapshot is rewritten in the same change by make openapi-snapshot.
+</code></pre>
+
+<p>The planner HTTP API</p>
+
+<p>src/overland_planner/adapters/http/schemas.py</p>
+
+<p>Producer</p>
+
+<p>Migrated</p>
+
+<pre><code>The planner serves one more resource and two more operations; nothing it already serves changes shape.
+</code></pre>
+
+<p>The planner HTTP API</p>
+
+<p>web/src/lib/api.ts</p>
+
+<p>Consumer</p>
+
+<p>Migrated</p>
+
+<pre><code>The web app reads and writes the switch through two new calls; every existing call is untouched.
+</code></pre>
+
+<p>The server settings of the planner</p>
+
+<p>deploy/compose.yaml</p>
+
+<p>Consumer</p>
+
+<p>UnchangedCompatible</p>
+
+<pre><code>NEARBY_TOWNS keeps its name, its place and its default and is still passed through; only what it means changes, from the switch to the default of a fresh install, so an existing Pi needs no change.
+</code></pre>
+
+<h5>Not applicable</h5>
+
+<p>None.</p>
 
 <h5>Boundaries</h5>
 

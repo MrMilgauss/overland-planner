@@ -1238,11 +1238,11 @@
 "counters": {
 "B": 7,
 "C": 4,
-"D": 60,
+"D": 67,
 "E": 15,
-"F": 1022,
-"K": 29,
-"L": 12,
+"F": 1109,
+"K": 33,
+"L": 14,
 "P": 18,
 "S": 5,
 "T": 3,
@@ -1512,6 +1512,20 @@
 "design": "Pass",
 "runtime": "DesignedNotBuilt",
 "subject": "F253"
+},
+{
+"axis": "PublicReachability",
+"basis": "F1043",
+"design": "Pass",
+"runtime": "DesignedNotBuilt",
+"subject": "F1042"
+},
+{
+"axis": "Safety",
+"basis": "F1045",
+"design": "Pass",
+"runtime": "DesignedNotBuilt",
+"subject": "F1044"
 }
 ],
 "constraints": [
@@ -1594,6 +1608,22 @@
 {
 "id": "K29",
 "text": "F712"
+},
+{
+"id": "K30",
+"text": "F1016"
+},
+{
+"id": "K31",
+"text": "F1017"
+},
+{
+"id": "K32",
+"text": "F1018"
+},
+{
+"id": "K33",
+"text": "F1015"
 }
 ],
 "constructors": [
@@ -1631,7 +1661,7 @@
 "contract": "The planner HTTP API",
 "id": "T3",
 "obligation": "F319",
-"observation": "F320",
+"observation": "F1046",
 "oracle": "tests/contract/http",
 "producer": "src/overland_planner/adapters/http/schemas.py"
 }
@@ -1876,6 +1906,34 @@
 {
 "id": "D60",
 "text": "F918"
+},
+{
+"id": "D61",
+"text": "F1023"
+},
+{
+"id": "D62",
+"text": "F1024"
+},
+{
+"id": "D63",
+"text": "F1025"
+},
+{
+"id": "D64",
+"text": "F1026"
+},
+{
+"id": "D65",
+"text": "F1027"
+},
+{
+"id": "D66",
+"text": "F1028"
+},
+{
+"id": "D67",
+"text": "F1029"
 }
 ],
 "equality": [
@@ -2111,6 +2169,40 @@
 },
 "independent_observation": "F728",
 "kind": "Broad"
+}
+},
+{
+"id": "L13",
+"kind": "Invariant",
+"layer": "Adapter",
+"owner": "src/overland_planner/adapters/geocoding/switchable_nearby_towns.py",
+"statement": "F1030",
+"treatment": {
+"cases": [
+"F1031",
+"F1032",
+"F1033",
+"F1034"
+],
+"kind": "Finite",
+"reason": "F1035"
+}
+},
+{
+"id": "L14",
+"kind": "Invariant",
+"layer": "Application",
+"owner": "src/overland_planner/application/platform/town_lookup_service.py",
+"statement": "F1036",
+"treatment": {
+"cases": [
+"F1037",
+"F1038",
+"F1039",
+"F1040"
+],
+"kind": "Finite",
+"reason": "F1041"
 }
 }
 ],
@@ -3614,6 +3706,392 @@
 "uv run lint-imports",
 "uv run pytest -q tests/unit/application/planning/test_plan_request_clears_towns.py"
 ]
+},
+"S5": {
+"oracle": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_switch.py",
+"prefactoring": {
+"existing_oracle": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py",
+"move": "F1068",
+"preserved": "F1069",
+"verification": [
+"uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py",
+"uv run pytest -q -m \"not slow and not solver_child\"",
+"uv run lint-imports"
+]
+},
+"public_oracle": {
+"expected": "F1066",
+"falsifier": "F1067",
+"stimulus": "F1065"
+},
+"records": {
+"agreement": [
+{
+"contract": "The planner HTTP API",
+"decision": "Migrated",
+"locator": "tests/contract/http/openapi.json",
+"party": "Consumer",
+"reason": "F1106"
+},
+{
+"contract": "The planner HTTP API",
+"decision": "Migrated",
+"locator": "src/overland_planner/adapters/http/schemas.py",
+"party": "Producer",
+"reason": "F1107"
+},
+{
+"contract": "The planner HTTP API",
+"decision": "Migrated",
+"locator": "web/src/lib/api.ts",
+"party": "Consumer",
+"reason": "F1108"
+},
+{
+"contract": "The server settings of the planner",
+"decision": "UnchangedCompatible",
+"locator": "deploy/compose.yaml",
+"party": "Consumer",
+"reason": "F1109"
+}
+],
+"impact": [
+{
+"decision": "Changed",
+"kind": "driven port",
+"locator": "src/overland_planner/application/ports/town_lookup_switch.py",
+"reason": "F1088"
+},
+{
+"decision": "Changed",
+"kind": "persistence adapter",
+"locator": "src/overland_planner/adapters/persistence/app_settings_repository.py",
+"reason": "F1089"
+},
+{
+"decision": "Changed",
+"kind": "database schema",
+"locator": "src/overland_planner/adapters/persistence/tables.py",
+"reason": "F1090"
+},
+{
+"decision": "Changed",
+"kind": "migration",
+"locator": "migrations/versions/0016_app_settings.py",
+"reason": "F1091"
+},
+{
+"decision": "Changed",
+"kind": "application service",
+"locator": "src/overland_planner/application/platform/town_lookup_service.py",
+"reason": "F1092"
+},
+{
+"decision": "Changed",
+"kind": "module facade",
+"locator": "src/overland_planner/application/platform/facade.py",
+"reason": "F1093"
+},
+{
+"decision": "Changed",
+"kind": "driven adapter",
+"locator": "src/overland_planner/adapters/geocoding/switchable_nearby_towns.py",
+"reason": "F1094"
+},
+{
+"decision": "Changed",
+"kind": "driven adapter",
+"locator": "src/overland_planner/adapters/geocoding/overpass_nearby_towns.py",
+"reason": "F1095"
+},
+{
+"decision": "Changed",
+"kind": "HTTP route",
+"locator": "src/overland_planner/adapters/http/platform_routes.py",
+"reason": "F1096"
+},
+{
+"decision": "Changed",
+"kind": "HTTP resource",
+"locator": "src/overland_planner/adapters/http/schemas.py",
+"reason": "F1097"
+},
+{
+"decision": "Changed",
+"kind": "composition root",
+"locator": "src/overland_planner/bootstrap/app_factory.py",
+"reason": "F1098"
+},
+{
+"decision": "Changed",
+"kind": "settings",
+"locator": "src/overland_planner/bootstrap/settings.py",
+"reason": "F1099"
+},
+{
+"decision": "Changed",
+"kind": "API contract",
+"locator": "tests/contract/http/openapi.json",
+"reason": "F1100"
+},
+{
+"decision": "Changed",
+"kind": "web api client",
+"locator": "web/src/lib/api.ts",
+"reason": "F1101"
+},
+{
+"decision": "Changed",
+"kind": "web component",
+"locator": "web/src/lib/RoadMapPage.svelte",
+"reason": "F1102"
+},
+{
+"decision": "Changed",
+"kind": "web page",
+"locator": "web/src/lib/WorkspacePage.svelte",
+"reason": "F1103"
+},
+{
+"decision": "Changed",
+"kind": "web component",
+"locator": "web/src/lib/PlanPanel.svelte",
+"reason": "F1104"
+},
+{
+"decision": "Changed",
+"kind": "web component",
+"locator": "web/src/lib/StintsDialog.svelte",
+"reason": "F1105"
+}
+],
+"reuse": [
+{
+"decision": "CreateNew",
+"locator": "src/overland_planner/application/ports/town_lookup_switch.py:1",
+"reason": "F1070",
+"symbol": "TownLookupSwitch"
+},
+{
+"decision": "CreateNew",
+"locator": "src/overland_planner/adapters/persistence/app_settings_repository.py:1",
+"reason": "F1071",
+"symbol": "SqlAlchemyAppSettings"
+},
+{
+"decision": "Extend",
+"locator": "src/overland_planner/adapters/persistence/tables.py:280",
+"reason": "F1072",
+"symbol": "plan_run_towns"
+},
+{
+"decision": "CreateNew",
+"locator": "migrations/versions/0016_app_settings.py:1",
+"reason": "F1073",
+"symbol": "upgrade"
+},
+{
+"decision": "CreateNew",
+"locator": "src/overland_planner/application/platform/town_lookup_service.py:1",
+"reason": "F1074",
+"symbol": "TownLookupService"
+},
+{
+"decision": "Extend",
+"locator": "src/overland_planner/application/platform/facade.py:1",
+"reason": "F1075",
+"symbol": "HealthService"
+},
+{
+"decision": "CreateNew",
+"locator": "src/overland_planner/adapters/geocoding/switchable_nearby_towns.py:1",
+"reason": "F1076",
+"symbol": "SwitchableNearbyTowns"
+},
+{
+"decision": "Extend",
+"locator": "src/overland_planner/adapters/geocoding/overpass_nearby_towns.py:1",
+"reason": "F1077",
+"symbol": "SwitchedOffNearbyTowns"
+},
+{
+"decision": "Extend",
+"locator": "src/overland_planner/adapters/http/platform_routes.py:14",
+"reason": "F1078",
+"symbol": "platform_routes"
+},
+{
+"decision": "Extend",
+"locator": "src/overland_planner/adapters/http/schemas.py:55",
+"reason": "F1079",
+"symbol": "MapConfig"
+},
+{
+"decision": "Extend",
+"locator": "src/overland_planner/bootstrap/app_factory.py:392",
+"reason": "F1080",
+"symbol": "_nearby_towns"
+},
+{
+"decision": "Extend",
+"locator": "src/overland_planner/bootstrap/settings.py:139",
+"reason": "F1081",
+"symbol": "nearby_towns"
+},
+{
+"decision": "Extend",
+"locator": "tests/contract/http/openapi.json:1",
+"reason": "F1082",
+"symbol": "openapi"
+},
+{
+"decision": "Extend",
+"locator": "web/src/lib/api.ts:749",
+"reason": "F1083",
+"symbol": "saveStints"
+},
+{
+"decision": "Extend",
+"locator": "web/src/lib/RoadMapPage.svelte:30",
+"reason": "F1084",
+"symbol": "KnownRoadsBox"
+},
+{
+"decision": "Extend",
+"locator": "web/src/lib/WorkspacePage.svelte:82",
+"reason": "F1085",
+"symbol": "refresh"
+},
+{
+"decision": "Extend",
+"locator": "web/src/lib/PlanPanel.svelte:105",
+"reason": "F1086",
+"symbol": "onrunshown"
+},
+{
+"decision": "Extend",
+"locator": "web/src/lib/StintsDialog.svelte:83",
+"reason": "F1087",
+"symbol": "joinBack"
+}
+]
+},
+"supports": [
+"tests/acceptance/overland_route_planner_mvp/slice-closest-town-switch.feature",
+"tests/acceptance/overland_route_planner_mvp/steps/closest_town_steps.py",
+"tests/unit/application/platform/test_town_lookup_service.py",
+"tests/unit/adapters/geocoding/test_switchable_nearby_towns.py",
+"tests/integration/adapters/persistence/test_app_settings_repository.py",
+"tests/integration/migrations/test_alembic_round_trip.py",
+"tests/integration/adapters/persistence/test_migrator.py",
+"tests/integration/adapters/persistence/test_sqlite_probe.py",
+"tests/integration/bootstrap/test_composition_root.py",
+"tests/integration/bootstrap/test_server_start.py",
+"web/src/lib/RoadMapPage.test.ts",
+"web/src/lib/WorkspacePage.test.ts",
+"web/src/lib/StintsDialog.test.ts",
+"web/src/lib/PlanPanel.test.ts"
+],
+"targets": [
+{
+"change": "Create",
+"path": "src/overland_planner/application/ports/town_lookup_switch.py",
+"reason": "F1047"
+},
+{
+"change": "Create",
+"path": "src/overland_planner/adapters/persistence/app_settings_repository.py",
+"reason": "F1048"
+},
+{
+"change": "Extend",
+"path": "src/overland_planner/adapters/persistence/tables.py",
+"reason": "F1049"
+},
+{
+"change": "Create",
+"path": "migrations/versions/0016_app_settings.py",
+"reason": "F1050"
+},
+{
+"change": "Create",
+"path": "src/overland_planner/application/platform/town_lookup_service.py",
+"reason": "F1051"
+},
+{
+"change": "Extend",
+"path": "src/overland_planner/application/platform/facade.py",
+"reason": "F1052"
+},
+{
+"change": "Create",
+"path": "src/overland_planner/adapters/geocoding/switchable_nearby_towns.py",
+"reason": "F1053"
+},
+{
+"change": "Extend",
+"path": "src/overland_planner/adapters/geocoding/overpass_nearby_towns.py",
+"reason": "F1054"
+},
+{
+"change": "Extend",
+"path": "src/overland_planner/adapters/http/platform_routes.py",
+"reason": "F1055"
+},
+{
+"change": "Extend",
+"path": "src/overland_planner/adapters/http/schemas.py",
+"reason": "F1056"
+},
+{
+"change": "Extend",
+"path": "src/overland_planner/bootstrap/app_factory.py",
+"reason": "F1057"
+},
+{
+"change": "Extend",
+"path": "src/overland_planner/bootstrap/settings.py",
+"reason": "F1058"
+},
+{
+"change": "Extend",
+"path": "tests/contract/http/openapi.json",
+"reason": "F1059"
+},
+{
+"change": "Extend",
+"path": "web/src/lib/api.ts",
+"reason": "F1060"
+},
+{
+"change": "Extend",
+"path": "web/src/lib/RoadMapPage.svelte",
+"reason": "F1061"
+},
+{
+"change": "Extend",
+"path": "web/src/lib/WorkspacePage.svelte",
+"reason": "F1062"
+},
+{
+"change": "Extend",
+"path": "web/src/lib/PlanPanel.svelte",
+"reason": "F1063"
+},
+{
+"change": "Extend",
+"path": "web/src/lib/StintsDialog.svelte",
+"reason": "F1064"
+}
+],
+"verification": [
+"uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_switch.py",
+"uv run pytest -q -m \"not slow and not solver_child\"",
+"sh -c 'cd web && npx vitest run'",
+"uv run lint-imports",
+"uv run pytest -q tests/unit/application/platform/test_town_lookup_service.py tests/unit/adapters/geocoding/test_switchable_nearby_towns.py",
+"uv run pytest -q tests/integration/adapters/persistence/test_app_settings_repository.py tests/integration/migrations/test_alembic_round_trip.py"
+]
 }
 }
 },
@@ -3797,15 +4275,102 @@
 "F1020": "At any time I can switch the planner's town lookup off in the app; while it is off, a cut offers me no town and nothing about my stops is sent to the towns service, and I switch it back on in the app when I want the offers again",
 "F1021": "I switch the planner's town lookup off in the app and my next cut offers me no town, with nothing about that stop sent to the towns service; I switch it back on in the app and the cut offers towns again; either way the switch is still as I left it after a restart.",
 "F1022": "I keep the planner's town lookup under my own hand, in the app, without touching a file or a script on the home server.",
+"F1023": "Where the switch sits on screen, DECIDED: on the Road map screen, web/src/lib/RoadMapPage.svelte, in its own small block for what the planner may fetch from outside, not in a new settings screen and not inside the cut question. Reason, read rather than assumed: the app has no settings surface at all, and the Road map screen is already the owner operations screen for what the planner fetches from the internet, the road map downloads and the regions, so a switch over one more outside service belongs with them; a switch inside the stints dialog would be a setting hidden in a per-plan dialog, where the owner would not look for it and would meet it only while cutting a route. Inventing a settings screen for one switch would be a screen the owner never asked for.",
+"F1024": "How the choice survives a restart, DECIDED: one row in the projects database, through a new table app_settings with a key and a value and a new migration 0016, read and written by a new persistence adapter behind a new port. Reason: this repository keeps every durable fact in that database with an Alembic migration and a round-trip test, and it holds no settings store of any kind today, neither a table nor a file: every table is a trip, a plan or a cache. A key and a value rather than one column per setting, because the owner rule brings more settings into the app later and a second one must not cost a migration; exactly one key is declared today, the town lookup, and its value is a closed choice of on and off refused at construction, so no free text can be stored.",
+"F1025": "What the server setting does now, DECIDED: NEARBY_TOWNS stays, and only as the default of a fresh install. The stored choice wins whenever one is stored; the environment is read once, when nothing is stored for that key, and never overrides the owner. So an existing Pi keeps the behaviour it has today until the owner touches the switch, and a new install still starts with the lookup on. The address and the radius, NEARBY_TOWNS_URL and NEARBY_TOWNS_RADIUS_KM, stay server settings and do not come into the app in this feature, as the product record says.",
+"F1026": "The one thing this slice must not get wrong, and how it is built so it cannot: while the lookup is off, nothing about the stop reaches the towns service. Today the off state is decided once at start-up, app_factory._nearby_towns returning SwitchedOffNearbyTowns at line 392, which cannot answer a switch the owner changes while the planner runs. So the root always builds the real adapter and wraps it: one decorator holds the port and the switch, answers the off outcome itself and makes no call at all, and it is the only thing registered as the towns service, so both ways to the outside, the offer at a cut and the start-up probe the registry calls, go through that one place. The existing SwitchedOffNearbyTowns is what the decorator answers with while off, so the off behaviour keeps one owner rather than being written twice.",
+"F1027": "The API, DECIDED: GET /api/config/town-lookup answers the switch and PUT /api/config/town-lookup sets it, both on the existing platform routes beside GET /api/config/map, which is already the app-wide configuration the web app reads. No new routes module and no per-trip setting: the switch is the owner own, one for the whole planner, not a property of a trip. The body is the closed choice on or off, refused as 422 validation_error for anything else, and the answer is the stored choice after the write, so the screen shows what was really kept.",
+"F1028": "Open decision 21 of the product record, what a cut shows while the lookup is off, stays with the owner and the design carries both answers at no cost. The planner answers a distinct outcome for off, 503 with the reason towns_switched_off and its own plain sentence, which is not the same as the service being unreachable; and the web app knows the switch from the configuration it already reads when the workspace loads. So answer A, the cut says nothing about towns, is the dialog not asking the question while the switch is off, and answer B, the cut asks and then says the lookup is off, is the dialog asking and showing the sentence of that outcome. Only the wording and the acceptance example of this slice change with the answer; no port, no table, no route and no other slice depends on it.",
+"F1029": "The unit supports the mutation rule needs for this slice, declared up front rather than found at the gate as the first three slices were: tests/unit/application/platform/test_town_lookup_service.py for the service that decides between the stored choice and the server default, and tests/unit/adapters/geocoding/test_switchable_nearby_towns.py for the adapter that decides whether the towns service is asked at all, with their own command; and tests/integration/adapters/persistence/test_app_settings_repository.py for the row that must survive a restart, with the migration round trip, under the integration command. mutmut selects tests/unit, tests/property and tests/integration only, so the acceptance scenario kills nothing; these three files are where the mutants of this slice die. No property is designed for this slice: both its laws are finite, four readings each over a closed pair of states, and a generated run would add no case that is not already named.",
 "F103": "Deviation, narrower than the authority, which states no bound: towns are looked for within 30 km of the stint last stop. Reason: a night stop farther than that is not the closest town, and the search has to be bounded for the service to answer; the radius is one setting.",
+"F1030": "While the switch is off, no request whatever reaches the towns service: neither the offer at a cut nor the start-up probe makes a call, and the answer is the off outcome.",
+"F1031": "The offer at a cut while off: the town port is never called and the off outcome comes back.",
+"F1032": "The start-up probe while off: the port is never called and the probe answers without reaching outside.",
+"F1033": "The offer at a cut while on: the port is called exactly once with the point and the radius.",
+"F1034": "The switch changed from on to off between two calls, with no restart: the second call does not reach the port.",
+"F1035": "The domain is closed: there are two ways to the towns service, the offer and the probe, and two states of the switch, so four readings cover every pair, including the change between two calls that a start-up decision cannot see.",
+"F1036": "The switch the owner set is the switch the planner reads back, before and after a restart, and the server setting is only the default of a fresh install: it is read when nothing is stored for that key and never overrides a stored choice.",
+"F1037": "Nothing stored and the server setting on: the planner reads on.",
+"F1038": "Nothing stored and the server setting off: the planner reads off.",
+"F1039": "Stored off and the server setting on: the planner reads off, before and after a restart.",
 "F104": "A candidate town is dropped when the road map finds no road within 1.5 km of it, the far limit the plan already uses, or when it lies outside the loaded road map regions (authority bound).",
+"F1040": "Set on, then set off, then read: the planner reads off, and one row holds the choice rather than two.",
+"F1041": "The domain is closed: a key is either stored or not, and the server default is either on or off, so four readings cover every pair, which is the whole of what this service decides.",
+"F1042": "The owner can reach the town lookup switch and its effect from the screen: switch on the Road map screen, PUT and GET on the platform routes, the stored row, the switchable adapter, and back to the cut that offers or does not offer towns.",
+"F1043": "Every step of the path is a declared target of this slice with its owner named: RoadMapPage.svelte to api.ts to platform_routes.py to town_lookup_service.py to the port to app_settings_repository.py and the app_settings row, and the same port read by switchable_nearby_towns.py, which is what app_factory registers as the towns service. Nothing on the path is built yet, so the runtime is designed and not built.",
+"F1044": "A stored switch value other than on or off is unrepresentable: the closed choice is refused at the boundary, at the port value and at the row the adapter writes.",
+"F1045": "The value is a closed choice declared with the port, the HTTP body is the same closed choice refused as 422 validation_error, and the adapter writes only what the value allows, so no free text can reach the row and no third state can be read back.",
+"F1046": "The served OpenAPI document equals the recorded one, the two town operations, the two marks and the two switch operations included.",
+"F1047": "The port the planner reads and writes the switch through, holding the closed on or off value beside it as the towns port holds its hit.",
+"F1048": "Reads and writes one row of app_settings, refusing any value that is not the closed choice.",
+"F1049": "One table added, app_settings, a key and a value.",
 "F105": "The distance shown beside a town name is the straight line distance from the stint last stop, in km as the route card shows km. It is not the road distance: the road is only looked up for the town the owner picks.",
+"F1050": "Creates app_settings, with its down path, as every other table of this planner has.",
+"F1051": "Reads the switch and sets it, falling back to the server default only when nothing is stored.",
+"F1052": "The new service is exported, so the root and the routes reach it the one allowed way.",
+"F1053": "The one place that decides, per call, whether the towns service is asked at all.",
+"F1054": "SwitchedOffNearbyTowns moves to its own file in the declared move of this slice and stays the answer the new adapter gives while the switch is off.",
+"F1055": "The read and the set of the switch, beside the map configuration the web app already reads.",
+"F1056": "One body and one answer for the switch, the closed choice refused at the boundary.",
+"F1057": "The root always builds the real towns adapter, wraps it in the switchable one with the stored switch, and builds the new service and its repository.",
+"F1058": "NEARBY_TOWNS is documented as the default of a fresh install only; the stored choice wins.",
+"F1059": "The recorded API shape gains the two switch operations.",
 "F106": "A town name is trimmed and never empty and its point is a Coordinate, the bounds PoiItem and Coordinate already hold; a candidate that breaks either is dropped, never stored.",
+"F1060": "Two calls, read the switch and set it.",
+"F1061": "The switch sits here, in its own small block for what the planner may fetch from outside.",
+"F1062": "Reads the switch with the configuration it already reads and hands it down, so the cut knows whether to ask.",
+"F1063": "Hands the switch on to the stints dialog.",
+"F1064": "What the cut shows while the lookup is off, in the wording the owner picks for the open decision.",
+"F1065": "On a trip with a ready route, the owner opens the Road map screen and switches the planner town lookup off; then he opens Split into stints and cuts the route after a stop; then he goes back to the Road map screen, switches the lookup back on, and cuts again. The planner is restarted between the two cuts, with the towns service recording every request it receives.",
+"F1066": "While the switch is off the cut offers no town and the towns service received no request at all for that stop, not from the cut and not from the start-up probe of the restarted planner; the Road map screen still shows the lookup off after the restart. Once it is switched back on, the next cut offers towns again and the screen shows it on.",
+"F1067": "A planner that keeps the start-up decision answers the first cut from the service it built at start-up, so the towns service records a request for that stop while the screen says off; and a planner that keeps the choice in memory shows the lookup on again after the restart.",
+"F1068": "One answer per file this slice touches, and one move. The move: src/overland_planner/adapters/geocoding/overpass_nearby_towns.py holds OverpassNearbyTowns and SwitchedOffNearbyTowns, two types that are no variants of one sum type, so SwitchedOffNearbyTowns moves to its own file src/overland_planner/adapters/geocoding/switched_off_nearby_towns.py, behaviour unchanged, as a separate commit before the behaviour change; it makes the following change easier because the new switchable adapter answers with that type while the switch is off, and today it would have to import it from the file that holds the outbound adapter. The other files, one answer each. src/overland_planner/application/ports/town_lookup_switch.py, src/overland_planner/adapters/persistence/app_settings_repository.py, src/overland_planner/application/platform/town_lookup_service.py, src/overland_planner/adapters/geocoding/switchable_nearby_towns.py and migrations/versions/0016_app_settings.py: not applicable, new files, each holding its own single type or, for the migration, no type at all. src/overland_planner/adapters/persistence/tables.py: not applicable, it is the one declaration of the schema and holds no type. src/overland_planner/application/platform/facade.py and src/overland_planner/adapters/http/platform_routes.py: not applicable, the first holds the exports of the module and no type, the second the route builder of one concern. src/overland_planner/adapters/http/schemas.py: this file does hold many types, and the honest answer is still not applicable in this slice, for the reason the first slice gave: bringing roughly sixty HTTP resources to one type per file would change every route module and the recorded API shape at once, while this slice adds one resource. src/overland_planner/bootstrap/app_factory.py and settings.py: not applicable, the first holds the composition functions of the root, the second the one settings type. web/src/lib/api.ts: a reasoned no for the reason the first slice gave. web/src/lib/RoadMapPage.svelte, WorkspacePage.svelte, PlanPanel.svelte and StintsDialog.svelte: not applicable, one component each and one page. tests/contract/http/openapi.json holds no type.\n",
+"F1069": "What the planner answers at a cut, on and off, for every route the existing tests cover, and every import of the two adapters; only the file one type lives in changes, and every caller is updated in the same commit.",
 "F107": "No town question on the last stint, which ends at the End the owner chose, none at the Start, and none on a route that is not the trip latest ready route (authority bound).",
+"F1070": "No port answers an owner setting today: every port of this folder names a service or a store of trip data, and none of them owns a value the owner sets for the whole planner.",
+"F1071": "Every repository of this folder is bound to a trip, a plan or a cache; none of them can hold a setting of the whole planner.",
+"F1072": "This file is the one declaration of the schema, and the previous slice added its table here the same way.",
+"F1073": "A new table needs its own revision; 0015 is the head today.",
+"F1074": "The platform module holds the health and the diagnostics services and no service that owns an owner setting; the planning module owns plans, not settings.",
+"F1075": "The facade is the only door into this module, as the import rules require; one more name joins it.",
+"F1076": "The decision is per call now, so it can no longer live in the composition; it is its own adapter holding the real towns port and the switch, and it is what the root registers.",
+"F1077": "The off answer already exists and is kept as the one owner of what off looks like; only the file it lives in and who asks for it change.",
+"F1078": "This module already serves the app-wide configuration; the switch is one more app-wide value, not a trip one.",
+"F1079": "The app-wide configuration resource already lives here; the switch resource joins it.",
 "F108": "Only the point of the stint last stop and the radius leave the house for a town lookup: no trip name, no place name, no item id, no other coordinate, and the point is never written to the log.",
+"F1080": "The function that decides on or off at start-up loses that decision and only builds; the decision moves to the per-call adapter.",
+"F1081": "The setting stays where it is and keeps its name and its default; only what it means changes, and that is written where it is declared.",
+"F1082": "The one recorded shape of this API; the snapshot command rewrites it.",
+"F1083": "The one declaration of the API the web app reads; two calls join it.",
+"F1084": "The screen already groups the owner own operations over outside data in boxes; the switch is one more box, not a new screen.",
+"F1085": "The page already reads what the screen needs and hands it to the panel; the switch is one more such value.",
+"F1086": "The panel already passes what the dialog needs; one more value joins it.",
+"F1087": "The dialog already owns the question at a cut and its answers; the off case is one more answer of that same question.",
+"F1088": "New file holding the port and its closed value.",
+"F1089": "New adapter over the new table.",
 "F109": "The towns service is asked with one request, at most one a second across the process and a 10 s limit, the politeness the existing place search already keeps; a busy answer backs off and is reported as unavailable.",
+"F1090": "One table declared; every existing table is untouched.",
+"F1091": "New revision on top of 0015; the head pins of the integration tests move with it.",
+"F1092": "New service, read and set.",
+"F1093": "One export added.",
+"F1094": "New adapter wrapping the towns port; the only thing registered as the towns service.",
+"F1095": "One type moves out in the declared move; the Overpass adapter itself is unchanged.",
+"F1096": "Two operations added; the health and map routes are untouched.",
+"F1097": "One resource added; the recorded API shape gains two operations.",
+"F1098": "The towns service is wired through the switchable adapter and the new service is composed; no other wiring changes.",
+"F1099": "One docstring changed; no field added or removed, so an existing .env and the compose passthrough keep working.",
 "F11": "I see up to 3 towns with their distance and I choose",
 "F110": "Default suite budget unchanged: 300 s. No test of this feature reaches a real towns service or a real road map; both are capturing fakes at their ports.",
+"F1100": "Two operations recorded.",
+"F1101": "Two calls added; no existing call changes.",
+"F1102": "One block added with the switch and its state; every existing block is untouched.",
+"F1103": "One value read and passed down; no new screen and no second source of the setting.",
+"F1104": "One value passed through.",
+"F1105": "The question at a cut is either not asked or answered with the off sentence; the pick and the join back are untouched.",
+"F1106": "The recorded shape of the API gains the two switch operations; the snapshot is rewritten in the same change by make openapi-snapshot.",
+"F1107": "The planner serves one more resource and two more operations; nothing it already serves changes shape.",
+"F1108": "The web app reads and writes the switch through two new calls; every existing call is untouched.",
+"F1109": "NEARBY_TOWNS keeps its name, its place and its default and is still passed through; only what it means changes, from the switch to the default of a fresh install, so an existing Pi needs no change.",
 "F111": "A stop gains an added by the planner mark, a place gains the same mark, the stints resource rows become the rows of the woven itinerary, and two town operations are added.",
 "F112": "The web app reads the new mark and calls the two town operations; it is built and shipped from the same commit as the planner.",
 "F113": "The snapshot is regenerated with make openapi-snapshot in the same change, so the recorded shape and the served shape stay one fact.",
@@ -4027,7 +4592,6 @@
 "F318": "The towns the adapter answers, in order, with their names and points, and the unavailable outcome for each unreadable answer.",
 "F319": "The shape the planner serves is the shape the recorded contract names, so the web app and the planner cannot drift apart across a release.",
 "F32": "Only the stint that ends at my cut gets the question about the closest town; the last stint, which ends at the End I chose, gets none",
-"F320": "The served OpenAPI document equals the recorded one, the two town operations and the two marks included.",
 "F321": "The driven port for the named settlements around a point, with its own unavailable outcome.",
 "F322": "The adapter that asks the public service and reads its answer into towns.",
 "F323": "The town suggestion and the ordered, capped collection of them.",
