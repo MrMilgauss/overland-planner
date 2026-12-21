@@ -1069,7 +1069,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <pre><code>The stint figures are worked out for a route that holds a town the planner added, with 20 minutes of road into it and 2h00 on from it
 </code></pre>
 
-<pre><code>The stint that ends at the town holds that road in its total, the next stint is measured from the town, and the stints still add up to the route total
+<pre><code>The stint that ends at the town holds that road in its total, the next stint is measured from the town, and the stints still add up to the route total, where a stint left with no total of its own breaks that sum instead of counting as nothing
 </code></pre>
 
 <pre><code>The figures beside my stints count the drive to the town I sleep in
@@ -1157,7 +1157,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <pre><code>Marco picks the town offered at the cut ending his first stint, in the Split into stints dialog
 </code></pre>
 
-<pre><code>The dialog shows stint total 4h20 for the stint that now ends in the town and stint total 4h00 for the next one, worked out from the route the pick answered
+<pre><code>Of the figures the dialog shows, the two that read as stint totals are stint total 4h20 for the stint that now ends in the town and stint total 4h00 for the next one, worked out from the route the pick answered; the figures the dialog also writes beside every stop row are not the ones read here.
 </code></pre>
 
 <pre><code>The stint totals beside my stints change the moment I pick the town, and the next stint starts there
@@ -1171,7 +1171,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>holds the road into the town in the figures of the stint it ends, and the next stint starts there</p>
 
-<pre><code>the dialog keeps the totals it had before the pick, which the two new totals of this test rule out
+<pre><code>the dialog keeps the totals it had before the pick, which the two new stint totals rule out; the figures beside each stop row are not observed here, and the stint layout case and the stop row cases own them
 </code></pre>
 
 <h6>Obligations</h6>
@@ -2235,6 +2235,33 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <p>takes the town the planner added out of the list when the owner plans the route again</p>
 
 <pre><code>the page read its list again for some other reason than the plan, which this case cannot tell from the plan trigger
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P4</p>
+
+<pre><code>The route on show holds a night the planner added between the stops Marco entered himself, and he presses Plan the route; the planner refuses the plan because the trip has no Start.
+</code></pre>
+
+<pre><code>The refusal stands in plain words, and the route Marco goes on reading holds the night no more, while every stop he entered himself is still in it.
+</code></pre>
+
+<pre><code>Even when the planner cannot plan, the nights it suggested are gone from the route I read; it never shows me a night that no longer exists.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>web/src/lib/PlanPanel.test.ts</p>
+
+<p>takes the night the planner added out of the route on show when the plan is refused</p>
+
+<pre><code>the panel reads the route again on every press, cleared or not, which this case cannot tell from reading it because the press cleared the nights
 </code></pre>
 
 <h6>Obligations</h6>

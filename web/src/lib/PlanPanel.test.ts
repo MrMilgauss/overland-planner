@@ -1849,6 +1849,65 @@ describe('Plan panel: what the plan considered', () => {
 
     expect(screen.queryByText(/will be cleared/)).not.toBeInTheDocument();
   });
+
+  it('takes the night the planner added out of the route on show when the plan is refused', async () => {
+    const stop = (name: string, cumulative: number, planner = false) => ({
+      ...CASA,
+      name,
+      leg_km: 20,
+      leg_s: 1_200,
+      cumulative_s: cumulative,
+      ...(planner ? { added_by_planner: true } : {}),
+    });
+    const withTheNight = readyRun('r1', 1, 'Briancon', TOTALS, {
+      stops: [
+        stop('Casa Marco, Torino', 0),
+        stop('Bardonecchia', 10_800, true),
+        stop('Lago del Moncenisio', 14_400),
+        stop('Briancon', 25_200),
+      ],
+    });
+    const withoutIt = readyRun('r1', 1, 'Briancon', TOTALS, {
+      stops: [
+        stop('Casa Marco, Torino', 0),
+        stop('Lago del Moncenisio', 14_400),
+        stop('Briancon', 25_200),
+      ],
+    });
+    stubPlanner({
+      [`GET ${RUNS}`]: {
+        status: 200,
+        body: [{ id: 'r1', number: 1, status: 'ready', stale: true }],
+      },
+      // The planner cleared the night before it refused, so a second reading of the same route holds it no more.
+      'GET /api/plan-runs/r1': [withTheNight, withoutIt],
+      [`POST ${RUNS}`]: {
+        status: 422,
+        body: { code: 'missing_anchor', message: 'Set the Start before calculating' },
+      },
+    });
+    render(PlanPanel, { props: { projectId: 'p1' } });
+    await settled();
+    expect(
+      within(screen.getByRole('list', { name: 'Itinerary' })).getByText('Bardonecchia'),
+      'the route on show holds the night the planner added',
+    ).toBeInTheDocument();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Plan the route' }));
+    await settled();
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Set the Start before calculating');
+    const itinerary = screen.getByRole('list', { name: 'Itinerary' });
+    expect(
+      within(itinerary).queryByText('Bardonecchia'),
+      'the refused plan cleared the night the planner added, so the route Marco reads holds it no more',
+    ).toBeNull();
+    expect(
+      within(itinerary).getByText('Lago del Moncenisio'),
+      'every stop Marco entered himself is still in the route he reads',
+    ).toBeInTheDocument();
+    expect(within(itinerary).getByText('Briancon')).toBeInTheDocument();
+  });
 });
 
 // Slice 10 (D493, D495, D499, D503, D504 2, D513 2 and 7): History in the title rows, an earlier plan read-only.

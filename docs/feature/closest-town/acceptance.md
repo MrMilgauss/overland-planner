@@ -1041,7 +1041,7 @@ The stint figures are worked out for a route that holds a town the planner added
 ```
 
 ```text
-The stint that ends at the town holds that road in its total, the next stint is measured from the town, and the stints still add up to the route total
+The stint that ends at the town holds that road in its total, the next stint is measured from the town, and the stints still add up to the route total, where a stint left with no total of its own breaks that sum instead of counting as nothing
 ```
 
 ```text
@@ -1141,7 +1141,7 @@ Marco picks the town offered at the cut ending his first stint, in the Split int
 ```
 
 ```text
-The dialog shows stint total 4h20 for the stint that now ends in the town and stint total 4h00 for the next one, worked out from the route the pick answered
+Of the figures the dialog shows, the two that read as stint totals are stint total 4h20 for the stint that now ends in the town and stint total 4h00 for the next one, worked out from the route the pick answered; the figures the dialog also writes beside every stop row are not the ones read here.
 ```
 
 ```text
@@ -1157,7 +1157,7 @@ web\/src\/lib\/StintsDialog\.test\.ts
 holds the road into the town in the figures of the stint it ends\, and the next stint starts there
 
 ```text
-the dialog keeps the totals it had before the pick, which the two new totals of this test rule out
+the dialog keeps the totals it had before the pick, which the two new stint totals rule out; the figures beside each stop row are not observed here, and the stint layout case and the stop row cases own them
 ```
 
 ###### Obligations
@@ -2358,6 +2358,37 @@ takes the town the planner added out of the list when the owner plans the route 
 
 ```text
 the page read its list again for some other reason than the plan, which this case cannot tell from the plan trigger
+```
+
+###### Obligations
+
+
+##### Covers
+
+P4
+
+```text
+The route on show holds a night the planner added between the stops Marco entered himself, and he presses Plan the route; the planner refuses the plan because the trip has no Start.
+```
+
+```text
+The refusal stands in plain words, and the route Marco goes on reading holds the night no more, while every stop he entered himself is still in it.
+```
+
+```text
+Even when the planner cannot plan, the nights it suggested are gone from the route I read; it never shows me a night that no longer exists.
+```
+
+##### Disposition
+
+Tested
+
+web\/src\/lib\/PlanPanel\.test\.ts
+
+takes the night the planner added out of the route on show when the plan is refused
+
+```text
+the panel reads the route again on every press, cleared or not, which this case cannot tell from reading it because the press cleared the nights
 ```
 
 ###### Obligations

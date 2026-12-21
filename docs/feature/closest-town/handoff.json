@@ -552,7 +552,7 @@
 "test": "holds the road into the town in the total of the stint it ends, and starts the next stint there",
 "test_path": "web/src/lib/stintLayout.test.ts"
 },
-"expected": "F683",
+"expected": "F998",
 "stimulus": "F682",
 "user_result": "F684"
 },
@@ -592,11 +592,11 @@
 ],
 "disposition": {
 "kind": "Tested",
-"still_passes_if": "F701",
+"still_passes_if": "F1000",
 "test": "holds the road into the town in the figures of the stint it ends, and the next stint starts there",
 "test_path": "web/src/lib/StintsDialog.test.ts"
 },
-"expected": "F699",
+"expected": "F999",
 "stimulus": "F698",
 "user_result": "F700"
 },
@@ -1215,6 +1215,23 @@
 "expected": "F995",
 "stimulus": "F994",
 "user_result": "F996"
+},
+{
+"covers": [
+"P4"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L6"
+],
+"still_passes_if": "F1004",
+"test": "takes the night the planner added out of the route on show when the plan is refused",
+"test_path": "web/src/lib/PlanPanel.test.ts"
+},
+"expected": "F1002",
+"stimulus": "F1001",
+"user_result": "F1003"
 }
 ]
 },
@@ -1223,7 +1240,7 @@
 "C": 4,
 "D": 60,
 "E": 15,
-"F": 997,
+"F": 1004,
 "K": 29,
 "L": 12,
 "P": 16,
@@ -3755,6 +3772,11 @@
 "F1": "Currently, I'm entering the point of interests, as locations, coordinates, gpx files. When I'm splitting up the stints, it uses just stops exactly including my last point of interest. I want to add a new functionality that, when a stint is created, it asks whether I want to add the \"closest town\", so that I could find an hotel or similar. The idea is the following: i put only the places that I really care about, I decide where to cut, and the product (if asked) supports me by suggesting me the closest city. If I accept, it's added to the stint and to the plan. When replanning, these points added by the systems are flushed, as these are not my requested point of interests and might be irrelevant the next time.",
 "F10": "The planner asks whether to add the closest town to the stint that ends at Picos de Europa, and it adds nothing until I answer",
 "F100": "What changed since the route before compares the runs own stored stops, not the woven itinerary: a town the owner picked after the plan is not a stop the next plan added.",
+"F1000": "the dialog keeps the totals it had before the pick, which the two new stint totals rule out; the figures beside each stop row are not observed here, and the stint layout case and the stop row cases own them",
+"F1001": "The route on show holds a night the planner added between the stops Marco entered himself, and he presses Plan the route; the planner refuses the plan because the trip has no Start.",
+"F1002": "The refusal stands in plain words, and the route Marco goes on reading holds the night no more, while every stop he entered himself is still in it.",
+"F1003": "Even when the planner cannot plan, the nights it suggested are gone from the route I read; it never shows me a night that no longer exists.",
+"F1004": "the panel reads the route again on every press, cleared or not, which this case cannot tell from reading it because the press cleared the nights",
 "F101": "States and operations by layer. Domain: a cut with or without a town, the towns of a run, a suggestion; weave, translate a row, keep the towns of the saved cuts, order and cap the suggestions; observed as the woven itinerary and the offered list. Application: offer towns at a cut, pick one, save stints, ask for a plan; outcomes are the list, the saved town, a refusal with its sentence. Adapter: the towns service and the road map answer, are empty, are slow or are unreadable; each is translated at its port. Infrastructure: one transaction writes the stints, the town, the place and nothing else, so an interrupted pick leaves no half-added night.",
 "F102": "At most 3 towns are offered at a cut, the nearest first (authority bound).",
 "F103": "Deviation, narrower than the authority, which states no bound: towns are looked for within 30 km of the stint last stop. Reason: a night stop farther than that is not the closest town, and the search has to be bounded for the service to answer; the radius is one setting.",
@@ -4354,7 +4376,6 @@
 "F680": "In my itinerary I see at a glance which stop the planner added for me",
 "F681": "every row carries the mark, which the unmarked rows of the same test rule out",
 "F682": "The stint figures are worked out for a route that holds a town the planner added, with 20 minutes of road into it and 2h00 on from it",
-"F683": "The stint that ends at the town holds that road in its total, the next stint is measured from the town, and the stints still add up to the route total",
 "F684": "The figures beside my stints count the drive to the town I sleep in",
 "F685": "the town row is counted twice, which the stints adding up to the route total rules out",
 "F686": "Marco cuts his route after the lake in the browser, answers the town question, picks the town offered and presses Save stints, against the running planner",
@@ -4371,11 +4392,9 @@
 "F696": "Leftover note of the S1 oracle reviewer, DECIDED: the recorded answers of the towns service stay where the oracle put them, with their contract test under tests/contract/nearby_towns, and the T2 row is corrected to say so. They do not move to tests/contract/fixtures. Reason: that folder holds an engine fixture of a named version, tests/contract/fixtures/valhalla-3.9.1, not recorded answers; the repository keeps recorded answers beside their contract test, as tests/contract/routing_port/recordings.py does. If the recordings outgrow the test module they become a recordings module beside it, following that same precedent, never a fixtures folder.",
 "F697": "The private copy of the rule is gone and both call sites read stop.left_at, the owner on PlanStop; _placed stays as the refusal the export needs for a stop with no point.",
 "F698": "Marco picks the town offered at the cut ending his first stint, in the Split into stints dialog",
-"F699": "The dialog shows stint total 4h20 for the stint that now ends in the town and stint total 4h00 for the next one, worked out from the route the pick answered",
 "F7": "The planner offers a town for the night where I cut",
 "F70": "I answer yes and see at most 3 towns with their name and distance from my last stop",
 "F700": "The stint totals beside my stints change the moment I pick the town, and the next stint starts there",
-"F701": "the dialog keeps the totals it had before the pick, which the two new totals of this test rule out",
 "F702": "Marco picks a town in the dialog and the planner answers that the road to it cannot be worked out",
 "F703": "The sentence stands in the dialog as an alert, the stops and the cut stay exactly as Marco made them and the page is handed no new stints",
 "F704": "When the road to the town cannot be worked out I read why, and my split is still as I made it",
@@ -4650,7 +4669,9 @@
 "F994": "The place list of the trip on the page holds a town the planner added beside the places Marco entered himself, and he presses Plan the route.",
 "F995": "Once the new route is the one the page reads, the list holds the town no more and every place Marco entered himself is still in it.",
 "F996": "On the page where Marco reads his places, the nights the planner suggested are gone as soon as he has planned again.",
-"F997": "the page read its list again for some other reason than the plan, which this case cannot tell from the plan trigger"
+"F997": "the page read its list again for some other reason than the plan, which this case cannot tell from the plan trigger",
+"F998": "The stint that ends at the town holds that road in its total, the next stint is measured from the town, and the stints still add up to the route total, where a stint left with no total of its own breaks that sum instead of counting as nothing",
+"F999": "Of the figures the dialog shows, the two that read as stint totals are stint total 4h20 for the stint that now ends in the town and stint total 4h00 for the next one, worked out from the route the pick answered; the figures the dialog also writes beside every stop row are not the ones read here."
 },
 "product": {
 "decisions": [
