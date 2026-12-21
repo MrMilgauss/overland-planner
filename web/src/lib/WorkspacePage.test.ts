@@ -1069,3 +1069,142 @@ describe('Workspace page: what the last plan could not reach', () => {
     ]);
   });
 });
+
+// A town the planner adds at a stint cut, and the same town once the owner joins that stint back (slice closest
+// town): the page holds the trip's places, so the list it shows has to follow the route the planner answers. The
+// owner reads the list here, through the page, with the real list, rows and dialog over the planner's HTTP API.
+describe('Workspace page: the places of a trip the planner added a town to', () => {
+  const STOPS = [
+    { name: 'Casa Marco, Torino', type: 'poi', leg_km: null, entry: null, exit: null },
+    { name: 'Briancon', type: 'poi', leg_km: 180, entry: null, exit: null },
+    { name: 'Lago del Moncenisio', type: 'poi', leg_km: 60, entry: null, exit: null },
+    { name: 'Via del Sale', type: 'poi', leg_km: 90, entry: null, exit: null },
+  ];
+  const POTES = { name: 'Potes', lat: 43.15, lon: -4.62, distance_km: 12 };
+  const WITH_POTES = [
+    STOPS[0],
+    STOPS[1],
+    STOPS[2],
+    { ...STOPS[3], name: 'Potes', leg_km: 20, added_by_planner: true },
+    STOPS[3],
+  ];
+  const CUT = {
+    version: 1,
+    items: [
+      { starts_at: 0, name: null },
+      { starts_at: 3, name: null },
+    ],
+  };
+  const CUT_WITH_POTES = {
+    version: 2,
+    items: [
+      { starts_at: 0, name: null },
+      { starts_at: 4, name: null },
+    ],
+  };
+  const JOINED = { version: 3, items: [] };
+  const potes = { ...place('t1', 'Potes'), added_by_planner: true } as Item;
+
+  function route(stops: unknown[], stints: unknown): Reply {
+    return {
+      status: 200,
+      body: {
+        id: 'r1',
+        project_id: 'p1',
+        number: 1,
+        status: 'ready',
+        failure_reason: null,
+        stops,
+        totals: null,
+        report: null,
+        estimate: false,
+        stints,
+      },
+    };
+  }
+
+  const RUNS: Reply = { status: 200, body: [{ id: 'r1', number: 1, status: 'ready' }] };
+
+  /** The owner leaves the route and opens his trip again, which is where his places are listed. */
+  async function backToTheTrip(): Promise<HTMLElement> {
+    await fireEvent.click(screen.getByRole('button', { name: 'Build the trip' }));
+    return screen.findByRole('list', { name: 'Your trip' });
+  }
+
+  it('lists the town the planner added as soon as the owner picks it, marked as the planner added it', async () => {
+    const calls = stubPlanner(
+      [
+        [place('i1', 'Briancon'), place('i2', 'Lago del Moncenisio')],
+        [place('i1', 'Briancon'), place('i2', 'Lago del Moncenisio'), potes],
+      ],
+      {
+        'GET /api/projects/p1/plan-runs': RUNS,
+        'GET /api/plan-runs/r1': route(STOPS, CUT),
+        'GET /api/plan-runs/r1/cuts/3/towns': { status: 200, body: [POTES] },
+        'POST /api/plan-runs/r1/cuts/3/town': {
+          status: 200,
+          body: {
+            stints: CUT_WITH_POTES,
+            run: route(WITH_POTES, CUT_WITH_POTES).body,
+          },
+        },
+      },
+    );
+    render(WorkspacePage, { props: { projectId: 'p1' } });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Edit stints' }));
+    const dialog = screen.getByRole('dialog', { name: 'Split into stints' });
+    await fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Add the closest town to stint 1' }),
+    );
+    await within(dialog).findByRole('list', { name: 'Towns near the end of stint 1' });
+
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Add Potes to stint 1' }));
+    await vi.waitFor(() => expect(within(dialog).getByText('Potes')).toBeInTheDocument());
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    const list = await backToTheTrip();
+    await vi.waitFor(() =>
+      expect(
+        within(list).getByText('Potes'),
+        'the night the planner added is one of the places of the trip, in the list the owner reads',
+      ).toBeInTheDocument(),
+    );
+    expect(within(list).getByText(/added by the planner/)).toBeInTheDocument();
+    expect(writes(calls).map((c) => `${c.method} ${c.url}`)).toEqual([
+      'POST /api/plan-runs/r1/cuts/3/town',
+    ]);
+  });
+
+  it('takes the town out of the list when the owner joins that stint back and saves the stints', async () => {
+    const calls = stubPlanner(
+      [
+        [place('i1', 'Briancon'), place('i2', 'Lago del Moncenisio'), potes],
+        [place('i1', 'Briancon'), place('i2', 'Lago del Moncenisio')],
+      ],
+      {
+        'GET /api/projects/p1/plan-runs': RUNS,
+        'GET /api/plan-runs/r1': route(WITH_POTES, CUT_WITH_POTES),
+        'PUT /api/plan-runs/r1/stints': { status: 200, body: JOINED },
+      },
+    );
+    render(WorkspacePage, { props: { projectId: 'p1' } });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Edit stints' }));
+    const dialog = screen.getByRole('dialog', { name: 'Split into stints' });
+
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Join back stint 2' }));
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Save stints' }));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    const list = await backToTheTrip();
+    await vi.waitFor(() =>
+      expect(
+        within(list).queryByText('Potes'),
+        'the night went with the cut, so it is no place of the trip any more in the list the owner reads',
+      ).toBeNull(),
+    );
+    expect(within(list).getByText('Briancon')).toBeInTheDocument();
+    expect(writes(calls).map((c) => `${c.method} ${c.url}`)).toEqual([
+      'PUT /api/plan-runs/r1/stints',
+    ]);
+  });
+});

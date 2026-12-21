@@ -21,7 +21,8 @@ Feature: The night goes away with the cut it was added for
     Then "Bardonecchia" is gone from his itinerary and from his place list
     And stint 1 ends at "Via del Sale", the stop Marco entered himself
     And his route is cut after "Via del Sale"
-    And the file of stint 1 ends at "Via del Sale"
+    And the file of stint 1 ends at "Lago del Moncenisio"
+    And the last thing the file of stint 1 holds is the trail "Via del Sale"
     And no file of his route holds "Bardonecchia"
     And his route still reads up to date and History holds no new plan
 

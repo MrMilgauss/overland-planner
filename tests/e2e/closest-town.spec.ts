@@ -92,6 +92,12 @@ test("Marco ends his first stint in the town he picked for the night", async ({ 
   await expect(steps(page).nth(3)).toContainText(TOWN.name);
   await expect(steps(page).nth(3)).toContainText(PLANNER_ADDED);
 
+  // And the list of his trip, which he opens again from the route, shows the town among his places with its mark
+  await page.getByRole("button", { name: "Build the trip" }).click();
+  const tripList = page.getByRole("list", { name: "Your trip" });
+  await expect(tripList.getByText(TOWN.name)).toBeVisible();
+  await expect(tripList.locator("li", { hasText: TOWN.name })).toContainText(PLANNER_ADDED);
+
   const places = await (await page.request.get(`/api/projects/${trip.id}/items`)).json();
   const town = (places as { name: string; added_by_planner?: boolean }[]).find(
     (place) => place.name === TOWN.name,

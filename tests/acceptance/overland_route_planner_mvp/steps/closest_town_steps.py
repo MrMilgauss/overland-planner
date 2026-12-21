@@ -1306,3 +1306,19 @@ def then_the_route_is_up_to_date_and_history_holds_no_new_plan(world: PlannerWor
 def then_the_trip_is_unchanged_after_the_save(world: PlannerWorld) -> None:
     assert world.before and world.after, "the scenario did not read the trip before and after Marco saved"
     assert_state_delta(world.before, world.after, STINTS_UNIVERSE, {})
+
+
+@then(
+    parsers.re(r'the last thing the file of stint (?P<k>\d+) holds is the trail "(?P<trail>[^"]+)"'),
+    converters={"k": int},
+)
+def then_the_stint_file_ends_on_the_trail(world: PlannerWorld, k: int, trail: str) -> None:
+    """Where the joined stint really ends: a trail is no waypoint of the file, it is the last track of it."""
+    read = read_gpx(downloaded(stint_file(world, str(the_route(world)["id"]), k), f"the file of stint {k}"))
+    written = [(track.name.split(" [")[0], track.kind) for track in read.tracks]
+    assert written and written[-1] == (trail, "offroad"), (
+        f"WHAT: the file of stint {k} holds {written} and ends with {written[-1] if written else 'nothing'}, not with "
+        f"the trail {trail!r}. WHY: Marco's phone drives the stint to its end, and the joined stint ends on his own "
+        "trail, not at the night the planner had added after it. HOW: build the file from the route as it reads once "
+        "the cut was joined back."
+    )
