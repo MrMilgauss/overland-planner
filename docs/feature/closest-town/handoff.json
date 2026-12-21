@@ -680,7 +680,7 @@
 "test": "Marco deletes the town he picked and ends his stint at his own stop again",
 "test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_pick.py"
 },
-"expected": "F761",
+"expected": "F1005",
 "stimulus": "F760",
 "user_result": "F762"
 },
@@ -1022,7 +1022,7 @@
 "test": "test_marco_deletes_the_town_he_picked",
 "test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_pick.py"
 },
-"expected": "F901",
+"expected": "F1006",
 "stimulus": "F900",
 "user_result": "F902"
 },
@@ -1240,7 +1240,7 @@
 "C": 4,
 "D": 60,
 "E": 15,
-"F": 1004,
+"F": 1006,
 "K": 29,
 "L": 12,
 "P": 16,
@@ -3777,6 +3777,8 @@
 "F1002": "The refusal stands in plain words, and the route Marco goes on reading holds the night no more, while every stop he entered himself is still in it.",
 "F1003": "Even when the planner cannot plan, the nights it suggested are gone from the route I read; it never shows me a night that no longer exists.",
 "F1004": "the panel reads the route again on every press, cleared or not, which this case cannot tell from reading it because the press cleared the nights",
+"F1005": "Bardonecchia is gone from the place list and from that stint at once: stint 1 ends at Lago del Moncenisio again and shows its km and its time without the town, the first road of the next stint is measured from Lago del Moncenisio again, the file of that stint ends at Lago del Moncenisio, every place Marco entered himself is unchanged with its Excluded state, the cuts read back exactly as Marco saved them when he picked the town, at the rows of the route as it now reads with the town row gone, the route still reads up to date, the shown route is still the latest and History shows no new plan",
+"F1006": "The trip revision read before equals the one read after, History holds the same number of plans with the same route shown, every place of his own is still listed with its Excluded state, and the cuts read back exactly as Marco saved them when he picked the town, at the rows of the route as it now reads.",
 "F101": "States and operations by layer. Domain: a cut with or without a town, the towns of a run, a suggestion; weave, translate a row, keep the towns of the saved cuts, order and cap the suggestions; observed as the woven itinerary and the offered list. Application: offer towns at a cut, pick one, save stints, ask for a plan; outcomes are the list, the saved town, a refusal with its sentence. Adapter: the towns service and the road map answer, are empty, are slow or are unreadable; each is translated at its port. Infrastructure: one transaction writes the stints, the town, the place and nothing else, so an interrupted pick leaves no half-added night.",
 "F102": "At most 3 towns are offered at a cut, the nearest first (authority bound).",
 "F103": "Deviation, narrower than the authority, which states no bound: towns are looked for within 30 km of the stint last stop. Reason: a night stop farther than that is not the closest town, and the search has to be bounded for the service to answer; the radius is one setting.",
@@ -4453,7 +4455,6 @@
 "F759": "the planner works the road back out and lands on the stored figure by chance on these routes",
 "F76": "The town I pick is the last stop of that stint at once, with the stint's new km and time, in the saved stints, the itinerary and the stint GPX file, marked as added by the planner.",
 "F760": "Marco has picked the town Bardonecchia for the night at the cut after Lago del Moncenisio, and he deletes it in the place list of his trip",
-"F761": "Bardonecchia is gone from the place list and from that stint at once: stint 1 ends at Lago del Moncenisio again and shows its km and its time without the town, the first road of the next stint is measured from Lago del Moncenisio again, the file of that stint ends at Lago del Moncenisio, every place Marco entered himself is unchanged with its Excluded state, the route still reads up to date, the shown route is still the latest and History shows no new plan",
 "F762": "Marco removes a town he no longer wants and his stint ends at his own stop again at once, with nothing to plan again",
 "F763": "the planner keeps the deleted town on a stored run it no longer shows, which a reading of the latest route cannot see",
 "F77": "I end my stint in a town where I can sleep, I see what it costs me in km and time, and my phone gets it in the stint file.",
@@ -4564,7 +4565,6 @@
 "F9": "I press '+ Start new stint here' between Picos de Europa and the next stop, so that a stint ends at Picos de Europa (place name is a proposal, not supplied)",
 "F90": "Adding or clearing a planner town never raises the trip revision and writes no plan run, so the route stays up to date and History gets no new plan. This is sound because the run and the trip move together: both carry the town, and both lose it when the cut goes or the route is planned again.",
 "F900": "Marco deletes, in his place list, a town the planner added to a trip that also holds places of his own.",
-"F901": "The trip revision read before equals the one read after, History holds the same number of plans with the same route shown, every place of his own is still listed with its Excluded state, and the cuts read back as they read before the town was picked.",
 "F902": "Deleting a suggested night costs Marco nothing: no new plan, no change to his own places and the cuts he made still his.",
 "F903": "A town picked at the first row a cut may sit at and at the last one, at the only cut of a route with one cut, and at a cut of a route that already holds a town at another cut, each then deleted.",
 "F904": "The itinerary, the figures of every stint and the saved cuts read exactly as they do for the same route with that town never picked.",

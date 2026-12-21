@@ -1300,7 +1300,7 @@ Marco has picked the town Bardonecchia for the night at the cut after Lago del M
 ```
 
 ```text
-Bardonecchia is gone from the place list and from that stint at once: stint 1 ends at Lago del Moncenisio again and shows its km and its time without the town, the first road of the next stint is measured from Lago del Moncenisio again, the file of that stint ends at Lago del Moncenisio, every place Marco entered himself is unchanged with its Excluded state, the route still reads up to date, the shown route is still the latest and History shows no new plan
+Bardonecchia is gone from the place list and from that stint at once: stint 1 ends at Lago del Moncenisio again and shows its km and its time without the town, the first road of the next stint is measured from Lago del Moncenisio again, the file of that stint ends at Lago del Moncenisio, every place Marco entered himself is unchanged with its Excluded state, the cuts read back exactly as Marco saved them when he picked the town, at the rows of the route as it now reads with the town row gone, the route still reads up to date, the shown route is still the latest and History shows no new plan
 ```
 
 ```text
@@ -1973,7 +1973,7 @@ Marco deletes, in his place list, a town the planner added to a trip that also h
 ```
 
 ```text
-The trip revision read before equals the one read after, History holds the same number of plans with the same route shown, every place of his own is still listed with its Excluded state, and the cuts read back as they read before the town was picked.
+The trip revision read before equals the one read after, History holds the same number of plans with the same route shown, every place of his own is still listed with its Excluded state, and the cuts read back exactly as Marco saved them when he picked the town, at the rows of the route as it now reads.
 ```
 
 ```text
