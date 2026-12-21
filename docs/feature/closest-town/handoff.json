@@ -1240,7 +1240,7 @@
 "C": 4,
 "D": 67,
 "E": 15,
-"F": 1109,
+"F": 1114,
 "K": 33,
 "L": 14,
 "P": 18,
@@ -4262,7 +4262,6 @@
 "F1009": "The planner's town lookup is on, as it is today, and my route is planned",
 "F101": "States and operations by layer. Domain: a cut with or without a town, the towns of a run, a suggestion; weave, translate a row, keep the towns of the saved cuts, order and cap the suggestions; observed as the woven itinerary and the offered list. Application: offer towns at a cut, pick one, save stints, ask for a plan; outcomes are the list, the saved town, a refusal with its sentence. Adapter: the towns service and the road map answer, are empty, are slow or are unreadable; each is translated at its port. Infrastructure: one transaction writes the stints, the town, the place and nothing else, so an interrupted pick leaves no half-added night.",
 "F1010": "I switch the town lookup off in the app",
-"F1011": "The next cut I make offers me no town and nothing about that stop is sent to the towns service; the lookup is still off after the planner restarts, until I switch it back on in the app",
 "F1012": "An on/off switch for the planner's town lookup on a screen of the app, which I set myself and which is still as I left it after a restart",
 "F1013": "Where the switch sits on screen, and how the planner keeps my choice, are not decided here: that is for the design step",
 "F1014": "Only the town lookup's own switch comes into the app here: the towns service address and the search radius stay as they are, and no other setting of the home server moves in this feature",
@@ -4270,10 +4269,8 @@
 "F1016": "The on/off switch for the town lookup belongs on a screen of the app, and it is built in this feature. Reason: owner decision of 2026-12-21; today the switch is only a setting on the home server (on by default), which breaks the owner's standing rule that his own settings and operations belong in the app, never in a file or a script.",
 "F1017": "The town lookup is on for everybody until the owner switches it off, as it is today. Reason: owner decision of 2026-12-17 that the planner offers towns at a cut; the switch only gives the owner a way to stop the offer, it does not change what happens when the lookup is on.",
 "F1018": "Quint exploration is waived for the town lookup switch too. Reason: the value is one switch the owner sets and reads back, and its one sad path (off: no town offered, nothing sent) is written here by hand; the owner waived Quint for this feature on 2026-12-17 and quint is still not installed on this machine (command not found, checked 2026-12-21).",
-"F1019": "What a cut shows while the town lookup is off is open: either the cut says nothing about towns at all, or it still asks and then answers in plain words that the lookup is off (what the planner does today, because off reads like 'cannot look towns up now'). This blocks only the wording and the example of the switch slice; it blocks neither the switch itself nor the four slices already built.",
 "F102": "At most 3 towns are offered at a cut, the nearest first (authority bound).",
 "F1020": "At any time I can switch the planner's town lookup off in the app; while it is off, a cut offers me no town and nothing about my stops is sent to the towns service, and I switch it back on in the app when I want the offers again",
-"F1021": "I switch the planner's town lookup off in the app and my next cut offers me no town, with nothing about that stop sent to the towns service; I switch it back on in the app and the cut offers towns again; either way the switch is still as I left it after a restart.",
 "F1022": "I keep the planner's town lookup under my own hand, in the app, without touching a file or a script on the home server.",
 "F1023": "Where the switch sits on screen, DECIDED: on the Road map screen, web/src/lib/RoadMapPage.svelte, in its own small block for what the planner may fetch from outside, not in a new settings screen and not inside the cut question. Reason, read rather than assumed: the app has no settings surface at all, and the Road map screen is already the owner operations screen for what the planner fetches from the internet, the road map downloads and the regions, so a switch over one more outside service belongs with them; a switch inside the stints dialog would be a setting hidden in a per-plan dialog, where the owner would not look for it and would meet it only while cutting a route. Inventing a settings screen for one switch would be a screen the owner never asked for.",
 "F1024": "How the choice survives a restart, DECIDED: one row in the projects database, through a new table app_settings with a key and a value and a new migration 0016, read and written by a new persistence adapter behind a new port. Reason: this repository keeps every durable fact in that database with an Alembic migration and a round-trip test, and it holds no settings store of any kind today, neither a table nor a file: every table is a trip, a plan or a cache. A key and a value rather than one column per setting, because the owner rule brings more settings into the app later and a second one must not cost a migration; exactly one key is declared today, the town lookup, and its value is a closed choice of on and off refused at construction, so no free text can be stored.",
@@ -4372,6 +4369,11 @@
 "F1108": "The web app reads and writes the switch through two new calls; every existing call is untouched.",
 "F1109": "NEARBY_TOWNS keeps its name, its place and its default and is still passed through; only what it means changes, from the switch to the default of a fresh install, so an existing Pi needs no change.",
 "F111": "A stop gains an added by the planner mark, a place gains the same mark, the stints resource rows become the rows of the woven itinerary, and two town operations are added.",
+"F1110": "The next cut I make asks nothing about towns at all, no question and no message, and nothing about that stop is sent to the towns service; the lookup is still off after the planner restarts, until I switch it back on in the app",
+"F1111": "Lorenzo, the owner, on 2026-12-21, answering 'What should the stint cut show while the lookup is off?' with 'No town question'",
+"F1112": "The open point of decision 21 is settled: while the lookup is off a cut says nothing about towns at all, so the Then now says that in plain words instead of leaving the message open.",
+"F1113": "While the town lookup is off, a cut says nothing about towns at all: no question and no message. Reason: owner decision of 2026-12-21; the owner switched the lookup off himself in the app, so a question he cannot answer has no place at the cut. A cut asks about towns again as soon as the lookup is on.",
+"F1114": "I switch the planner's town lookup off in the app and my next cut asks nothing about towns at all, with nothing about that stop sent to the towns service; I switch it back on in the app and the cut offers towns again; either way the switch is still as I left it after a restart.",
 "F112": "The web app reads the new mark and calls the two town operations; it is built and shipped from the same commit as the planner.",
 "F113": "The snapshot is regenerated with make openapi-snapshot in the same change, so the recorded shape and the served shape stay one fact.",
 "F114": "A new table with a new migration; no row of it exists yet, so nothing stored before has to be read.",
@@ -5377,10 +5379,9 @@
 },
 {
 "status": {
-"kind": "Open",
-"owner": "Product"
+"kind": "Confirmed"
 },
-"text": "F1019"
+"text": "F1113"
 }
 ],
 "journey": [
@@ -5531,10 +5532,14 @@
 "text": "F1007"
 },
 {
+"amendment": {
+"authority": "F1111",
+"reason": "F1112"
+},
 "given": "F1009",
 "id": "P18",
 "kind": "Scenario",
-"then": "F1011",
+"then": "F1110",
 "title": "F1008",
 "when": "F1010"
 }
@@ -5630,7 +5635,7 @@
 "S1"
 ],
 "id": "S5",
-"observation": "F1021",
+"observation": "F1114",
 "promises": [
 "P17",
 "P18"

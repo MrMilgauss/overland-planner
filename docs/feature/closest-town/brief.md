@@ -349,12 +349,18 @@ I switch the town lookup off in the app
 ```
 
 ```text
-The next cut I make offers me no town and nothing about that stop is sent to the towns service; the lookup is still off after the planner restarts, until I switch it back on in the app
+The next cut I make asks nothing about towns at all, no question and no message, and nothing about that stop is sent to the towns service; the lookup is still off after the planner restarts, until I switch it back on in the app
 ```
 
 #### Amendment
 
-None.
+```text
+Lorenzo, the owner, on 2026-12-21, answering 'What should the stint cut show while the lookup is off?' with 'No town question'
+```
+
+```text
+The open point of decision 21 is settled: while the lookup is off a cut says nothing about towns at all, so the Then now says that in plain words instead of leaving the message open.
+```
 
 ## Scope
 
@@ -605,14 +611,13 @@ Confirmed
 
 
 ```text
-What a cut shows while the town lookup is off is open: either the cut says nothing about towns at all, or it still asks and then answers in plain words that the lookup is off (what the planner does today, because off reads like 'cannot look towns up now'). This blocks only the wording and the example of the switch slice; it blocks neither the switch itself nor the four slices already built.
+While the town lookup is off, a cut says nothing about towns at all: no question and no message. Reason: owner decision of 2026-12-21; the owner switched the lookup off himself in the app, so a question he cannot answer has no place at the cut. A cut asks about towns again as soon as the lookup is on.
 ```
 
 #### Status
 
-Open
+Confirmed
 
-Product
 
 ## Journey
 
@@ -813,7 +818,7 @@ None.
 ### S5
 
 ```text
-I switch the planner's town lookup off in the app and my next cut offers me no town, with nothing about that stop sent to the towns service; I switch it back on in the app and the cut offers towns again; either way the switch is still as I left it after a restart.
+I switch the planner's town lookup off in the app and my next cut asks nothing about towns at all, with nothing about that stop sent to the towns service; I switch it back on in the app and the cut offers towns again; either way the switch is still as I left it after a restart.
 ```
 
 #### Promises
