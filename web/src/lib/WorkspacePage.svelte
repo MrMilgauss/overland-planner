@@ -83,6 +83,13 @@
     items = await listItems(projectId);
   }
 
+  /** The panel says an answer of the stints dialog changed the trip's places: the planner added a town at a cut, or
+   * took one away with the cut it belonged to. The page holds the one list, so it reads that list again and nothing
+   * else: the route the dialog answered with is already the panel's (D17). A failed read shows on the page. */
+  function placesChanged(): void {
+    refresh().catch((error: unknown) => (problem = failureText(error)));
+  }
+
   /** The road map's rebuild, read on open and again every 10 seconds while a change is planned or running: the page tells
    * what the planner says (planning_paused) and never works it out from the step. A failure leaves what was known. */
   async function watchRoadMap(): Promise<void> {
@@ -322,6 +329,7 @@
           shownRunIsEstimate = estimate;
           runsRead = true;
         }}
+        onplaceschanged={placesChanged}
         onunreached={(ids) => (unreachedIds = ids)}
         {outsideIds}
         coverageKnown={coverage?.known === true}

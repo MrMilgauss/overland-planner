@@ -86,6 +86,7 @@
     items = undefined,
     objective = 'distance',
     onrunshown,
+    onplaceschanged,
     onphase,
     build,
     trip,
@@ -103,6 +104,9 @@
     objective?: Objective;
     /** The ready run on show (Your route), for the page's map, and whether it is an estimate; undefined otherwise. */
     onrunshown?: (planRunId: string | undefined, estimate: boolean) => void;
+    /** The places of the trip changed by an answer of the stints dialog: the planner added a town at a cut, or took
+     * one away with the cut it belonged to. The page holds the one list of places, so it reads it again. */
+    onplaceschanged?: () => void;
     /** The phase on show, for the page: the map may not add places while the trip is planned. */
     onphase?: (phase: TripPhase) => void;
     /** What Build the trip holds above its main action: the trip's list and the controls that change it. */
@@ -439,7 +443,12 @@
       onstints={(stints) => {
         if (readyRun) readyRun = { ...readyRun, stints };
       }}
-      onrun={(run) => (readyRun = run)}
+      onrun={(run) => {
+        readyRun = run;
+        // The dialog answers with a route only where it changed the trip's places: a town picked at a cut, or the
+        // town a joined-back cut took with it. The page reads its places again (D17).
+        onplaceschanged?.();
+      }}
       onnewer={showLatestRuns}
     />
   {/if}
