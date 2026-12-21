@@ -22,6 +22,12 @@ export function stintsOf(run: PlanRunDetail): RunStints {
   return run.stints ?? { version: 0, items: [] };
 }
 
+/** How many stops of the route are towns the planner added for a night at a cut (D6): what planning again clears
+ * beside the stints. The three screens that show that sentence read the figure here, so they all count it alike. */
+export function townsAdded(stops: readonly PlanStop[]): number {
+  return stops.filter((stop) => stop.added_by_planner).length;
+}
+
 /** The background of the stint at `index` (0-based) of `count` (D448): 'a' and 'b' alternating, none for one stint. */
 export function bandOf(index: number, count: number): 'a' | 'b' | undefined {
   if (count < 2) return undefined;

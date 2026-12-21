@@ -24,6 +24,7 @@
   import { durationText } from './duration';
   import { legKmText } from './legKm';
   import { clearedLine, stintsText } from './stintText';
+  import { townsAdded } from './stintLayout';
 
   let {
     run,
@@ -68,6 +69,8 @@
   // route under Couldn't plan.
   const changes = $derived(previous || old ? null : (run.changes ?? null));
   const outOfDate = $derived(!old && look.state === 'stale');
+  // Planning again clears the nights the planner added at the cuts with the stints (D6), so the line names both.
+  const towns = $derived(townsAdded(run.stops));
   const planOffered = $derived(outOfDate && onplan !== undefined);
   const parts = $derived.by((): string => {
     if (!totals) return '';
@@ -177,7 +180,7 @@
       {#if planOffered}
         <button type="button" class="primary" onclick={onplan}>Plan the route</button>
         {#if stints.length > 0}
-          <p class="cleared">{clearedLine(stints.length)}</p>
+          <p class="cleared">{clearedLine(stints.length, towns)}</p>
         {/if}
       {/if}
       {#if exportUrl}

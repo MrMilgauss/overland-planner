@@ -9,6 +9,13 @@ nothing probes it again. A request that passes every pre-check starts a plan job
 `ignore_memo` ("Re-optimise", ADR-015) changes no pre-check: it only travels with the job. The registry decides the
 active job check again as it starts the job, atomically, so of two fast presses that both passed the pre-checks only
 one gets a job.
+
+Every request first clears the towns the planner added for Marco's nights and the places they became (D6, law L6):
+they suited the route they were picked for and no other, so a new plan starts from the places Marco entered himself.
+Every run of the trip is cleared, not only the latest, and a refused request clears them just the same, because the
+clearing runs before the snapshot is read and before the first pre-check, in its own transaction over the stint-town
+unit of work (the writer lock is not reentrant, so it never nests inside the snapshot's). It raises no revision: the
+towns were never a plan input.
 """
 
 from __future__ import annotations
@@ -22,6 +29,7 @@ from overland_planner.application.platform.facade import HealthService
 from overland_planner.application.ports.event_log import EventLog
 from overland_planner.application.ports.plan_refusal_log import PlanRefusalLog
 from overland_planner.application.ports.plan_run_repository import PlanningUnitOfWork
+from overland_planner.application.ports.stint_town_unit_of_work import StintTownUnitOfWork
 from overland_planner.domain.planning.project_snapshot import Anchor, ProjectSnapshot
 from overland_planner.domain.planning.run_messages import (
     ENGINE_NOT_READY_MESSAGE,
@@ -93,15 +101,18 @@ class PlanRequestService:
         jobs: PlanJobRegistry,
         *,
         refusals: PlanRefusalLog | None = None,
+        stint_towns: Callable[[], StintTownUnitOfWork] | None = None,
     ) -> None:
         self._unit_of_work = unit_of_work
         self._health = health
         self._event_log = event_log
         self._jobs = jobs
         self._refusals = refusals
+        self._stint_towns = stint_towns
 
     def request(self, project_id: str, *, ignore_memo: bool = False) -> str:
         """The started job's id. Raises `ProjectNotFoundError` or the `PlanRefusedError` of the failed pre-check."""
+        self._clear_the_nights_it_added(project_id)
         with self._unit_of_work() as uow:
             snapshot = existing_snapshot(uow, project_id)
         refusal = self._first_refusal(project_id, snapshot)
@@ -115,6 +126,20 @@ class PlanRequestService:
             "plan.job.refused", project_id=project_id, http_status=refusal.http_status, reason=refusal.reason
         )
         raise refusal
+
+    def _clear_the_nights_it_added(self, project_id: str) -> None:
+        """Every town the planner added to any run of the trip, and the place each became, gone before the request is
+        answered (law L6): its own transaction, so a request the pre-checks refuse clears them just the same, and no
+        transaction of this request is ever nested inside another. A planner built without the stint-town unit of
+        work clears nothing, as it did before this slice."""
+        if self._stint_towns is None:
+            return
+        with self._stint_towns() as uow:
+            for run in uow.plan_runs.list(project_id):
+                for item_id in uow.plan_runs.towns_of(run.id).places():
+                    uow.plan_runs.delete_town(run.id, item_id)
+                    uow.items.remove(item_id)
+            uow.commit()
 
     def _store(self, project_id: str, refusal: PlanRefusedError) -> None:
         if self._refusals is None:

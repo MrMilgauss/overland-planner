@@ -1,4 +1,4 @@
-"""The towns the planner added to one run, held against the cuts Marco made (D2, D6, D7, D8; laws L2, L3, L4, L11).
+"""The towns the planner added to one run, held against the cuts Marco made (D2, D6, D7, D8; laws L2, L3, L4, L6, L11).
 
 The stored plan run is never rewritten. A town Marco picks is kept beside the stops the plan stored, against the row
 the next stint starts at, so adding or removing another cut never moves a town to a night he did not ask for. Three
@@ -141,6 +141,10 @@ class PlannedTowns:
         """These towns with the town of that cut deleted; unchanged when that cut holds none (L11)."""
         return PlannedTowns(tuple(town for town in self.items if town.cut_at != cut_at))
 
+    def places(self) -> tuple[str, ...]:
+        """The places these towns became, in their own order: what leaves the trip when these nights go (D17, L6)."""
+        return tuple(town.item_id for town in self.items)
+
     def kept_by(self, cuts: Iterable[int]) -> tuple[PlannedTowns, tuple[str, ...]]:
         """The towns a split saved at `cuts` keeps, and the places of the towns it loses (D17, L2).
 
@@ -149,8 +153,8 @@ class PlannedTowns:
         """
         saved = set(cuts)
         kept = tuple(town for town in self.items if town.cut_at in saved)
-        lost = tuple(town.item_id for town in self.items if town.cut_at not in saved)
-        return PlannedTowns(kept), lost
+        lost = tuple(town for town in self.items if town.cut_at not in saved)
+        return PlannedTowns(kept), PlannedTowns(lost).places()
 
     def with_town(self, town: PlannedTown) -> PlannedTowns:
         """These towns with `town` at its cut, in place of the town that cut held before."""

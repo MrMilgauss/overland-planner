@@ -295,7 +295,13 @@ class _Wiring:
         return planning_routes(
             PlanningUseCases(
                 requests=PlanRequestService(
-                    self._planning_unit_of_work, health, self._event_log, jobs, refusals=self._plan_refusal_log
+                    self._planning_unit_of_work,
+                    health,
+                    self._event_log,
+                    jobs,
+                    refusals=self._plan_refusal_log,
+                    # Beside its planning one, so that clearing a night takes the town and the place it became (D6).
+                    stint_towns=self._stint_town_unit_of_work,
                 ),
                 jobs=jobs,
                 runs=runs,

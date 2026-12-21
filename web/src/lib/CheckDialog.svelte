@@ -9,6 +9,7 @@
   import Modal from './Modal.svelte';
   import { discKind, discText } from './StopRow.svelte';
   import { clearedLine } from './stintText';
+  import { townsAdded } from './stintLayout';
   import type { NotFullyOptimised, PlanRunDetail } from './api';
 
   let {
@@ -59,7 +60,9 @@
       Boolean,
     ).length,
   );
-  const cleared = $derived(clearedLine(stints));
+  // Search again plans again, so it clears the nights the planner added at the cuts with the stints (D6): the same
+  // sentence as the plan panel and the route card, read off this run's own stops.
+  const cleared = $derived(clearedLine(stints, townsAdded(run.stops)));
 
   function searchAgain(): void {
     open = false;

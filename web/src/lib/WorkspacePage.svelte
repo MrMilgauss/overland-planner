@@ -83,9 +83,10 @@
     items = await listItems(projectId);
   }
 
-  /** The panel says an answer of the stints dialog changed the trip's places: the planner added a town at a cut, or
-   * took one away with the cut it belonged to. The page holds the one list, so it reads that list again and nothing
-   * else: the route the dialog answered with is already the panel's (D17). A failed read shows on the page. */
+  /** The panel says the trip's places changed: an answer of the stints dialog added a town at a cut or took one away
+   * with the cut it belonged to (D17), or a plan was asked for, which clears every night the planner had added (D6).
+   * The page holds the one list, so it reads that list again and nothing else: the route is already the panel's.
+   * A failed read shows on the page. */
   function placesChanged(): void {
     refresh().catch((error: unknown) => (problem = failureText(error)));
   }

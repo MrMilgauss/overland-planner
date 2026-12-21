@@ -22,7 +22,15 @@ export function stintsText(count: number): string {
   return `${count} ${count === 1 ? 'stint' : 'stints'}`;
 }
 
-/** What planning again does to the stints (D420, D428): no confirmation, only this line; empty without stints. */
-export function clearedLine(count: number): string {
-  return count > 0 ? `Your ${stintsText(count)} will be cleared.` : '';
+/** "1 town the planner added", "N towns the planner added". */
+export function townsText(count: number): string {
+  return `${count} ${count === 1 ? 'town' : 'towns'} the planner added`;
+}
+
+/** What planning again does to the stints and to the nights the planner added at their cuts (D420, D428, D6): no
+ * confirmation, only this line; empty without stints, and the stints alone when the planner added no town. */
+export function clearedLine(stints: number, towns = 0): string {
+  if (stints === 0) return '';
+  const nights = towns > 0 ? ` and ${townsText(towns)}` : '';
+  return `Your ${stintsText(stints)}${nights} will be cleared.`;
 }

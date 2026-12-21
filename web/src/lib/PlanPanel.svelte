@@ -45,7 +45,7 @@
   import { durationText } from './duration';
   import { legKmText } from './legKm';
   import { pausedLine } from './roadMapView';
-  import { stintsOf } from './stintLayout';
+  import { stintsOf, townsAdded } from './stintLayout';
   import { clearedLine } from './stintText';
   import {
     failureText,
@@ -105,7 +105,8 @@
     /** The ready run on show (Your route), for the page's map, and whether it is an estimate; undefined otherwise. */
     onrunshown?: (planRunId: string | undefined, estimate: boolean) => void;
     /** The places of the trip changed by an answer of the stints dialog: the planner added a town at a cut, or took
-     * one away with the cut it belonged to. The page holds the one list of places, so it reads it again. */
+     * one away with the cut it belonged to; or a plan was asked for, which clears every night the planner had added
+     * (D6). The page holds the one list of places, so it reads it again. */
     onplaceschanged?: () => void;
     /** The phase on show, for the page: the map may not add places while the trip is planned. */
     onphase?: (phase: TripPhase) => void;
@@ -212,6 +213,9 @@
   // Your route shows the badge only under a failed plan; the other phases show it whenever the state is known.
   // The stints of the ready run on show (D426): planning again clears them, as the line beside Plan the route says.
   const shownStints = $derived(readyRun ? stintsOf(readyRun).items : []);
+  // The nights the planner added to that same route: planning again clears them with the stints (D6), and the line
+  // beside Plan the route names both.
+  const shownTowns = $derived(readyRun ? townsAdded(readyRun.stops) : 0);
   const showsBadge = $derived(
     !viewedRun && (phase === 'route' ? previous : look.state !== 'unknown'),
   );
@@ -373,6 +377,9 @@
   }
 
   async function calculate(ignoreMemo = false): Promise<void> {
+    // The planner clears the nights it added to the route on show before it answers this press, whether it plans or
+    // refuses (D6), so the page is told to read the trip's places again once the press is over.
+    const clearsTowns = shownTowns > 0;
     pressing = true;
     jobFailed = false;
     jobStopped = false;
@@ -391,6 +398,9 @@
     } catch (error) {
       problem = failureText(error);
     }
+    // The nights are cleared by the request itself, so the page reads its places again as soon as the press is
+    // answered: a refusal clears them just the same, and the job's own end changes nothing about them (D6).
+    if (clearsTowns) onplaceschanged?.();
     pressing = false;
   }
 
@@ -598,7 +608,7 @@
           <p id="plan-not-ready" class="not-ready">{notReady}</p>
         {/if}
         {#if shownStints.length > 0}
-          <p class="cleared">{clearedLine(shownStints.length)}</p>
+          <p class="cleared">{clearedLine(shownStints.length, shownTowns)}</p>
         {/if}
       </div>
     {:else if phase === 'planning'}
