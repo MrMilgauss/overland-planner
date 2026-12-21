@@ -4880,7 +4880,15 @@ web\/src\/lib\/StintsDialog\.svelte
 Extend
 
 ```text
-What the cut shows while the lookup is off, in the wording the owner picks for the open decision.
+While the lookup is off the dialog asks nothing about towns at all, no question and no message, as the owner decided on 2026-12-21; the question comes back as soon as the lookup is on.
+```
+
+\.env\.example
+
+Extend
+
+```text
+The NEARBY_TOWNS block is rewritten: the line is the default of a fresh install, and the choice the owner stores in the app wins over it. The address and the radius lines stay as they are.
 ```
 
 tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_switch\.py
@@ -4953,7 +4961,7 @@ P18
 #### Prefactoring
 
 ```text
-One answer per file this slice touches, and one move. The move: src/overland_planner/adapters/geocoding/overpass_nearby_towns.py holds OverpassNearbyTowns and SwitchedOffNearbyTowns, two types that are no variants of one sum type, so SwitchedOffNearbyTowns moves to its own file src/overland_planner/adapters/geocoding/switched_off_nearby_towns.py, behaviour unchanged, as a separate commit before the behaviour change; it makes the following change easier because the new switchable adapter answers with that type while the switch is off, and today it would have to import it from the file that holds the outbound adapter. The other files, one answer each. src/overland_planner/application/ports/town_lookup_switch.py, src/overland_planner/adapters/persistence/app_settings_repository.py, src/overland_planner/application/platform/town_lookup_service.py, src/overland_planner/adapters/geocoding/switchable_nearby_towns.py and migrations/versions/0016_app_settings.py: not applicable, new files, each holding its own single type or, for the migration, no type at all. src/overland_planner/adapters/persistence/tables.py: not applicable, it is the one declaration of the schema and holds no type. src/overland_planner/application/platform/facade.py and src/overland_planner/adapters/http/platform_routes.py: not applicable, the first holds the exports of the module and no type, the second the route builder of one concern. src/overland_planner/adapters/http/schemas.py: this file does hold many types, and the honest answer is still not applicable in this slice, for the reason the first slice gave: bringing roughly sixty HTTP resources to one type per file would change every route module and the recorded API shape at once, while this slice adds one resource. src/overland_planner/bootstrap/app_factory.py and settings.py: not applicable, the first holds the composition functions of the root, the second the one settings type. web/src/lib/api.ts: a reasoned no for the reason the first slice gave. web/src/lib/RoadMapPage.svelte, WorkspacePage.svelte, PlanPanel.svelte and StintsDialog.svelte: not applicable, one component each and one page. tests/contract/http/openapi.json holds no type.
+One answer per file this slice touches, and one move. The move: src/overland_planner/adapters/geocoding/overpass_nearby_towns.py holds OverpassNearbyTowns and SwitchedOffNearbyTowns, two types that are no variants of one sum type, so SwitchedOffNearbyTowns moves to its own file src/overland_planner/adapters/geocoding/switched_off_nearby_towns.py, behaviour unchanged, as a separate commit before the behaviour change; it makes the following change easier because the new switchable adapter answers with that type while the switch is off, and today it would have to import it from the file that holds the outbound adapter. The other files, one answer each. src/overland_planner/application/ports/town_lookup_switch.py, src/overland_planner/adapters/persistence/app_settings_repository.py, src/overland_planner/application/platform/town_lookup_service.py, src/overland_planner/adapters/geocoding/switchable_nearby_towns.py and migrations/versions/0016_app_settings.py: not applicable, new files, each holding its own single type or, for the migration, no type at all. src/overland_planner/adapters/persistence/tables.py: not applicable, it is the one declaration of the schema and holds no type. src/overland_planner/application/platform/facade.py and src/overland_planner/adapters/http/platform_routes.py: not applicable, the first holds the exports of the module and no type, the second the route builder of one concern. src/overland_planner/adapters/http/schemas.py: this file does hold many types, and the honest answer is still not applicable in this slice, for the reason the first slice gave: bringing roughly sixty HTTP resources to one type per file would change every route module and the recorded API shape at once, while this slice adds one resource. src/overland_planner/bootstrap/app_factory.py and settings.py: not applicable, the first holds the composition functions of the root, the second the one settings type. web/src/lib/api.ts: a reasoned no for the reason the first slice gave. web/src/lib/RoadMapPage.svelte, WorkspacePage.svelte, PlanPanel.svelte and StintsDialog.svelte: not applicable, one component each and one page. .env.example and deploy/compose.yaml: not applicable, neither holds a type at all, one being the commented list of the server settings and the other the services and their settings; this slice rewrites one block of the first and leaves the second as it is.
 ```
 
 ```text
@@ -5162,6 +5170,16 @@ Extend
 The dialog already owns the question at a cut and its answers; the off case is one more answer of that same question.
 ```
 
+NEARBY\_TOWNS
+
+\.env\.example\:85
+
+Extend
+
+```text
+The one place that tells the owner what each server setting does; the line keeps its name and its example value, and only what it means changes.
+```
+
 ##### Impact
 
 driven port
@@ -5342,6 +5360,26 @@ Changed
 
 ```text
 The question at a cut is either not asked or answered with the off sentence; the pick and the join back are untouched.
+```
+
+settings documentation
+
+\.env\.example
+
+Changed
+
+```text
+Lines 79 to 87 describe NEARBY_TOWNS as the on and off switch, which stops being true with this slice: the text now says the switch is on a screen of the app, that this line is the default of a fresh install only, and that a stored choice wins. The promise about what leaves the house is unchanged and stays.
+```
+
+deployment composition
+
+deploy\/compose\.yaml
+
+UnchangedCompatible
+
+```text
+Line 77 passes NEARBY_TOWNS through and needs no change: the variable keeps its name, its place and its empty-when-unset shape, and the planner still reads it, now as the default of a fresh install. An existing Pi needs no edit and no restart beyond the release it already takes.
 ```
 
 ##### Agreement
