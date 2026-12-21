@@ -2394,6 +2394,374 @@ the panel reads the route again on every press, cleared or not, which this case 
 ###### Obligations
 
 
+### S5
+
+##### Covers
+
+P17
+
+P18
+
+```text
+On a trip with a ready route the owner opens the Road map screen and switches the planner's town lookup off.
+```
+
+```text
+The planner keeps the choice and the screen reads back that the lookup is off, with nothing asked of the towns service for setting it.
+```
+
+```text
+I switch the town lookup off in the app itself, and the screen shows me it is off.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_switch\.py
+
+test\_marco\_switches\_the\_town\_lookup\_off\_in\_the\_app
+
+```text
+the planner answers the choice it was asked for instead of the choice it kept, which the restart scenario and the repository observations then fail on
+```
+
+###### Obligations
+
+
+##### Covers
+
+P18
+
+P17
+
+```text
+With the town lookup switched off in the app, the owner cuts his route after a stop and the cut asks the planner about the towns of that cut.
+```
+
+```text
+The cut is answered the off outcome, which is not the sentence of a service that cannot be reached, and the towns service receives no request at all; no stop, stint, place, route or plan of the trip changes.
+```
+
+```text
+While the lookup is off, my cut tells me nothing about towns and nothing about my stop leaves the house.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_switch\.py
+
+test\_a\_cut\_asks\_nothing\_about\_towns\_while\_the\_lookup\_is\_off
+
+```text
+a planner that decided at start-up would pass had it started after the switch was set; the scenario sets the switch while the planner runs, so it cannot
+```
+
+###### Obligations
+
+
+##### Covers
+
+P18
+
+```text
+The owner has the town lookup switched off and cuts his route in the Split into stints dialog.
+```
+
+```text
+The cut shows no question about towns and no message about towns at all, and the dialog asks the planner nothing about that stop.
+```
+
+```text
+A cut says nothing about towns while I have the lookup off: no question for me to answer and no notice.
+```
+
+##### Disposition
+
+Tested
+
+web\/src\/lib\/StintsDialog\.test\.ts
+
+StintsDialog with the town lookup switched off asks nothing about towns at a cut and asks the planner nothing about that stop
+
+None.
+
+###### Obligations
+
+
+##### Covers
+
+P17
+
+```text
+The owner switches the town lookup off in the app and the planner is restarted on the same home server, which was installed with the lookup on.
+```
+
+```text
+The screen still shows the lookup off after the restart, and the start-up of the restarted planner asked the towns service nothing.
+```
+
+```text
+My choice is still as I left it after a restart, until I switch it back on myself.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_switch\.py
+
+test\_the\_lookup\_is\_still\_off\_after\_the\_planner\_restarts
+
+```text
+the choice is kept only in the memory of the process, which this restart of the same planner would catch, and the repository observation catches on disk
+```
+
+###### Obligations
+
+
+##### Covers
+
+P17
+
+P18
+
+```text
+After a restart with the lookup off, the owner switches the planner's town lookup back on in the app and asks for the towns at the cut after his stop.
+```
+
+```text
+The cut is offered the three nearest towns a road reaches, each with its name and how far it lies, and the screen shows the lookup on.
+```
+
+```text
+I switch the lookup back on in the app when I want the offers again, and the next cut offers me towns.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_switch\.py
+
+test\_marco\_switches\_the\_lookup\_back\_on\_and\_is\_offered\_towns\_again
+
+None.
+
+###### Obligations
+
+
+##### Covers
+
+P17
+
+```text
+The towns service is reached the two ways anything reaches it, the offer at a cut and the start-up of the planner, with the lookup off, with it on, and with it switched off between two calls while the planner runs.
+```
+
+```text
+While the lookup is off neither way makes any call at all and the off outcome comes back; while it is on the service is asked exactly once about that one point; a lookup switched off after the planner started stops the very next cut.
+```
+
+```text
+Nothing about my stops is sent to the towns service while I have the lookup off, however the planner was started and whenever I switched it.
+```
+
+##### Disposition
+
+Tested
+
+tests\/unit\/adapters\/geocoding\/test\_switchable\_nearby\_towns\.py
+
+test\_a\_lookup\_switched\_off\_after\_the\_planner\_started\_stops\_the\_very\_next\_call
+
+None.
+
+###### Obligations
+
+
+
+
+
+##### Covers
+
+P17
+
+```text
+The planner is read for the owner's choice with nothing stored on a home server installed with the lookup on and on one installed with it off, with a choice of his own stored against a server that says on, and after he has used the switch twice.
+```
+
+```text
+Nothing stored reads the server's setting, which is only the default of a fresh install; a stored choice is read back before and after a restart and is never overridden; and two uses of the switch leave one choice, the last one.
+```
+
+```text
+The switch is mine: the home server only decides what a fresh install starts with, and the planner keeps the last choice I made.
+```
+
+##### Disposition
+
+Tested
+
+tests\/unit\/application\/platform\/test\_town\_lookup\_service\.py
+
+test\_the\_choice\_the\_owner\_stored\_beats\_the\_server\_setting\_before\_and\_after\_a\_restart
+
+None.
+
+###### Obligations
+
+
+
+
+
+##### Covers
+
+P17
+
+```text
+The owner's choice is written on the planner's real database and read back by a planner built again on the same folder, with the switch used three times and with a value that is no choice at all offered to it.
+```
+
+```text
+The choice is read back from the one row of that setting, a planner nobody has touched the switch of holds no setting at all, three uses leave one row, and anything but on or off is refused with the kept choice untouched.
+```
+
+```text
+The planner really keeps my choice, so it is there after a restart and it can never read back a setting it cannot act on.
+```
+
+##### Disposition
+
+Tested
+
+tests\/integration\/adapters\/persistence\/test\_app\_settings\_repository\.py
+
+test\_the\_switch\_the\_owner\_set\_is\_read\_back\_by\_a\_planner\_built\_again\_on\_the\_same\_database
+
+None.
+
+###### Obligations
+
+
+##### Covers
+
+P17
+
+```text
+The planner's database is upgraded to the revision that holds the owner's own settings and then downgraded again, with a trip, its places and its routes stored in it.
+```
+
+```text
+The upgrade adds the settings table with its key and value and touches no table the trip is stored in, a second row for the same setting is refused, the downgrade drops exactly that table and says what it loses, and the trip, its places and its routes are unchanged throughout.
+```
+
+```text
+Keeping my switch costs me nothing of my trips, and a downgrade tells me it takes the setting back to the home server's.
+```
+
+##### Disposition
+
+Tested
+
+tests\/integration\/migrations\/test\_alembic\_round\_trip\.py
+
+test\_0016\_adds\_the\_owner\_settings\_with\_one\_row\_a\_key\_and\_its\_downgrade\_drops\_exactly\_that
+
+None.
+
+###### Obligations
+
+
+##### Covers
+
+P17
+
+```text
+The owner opens the Road map screen, where the planner keeps what it may fetch from outside, and presses the switch of the town lookup.
+```
+
+```text
+The screen shows the choice the planner kept, in its own box beside the other things the planner fetches from outside, and a press sends the closed choice to the planner once and then shows what it kept.
+```
+
+```text
+The switch is on a screen of the app I already use for what the planner fetches from outside, and it shows what is really kept.
+```
+
+##### Disposition
+
+Tested
+
+web\/src\/lib\/RoadMapPage\.test\.ts
+
+Road map page\: the switch over the town lookup keeps the choice the owner makes on the screen and then shows what the planner kept
+
+None.
+
+###### Obligations
+
+
+##### Covers
+
+P18
+
+```text
+The workspace of a planned trip is opened while the planner has the owner's town lookup off, and the stints dialog it opens is cut.
+```
+
+```text
+The page reads the switch from the planner and hands it to the cut, so the dialog asks nothing about towns and nothing about that stop is asked of the planner.
+```
+
+```text
+Wherever I open my stints from, the cut follows the switch I set, not a value the screen made up.
+```
+
+##### Disposition
+
+Tested
+
+web\/src\/lib\/WorkspacePage\.test\.ts
+
+Workspace page\: the town lookup the owner switched off opens a cut that says nothing about towns while the owner has the lookup off
+
+None.
+
+###### Obligations
+
+
+##### Covers
+
+P18
+
+```text
+The route panel is opened with the lookup off and with the lookup on, and the stints dialog is opened at a route that is already cut.
+```
+
+```text
+The cut asks about the closest town while the lookup is on and asks nothing at all while it is off, so the panel passes the owner's choice on rather than deciding for itself.
+```
+
+```text
+The cut asks me about a town only while I have the lookup on.
+```
+
+##### Disposition
+
+Tested
+
+web\/src\/lib\/PlanPanel\.test\.ts
+
+PlanPanel\: the town lookup the owner set asks about the closest town at a cut only while the lookup is on
+
+None.
+
+###### Obligations
+
+
 ## Expectations
 
 ### Rows

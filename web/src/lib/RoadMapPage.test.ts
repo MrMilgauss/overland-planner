@@ -857,3 +857,84 @@ describe('Road map page', () => {
     });
   });
 });
+
+// The switch over the planner's town lookup (slice closest town): the owner keeps what the planner may fetch from
+// outside on this screen, so the on and off switch of the town lookup is one more box here, never a new screen and
+// never a setting on the home server. The planner answers the choice it kept, so the screen shows what is really
+// stored (GET and PUT /api/config/town-lookup).
+describe('Road map page: the switch over the town lookup', () => {
+  const LOOKUP = '/api/config/town-lookup';
+  const SWITCH = 'Look up the closest town at a stint cut';
+
+  /** The planner with its town lookup switch: it answers the choice it kept, and keeps what the owner sets. */
+  function plannerWithTheSwitch(stored: 'on' | 'off') {
+    const calls: { url: string; method?: string; body?: string }[] = [];
+    let kept = stored;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url, method: init?.method, body: init?.body as string | undefined });
+        if (url === LOOKUP && init?.method === 'PUT') {
+          kept = JSON.parse(String(init?.body)).town_lookup as 'on' | 'off';
+          return new Response(JSON.stringify({ town_lookup: kept }));
+        }
+        if (url === LOOKUP) return new Response(JSON.stringify({ town_lookup: kept }));
+        if (url === '/api/known-roads')
+          return new Response(JSON.stringify({ roads: 0, trips: [] }));
+        if (url === '/api/road-map')
+          return new Response(
+            JSON.stringify({
+              served: SERVED,
+              change: NO_CHANGE,
+              last_change: null,
+              limits: LIMITS,
+              server_utc_offset_minutes: 60,
+              planning_paused: false,
+              planning_back_at: null,
+            }),
+          );
+        return new Response('{}', { status: 404 });
+      }),
+    );
+    return calls;
+  }
+
+  const lookupSwitch = async (): Promise<HTMLElement> =>
+    within(
+      await screen.findByRole('region', { name: 'Towns the planner may look up' }),
+    ).getByLabelText(SWITCH);
+
+  /** Whether the control reads as on, however the screen draws the switch. */
+  const readsAsOn = (control: HTMLElement): boolean =>
+    control.getAttribute('aria-checked') === 'true' ||
+    (control as HTMLInputElement).checked === true;
+
+  it.each([
+    ['off', false],
+    ['on', true],
+  ])('shows the town lookup as the planner kept it (%s)', async (kept, shown) => {
+    plannerWithTheSwitch(kept as 'on' | 'off');
+    render(RoadMapPage);
+
+    const lookup = await lookupSwitch();
+
+    expect(
+      readsAsOn(lookup),
+      'the screen shows the choice the planner kept, never a guess of its own',
+    ).toBe(shown);
+  });
+
+  it('keeps the choice the owner makes on the screen and then shows what the planner kept', async () => {
+    const calls = plannerWithTheSwitch('on');
+    render(RoadMapPage);
+    const lookup = await lookupSwitch();
+
+    await fireEvent.click(lookup);
+
+    await vi.waitFor(() => expect(lookup).not.toBeChecked());
+    expect(
+      calls.filter((call) => call.url === LOOKUP && call.method === 'PUT').map((call) => call.body),
+      'the choice goes to the planner once, as the closed choice, so it survives the next start',
+    ).toEqual([JSON.stringify({ town_lookup: 'off' })]);
+  });
+});

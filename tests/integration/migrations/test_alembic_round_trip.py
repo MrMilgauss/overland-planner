@@ -36,7 +36,8 @@ TABLES_OF_0011 = TABLES_OF_0010 | LEG_TABLES
 DETAIL_TABLES = {"import_warnings", "project_history"}
 TABLES_OF_0012 = TABLES_OF_0011 | DETAIL_TABLES
 TABLES_OF_0013 = TABLES_OF_0012 | {"plan_run_stints"}
-HEAD_TABLES = TABLES_OF_0013 | {"plan_run_towns"}
+TABLES_OF_0015 = TABLES_OF_0013 | {"plan_run_towns"}
+HEAD_TABLES = TABLES_OF_0015 | {"app_settings"}
 
 
 @pytest.fixture
@@ -958,7 +959,7 @@ def test_0015_adds_the_towns_of_a_run_and_the_mark_on_every_place_and_its_downgr
     connection.close()
 
     command.upgrade(config, "0015")
-    assert (_tables(file), _revision(file)) == (HEAD_TABLES, ["0015"])
+    assert (_tables(file), _revision(file)) == (TABLES_OF_0015, ["0015"])
     assert (_planner_towns(file), _places(file)) == ([], [("i2", 0)]), "the towns are lost, the places read as the own"
     with sqlite3.connect(file) as connection:
         connection.execute("PRAGMA foreign_keys=ON")
@@ -1003,3 +1004,78 @@ def test_the_0015_downgrade_loses_every_town_the_planner_added_and_keeps_its_pla
         "tracks": [("i1",)],
         "pois": [("i2",), ("t1",)],
     }, "the place the town became keeps its row in the trip, as the downgrade says it does"
+
+
+# --------------------------------------------------------- 0016: the owner's own settings, and the one row of them
+_INSERT_SETTING = "INSERT INTO app_settings (key, value) VALUES (?, ?)"
+
+
+def _settings(file: Path) -> list[tuple[Any, ...]]:
+    with sqlite3.connect(file) as connection:
+        rows = connection.execute("SELECT key, value FROM app_settings ORDER BY 1").fetchall()
+    connection.close()
+    return rows
+
+
+def _the_head_is_0016(config: Config) -> None:
+    """The owner's own settings are the newest thing the planner stores, so 0016 is its head."""
+    head = ScriptDirectory.from_config(config).get_current_head()
+    assert head == "0016", (
+        f"WHAT: the newest revision of the planner's database is {head!r}. WHY: the switch the owner sets in the app "
+        "is kept in the planner's own database, and every table of it arrives with its own revision and its "
+        "downgrade. HOW: add the revision that creates the owner's settings."
+    )
+
+
+@BOTH_DOWNGRADE_PATHS
+def test_0016_adds_the_owner_settings_with_one_row_a_key_and_its_downgrade_drops_exactly_that(
+    data_dir: Path, monkeypatch: pytest.MonkeyPatch, downgrade: Any
+) -> None:
+    file = database_file(data_dir)
+    config = _config(f"sqlite:///{file}")
+    _the_head_is_0016(config)
+    command.upgrade(config, "0015")
+    _seed_trip_at_head(file)
+    schema_of_0015 = _schema(file)
+
+    command.upgrade(config, "0016")
+    assert _revision(file) == ["0016"]
+    assert _tables(file) == TABLES_OF_0015 | {"app_settings"}, "0016 adds the owner's settings and no other table"
+    assert {table: columns for table, columns in _schema(file).items() if table != "app_settings"} == schema_of_0015, (
+        "no table the trip is stored in is touched"
+    )
+    assert _schema(file)["app_settings"] >= {"key", "value"}, "a setting is a key and the value the owner chose"
+    assert _settings(file) == [], "a planner nobody has touched the switch of holds no setting at all"
+    with sqlite3.connect(file) as connection:
+        connection.execute(_INSERT_SETTING, ("town_lookup", "off"))
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(_INSERT_SETTING, ("town_lookup", "on"))  # one switch, one row
+    connection.close()
+    assert (_trip(file), _plan_runs(file)) == (SEEDED_TRIP, SEEDED_RUNS), "the trip, its places and its runs stay"
+
+    downgrade(config, data_dir, monkeypatch, "0015")
+
+    assert (_tables(file), _revision(file)) == (TABLES_OF_0015, ["0015"])
+    assert _schema(file) == schema_of_0015, "exactly the settings table is gone, every other table and column kept"
+    assert (_trip(file), _plan_runs(file)) == (SEEDED_TRIP, SEEDED_RUNS), "the trip, its places and its runs stay"
+
+    command.upgrade(config, "0016")
+    assert (_tables(file), _revision(file)) == (HEAD_TABLES, ["0016"])
+    assert _settings(file) == [], "the planner reads no stored choice again, so it follows its server's setting"
+
+
+def test_the_0016_downgrade_says_it_loses_the_switch_the_owner_set_in_the_app() -> None:
+    """The owner reads what a downgrade costs him before he runs one: the switch he set goes back to the server's."""
+    _the_head_is_0016(_config())
+    script = ScriptDirectory.from_config(_config()).get_revision("0016")
+    assert script is not None
+    downgrade_doc = " ".join((script.module.downgrade.__doc__ or "").split())
+
+    assert "loses" in downgrade_doc and "switch" in downgrade_doc, (
+        f"WHAT: the downgrade of 0016 says {downgrade_doc!r}. WHY: every revision of this planner says what its "
+        "downgrade loses, and this one loses the setting the owner made in the app. HOW: say so in its docstring."
+    )
+    assert "pre-migration copy" in downgrade_doc, (
+        f"WHAT: the downgrade of 0016 says {downgrade_doc!r}. WHY: the owner is told where the copy taken before the "
+        "migration is, as every other revision tells him. HOW: name the pre-migration copy in its docstring."
+    )

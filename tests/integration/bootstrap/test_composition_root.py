@@ -501,3 +501,30 @@ def test_another_solver_wired_after_a_restart_gives_another_fingerprint_and_solv
     fingerprints = [row[0] for row in connection.execute("SELECT fingerprint FROM plan_runs ORDER BY number")]
     connection.close()
     assert len(set(fingerprints)) == 2, f"the fingerprints are {fingerprints}"
+
+
+# ------------------------------------------------- the town lookup switch the owner set, over the home server's own
+TOWN_LOOKUP = "/api/config/town-lookup"
+
+
+def test_the_planner_built_again_follows_the_switch_the_owner_set_not_the_home_server(data_dir: Path) -> None:
+    """The planner is composed over its own database, not over its environment: the home server says the lookup is
+    on, the owner switched it off in the app, and every planner built on that folder afterwards reads his choice."""
+    on_by_default = {"DATA_DIR": str(data_dir), "ROUTING_PROVIDER": "mock", "NEARBY_TOWNS": "on"}
+    client = TestClient(create_app(on_by_default, external=ExternalPorts(tour_solver=UnavailableTourSolver())))
+
+    set_off = client.put(TOWN_LOOKUP, json={"town_lookup": "off"})
+    built_again = TestClient(create_app(on_by_default, external=ExternalPorts(tour_solver=UnavailableTourSolver())))
+    read_back = built_again.get(TOWN_LOOKUP)
+
+    assert (set_off.status_code, read_back.status_code) == (200, 200), (
+        f"WHAT: setting the switch answered {set_off.status_code} ({set_off.text[:200]}) and reading it "
+        f"{read_back.status_code} ({read_back.text[:200]}). WHY: the owner sets the town lookup in the app and reads "
+        f"it back there. HOW: serve PUT and GET {TOWN_LOOKUP}."
+    )
+    assert (set_off.json(), read_back.json()) == ({"town_lookup": "off"}, {"town_lookup": "off"}), (
+        f"WHAT: the planner answered {set_off.json()} when the owner switched the lookup off and "
+        f"{read_back.json()} once it was built again on the same folder. WHY: the setting of the home server is the "
+        "default of a fresh install and never overrides the owner's own choice. HOW: compose the switch over the "
+        "planner's database and read the stored choice first."
+    )

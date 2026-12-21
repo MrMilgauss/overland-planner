@@ -394,3 +394,23 @@ def test_an_unknown_job_or_plan_run_is_not_found(data_dir: Path) -> None:
         answer = client.request(method, path)
         assert (answer.status_code, answer.json()["code"]) == (404, "not_found")
         assert "nope" not in answer.json()["message"]
+
+
+def test_a_freshly_installed_planner_follows_the_setting_of_its_home_server(data_dir: Path) -> None:
+    """Nobody has touched the switch yet, so the planner behaves as the home server it was installed on: an existing
+    home server keeps what it does today, and the planner is healthy with the lookup either way."""
+    client = _client({"DATA_DIR": str(data_dir), "NEARBY_TOWNS": "off"})
+
+    switch = client.get("/api/config/town-lookup")
+    health = client.get("/api/health")
+
+    assert (switch.status_code, switch.json()) == (200, {"town_lookup": "off"}), (
+        f"WHAT: a planner installed with the lookup off answers {switch.status_code} ({switch.text[:200]}) when the "
+        "app reads the switch. WHY: until the owner sets the switch himself the planner follows its home server. "
+        "HOW: read the server setting while nothing is stored."
+    )
+    assert (health.status_code, health.json()["components"]["nearby_towns"]["outcome"]) == (200, "ok"), (
+        f"WHAT: the planner reports {health.json()['components']['nearby_towns']} for the towns service. WHY: a "
+        "lookup that is switched off is the owner's choice, never a fault of the planner. HOW: start well with the "
+        "lookup off."
+    )

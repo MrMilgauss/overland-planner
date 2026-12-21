@@ -1264,3 +1264,64 @@ describe('Workspace page: the places of a trip the planner added a town to', () 
     expect(within(list).getByText('Lago del Moncenisio')).toBeInTheDocument();
   });
 });
+
+// The switch the page reads with the settings it already reads (slice closest town): the page holds the one value of
+// the owner's town lookup and hands it down to the cut, so the dialog it opens says nothing about towns while the
+// owner has the lookup switched off.
+describe('Workspace page: the town lookup the owner switched off', () => {
+  const STOPS = [
+    { name: 'Casa Marco, Torino', type: 'poi', leg_km: null, entry: null, exit: null },
+    { name: 'Briancon', type: 'poi', leg_km: 180, entry: null, exit: null },
+    { name: 'Lago del Moncenisio', type: 'poi', leg_km: 60, entry: null, exit: null },
+  ];
+  const CUT = {
+    version: 1,
+    items: [
+      { starts_at: 0, name: null },
+      { starts_at: 2, name: null },
+    ],
+  };
+  const READY_ROUTE: Reply = {
+    status: 200,
+    body: {
+      id: 'r1',
+      project_id: 'p1',
+      number: 1,
+      status: 'ready',
+      failure_reason: null,
+      stops: STOPS,
+      totals: null,
+      report: null,
+      estimate: false,
+      stints: CUT,
+    },
+  };
+
+  it('opens a cut that says nothing about towns while the owner has the lookup off', async () => {
+    const calls = stubPlanner([[place('i1', 'Briancon'), place('i2', 'Lago del Moncenisio')]], {
+      'GET /api/config/town-lookup': { status: 200, body: { town_lookup: 'off' } },
+      'GET /api/projects/p1/plan-runs': {
+        status: 200,
+        body: [{ id: 'r1', number: 1, status: 'ready' }],
+      },
+      'GET /api/plan-runs/r1': READY_ROUTE,
+    });
+    render(WorkspacePage, { props: { projectId: 'p1' } });
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'Edit stints' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Split into stints' });
+    expect(
+      within(dialog).queryAllByRole('button', { name: /closest town/ }),
+      'the page read the owner\u2019s switch and handed it to the cut',
+    ).toHaveLength(0);
+    expect(
+      calls.filter((call) => call.url.includes('/towns')),
+      'nothing about the stop he cut after leaves the house while the lookup is off',
+    ).toEqual([]);
+    expect(
+      calls.filter((call) => call.url === '/api/config/town-lookup'),
+      'the page reads the switch from the planner, never a value of its own',
+    ).not.toHaveLength(0);
+  });
+});

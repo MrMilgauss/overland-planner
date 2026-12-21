@@ -2170,3 +2170,45 @@ describe('Plan panel: the plan history and an earlier plan', () => {
     expect(phase).toHaveBeenLastCalledWith('planning');
   });
 });
+
+// The owner's town lookup switch on its way to the cut (slice closest town): the page reads the switch and the panel
+// hands it to the stints dialog, so a cut asks about towns only while the owner has the lookup on.
+describe('PlanPanel: the town lookup the owner set', () => {
+  const CUT_ROUTE = {
+    stops: [
+      { ...CASA, cumulative_s: 0 },
+      { ...CASA, name: 'Briancon', leg_km: 180, leg_s: 10_800, cumulative_s: 10_800 },
+      { ...CASA, name: 'Lago del Moncenisio', leg_km: 60, leg_s: 3600, cumulative_s: 14_400 },
+    ],
+    stints: {
+      version: 1,
+      items: [
+        { starts_at: 0, name: null },
+        { starts_at: 2, name: null },
+      ],
+    },
+  };
+
+  it.each([
+    [false, 0],
+    [true, 1],
+  ])(
+    'asks about the closest town at a cut only while the lookup is on (%s)',
+    async (on, questions) => {
+      stubPlanner({
+        [`GET ${RUNS}`]: listed(['r1', 1, 'ready']),
+        'GET /api/plan-runs/r1': readyRun('r1', 1, 'Briancon', TOTALS, CUT_ROUTE),
+      });
+      render(PlanPanel, { props: { projectId: 'p1', townLookup: on } });
+      await settled();
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Edit stints' }));
+
+      const dialog = screen.getByRole('dialog', { name: 'Split into stints' });
+      expect(
+        within(dialog).queryAllByRole('button', { name: /closest town/ }),
+        'the panel hands the owner\u2019s switch to the cut instead of asking about towns whatever he chose',
+      ).toHaveLength(questions);
+    },
+  );
+});

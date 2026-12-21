@@ -1467,3 +1467,100 @@ def then_his_own_place_is_still_in_the_list(world: PlannerWorld, place: str) -> 
         "Marco entered himself is his, even at the very spot a town the planner added stands at, and only the "
         "marked ones go. HOW: clear the places by their mark, never by where they lie or what they are called."
     )
+
+
+# ============================================================= the switch Marco sets on the Road map screen (L13, L14)
+# The owner's own switch over the town lookup, read and set where he already keeps what the planner fetches from
+# outside:
+#   GET /api/config/town-lookup                        -> 200 {"town_lookup": "on" | "off"}, the choice kept
+#   PUT /api/config/town-lookup {"town_lookup": "off"} -> 200 {"town_lookup": "off"}, the choice as it is now kept
+# and 422 `validation_error` for a body that is not that closed choice. A cut asked about while the lookup is off is
+# answered 503 `towns_switched_off`, which is not the sentence of a service that cannot be reached: the owner switched
+# the lookup off himself. This is DISTILL's spelling of what the design names in words (the switch beside the map
+# configuration, the body the closed choice on or off, the distinct off outcome); DELIVER owns it and may rename one
+# with its code in the same commit, saying so.
+TOWN_LOOKUP = "/api/config/town-lookup"
+SWITCHED_OFF = "towns_switched_off"
+
+
+def the_switch_shown(world: PlannerWorld) -> str:
+    """What the Road map screen reads back: the choice the planner kept, "on" or "off"."""
+    response = world.marco().call("GET", TOWN_LOOKUP)
+    assert response.status_code == 200, (
+        f"WHAT: the Road map screen could not read the town lookup switch ({response.status_code}: "
+        f"{response.text[:300]}). WHY: Marco sets the lookup in the app and reads there what the planner kept. "
+        f"HOW: answer the kept choice at GET {TOWN_LOOKUP}."
+    )
+    body = response.json()
+    assert isinstance(body, dict) and body.get("town_lookup") in ("on", "off"), (
+        f"WHAT: the switch reads {body}. WHY: the lookup is on or off, and nothing else, so the screen can show it. "
+        "HOW: answer that one closed choice."
+    )
+    return str(body["town_lookup"])
+
+
+def switch_the_lookup(world: PlannerWorld, choice: str) -> None:
+    """Marco presses the switch on the Road map screen; the planner answers with the choice it kept."""
+    response = world.note(world.marco().call("PUT", TOWN_LOOKUP, json={"town_lookup": choice}))
+    assert response.status_code == 200, (
+        f"WHAT: the switch could not be set to {choice!r} ({response.status_code}: {response.text[:300]}). WHY: the "
+        "lookup is Marco's own setting and he sets it in the app, never in a file or a script on the home server. "
+        f"HOW: take the choice at PUT {TOWN_LOOKUP}."
+    )
+    kept = response.json()
+    assert isinstance(kept, dict) and kept.get("town_lookup") == choice, (
+        f"WHAT: the planner answered {kept} to a switch set to {choice!r}. WHY: the screen shows what was really "
+        "kept, never what was asked for. HOW: answer the stored choice after the write."
+    )
+
+
+# ---------------------------------------------------------------------------------------------------- Given
+@given("Marco has switched the planner's town lookup off on the Road map screen")
+def given_marco_has_switched_the_lookup_off(world: PlannerWorld) -> None:
+    switch_the_lookup(world, "off")
+
+
+@given("Marco has switched the planner's town lookup back on on the Road map screen")
+def given_marco_has_switched_the_lookup_back_on(world: PlannerWorld) -> None:
+    switch_the_lookup(world, "on")
+
+
+# "the planner has been restarted" is the shared step of the road map screen: it restarts the running planner on the
+# same data folder, which is what Marco's restart is here too.
+
+
+# ----------------------------------------------------------------------------------------------------- When
+@when("Marco switches the planner's town lookup off on the Road map screen")
+def when_marco_switches_the_lookup_off(world: PlannerWorld) -> None:
+    switch_the_lookup(world, "off")
+
+
+@when("Marco switches the planner's town lookup back on on the Road map screen")
+def when_marco_switches_the_lookup_back_on(world: PlannerWorld) -> None:
+    switch_the_lookup(world, "on")
+
+
+# ----------------------------------------------------------------------------------------------------- Then
+@then(parsers.re(r"the Road map screen shows the town lookup (?P<choice>on|off)"))
+def then_the_screen_shows_the_lookup(world: PlannerWorld, choice: str) -> None:
+    shown = the_switch_shown(world)
+    assert shown == choice, (
+        f"WHAT: the Road map screen shows the town lookup {shown}, not {choice}. WHY: the switch is Marco's own and "
+        "stays as he left it, whatever the home server was installed with and however often the planner starts. "
+        "HOW: keep his choice and answer it."
+    )
+
+
+@then("the planner answers that the town lookup is switched off")
+def then_the_planner_answers_switched_off(world: PlannerWorld) -> None:
+    response = world.response
+    assert response is not None, "Marco asked for nothing"
+    assert response.status_code == 503, (
+        f"WHAT: the cut was answered {response.status_code} ({response.text[:300]}). WHY: while Marco has the lookup "
+        "switched off a cut gets no town at all. HOW: answer the off outcome without asking the service."
+    )
+    body = response.json()
+    assert isinstance(body, dict) and body.get("code") == SWITCHED_OFF and body.get("message"), (
+        f"WHAT: the answer reads {body}. WHY: a lookup Marco switched off himself is not a towns service that cannot "
+        "be reached, and the two causes stay apart. HOW: answer the off outcome with its own reason."
+    )

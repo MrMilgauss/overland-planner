@@ -619,3 +619,27 @@ describe('StintsDialog', () => {
     await waitFor(() => expect(props.onstints).toHaveBeenCalledWith({ version: 2, items: [] }));
   });
 });
+
+// The cut while the owner has the town lookup switched off (slice closest town, the owner's answer of 2026-12-21):
+// the dialog says nothing about towns at all, no question and no message, because he switched the lookup off himself
+// and a question he cannot answer has no place at a cut.
+describe('StintsDialog with the town lookup switched off', () => {
+  it('asks nothing about towns at a cut and asks the planner nothing about that stop', async () => {
+    const fetch = stubPlanner({});
+    show({ townLookup: false });
+    await open();
+
+    await cutBefore(3);
+
+    expect(within(dialog()).queryByText(TOWN_QUESTION)).toBeNull();
+    expect(
+      within(dialog()).queryByRole('button', { name: /closest town/ }),
+      'no question at the cut while the lookup is off',
+    ).toBeNull();
+    expect(dialog().textContent ?? '').not.toMatch(/town/i);
+    expect(
+      fetch.mock.calls.map(([url]) => url),
+      'nothing about the stop he cut after leaves the house while the lookup is off',
+    ).toEqual([]);
+  });
+});
