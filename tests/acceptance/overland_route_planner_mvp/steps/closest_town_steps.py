@@ -27,7 +27,12 @@ import yaml
 from pytest_bdd import given, parsers, then, when
 
 from overland_planner.adapters.routing.mock_routing_provider import MockRoutingProvider, read_road_map
+from tests.acceptance.overland_route_planner_mvp.steps.catalog_steps import add_poi, require_success
+from tests.acceptance.overland_route_planner_mvp.steps.consideration_steps import set_included
 from tests.acceptance.overland_route_planner_mvp.steps.device_gpx_steps import downloaded, read_gpx, stint_file
+from tests.acceptance.overland_route_planner_mvp.steps.direction_steps import plan_run_detail, runs_by_number
+from tests.acceptance.overland_route_planner_mvp.steps.gpx_import_steps import change_item
+from tests.acceptance.overland_route_planner_mvp.steps.plan_steps import HOME, press_calculate
 from tests.acceptance.overland_route_planner_mvp.steps.planner import InProcessPlanner
 from tests.acceptance.overland_route_planner_mvp.steps.retrace_steps import (
     ROAD_SECONDS_PER_KM,
@@ -45,8 +50,10 @@ from tests.acceptance.overland_route_planner_mvp.steps.stints_steps import (
     BRIANCON,
     MONCENISIO,
     STINTS_UNIVERSE,
+    VISIT_MIN,
     latest_ready_number,
     open_split_dialog,
+    plan_until_it_ends,
     row_of,
     stints_of,
     stints_shown,
@@ -1321,4 +1328,142 @@ def then_the_stint_file_ends_on_the_trail(world: PlannerWorld, k: int, trail: st
         f"the trail {trail!r}. WHY: Marco's phone drives the stint to its end, and the joined stint ends on his own "
         "trail, not at the night the planner had added after it. HOW: build the file from the route as it reads once "
         "the cut was joined back."
+    )
+
+
+# ====================================================================== a new plan starts from Marco's own places
+# What a plan does to the towns the planner added (D6, law L12): every town of every route of the trip goes with the
+# place it became, before the plan starts and also when the planner refuses to start it, so the next route holds the
+# places Marco entered himself and nothing else. The line he reads beside Plan the route before it starts is the
+# web's (web/src/lib/stintText.ts), and that every route is cleared and not only the latest is read at the
+# application boundary (tests/unit/application/planning/test_plan_request_clears_towns.py).
+LOOK_AROUND_MIN = VISIT_MIN  # the hour Marco gives himself at a place: his change of the trip before he plans again
+
+
+def planner_places(world: PlannerWorld) -> list[str]:
+    """Every place of the trip marked as added by the planner, by name."""
+    return sorted(str(item["name"]) for item in world.items() if planner_mark_of(item))
+
+
+def towns_of_every_route(world: PlannerWorld) -> list[tuple[int, str]]:
+    """Every town the planner added that any route of the trip still holds, as (route number, name)."""
+    held: list[tuple[int, str]] = []
+    for number in sorted(runs_by_number(world)):
+        detail = plan_run_detail(world, number)
+        held.extend((number, str(stop["name"])) for stop in detail["stops"] if planner_mark_of(stop))
+    return held
+
+
+def note_what_the_planner_added(world: PlannerWorld) -> None:
+    """What the planner had added when Marco asked for a plan: the places, the towns of his routes and his own
+    places, kept so that the Then reads the whole promise and not only an empty list."""
+    world.scratch["towns_before_the_plan"] = towns_of_every_route(world)
+    world.scratch["places_before_the_plan"] = planner_places(world)
+    world.scratch["runs_before_the_plan"] = sorted(runs_by_number(world))
+    world.scratch["route_before_the_plan"] = latest_ready_number(world)
+    assert world.scratch["towns_before_the_plan"] and world.scratch["places_before_the_plan"], (
+        "precondition failed: the planner had added no town to clear"
+    )
+
+
+def the_new_route(world: PlannerWorld) -> dict[str, Any]:
+    """The route the plan made: the ready route after the press, which is a later one than Marco asked from."""
+    number = latest_ready_number(world)
+    assert number > int(world.scratch["route_before_the_plan"]), (
+        f"WHAT: Your route still shows route {number}, the one Marco planned before he pressed Plan the route. "
+        "WHY: a plan of a trip whose places are all reachable makes a new route. HOW: plan the places Marco entered "
+        "himself, which the towns the planner added are not part of."
+    )
+    return plan_run_detail(world, number)
+
+
+# ---------------------------------------------------------------------------------------------------- Given
+@given(parsers.re(r'Marco has entered "(?P<place>[^"]+)" where "(?P<town>[^"]+)" stands, and left it out of this trip'))
+def given_marco_has_entered_a_place_where_the_town_stands(world: PlannerWorld, place: str, town: str) -> None:
+    """A place of Marco's own at the very point a town the planner added stands at, left out of this trip so that
+    his own spot is read back from his place list and no road to it is needed."""
+    where = point_of(world.item_named(town)["location"])
+    add_poi(world, place, where[0], where[1])
+    require_success(world, f"add {place!r}")
+    set_included(world, place, False)
+    require_success(world, f"leave {place!r} out of the trip")
+    world.scratch["own_place_at_the_town"] = (place, where)
+
+
+# ----------------------------------------------------------------------------------------------------- When
+@when(parsers.re(r'Marco gives "(?P<place>[^"]+)" an hour to look around and plans his route again'))
+def when_marco_changes_his_trip_and_plans_again(world: PlannerWorld, place: str) -> None:
+    """Marco changes his trip and presses Plan the route: the plan is awaited, however it ends."""
+    note_what_the_planner_added(world)
+    change_item(world, place, visit_min=LOOK_AROUND_MIN)
+    require_success(world, f"give {place!r} an hour to look around")
+    plan_until_it_ends(world)
+
+
+@when("Marco takes the Start off his trip and presses Plan the route")
+def when_marco_presses_plan_without_a_start(world: PlannerWorld) -> None:
+    """A press the planner refuses before it starts anything: the trip has no Start to plan from."""
+    note_what_the_planner_added(world)
+    end = world.item_named(HOME)
+    world.note(world.marco().set_anchors(str(world.project_id), None, str(end["id"])))
+    require_success(world, "take the Start off the trip")
+    press_calculate(world)
+
+
+# ----------------------------------------------------------------------------------------------------- Then
+@then("every stop of his new route is one he entered himself")
+def then_every_stop_of_the_new_route_is_his_own(world: PlannerWorld) -> None:
+    detail = the_new_route(world)
+    added = [str(stop["name"]) for stop in detail["stops"] if planner_mark_of(stop)]
+    towns = {name for _, name in world.scratch["towns_before_the_plan"]}
+    left = [str(stop["name"]) for stop in detail["stops"] if str(stop["name"]) in towns]
+    assert added == [] and left == [], (
+        f"WHAT: the new route holds {added or left}, which the planner added to the route Marco planned before. "
+        "WHY: the towns the planner added are not places Marco asked for, so a new plan is made of his own places "
+        "only. HOW: clear the towns the planner added and their places before the plan reads the trip."
+    )
+
+
+@then("his place list holds no place the planner added")
+def then_the_place_list_holds_no_planner_place(world: PlannerWorld) -> None:
+    left = planner_places(world)
+    assert left == [], (
+        f"WHAT: {left} are still places of the trip after Marco asked for a plan; the planner had added "
+        f"{world.scratch['places_before_the_plan']}. WHY: a place the planner added lives with the route it was "
+        "added to, and asking for a plan flushes it. HOW: delete every place marked as added by the planner in the "
+        "same transaction as the request."
+    )
+
+
+@then("no route of his trip holds a town the planner added")
+def then_no_route_holds_a_planner_town(world: PlannerWorld) -> None:
+    held = towns_of_every_route(world)
+    assert held == [], (
+        f"WHAT: route {held} still holds a town the planner added; before the press the trip held "
+        f"{world.scratch['towns_before_the_plan']}. WHY: every route of the trip is cleared, not only the latest, "
+        "because a town suited the night of the route it was picked on. HOW: clear the towns of every run of the "
+        "trip when a plan is asked for."
+    )
+
+
+@then(parsers.re(r'he is told "(?P<sentence>[^"]+)" and no new route is made'))
+def then_he_is_told_and_no_new_route_is_made(world: PlannerWorld, sentence: str) -> None:
+    refused_with(world, sentence)
+    numbers = sorted(runs_by_number(world))
+    assert numbers == world.scratch["runs_before_the_plan"], (
+        f"WHAT: the trip holds the routes {numbers} after the refused press, not "
+        f"{world.scratch['runs_before_the_plan']}. WHY: a press the planner refuses makes no route at all. HOW: "
+        "refuse before starting the job."
+    )
+
+
+@then(parsers.re(r'"(?P<place>[^"]+)" is still in his place list, where he put it'))
+def then_his_own_place_is_still_in_the_list(world: PlannerWorld, place: str) -> None:
+    named, where = world.scratch["own_place_at_the_town"]
+    assert named == place, f"the scenario entered {named!r}, not {place!r}"
+    found = [item for item in world.items() if item["name"] == place]
+    assert len(found) == 1 and not planner_mark_of(found[0]) and point_of(found[0]["location"]) == where, (
+        f"WHAT: the place list holds {len(found)} places named {place!r} after the plan: {found}. WHY: a place "
+        "Marco entered himself is his, even at the very spot a town the planner added stands at, and only the "
+        "marked ones go. HOW: clear the places by their mark, never by where they lie or what they are called."
     )

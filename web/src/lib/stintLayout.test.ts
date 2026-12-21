@@ -260,6 +260,34 @@ describe('clearedLine', () => {
   });
 });
 
+// Planning again clears the towns the planner added at the cuts as well as the stints (D6, promise P9): the line
+// Marco reads before he presses Plan the route names both, so that he knows the nights it added go with them.
+describe('clearedLine with the towns the planner added', () => {
+  it.each([
+    [3, 2, '3 stints', '2 towns the planner added'],
+    [2, 1, '2 stints', '1 town the planner added'],
+  ])(
+    'with %i stints and %i towns the planner added names both of them',
+    (stints, towns, saysStints, saysTowns) => {
+      // The sentence is read through the shape DESIGN gives it (the stints, then the towns the planner added), so
+      // that the type gate stays clean while the sentence itself is still the one of today.
+      const sentence = clearedLine as (stints: number, towns?: number) => string;
+      const line = sentence(stints, towns);
+
+      expect(line).toContain(saysStints);
+      expect(line).toContain(saysTowns);
+      expect(line).toMatch(/will be cleared\.$/);
+    },
+  );
+
+  it('reads as it does today when the planner added no town', () => {
+    const sentence = clearedLine as (stints: number, towns?: number) => string;
+
+    expect(sentence(2, 0)).toBe('Your 2 stints will be cleared.');
+    expect(sentence(0, 0)).toBe('');
+  });
+});
+
 // Slice 11 DISTILL (D538, D554): "The stint totals add up to the route total" (@ui, US-33), the owner's words as a RED
 // placeholder; DELIVER 20-04 removes `.skip`. A route of 14h01m20s and 300.04 km cut into two stints, the first ending
 // at 4h00m40s and 120.06 km: rounded at the boundaries the stints read 4h01 and 10h00 (route 14h01) and 120.1 km and

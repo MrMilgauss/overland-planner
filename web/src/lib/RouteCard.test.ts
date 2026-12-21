@@ -327,6 +327,36 @@ describe('RouteCard', () => {
     },
   );
 
+  it('says under Plan the route that the towns the planner added will be cleared with the stints', () => {
+    const stints = [
+      { starts_at: 0, name: null },
+      { starts_at: 2, name: null },
+      { starts_at: 4, name: null },
+    ];
+    render(RouteCard, {
+      props: {
+        run: run(false, {
+          totals: TOTALS_FOR_STINTS,
+          stops: [
+            { name: 'Casa Marco, Torino' },
+            { name: 'Bardonecchia', added_by_planner: true },
+            { name: 'Lago del Moncenisio' },
+            { name: 'Susa', added_by_planner: true },
+            { name: 'Casa Marco, Torino' },
+          ],
+        }),
+        look: outOfDate,
+        exportUrl: undefined,
+        onplan: vi.fn(),
+        stints,
+      },
+    });
+
+    const plan = screen.getByRole('button', { name: 'Plan the route' });
+    expect(plan.parentElement).toHaveTextContent('3 stints');
+    expect(plan.parentElement).toHaveTextContent('2 towns the planner added');
+  });
+
   it('says nothing of stints without any, nor of clearing them on an up-to-date route', () => {
     const stints = [
       { starts_at: 0, name: null },

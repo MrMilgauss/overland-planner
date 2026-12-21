@@ -1798,6 +1798,44 @@ describe('Plan panel: what the plan considered', () => {
     expect(screen.queryByRole('button', { name: /stints$/ })).toBeNull();
   });
 
+  it('says beside Plan the route that the towns the planner added will be cleared with the stints', async () => {
+    const town = (name: string, km: number, cumulative: number) => ({
+      ...CASA,
+      name,
+      leg_km: km,
+      leg_s: 1_200,
+      cumulative_s: cumulative,
+      added_by_planner: true,
+    });
+    stubPlanner({
+      [`GET ${RUNS}`]: listed(['r1', 1, 'ready']),
+      'GET /api/plan-runs/r1': readyRun('r1', 1, 'Briancon', TOTALS, {
+        stops: [
+          { ...CASA, cumulative_s: 0 },
+          town('Bardonecchia', 20, 10_800),
+          { ...CASA, name: 'Lago del Moncenisio', leg_km: 60, leg_s: 3_600, cumulative_s: 14_400 },
+          town('Susa', 20, 18_000),
+          { ...CASA, leg_km: 120, leg_s: 7_200, cumulative_s: 25_200 },
+        ],
+        stints: {
+          version: 1,
+          items: [
+            { starts_at: 0, name: null },
+            { starts_at: 2, name: null },
+            { starts_at: 4, name: null },
+          ],
+        },
+      }),
+    });
+    render(PlanPanel, { props: { projectId: 'p1' } });
+    await settled();
+    await fireEvent.click(screen.getByRole('button', { name: 'Build the trip' }));
+
+    const plan = screen.getByRole('button', { name: 'Plan the route' });
+    expect(plan.parentElement).toHaveTextContent('3 stints');
+    expect(plan.parentElement).toHaveTextContent('2 towns the planner added');
+  });
+
   it('says nothing of clearing stints when the route on show has none', async () => {
     stubPlanner({
       [`GET ${RUNS}`]: listed(['r1', 1, 'ready']),
