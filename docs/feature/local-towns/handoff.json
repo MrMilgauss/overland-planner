@@ -242,7 +242,7 @@
 "C": 2,
 "D": 12,
 "E": 9,
-"F": 327,
+"F": 328,
 "K": 14,
 "L": 5,
 "P": 6,
@@ -1007,6 +1007,12 @@
 "kind": "web component test",
 "locator": "web/src/lib/StintsDialog.test.ts",
 "reason": "F322"
+},
+{
+"decision": "Changed",
+"kind": "unit tests of the towns offer",
+"locator": "tests/unit/application/planning/test_closest_town_service.py",
+"reason": "F328"
 }
 ],
 "not_applicable": [
@@ -1074,7 +1080,8 @@
 "tests/property/test_town_index.py",
 "tests/unit/adapters/roadmap/test_town_index.py",
 "tests/unit/adapters/roadmap/test_tileset_nearby_towns.py",
-"web/src/lib/StintsDialog.test.ts"
+"web/src/lib/StintsDialog.test.ts",
+"tests/unit/application/planning/test_closest_town_service.py"
 ],
 "targets": [
 {
@@ -1640,6 +1647,7 @@
 "F325": "The towns answered are exactly the towns of that list whose straight-line distance to the stop, worked out in the test and never read from the index, is within the radius; the town standing exactly on the circle and the town one metre inside it are offered, the town one metre past it is not.",
 "F326": "The towns Marco reads at a cut are the real towns his map holds near that stop: none nearer left out, none farther invented, and the town at the very edge of the circle still offered.",
 "F327": "the generated cases leave out a town within one metre of the radius, because which side of that hairline a float lands on is not the law; the radius itself is pinned on its own, with the radius taken from the town's own distance so that the equality is exact",
+"F328": "The refusals move to their own file and one more refusal joins them, so this file needs unit cases for the not ready and the switched off refusals and for the branches of the service that no case reaches; the acceptance designer owns it as a support of this slice, the crafter writes no test",
 "F33": "Deviation, narrower than the old lookup: only a settlement that the map holds as a node is read. The old query also took the centre of a settlement mapped as an area, so a settlement that exists only as an area is no longer offered. The reason is that the tool of the map update writes points, and a centre of an area would need a second tool in the container.",
 "F34": "The authority sets no bound on how many towns a map holds. The design bounds the town list file at 128 MB and one line at 4096 bytes; a file past a bound reads as unreadable, never as no town near the stop. For the four regions loaded today the file is expected in the tens of MB.",
 "F35": "The planner keeps the towns of one map in memory, the map that serves, and lets them go when another map serves. About 25 MB is expected for the regions of today, on a Pi with about 11 GB free.",

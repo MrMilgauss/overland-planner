@@ -1323,6 +1323,8 @@ tests\/unit\/adapters\/roadmap\/test\_tileset\_nearby\_towns\.py
 
 web\/src\/lib\/StintsDialog\.test\.ts
 
+tests\/unit\/application\/planning\/test\_closest\_town\_service\.py
+
 None.
 
 None.
@@ -1612,6 +1614,16 @@ Changed
 
 ```text
 It pins the sentence the dialog shows when no town is near, so the one string changes with the dialog; the acceptance designer owns it as a support of this slice
+```
+
+unit tests of the towns offer
+
+tests\/unit\/application\/planning\/test\_closest\_town\_service\.py
+
+Changed
+
+```text
+The refusals move to their own file and one more refusal joins them, so this file needs unit cases for the not ready and the switched off refusals and for the branches of the service that no case reaches; the acceptance designer owns it as a support of this slice, the crafter writes no test
 ```
 
 ##### Agreement
