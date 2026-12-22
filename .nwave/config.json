@@ -13,7 +13,8 @@
       ".mypy_cache/**",
       ".import_linter_cache/**",
       ".nwave/des/**",
-      ".DS_Store"
+      ".DS_Store",
+      ".nwave/.gitignore"
     ]
   }
 }
