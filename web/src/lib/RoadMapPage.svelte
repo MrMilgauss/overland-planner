@@ -67,9 +67,9 @@
   let insideOf = $state.raw<Record<string, string>>({});
   let asked = 0;
 
-  // The switch over what the planner may ask the towns service (D21): the owner keeps on this screen what the
-  // planner fetches from outside, so his town lookup is one more box here. The screen shows the choice the planner
-  // kept, never a guess of its own, so the box appears once that choice has been read.
+  // The switch over the planner's town lookup (D21; words under it D12): the owner keeps the road map on this
+  // screen and the towns are read from that map, so his town lookup is one more box here. The screen shows the
+  // choice the planner kept, never a guess of its own, so the box appears once that choice has been read.
   let townLookup = $state<TownLookup | undefined>();
   let lookupBusy = $state(false);
   let lookupFailure = $state('');
@@ -360,8 +360,8 @@
         <h2>Towns the planner may look up</h2>
         <p class="sub">
           When you cut a stint, the planner can offer the closest towns to that night, so you can
-          look for a hotel. It asks a public service about that one stop only. Switch it off and no
-          cut asks about towns.
+          look for a hotel. It reads the towns from the road map loaded on this planner, so it asks
+          nothing outside the house. Switch it off and no cut asks about towns.
         </p>
         <label class="switch">
           <input
