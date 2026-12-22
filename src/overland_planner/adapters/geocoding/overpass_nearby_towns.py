@@ -167,13 +167,3 @@ def _refuses(pacing: _Pacing) -> bool:
     except NearbyTownsUnavailableError:
         return True
     return False
-
-
-class SwitchedOffNearbyTowns:
-    """NEARBY_TOWNS=off: nothing is ever sent."""
-
-    def towns_near(self, point: Coordinate) -> tuple[TownHit, ...]:
-        raise NearbyTownsUnavailableError("the towns lookup is switched off")
-
-    def probe(self) -> ProbeResult:
-        return ProbeResult(outcome="ok", reason="switched off")

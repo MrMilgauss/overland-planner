@@ -37,7 +37,8 @@ from overland_planner.adapters.clock.system_clock import SystemClock
 from overland_planner.adapters.files.local_file_store import LocalFileStore
 from overland_planner.adapters.files.proc_mount_table import ProcMountTable
 from overland_planner.adapters.geocoding.nominatim_place_search import NominatimPlaceSearch, SwitchedOffPlaceSearch
-from overland_planner.adapters.geocoding.overpass_nearby_towns import OverpassNearbyTowns, SwitchedOffNearbyTowns
+from overland_planner.adapters.geocoding.overpass_nearby_towns import OverpassNearbyTowns
+from overland_planner.adapters.geocoding.switched_off_nearby_towns import SwitchedOffNearbyTowns
 from overland_planner.adapters.gpx.gpxpy_parser import GpxpyParser
 from overland_planner.adapters.gpx.gpxpy_writer import GpxpyWriter
 from overland_planner.adapters.http.basic_auth import BasicAuthCredentials, BasicAuthMiddleware
