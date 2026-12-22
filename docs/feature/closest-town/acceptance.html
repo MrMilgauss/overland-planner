@@ -2441,13 +2441,13 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>P17</p>
 
-<pre><code>The planner is read for the owner&#x27;s choice with nothing stored on a home server installed with the lookup on and on one installed with it off, with a choice of his own stored against a server that says on, and after he has used the switch twice.
+<pre><code>The planner is read for the owner&#x27;s choice with nothing stored on a home server installed with the lookup on and on one installed with it off, with a choice of his own stored either way against a server that says the opposite, and after he has used the switch twice.
 </code></pre>
 
-<pre><code>Nothing stored reads the server&#x27;s setting, which is only the default of a fresh install; a stored choice is read back before and after a restart and is never overridden; and two uses of the switch leave one choice, the last one.
+<pre><code>Nothing stored reads the server&#x27;s setting, which is only the default of a fresh install; a stored choice, on as well as off, is read back before and after a restart and is never overridden; and two uses of the switch leave one choice, the last one.
 </code></pre>
 
-<pre><code>The switch is mine: the home server only decides what a fresh install starts with, and the planner keeps the last choice I made.
+<pre><code>The switch is mine whichever way I set it: the home server only decides what a fresh install starts with, and the planner keeps the last choice I made.
 </code></pre>
 
 <h5>Disposition</h5>
@@ -2458,7 +2458,8 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>test_the_choice_the_owner_stored_beats_the_server_setting_before_and_after_a_restart</p>
 
-<p>None.</p>
+<pre><code>a planner that stored nothing at all and answered from memory would pass a single reading, which is why each case is read from a service built again over the same store
+</code></pre>
 
 <h6>Obligations</h6>
 
@@ -2470,13 +2471,13 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>P17</p>
 
-<pre><code>The owner&#x27;s choice is written on the planner&#x27;s real database and read back by a planner built again on the same folder, with the switch used three times and with a value that is no choice at all offered to it.
+<pre><code>The owner&#x27;s choice is written on the planner&#x27;s real database, off in one reading and on in the other, and read back by a planner built again on the same folder, with the switch used three times and with a value that is no choice at all offered to it.
 </code></pre>
 
-<pre><code>The choice is read back from the one row of that setting, a planner nobody has touched the switch of holds no setting at all, three uses leave one row, and anything but on or off is refused with the kept choice untouched.
+<pre><code>Each choice is read back from the one row of that setting, a planner nobody has touched the switch of holds no setting at all, three uses leave one row, and anything but on or off is refused with the kept choice untouched.
 </code></pre>
 
-<pre><code>The planner really keeps my choice, so it is there after a restart and it can never read back a setting it cannot act on.
+<pre><code>The planner really keeps the choice I made, either way, so it is there after a restart and it can never read back a setting it cannot act on.
 </code></pre>
 
 <h5>Disposition</h5>
@@ -2487,7 +2488,8 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>test_the_switch_the_owner_set_is_read_back_by_a_planner_built_again_on_the_same_database</p>
 
-<p>None.</p>
+<pre><code>a planner that wrote a row for one of the two choices only, reading the other as nothing stored, which the on reading of this observation fails on
+</code></pre>
 
 <h6>Obligations</h6>
 
@@ -2590,6 +2592,32 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <p>web/src/lib/PlanPanel.test.ts</p>
 
 <p>PlanPanel: the town lookup the owner set asks about the closest town at a cut only while the lookup is on</p>
+
+<p>None.</p>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P17</p>
+
+<pre><code>A setting that is neither on nor off arrives at the planner&#x27;s switch after the owner has switched the lookup off.
+</code></pre>
+
+<pre><code>The planner refuses it where it arrives, with the sentence the owner reads, and still answers the choice he made.
+</code></pre>
+
+<pre><code>A setting that is no choice at all never reaches my planner, and nothing I chose is lost to it.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/integration/bootstrap/test_composition_root.py</p>
+
+<p>test_a_setting_that_is_no_choice_at_all_is_refused_and_the_planner_keeps_what_the_owner_chose</p>
 
 <p>None.</p>
 

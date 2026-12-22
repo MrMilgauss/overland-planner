@@ -2590,15 +2590,15 @@ None.
 P17
 
 ```text
-The planner is read for the owner's choice with nothing stored on a home server installed with the lookup on and on one installed with it off, with a choice of his own stored against a server that says on, and after he has used the switch twice.
+The planner is read for the owner's choice with nothing stored on a home server installed with the lookup on and on one installed with it off, with a choice of his own stored either way against a server that says the opposite, and after he has used the switch twice.
 ```
 
 ```text
-Nothing stored reads the server's setting, which is only the default of a fresh install; a stored choice is read back before and after a restart and is never overridden; and two uses of the switch leave one choice, the last one.
+Nothing stored reads the server's setting, which is only the default of a fresh install; a stored choice, on as well as off, is read back before and after a restart and is never overridden; and two uses of the switch leave one choice, the last one.
 ```
 
 ```text
-The switch is mine: the home server only decides what a fresh install starts with, and the planner keeps the last choice I made.
+The switch is mine whichever way I set it: the home server only decides what a fresh install starts with, and the planner keeps the last choice I made.
 ```
 
 ##### Disposition
@@ -2609,7 +2609,9 @@ tests\/unit\/application\/platform\/test\_town\_lookup\_service\.py
 
 test\_the\_choice\_the\_owner\_stored\_beats\_the\_server\_setting\_before\_and\_after\_a\_restart
 
-None.
+```text
+a planner that stored nothing at all and answered from memory would pass a single reading, which is why each case is read from a service built again over the same store
+```
 
 ###### Obligations
 
@@ -2622,15 +2624,15 @@ None.
 P17
 
 ```text
-The owner's choice is written on the planner's real database and read back by a planner built again on the same folder, with the switch used three times and with a value that is no choice at all offered to it.
+The owner's choice is written on the planner's real database, off in one reading and on in the other, and read back by a planner built again on the same folder, with the switch used three times and with a value that is no choice at all offered to it.
 ```
 
 ```text
-The choice is read back from the one row of that setting, a planner nobody has touched the switch of holds no setting at all, three uses leave one row, and anything but on or off is refused with the kept choice untouched.
+Each choice is read back from the one row of that setting, a planner nobody has touched the switch of holds no setting at all, three uses leave one row, and anything but on or off is refused with the kept choice untouched.
 ```
 
 ```text
-The planner really keeps my choice, so it is there after a restart and it can never read back a setting it cannot act on.
+The planner really keeps the choice I made, either way, so it is there after a restart and it can never read back a setting it cannot act on.
 ```
 
 ##### Disposition
@@ -2641,7 +2643,9 @@ tests\/integration\/adapters\/persistence\/test\_app\_settings\_repository\.py
 
 test\_the\_switch\_the\_owner\_set\_is\_read\_back\_by\_a\_planner\_built\_again\_on\_the\_same\_database
 
-None.
+```text
+a planner that wrote a row for one of the two choices only, reading the other as nothing stored, which the on reading of this observation fails on
+```
 
 ###### Obligations
 
@@ -2756,6 +2760,35 @@ Tested
 web\/src\/lib\/PlanPanel\.test\.ts
 
 PlanPanel\: the town lookup the owner set asks about the closest town at a cut only while the lookup is on
+
+None.
+
+###### Obligations
+
+
+##### Covers
+
+P17
+
+```text
+A setting that is neither on nor off arrives at the planner's switch after the owner has switched the lookup off.
+```
+
+```text
+The planner refuses it where it arrives, with the sentence the owner reads, and still answers the choice he made.
+```
+
+```text
+A setting that is no choice at all never reaches my planner, and nothing I chose is lost to it.
+```
+
+##### Disposition
+
+Tested
+
+tests\/integration\/bootstrap\/test\_composition\_root\.py
+
+test\_a\_setting\_that\_is\_no\_choice\_at\_all\_is\_refused\_and\_the\_planner\_keeps\_what\_the\_owner\_chose
 
 None.
 

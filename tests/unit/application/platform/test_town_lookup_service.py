@@ -72,19 +72,31 @@ def test_an_owner_who_never_touched_the_switch_reads_what_his_server_was_install
     )
 
 
-def test_the_choice_the_owner_stored_beats_the_server_setting_before_and_after_a_restart() -> None:
-    """L14/F1039: stored off and the server setting on - the planner reads off, and still off once it starts again."""
-    store = StoredChoice(stored="off")
+@pytest.mark.parametrize(
+    ("stored", "server_setting"),
+    [("off", FRESH_INSTALL_ON), ("on", FRESH_INSTALL_OFF)],
+    ids=["switched off on a server installed with it on", "switched on on a server installed with it off"],
+)
+def test_the_choice_the_owner_stored_beats_the_server_setting_before_and_after_a_restart(
+    stored: str, server_setting: str
+) -> None:
+    """L14/F1039: a stored choice, either way, is the one the planner reads, before and after it starts again.
+
+    The second case is the one a planner that keeps only "off" and reads nothing stored as "on" gets wrong: it would
+    lose the owner's "on" at the next restart of a home server installed with the lookup off.
+    """
+    store = StoredChoice(stored=stored)
     service = town_lookup_service()
 
-    before = service(store, FRESH_INSTALL_ON).town_lookup()
-    after_the_restart = service(store, FRESH_INSTALL_ON).town_lookup()
+    before = service(store, server_setting).town_lookup()
+    after_the_restart = service(store, server_setting).town_lookup()
 
-    assert (before, after_the_restart) == ("off", "off"), (
+    assert (before, after_the_restart) == (stored, stored), (
         f"WHAT: the planner reads the lookup {before!r} and {after_the_restart!r} after a restart, although the owner "
-        "switched it off and only the home server says on. WHY: the switch is the owner's own: the setting of the "
-        "server is the default of a fresh install and never overrides him, however often the planner starts. HOW: "
-        "read the stored choice first and the server setting only when nothing is stored."
+        f"set it {stored!r} himself and only the home server says {server_setting!r}. WHY: the switch is the owner's "
+        "own, whichever way he set it: the setting of the server is the default of a fresh install and never "
+        "overrides him, however often the planner starts. HOW: keep every choice he makes and read it back first, "
+        "with the server setting read only while nothing at all is stored."
     )
 
 

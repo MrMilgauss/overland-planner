@@ -61,21 +61,26 @@ def _rows(database: SqliteDatabase) -> list[tuple[Any, ...]]:
         return [tuple(row) for row in connection.exec_driver_sql("SELECT key, value FROM app_settings").fetchall()]
 
 
+@pytest.mark.parametrize("choice", ["off", "on"], ids=["switched off", "switched on"])
 def test_the_switch_the_owner_set_is_read_back_by_a_planner_built_again_on_the_same_database(
-    database: SqliteDatabase,
+    database: SqliteDatabase, choice: str
 ) -> None:
-    """The restart as the owner meets it: the choice is on disk, not in the memory of the planner that took it."""
+    """The restart as the owner meets it: the choice is on disk, not in the memory of the planner that took it.
+
+    Either way he set it: a planner that writes a row for one of the two choices only loses the other at the next
+    restart of a home server installed the other way round.
+    """
     store = app_settings()
     with database.engine.begin() as connection:
-        store(connection).store("off")
+        store(connection).store(choice)
 
     with database.engine.begin() as connection:
         read_back = store(connection).town_lookup()
 
-    assert (read_back, _rows(database)) == ("off", [("town_lookup", "off")]), (
+    assert (read_back, _rows(database)) == (choice, [("town_lookup", choice)]), (
         f"WHAT: a planner built again on the same database reads the lookup {read_back!r} and the database holds "
-        f"{_rows(database)}. WHY: the owner set the switch once and it is still as he left it after a restart. HOW: "
-        "keep the choice in its row and read that row."
+        f"{_rows(database)}. WHY: the owner set the switch once, either way, and it is still as he left it after a "
+        "restart. HOW: keep the choice he made in its row and read that row."
     )
 
 
@@ -113,8 +118,10 @@ def test_nothing_but_the_closed_choice_ever_reaches_a_row(database: SqliteDataba
     with database.engine.begin() as connection:
         store(connection).store("off")
 
-    with database.engine.begin() as connection, pytest.raises(Exception):  # noqa: B017
-        store(connection).store("maybe")  # the kind of refusal is DELIVER's; that it refuses is the law
+    # A refusal of a value is a ValueError in this planner (the domain's own refusals are its subclasses); DELIVER may
+    # raise a named subclass of it with its code in the same commit, saying so.
+    with database.engine.begin() as connection, pytest.raises(ValueError):
+        store(connection).store("maybe")
 
     assert _rows(database) == [("town_lookup", "off")], (
         f"WHAT: the database holds {_rows(database)} after a value that is no choice at all was offered to it. WHY: "

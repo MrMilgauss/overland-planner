@@ -528,3 +528,24 @@ def test_the_planner_built_again_follows_the_switch_the_owner_set_not_the_home_s
         "default of a fresh install and never overrides the owner's own choice. HOW: compose the switch over the "
         "planner's database and read the stored choice first."
     )
+
+
+def test_a_setting_that_is_no_choice_at_all_is_refused_and_the_planner_keeps_what_the_owner_chose(
+    data_dir: Path,
+) -> None:
+    """The lookup is on or off and nothing else, so a planner can never read back a setting it cannot act on."""
+    environ = {"DATA_DIR": str(data_dir), "ROUTING_PROVIDER": "mock", "NEARBY_TOWNS": "on"}
+    client = TestClient(create_app(environ, external=ExternalPorts(tour_solver=UnavailableTourSolver())))
+    client.put(TOWN_LOOKUP, json={"town_lookup": "off"})
+
+    refused = client.put(TOWN_LOOKUP, json={"town_lookup": "maybe"})
+
+    assert (refused.status_code, refused.json().get("code")) == (422, "validation_error"), (
+        f"WHAT: a lookup set to 'maybe' was answered {refused.status_code} ({refused.text[:200]}). WHY: the switch is "
+        "on or off, so anything else is refused where it arrives, with the sentence the owner reads. HOW: refuse the "
+        "body at the boundary."
+    )
+    assert client.get(TOWN_LOOKUP).json() == {"town_lookup": "off"}, (
+        f"WHAT: the planner reads {client.get(TOWN_LOOKUP).json()} after the refused setting. WHY: a refused request "
+        "changes nothing the owner chose. HOW: refuse before writing."
+    )
