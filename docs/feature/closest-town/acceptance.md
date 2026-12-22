@@ -256,15 +256,15 @@ None.
 P8
 
 ```text
-Marco answers yes at a cut while the towns lookup is switched off.
+Marco has switched the planner's town lookup off in the app, and then answers yes at a cut.
 ```
 
 ```text
-The planner refuses with the plain sentence that it cannot look towns up now, offers no town, asks the service nothing at all, and the stint stays exactly as it was cut.
+The planner answers that its town lookup is switched off, in its own sentence and never the one of a service that cannot answer, offers no town, asks the service nothing at all, and the stint stays exactly as it was cut.
 ```
 
 ```text
-With the lookup switched off the planner tells me so and leaves my stint alone.
+With the lookup switched off the planner tells me it is off, not that it is broken, and leaves my stint alone.
 ```
 
 ##### Disposition
@@ -275,7 +275,9 @@ tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_su
 
 The towns lookup is switched off
 
-None.
+```text
+a planner that answered the sentence of a service that cannot answer, which this row now tells apart from the owner's own choice
+```
 
 ###### Obligations
 

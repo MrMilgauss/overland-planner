@@ -146,12 +146,13 @@
 "obligations": [
 "L8/F194"
 ],
+"still_passes_if": "F1200",
 "test": "The towns lookup is switched off",
 "test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py"
 },
-"expected": "F551",
-"stimulus": "F550",
-"user_result": "F552"
+"expected": "F1198",
+"stimulus": "F1197",
+"user_result": "F1199"
 },
 {
 "covers": [
@@ -1464,7 +1465,7 @@
 "C": 4,
 "D": 73,
 "E": 15,
-"F": 1196,
+"F": 1200,
 "K": 34,
 "L": 14,
 "P": 18,
@@ -4815,8 +4816,12 @@
 "F1194": "One response description added on an existing operation; no operation and no body changes.",
 "F1195": "New file holding the database-bound reader and writer of the switch, split out by the declared move.",
 "F1196": "New file holding the off answer, unchanged in behaviour by the move.",
+"F1197": "Marco has switched the planner's town lookup off in the app, and then answers yes at a cut.",
+"F1198": "The planner answers that its town lookup is switched off, in its own sentence and never the one of a service that cannot answer, offers no town, asks the service nothing at all, and the stint stays exactly as it was cut.",
+"F1199": "With the lookup switched off the planner tells me it is off, not that it is broken, and leaves my stint alone.",
 "F12": "The planner asked whether to add the closest town to the stint that ends at Picos de Europa",
 "F120": "NearbyTowns: the named settlements around a point, empty for none, its own unavailable error.",
+"F1200": "a planner that answered the sentence of a service that cannot answer, which this row now tells apart from the owner's own choice",
 "F121": "RoutingProvider: the road between two points and the nearest road to a point.",
 "F122": "StintTownUnitOfWork: the run, its towns, the trip places and the trip on one transaction.",
 "F123": "EventLog: one line per offer, pick, clear and refusal, never with a point or a place name.",
@@ -5250,9 +5255,6 @@
 "F548": "The offer comes back empty, told apart from a service that cannot answer, and no stop, no place and no stint changes.",
 "F549": "When there is no town near my stop, the planner says so and adds nothing.",
 "F55": "Planning the route again clears every town the planner added. Reason: the request states it; these towns are not the places I entered myself and can be wrong the next time.",
-"F550": "Marco answers yes at a cut while the towns lookup is switched off.",
-"F551": "The planner refuses with the plain sentence that it cannot look towns up now, offers no town, asks the service nothing at all, and the stint stays exactly as it was cut.",
-"F552": "With the lookup switched off the planner tells me so and leaves my stint alone.",
 "F553": "Marco answers yes at a cut and nobody answers at the address of the towns service.",
 "F554": "The same plain refusal that the towns cannot be looked up now, no town offered, and the stint exactly as it was cut.",
 "F555": "When the towns service is silent the planner says so instead of waiting on me.",

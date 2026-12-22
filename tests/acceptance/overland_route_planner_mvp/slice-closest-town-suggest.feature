@@ -65,9 +65,10 @@ Feature: A town for the night where Marco cut his route
 
   @driving_port
   Scenario: The towns lookup is switched off
-    Given the towns lookup is switched off
+    Given five towns lie near "Lago del Moncenisio" and the road map reaches all of them
+    And Marco has switched the planner's town lookup off on the Road map screen
     When Marco asks for the towns at the cut after "Lago del Moncenisio"
-    Then the planner says it cannot look towns up now
+    Then the planner answers that the town lookup is switched off
     And nothing was asked of the towns service
     And his trip is exactly as it was before he asked
 

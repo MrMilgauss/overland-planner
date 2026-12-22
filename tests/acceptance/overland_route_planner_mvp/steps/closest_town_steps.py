@@ -284,12 +284,6 @@ def given_no_town_lies_near(world: PlannerWorld, stop: str) -> None:
     towns_answer(world).towns = ()
 
 
-@given("the towns lookup is switched off")
-def given_the_lookup_is_off(world: PlannerWorld) -> None:
-    known_towns(world, "Lago del Moncenisio")
-    use_towns_service(world, switched_on=False)
-
-
 @given("the towns service does not answer at all")
 def given_the_service_does_not_answer(world: PlannerWorld) -> None:
     known_towns(world, "Lago del Moncenisio")
@@ -1481,6 +1475,9 @@ def then_his_own_place_is_still_in_the_list(world: PlannerWorld, place: str) -> 
 # with its code in the same commit, saying so.
 TOWN_LOOKUP = "/api/config/town-lookup"
 SWITCHED_OFF = "towns_switched_off"
+SWITCHED_OFF_SENTENCE = (
+    "The planner's town lookup is switched off."  # never the sentence of a service that cannot answer
+)
 
 
 def the_switch_shown(world: PlannerWorld) -> str:
@@ -1560,7 +1557,11 @@ def then_the_planner_answers_switched_off(world: PlannerWorld) -> None:
         "switched off a cut gets no town at all. HOW: answer the off outcome without asking the service."
     )
     body = response.json()
-    assert isinstance(body, dict) and body.get("code") == SWITCHED_OFF and body.get("message"), (
+    assert isinstance(body, dict) and (body.get("code"), body.get("message")) == (
+        SWITCHED_OFF,
+        SWITCHED_OFF_SENTENCE,
+    ), (
         f"WHAT: the answer reads {body}. WHY: a lookup Marco switched off himself is not a towns service that cannot "
-        "be reached, and the two causes stay apart. HOW: answer the off outcome with its own reason."
+        f"be reached: he reads {SWITCHED_OFF_SENTENCE!r}, never {CANNOT_LOOK_UP!r}, and the two causes stay apart in "
+        "the log as well. HOW: answer the off outcome with its own reason and its own sentence."
     )
