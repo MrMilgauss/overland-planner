@@ -19,6 +19,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from fastapi.testclient import TestClient
 
 from overland_planner.adapters.files.local_file_store import LocalFileStore
@@ -151,6 +153,11 @@ def _start_server_once(environ: dict[str, str]) -> str:
     return stdout
 
 
+def _head_revision() -> str:
+    """The revision the planner's own migrations end at; it moves with every table the planner learns to keep."""
+    return str(ScriptDirectory.from_config(Config(str(REPO_ROOT / "alembic.ini"))).get_current_head())
+
+
 def test_each_start_logs_one_app_started_line(data_dir: Path) -> None:
     environ = {k: v for k, v in os.environ.items() if not k.startswith(("PLANNER_", "ROUTING_"))}
     environ.update({"PYTHONUNBUFFERED": "1", "DATA_DIR": str(data_dir), "PLANNER_GIT_SHA": "0123456789ab"})
@@ -161,7 +168,11 @@ def test_each_start_logs_one_app_started_line(data_dir: Path) -> None:
         assert started[0]["app_version"] == "0123456789ab"
         assert started[0]["routing_provider"] == "mock"
         assert started[0]["python_version"] == platform.python_version()
-        assert started[0]["alembic_revision"] == "0015"
+        assert started[0]["alembic_revision"] == _head_revision(), (
+            f"WHAT: the planner says it started at revision {started[0]['alembic_revision']!r}, not at "
+            f"{_head_revision()!r}. WHY: the start-up line names the revision the planner's database is really at, so "
+            "the owner can tell a planner that migrated from one that did not. HOW: log the current head."
+        )
 
 
 def _planner(data_dir: Path) -> TestClient:

@@ -391,6 +391,15 @@ def test_0007_adds_the_plan_job_log_and_its_round_trip_keeps_every_project_item_
     connection.close()
 
 
+def _what_a_0006_release_never_shipped(_folder: str, names: list[str]) -> set[str]:
+    """Every revision after 0006, whatever its number, so a new migration needs no edit here, and the caches."""
+    return {
+        name
+        for name in names
+        if name == "__pycache__" or (name.endswith(".py") and name[:4].isdigit() and int(name[:4]) > 6)
+    }
+
+
 def test_a_0006_release_refuses_a_0007_database(data_dir: Path, tmp_path: Path) -> None:
     file = database_file(data_dir)
     command.upgrade(_config(f"sqlite:///{file}"), "0007")
@@ -398,7 +407,7 @@ def test_a_0006_release_refuses_a_0007_database(data_dir: Path, tmp_path: Path) 
     shutil.copytree(
         REPO_ROOT / "migrations",
         release_0006,
-        ignore=shutil.ignore_patterns("__pycache__", *(f"00{n:02d}_*.py" for n in range(7, 16))),
+        ignore=_what_a_0006_release_never_shipped,
     )
     database = SqliteDatabase(data_dir)
     try:
