@@ -352,6 +352,172 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <h2>Expectations</h2>
 
+<h3>Rows</h3>
+
+<h4>E1</h4>
+
+<h5>Promises</h5>
+
+<p>P1</p>
+
+<pre><code>When I cut a stint, the planner offers me towns that belong to the road map loaded on my own planner: every town it names lies in a region I have loaded, and no town comes from anywhere else.
+</code></pre>
+
+<pre><code>Seeing the offered towns does not show where they came from. A user cannot tell a town read from the loaded map from a town that an outside service returned and the planner remembered, so the source itself stays unobserved from the screen alone.
+</code></pre>
+
+<p>yes</p>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<h4>E2</h4>
+
+<h5>Promises</h5>
+
+<p>P1</p>
+
+<pre><code>With the house internet unreachable or an outside town service busy, a cut still offers towns and never waits, hangs or fails because of the network.
+</code></pre>
+
+<pre><code>One successful offline cut cannot show that nothing about my trip leaves the house: a later or background request, a request on another port or host, or data sent before the cut would not appear in this observation.
+</code></pre>
+
+<p>yes</p>
+
+<p>yes</p>
+
+<p>None.</p>
+
+<h4>E3</h4>
+
+<h5>Promises</h5>
+
+<p>P2</p>
+
+<pre><code>After I add a region on the Road map screen and the new map serves, a cut near that region offers towns of that region, which it did not offer before.
+</code></pre>
+
+<pre><code>The offer is observed only near the stop I test. A user does not see whether towns of the new region appear everywhere in it, nor at what moment in the map change the new towns start to be offered.
+</code></pre>
+
+<p>yes</p>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<h4>E4</h4>
+
+<h5>Promises</h5>
+
+<p>P2</p>
+
+<pre><code>After I remove a region on the Road map screen and the new map serves, a cut near that region no longer offers any town of the removed region.
+</code></pre>
+
+<pre><code>Absence near one stop does not show complete removal: a user cannot see whether towns of the removed region are still offered near other stops, nor whether the old list is replaced or merely hidden.
+</code></pre>
+
+<p>yes</p>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<h4>E5</h4>
+
+<h5>Promises</h5>
+
+<p>P3</p>
+
+<pre><code>When no town of the loaded map lies near the last stop of the stint, for example a stop outside every loaded region, the planner tells me in plain words that it found no town, and my stints stay exactly as I cut them.
+</code></pre>
+
+<pre><code>The message is visible but the rule behind it is not: a user cannot see how near a town must be, so a stop just inside and a stop just outside that limit look the same, and a wrongly set limit would pass unnoticed.
+</code></pre>
+
+<p>yes</p>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<h4>E6</h4>
+
+<h5>Promises</h5>
+
+<p>P4</p>
+
+<pre><code>When the planner has no town list yet, a map built before this update or a map change still running, a cut tells me in plain words that the towns are not ready and what I should do, and my stints stay exactly as I cut them.
+</code></pre>
+
+<pre><code>The words do not reveal their cause: a user cannot tell a genuinely absent list from another failure reported with the same sentence, and cannot see whether following the advice really makes the towns ready.
+</code></pre>
+
+<p>yes</p>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<h4>E7</h4>
+
+<h5>Promises</h5>
+
+<p>P5</p>
+
+<pre><code>The town switch is still on the Road map screen and works as before: with it off no cut asks me about towns, with it on cuts offer towns again.
+</code></pre>
+
+<pre><code>A silent cut shows no question but not an absent lookup: a user cannot see whether the planner still looks towns up out of sight while the switch is off.
+</code></pre>
+
+<p>yes</p>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<h4>E8</h4>
+
+<h5>Promises</h5>
+
+<p>P5</p>
+
+<pre><code>The text beside the town switch says the towns come from the road map on this planner and names no public or outside town service.
+</code></pre>
+
+<pre><code>Reading this one text shows nothing about other wording: help pages, messages, settings and the user guide may still speak of a public service, and that stays outside this observation.
+</code></pre>
+
+<p>yes</p>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<h4>E9</h4>
+
+<h5>Promises</h5>
+
+<p>P6</p>
+
+<pre><code>Nowhere in the planner do I find a setting, an address or an option for the public town service (Overpass), and no action of mine makes the planner ask that service.
+</code></pre>
+
+<pre><code>This is a claim of absence. Walking a finite set of screens and watching a finite set of actions cannot show that no hidden setting, no stored address and no unused request path remains; only candidate review can judge that global absence.
+</code></pre>
+
+<p>yes</p>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<h3>Waivers</h3>
+
 <p>None.</p>
 
 <h2>Charter</h2>

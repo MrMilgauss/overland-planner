@@ -125,7 +125,8 @@
 "B": 4,
 "C": 2,
 "D": 12,
-"F": 276,
+"E": 9,
+"F": 294,
 "K": 13,
 "L": 5,
 "P": 6,
@@ -1163,6 +1164,92 @@
 }
 }
 },
+"expectations": {
+"rows": [
+{
+"blocking": "yes",
+"id": "E1",
+"lacuna": "F278",
+"promises": [
+"P1"
+],
+"text": "F277"
+},
+{
+"blocking": "yes",
+"id": "E2",
+"isolated": "yes",
+"lacuna": "F280",
+"promises": [
+"P1"
+],
+"text": "F279"
+},
+{
+"blocking": "yes",
+"id": "E3",
+"lacuna": "F282",
+"promises": [
+"P2"
+],
+"text": "F281"
+},
+{
+"blocking": "yes",
+"id": "E4",
+"lacuna": "F284",
+"promises": [
+"P2"
+],
+"text": "F283"
+},
+{
+"blocking": "yes",
+"id": "E5",
+"lacuna": "F286",
+"promises": [
+"P3"
+],
+"text": "F285"
+},
+{
+"blocking": "yes",
+"id": "E6",
+"lacuna": "F288",
+"promises": [
+"P4"
+],
+"text": "F287"
+},
+{
+"blocking": "yes",
+"id": "E7",
+"lacuna": "F290",
+"promises": [
+"P5"
+],
+"text": "F289"
+},
+{
+"blocking": "yes",
+"id": "E8",
+"lacuna": "F292",
+"promises": [
+"P5"
+],
+"text": "F291"
+},
+{
+"blocking": "yes",
+"id": "E9",
+"lacuna": "F294",
+"promises": [
+"P6"
+],
+"text": "F293"
+}
+]
+},
 "facts": {
 "F1": "Owner chose \"Option 1\" (2026-12-22), after the closest-town lookup failed on the Pi with \"The planner cannot look towns up now.\" because the public Overpass service was at capacity. Option 1 as offered: \"Towns from the map on the Pi (recommended): reliable, private, works when the internet is slow or down. The Pi keeps the full map files of Spain, Italy, Switzerland and France, which it uses for the roads, and these files contain every town. The planner can read the towns from them each time it loads the map. Then it does not depend on a busy outside service, and nothing leaves the house. It finds towns only inside the map regions you loaded.\" Owner answers: keep the on/off switch on the Road map screen (its text changes: no outside service any more); remove the public town service (Overpass) entirely: only towns from the map on the Pi, no towns outside the loaded regions. Proposed with all options: a clearer message, such as \"The town service is busy. Try again in a few minutes.\"",
 "F10": "Marco adds a region on the Road map screen; once the new map serves, a cut in that region offers its towns, and while no town list exists yet a cut says the towns are not ready.",
@@ -1360,8 +1447,26 @@
 "F274": "Only the real town is offered, with its name and how far it lies, and his trip is exactly as it was.",
 "F275": "A broken line of his road map never reaches his trip as a town, and the towns that read are still offered to him.",
 "F276": "a planner that drops a line for the wrong reason, for example every line past the first, which the offer of two towns in the first scenario refuses",
+"F277": "When I cut a stint, the planner offers me towns that belong to the road map loaded on my own planner: every town it names lies in a region I have loaded, and no town comes from anywhere else.\n",
+"F278": "Seeing the offered towns does not show where they came from. A user cannot tell a town read from the loaded map from a town that an outside service returned and the planner remembered, so the source itself stays unobserved from the screen alone.\n",
+"F279": "With the house internet unreachable or an outside town service busy, a cut still offers towns and never waits, hangs or fails because of the network.\n",
 "F28": "The rebuild estimate figures stay as the owner approved them. Keeping the place nodes of the merged file is one more read of that file, about two minutes of a rebuild whose rest is already over an hour for the map of today, which is inside the error of the estimate.",
+"F280": "One successful offline cut cannot show that nothing about my trip leaves the house: a later or background request, a request on another port or host, or data sent before the cut would not appear in this observation.\n",
+"F281": "After I add a region on the Road map screen and the new map serves, a cut near that region offers towns of that region, which it did not offer before.\n",
+"F282": "The offer is observed only near the stop I test. A user does not see whether towns of the new region appear everywhere in it, nor at what moment in the map change the new towns start to be offered.\n",
+"F283": "After I remove a region on the Road map screen and the new map serves, a cut near that region no longer offers any town of the removed region.\n",
+"F284": "Absence near one stop does not show complete removal: a user cannot see whether towns of the removed region are still offered near other stops, nor whether the old list is replaced or merely hidden.\n",
+"F285": "When no town of the loaded map lies near the last stop of the stint, for example a stop outside every loaded region, the planner tells me in plain words that it found no town, and my stints stay exactly as I cut them.\n",
+"F286": "The message is visible but the rule behind it is not: a user cannot see how near a town must be, so a stop just inside and a stop just outside that limit look the same, and a wrongly set limit would pass unnoticed.\n",
+"F287": "When the planner has no town list yet, a map built before this update or a map change still running, a cut tells me in plain words that the towns are not ready and what I should do, and my stints stay exactly as I cut them.\n",
+"F288": "The words do not reveal their cause: a user cannot tell a genuinely absent list from another failure reported with the same sentence, and cannot see whether following the advice really makes the towns ready.\n",
+"F289": "The town switch is still on the Road map screen and works as before: with it off no cut asks me about towns, with it on cuts offer towns again.\n",
 "F29": "No model checker claim is made for this change. The one temporal property it could need, that the towns answered are the towns of the map that serves, is inherited unchanged from the tileset switch and prune the planner already relies on for road-map.json and the outlines; the town list is one more file of the same directory and the same atomic move. Quint, TLC, Apalache and Agda are all absent on this host, and no new state model is claimed for them.",
+"F290": "A silent cut shows no question but not an absent lookup: a user cannot see whether the planner still looks towns up out of sight while the switch is off.\n",
+"F291": "The text beside the town switch says the towns come from the road map on this planner and names no public or outside town service.\n",
+"F292": "Reading this one text shows nothing about other wording: help pages, messages, settings and the user guide may still speak of a public service, and that stays outside this observation.\n",
+"F293": "Nowhere in the planner do I find a setting, an address or an option for the public town service (Overpass), and no action of mine makes the planner ask that service.\n",
+"F294": "This is a claim of absence. Walking a finite set of screens and watching a finite set of actions cannot show that no hidden setting, no stored address and no unused request path remains; only candidate review can judge that global absence.\n",
 "F3": "When I cut a stint, the towns the planner offers come from the map loaded on my planner; the planner asks no outside service, so nothing about my trip leaves the house and a busy or unreachable internet service never stops the offer.",
 "F30": "The switch on the Road map screen keeps its place, its name and its behaviour; only the words beneath it change, because the planner asks no service outside the house any more and reads the towns of the map it already holds.",
 "F31": "Unchanged bounds from the closest town offer: the radius is NEARBY_TOWNS_RADIUS_KM, greater than zero, 30 km by default; the kinds of settlement are city, town and village; at most three towns are offered, the nearest first, each with its name and the straight-line distance from the last stop of the stint.",

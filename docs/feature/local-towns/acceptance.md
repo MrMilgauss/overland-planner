@@ -226,6 +226,190 @@ a planner that drops a line for the wrong reason, for example every line past th
 
 ## Expectations
 
+### Rows
+
+#### E1
+
+##### Promises
+
+P1
+
+```text
+When I cut a stint, the planner offers me towns that belong to the road map loaded on my own planner: every town it names lies in a region I have loaded, and no town comes from anywhere else.
+```
+
+```text
+Seeing the offered towns does not show where they came from. A user cannot tell a town read from the loaded map from a town that an outside service returned and the planner remembered, so the source itself stays unobserved from the screen alone.
+```
+
+yes
+
+None.
+
+None.
+
+#### E2
+
+##### Promises
+
+P1
+
+```text
+With the house internet unreachable or an outside town service busy, a cut still offers towns and never waits, hangs or fails because of the network.
+```
+
+```text
+One successful offline cut cannot show that nothing about my trip leaves the house: a later or background request, a request on another port or host, or data sent before the cut would not appear in this observation.
+```
+
+yes
+
+yes
+
+None.
+
+#### E3
+
+##### Promises
+
+P2
+
+```text
+After I add a region on the Road map screen and the new map serves, a cut near that region offers towns of that region, which it did not offer before.
+```
+
+```text
+The offer is observed only near the stop I test. A user does not see whether towns of the new region appear everywhere in it, nor at what moment in the map change the new towns start to be offered.
+```
+
+yes
+
+None.
+
+None.
+
+#### E4
+
+##### Promises
+
+P2
+
+```text
+After I remove a region on the Road map screen and the new map serves, a cut near that region no longer offers any town of the removed region.
+```
+
+```text
+Absence near one stop does not show complete removal: a user cannot see whether towns of the removed region are still offered near other stops, nor whether the old list is replaced or merely hidden.
+```
+
+yes
+
+None.
+
+None.
+
+#### E5
+
+##### Promises
+
+P3
+
+```text
+When no town of the loaded map lies near the last stop of the stint, for example a stop outside every loaded region, the planner tells me in plain words that it found no town, and my stints stay exactly as I cut them.
+```
+
+```text
+The message is visible but the rule behind it is not: a user cannot see how near a town must be, so a stop just inside and a stop just outside that limit look the same, and a wrongly set limit would pass unnoticed.
+```
+
+yes
+
+None.
+
+None.
+
+#### E6
+
+##### Promises
+
+P4
+
+```text
+When the planner has no town list yet, a map built before this update or a map change still running, a cut tells me in plain words that the towns are not ready and what I should do, and my stints stay exactly as I cut them.
+```
+
+```text
+The words do not reveal their cause: a user cannot tell a genuinely absent list from another failure reported with the same sentence, and cannot see whether following the advice really makes the towns ready.
+```
+
+yes
+
+None.
+
+None.
+
+#### E7
+
+##### Promises
+
+P5
+
+```text
+The town switch is still on the Road map screen and works as before: with it off no cut asks me about towns, with it on cuts offer towns again.
+```
+
+```text
+A silent cut shows no question but not an absent lookup: a user cannot see whether the planner still looks towns up out of sight while the switch is off.
+```
+
+yes
+
+None.
+
+None.
+
+#### E8
+
+##### Promises
+
+P5
+
+```text
+The text beside the town switch says the towns come from the road map on this planner and names no public or outside town service.
+```
+
+```text
+Reading this one text shows nothing about other wording: help pages, messages, settings and the user guide may still speak of a public service, and that stays outside this observation.
+```
+
+yes
+
+None.
+
+None.
+
+#### E9
+
+##### Promises
+
+P6
+
+```text
+Nowhere in the planner do I find a setting, an address or an option for the public town service (Overpass), and no action of mine makes the planner ask that service.
+```
+
+```text
+This is a claim of absence. Walking a finite set of screens and watching a finite set of actions cannot show that no hidden setting, no stored address and no unused request path remains; only candidate review can judge that global absence.
+```
+
+yes
+
+None.
+
+None.
+
+### Waivers
+
 None.
 
 ## Charter
