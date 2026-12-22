@@ -1462,9 +1462,9 @@
 "counters": {
 "B": 7,
 "C": 4,
-"D": 68,
+"D": 73,
 "E": 15,
-"F": 1173,
+"F": 1196,
 "K": 34,
 "L": 14,
 "P": 18,
@@ -2166,6 +2166,26 @@
 {
 "id": "D68",
 "text": "F1115"
+},
+{
+"id": "D69",
+"text": "F1174"
+},
+{
+"id": "D70",
+"text": "F1175"
+},
+{
+"id": "D71",
+"text": "F1176"
+},
+{
+"id": "D72",
+"text": "F1177"
+},
+{
+"id": "D73",
+"text": "F1178"
 }
 ],
 "equality": [
@@ -3943,8 +3963,8 @@
 "oracle": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_switch.py",
 "prefactoring": {
 "existing_oracle": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py",
-"move": "F1123",
-"preserved": "F1069",
+"move": "F1184",
+"preserved": "F1185",
 "verification": [
 "uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py",
 "uv run pytest -q -m \"not slow and not solver_child\"",
@@ -4111,6 +4131,36 @@
 "kind": "deployment composition",
 "locator": "deploy/compose.yaml",
 "reason": "F1122"
+},
+{
+"decision": "Changed",
+"kind": "driven port",
+"locator": "src/overland_planner/application/ports/nearby_towns.py",
+"reason": "F1192"
+},
+{
+"decision": "Changed",
+"kind": "application service",
+"locator": "src/overland_planner/application/planning/closest_town_service.py",
+"reason": "F1193"
+},
+{
+"decision": "Changed",
+"kind": "HTTP route",
+"locator": "src/overland_planner/adapters/http/planning_routes.py",
+"reason": "F1194"
+},
+{
+"decision": "Changed",
+"kind": "persistence adapter",
+"locator": "src/overland_planner/adapters/persistence/stored_app_settings.py",
+"reason": "F1195"
+},
+{
+"decision": "Changed",
+"kind": "driven adapter",
+"locator": "src/overland_planner/adapters/geocoding/switched_off_nearby_towns.py",
+"reason": "F1196"
 }
 ],
 "reuse": [
@@ -4155,12 +4205,6 @@
 "locator": "src/overland_planner/adapters/geocoding/switchable_nearby_towns.py:1",
 "reason": "F1076",
 "symbol": "SwitchableNearbyTowns"
-},
-{
-"decision": "Extend",
-"locator": "src/overland_planner/adapters/geocoding/overpass_nearby_towns.py:1",
-"reason": "F1077",
-"symbol": "SwitchedOffNearbyTowns"
 },
 {
 "decision": "Extend",
@@ -4227,6 +4271,42 @@
 "locator": ".env.example:85",
 "reason": "F1120",
 "symbol": "NEARBY_TOWNS"
+},
+{
+"decision": "Extend",
+"locator": "src/overland_planner/application/ports/nearby_towns.py:1",
+"reason": "F1186",
+"symbol": "NearbyTowns"
+},
+{
+"decision": "Extend",
+"locator": "src/overland_planner/application/planning/closest_town_service.py:1",
+"reason": "F1187",
+"symbol": "TownsRefusedError"
+},
+{
+"decision": "Extend",
+"locator": "src/overland_planner/adapters/http/planning_routes.py:1",
+"reason": "F1188",
+"symbol": "planning_routes"
+},
+{
+"decision": "CreateNew",
+"locator": "src/overland_planner/adapters/persistence/stored_app_settings.py:1",
+"reason": "F1189",
+"symbol": "StoredAppSettings"
+},
+{
+"decision": "Extend",
+"locator": "src/overland_planner/adapters/geocoding/switched_off_nearby_towns.py:1",
+"reason": "F1190",
+"symbol": "SwitchedOffNearbyTowns"
+},
+{
+"decision": "Extend",
+"locator": "src/overland_planner/adapters/geocoding/overpass_nearby_towns.py:1",
+"reason": "F1191",
+"symbol": "OverpassNearbyTowns"
 }
 ]
 },
@@ -4341,6 +4421,31 @@
 "change": "Extend",
 "path": ".env.example",
 "reason": "F1119"
+},
+{
+"change": "Extend",
+"path": "src/overland_planner/application/ports/nearby_towns.py",
+"reason": "F1179"
+},
+{
+"change": "Extend",
+"path": "src/overland_planner/application/planning/closest_town_service.py",
+"reason": "F1180"
+},
+{
+"change": "Extend",
+"path": "src/overland_planner/adapters/http/planning_routes.py",
+"reason": "F1181"
+},
+{
+"change": "Create",
+"path": "src/overland_planner/adapters/persistence/stored_app_settings.py",
+"reason": "F1182"
+},
+{
+"change": "Create",
+"path": "src/overland_planner/adapters/geocoding/switched_off_nearby_towns.py",
+"reason": "F1183"
 }
 ],
 "verification": [
@@ -4577,7 +4682,6 @@
 "F1062": "Reads the switch with the configuration it already reads and hands it down, so the cut knows whether to ask.",
 "F1063": "Hands the switch on to the stints dialog.",
 "F1065": "On a trip with a ready route, the owner opens the Road map screen and switches the planner town lookup off; then he opens Split into stints and cuts the route after a stop; then he goes back to the Road map screen, switches the lookup back on, and cuts again. The planner is restarted between the two cuts, with the towns service recording every request it receives.",
-"F1069": "What the planner answers at a cut, on and off, for every route the existing tests cover, and every import of the two adapters; only the file one type lives in changes, and every caller is updated in the same commit.",
 "F107": "No town question on the last stint, which ends at the End the owner chose, none at the Start, and none on a route that is not the trip latest ready route (authority bound).",
 "F1070": "No port answers an owner setting today: every port of this folder names a service or a store of trip data, and none of them owns a value the owner sets for the whole planner.",
 "F1071": "Every repository of this folder is bound to a trip, a plan or a cache; none of them can hold a setting of the whole planner.",
@@ -4586,7 +4690,6 @@
 "F1074": "The platform module holds the health and the diagnostics services and no service that owns an owner setting; the planning module owns plans, not settings.",
 "F1075": "The facade is the only door into this module, as the import rules require; one more name joins it.",
 "F1076": "The decision is per call now, so it can no longer live in the composition; it is its own adapter holding the real towns port and the switch, and it is what the root registers.",
-"F1077": "The off answer already exists and is kept as the one owner of what off looks like; only the file it lives in and who asks for it change.",
 "F1078": "This module already serves the app-wide configuration; the switch is one more app-wide value, not a trip one.",
 "F1079": "The app-wide configuration resource already lives here; the switch resource joins it.",
 "F108": "Only the point of the stint last stop and the radius leave the house for a town lookup: no trip name, no place name, no item id, no other coordinate, and the point is never written to the log.",
@@ -4638,7 +4741,6 @@
 "F1120": "The one place that tells the owner what each server setting does; the line keeps its name and its example value, and only what it means changes.",
 "F1121": "Lines 79 to 87 describe NEARBY_TOWNS as the on and off switch, which stops being true with this slice: the text now says the switch is on a screen of the app, that this line is the default of a fresh install only, and that a stored choice wins. The promise about what leaves the house is unchanged and stays.",
 "F1122": "Line 77 passes NEARBY_TOWNS through and needs no change: the variable keeps its name, its place and its empty-when-unset shape, and the planner still reads it, now as the default of a fresh install. An existing Pi needs no edit and no restart beyond the release it already takes.",
-"F1123": "One answer per file this slice touches, and one move. The move: src/overland_planner/adapters/geocoding/overpass_nearby_towns.py holds OverpassNearbyTowns and SwitchedOffNearbyTowns, two types that are no variants of one sum type, so SwitchedOffNearbyTowns moves to its own file src/overland_planner/adapters/geocoding/switched_off_nearby_towns.py, behaviour unchanged, as a separate commit before the behaviour change; it makes the following change easier because the new switchable adapter answers with that type while the switch is off, and today it would have to import it from the file that holds the outbound adapter. The other files, one answer each. src/overland_planner/application/ports/town_lookup_switch.py, src/overland_planner/adapters/persistence/app_settings_repository.py, src/overland_planner/application/platform/town_lookup_service.py, src/overland_planner/adapters/geocoding/switchable_nearby_towns.py and migrations/versions/0016_app_settings.py: not applicable, new files, each holding its own single type or, for the migration, no type at all. src/overland_planner/adapters/persistence/tables.py: not applicable, it is the one declaration of the schema and holds no type. src/overland_planner/application/platform/facade.py and src/overland_planner/adapters/http/platform_routes.py: not applicable, the first holds the exports of the module and no type, the second the route builder of one concern. src/overland_planner/adapters/http/schemas.py: this file does hold many types, and the honest answer is still not applicable in this slice, for the reason the first slice gave: bringing roughly sixty HTTP resources to one type per file would change every route module and the recorded API shape at once, while this slice adds one resource. src/overland_planner/bootstrap/app_factory.py and settings.py: not applicable, the first holds the composition functions of the root, the second the one settings type. web/src/lib/api.ts: a reasoned no for the reason the first slice gave. web/src/lib/RoadMapPage.svelte, WorkspacePage.svelte, PlanPanel.svelte and StintsDialog.svelte: not applicable, one component each and one page. .env.example and deploy/compose.yaml: not applicable, neither holds a type at all, one being the commented list of the server settings and the other the services and their settings; this slice rewrites one block of the first and leaves the second as it is.\n",
 "F1124": "On a trip with a ready route the owner opens the Road map screen and switches the planner's town lookup off.",
 "F1125": "The planner keeps the choice and the screen reads back that the lookup is off, with nothing asked of the towns service for setting it.",
 "F1126": "I switch the town lookup off in the app itself, and the screen shows me it is off.",
@@ -4688,8 +4790,31 @@
 "F1171": "A setting that is neither on nor off arrives at the planner's switch after the owner has switched the lookup off.",
 "F1172": "The planner refuses it where it arrives, with the sentence the owner reads, and still answers the choice he made.",
 "F1173": "A setting that is no choice at all never reaches my planner, and nothing I chose is lost to it.",
+"F1174": "Crafter finding 1, RULED against keeping the start-up decision. D63 and the owner decision of 2026-12-21 stand: the stored choice wins and NEARBY_TOWNS is only the default of a fresh install. There is therefore ONE off state with ONE code, towns_switched_off, and the root builds the real towns adapter always, wrapped in the switchable one, exactly as the reuse row declares. NEARBY_TOWNS=off on a fresh install SEEDS the stored choice to off, so that server answers the same code and an owner who switches the lookup on in the app really turns the fetching on. The corner the crafter found, a screen that says on while a cut answers that the service is unavailable, is not a case to test: it is the wrong state this ruling removes. No server-off path survives for the fetching, so SwitchedOffNearbyTowns stays only as the answer the switchable adapter gives while off, never as something the root wires.",
+"F1175": "The oracle conflict behind crafter finding 1, named and routed. The first slice holds the scenario The towns lookup is switched off, which switches the server setting off and expects the planner to say it cannot look towns up now, the same sentence as a service that does not answer. That expectation is what pushed the craft into keeping a start-up decision, and it is the line that must change, not the design. The acceptance designer owns it: in that scenario the Given becomes the stored choice set to off, and the Then becomes the off sentence, The planner town lookup is switched off, with nothing asked of the towns service as before. The three scenarios about a service that does not answer, answers something that is not towns, or is busy keep the sentence they have, because that sentence is about a service that cannot answer and stays true of it. The first slice needs its oracle changed and then re-approved; the fifth slice needs no change for this.",
+"F1176": "The sentence of the off outcome is settled here so no role has to guess it: 503 with the reason towns_switched_off and the sentence The planner town lookup is switched off. It is distinct from The planner cannot look towns up now, which stays the sentence of a service that cannot answer, and it is never shown at a cut while the switch is off, because the owner answer of 2026-12-21 means the dialog asks nothing about towns at all. It is what a direct call and a page opened before the switch changed receive, and what the first slice scenario observes.",
+"F1177": "Crafter finding 2, ACCEPTED: the three files the slice needed are declared targets. src/overland_planner/application/ports/nearby_towns.py names the off outcome of the port, src/overland_planner/application/planning/closest_town_service.py raises the refusal with its reason and its 503, and src/overland_planner/adapters/http/planning_routes.py carries the description of that 503 on the towns endpoint, which the recorded API shape keeps beside the two switch operations. The crafter is right that errors.py needs no change: the refusal is a TownsRefusedError, and that handler already maps those to their status and sentence.",
+"F1178": "Crafter finding 3, RULED: a second file, not an exception. src/overland_planner/adapters/persistence/stored_app_settings.py holds StoredAppSettings, and app_settings_repository.py keeps SqlAlchemyAppSettings. The two are no variants of one sum type: one is bound to a connection, as the immutable integration test builds it, and the other to the database because the service and the towns adapter outlive one transaction. That is exactly the case the file layout rule is for, and the slice already declares one move of the same kind, so the split is the second move of that same commit rather than a new habit. No sanctioned exception is recorded, because none is needed: the reason the crafter gave for keeping them together was that the second file was undeclared, and it is declared now.",
+"F1179": "The port names the off outcome, so every caller of the towns port sees one vocabulary.",
 "F118": "A new consumer of an outside service that changes on its own schedule: its answers are recorded as fixtures and read through the real adapter.",
+"F1180": "The service raises the off refusal with its reason and its 503, beside the refusals it already raises.",
+"F1181": "The towns endpoint documents its 503 off answer, which the recorded API shape keeps.",
+"F1182": "Holds StoredAppSettings, bound to the database, split out of the connection-bound repository by the second declared move.",
+"F1183": "Holds SwitchedOffNearbyTowns alone, split out of the Overpass adapter file by the first declared move.",
+"F1184": "One answer per file this slice touches, and one move. The move: src/overland_planner/adapters/geocoding/overpass_nearby_towns.py holds OverpassNearbyTowns and SwitchedOffNearbyTowns, two types that are no variants of one sum type, so SwitchedOffNearbyTowns moves to its own file src/overland_planner/adapters/geocoding/switched_off_nearby_towns.py, behaviour unchanged, as a separate commit before the behaviour change; it makes the following change easier because the new switchable adapter answers with that type while the switch is off, and today it would have to import it from the file that holds the outbound adapter. Second move of the same kind: src/overland_planner/adapters/persistence/app_settings_repository.py holds SqlAlchemyAppSettings, bound to one connection, and StoredAppSettings, bound to the database and outliving one transaction, two types that are no variants of one sum type, so StoredAppSettings moves to its own file src/overland_planner/adapters/persistence/stored_app_settings.py, behaviour unchanged, in the same separate commit before the behaviour change. The other files, one answer each. src/overland_planner/application/ports/town_lookup_switch.py, src/overland_planner/adapters/persistence/app_settings_repository.py, src/overland_planner/application/platform/town_lookup_service.py, src/overland_planner/adapters/geocoding/switchable_nearby_towns.py and migrations/versions/0016_app_settings.py: not applicable, new files, each holding its own single type or, for the migration, no type at all. src/overland_planner/adapters/persistence/tables.py: not applicable, it is the one declaration of the schema and holds no type. src/overland_planner/application/platform/facade.py and src/overland_planner/adapters/http/platform_routes.py: not applicable, the first holds the exports of the module and no type, the second the route builder of one concern. src/overland_planner/adapters/http/schemas.py: this file does hold many types, and the honest answer is still not applicable in this slice, for the reason the first slice gave: bringing roughly sixty HTTP resources to one type per file would change every route module and the recorded API shape at once, while this slice adds one resource. src/overland_planner/bootstrap/app_factory.py and settings.py: not applicable, the first holds the composition functions of the root, the second the one settings type. web/src/lib/api.ts: a reasoned no for the reason the first slice gave. web/src/lib/RoadMapPage.svelte, WorkspacePage.svelte, PlanPanel.svelte and StintsDialog.svelte: not applicable, one component each and one page.  src/overland_planner/application/ports/nearby_towns.py and src/overland_planner/application/planning/closest_town_service.py: not applicable, the first holds the towns port with the outcomes that port names, the second one service with the refusals that service raises, which are variants of that service own refusal, and both were answered the same way in the first slice. src/overland_planner/adapters/http/planning_routes.py: not applicable, its two top level items are the one router builder and the record of services it takes, answered the same way in the first slice. src/overland_planner/adapters/persistence/stored_app_settings.py: not applicable, a new file holding its own single type, created by the split this slice declares. .env.example and deploy/compose.yaml: not applicable, neither holds a type at all, one being the commented list of the server settings and the other the services and their settings; this slice rewrites one block of the first and leaves the second as it is.\n",
+"F1185": "What the planner answers at a cut, on and off, for every route the existing tests cover, every import of the two geocoding adapters, and what the settings repository reads and writes; only the file one type lives in changes, and every caller is updated in the same commit.",
+"F1186": "The port already names its unavailable outcome; the off outcome joins it rather than living in the adapter that answers it.",
+"F1187": "The one refusal family of this service already carries a reason and a status that the error handler maps; the off refusal is one more of that family, which is why errors.py needs no change.",
+"F1188": "The module already owns the responses it documents for each operation; one description joins them.",
+"F1189": "No existing adapter can own it: every repository of that folder is bound to one connection inside a transaction, and this one is bound to the database because the switch is read by a service and by the towns adapter, each outliving a transaction.",
 "F119": "The planner HTTP API on the home LAN, used by the web app: GET /api/plan-runs/{plan_run_id}/cuts/{cut_at}/towns offers the towns, POST /api/plan-runs/{plan_run_id}/cuts/{cut_at}/town picks one with the dialog stints and version, PUT /api/plan-runs/{plan_run_id}/stints saves the stints, POST /api/projects/{project_id}/plan-runs asks for a plan.",
+"F1190": "The off answer already existed inside the Overpass file and is kept as the one owner of what off looks like; the declared move gave it its own file, and the switchable adapter is what asks for it now, never the root.",
+"F1191": "The outbound adapter itself is unchanged by this slice; the file loses the off answer to its own file in the first declared move and keeps the one type that asks the towns service.",
+"F1192": "One outcome named beside the existing one; no operation and no existing outcome changes.",
+"F1193": "One refusal added; the offer, the pick and the delete keep their rules.",
+"F1194": "One response description added on an existing operation; no operation and no body changes.",
+"F1195": "New file holding the database-bound reader and writer of the switch, split out by the declared move.",
+"F1196": "New file holding the off answer, unchanged in behaviour by the move.",
 "F12": "The planner asked whether to add the closest town to the stint that ends at Picos de Europa",
 "F120": "NearbyTowns: the named settlements around a point, empty for none, its own unavailable error.",
 "F121": "RoutingProvider: the road between two points and the nearest road to a point.",
