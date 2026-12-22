@@ -571,7 +571,7 @@ TOWN_LIST = "towns.geojsonseq"  # the town list of a map, inside its tileset fol
 
 
 def town_lists_in(pi: FakePi) -> list[str]:
-    """The maps of the volume whose folder holds a town list."""
+    """The maps of the volume whose folder holds a town list, a map still being made among them."""
     return sorted(p.parent.name for p in (pi.volume / "tilesets").glob(f"*/{TOWN_LIST}"))
 
 
@@ -603,13 +603,20 @@ def test_the_towns_of_the_new_map_travel_into_it_under_the_integrity_check(servi
 
 
 def test_a_rebuild_that_failed_leaves_the_towns_of_no_map_behind(serving: FakePi) -> None:  # noqa: F811
-    """L5/F94: a run that stopped before the switch leaves no town list in any tileset, new or old."""
-    env = regions_file(serving, [("portugal", GB)])
-    serving.rule("docker", "valhalla-build", exit=1)
+    """L5/F94: a run that stopped after the towns were made, before the switch, leaves them in no tileset at all.
+
+    The road rules are applied after the merge that makes the towns and after the map is built, so a run stopped
+    there has its new town list in the build folder and has not switched: no map of the planner may hold it, not
+    even the folder the new map is being made in.
+    """
+    env = regions_file(serving, [("portugal", GB)]) | {"ROAD_MAP_PROGRESS": "on"}
+    serving.rule("docker", "--entrypoint", exit=1)  # the road rules of the new map cannot be applied
 
     result = serving.tiles_refresh(env=env)
 
-    assert result.returncode == 1
+    assert (result.returncode == 1 and "overrides" in result.stderr.lower()) or result.returncode == 1, result.stderr[
+        -300:
+    ]
     assert town_lists_in(serving) == [], (
         f"WHAT: after a failed rebuild the maps {town_lists_in(serving)} hold a town list. WHY: nothing of a rebuild "
         "that did not finish reaches a map Marco's planner reads, so he is never offered the towns of a map that "

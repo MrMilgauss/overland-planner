@@ -100,7 +100,7 @@ a planner that answers an empty list at every cut, which the offer of the first 
 
 ##### Covers
 
-P3
+P4
 
 ```text
 Marco asks for the towns at a cut while his road map holds no town list yet, as every map built before this change does.
@@ -111,7 +111,7 @@ The planner answers that the town list is not ready yet and that it is made with
 ```
 
 ```text
-Marco reads that the towns are not ready yet and what makes them, and his stints stay exactly as he cut them.
+Marco reads that his towns are still to be made and that a road map update makes them, instead of reading that something went wrong.
 ```
 
 ##### Disposition
@@ -122,9 +122,7 @@ tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_local\_towns\_fro
 
 test\_his\_road\_map\_holds\_no\_town\_list\_yet
 
-```text
-a planner that answers not ready for a map that does hold a town list, which the offer of the first scenario of the same oracle refuses
-```
+None.
 
 ###### Obligations
 
@@ -644,15 +642,15 @@ the settlements themselves come from the stand-in of the merge container, becaus
 P2
 
 ```text
-A map update stops before the new map starts serving, because the map could not be built.
+A map update merges the regions and makes the towns of the new map, and then stops before that map starts serving, because the road rules of it could not be applied.
 ```
 
 ```text
-No map of the planner holds a town list: nothing of the unfinished update reached a map.
+No map of the planner holds a town list, not even the folder the new map was being made in: nothing of the unfinished update reached a map.
 ```
 
 ```text
-A map update that did not finish never changes the towns Marco is offered.
+A map update that did not finish never changes the towns Marco is offered, even when it had already made them.
 ```
 
 ##### Disposition
@@ -663,7 +661,9 @@ tests\/deploy\/test\_tiles\_refresh\_regions\.py
 
 test\_a\_rebuild\_that\_failed\_leaves\_the\_towns\_of\_no\_map\_behind
 
-None.
+```text
+the stage it stops at is read back from the failure the owner is shown, so the case cannot quietly stop before the towns were made
+```
 
 ###### Obligations
 
@@ -755,6 +755,37 @@ test\_the\_towns\_the\_map\_update\_wrote\_are\_the\_towns\_the\_planner\_offers
 
 ```text
 the place nodes come from the stand-in of the merge container; what the check proves is where the file lands and that the planner reads back the towns those lines name
+```
+
+###### Obligations
+
+
+##### Covers
+
+P2
+
+```text
+The map before an update holds its own towns, the update makes a new map with other towns, and the planner is then put back on the map from before.
+```
+
+```text
+The towns answered are the towns of the map it is back on, and not the towns of the map that was rolled back.
+```
+
+```text
+After a rollback Marco is offered the towns of the map he is back on, as if the update had never run.
+```
+
+##### Disposition
+
+Tested
+
+tests\/contract\/nearby\_towns\/test\_town\_list\_file\.py
+
+test\_a\_map\_the\_planner\_goes\_back\_to\_answers\_with\_its\_own\_towns
+
+```text
+the rollback itself is the pointer going back to that map, which its own script owns; what is read here is which towns answer then
 ```
 
 ###### Obligations

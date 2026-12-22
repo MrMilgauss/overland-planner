@@ -51,7 +51,7 @@
 },
 {
 "covers": [
-"P3"
+"P4"
 ],
 "disposition": {
 "kind": "Tested",
@@ -59,13 +59,12 @@
 "L3/F80",
 "L4/F88"
 ],
-"still_passes_if": "F265",
 "test": "test_his_road_map_holds_no_town_list_yet",
 "test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_local_towns_from_the_map.py"
 },
 "expected": "F263",
 "stimulus": "F262",
-"user_result": "F264"
+"user_result": "F376"
 },
 {
 "covers": [
@@ -361,12 +360,13 @@
 "obligations": [
 "L5/F94"
 ],
+"still_passes_if": "F371",
 "test": "test_a_rebuild_that_failed_leaves_the_towns_of_no_map_behind",
 "test_path": "tests/deploy/test_tiles_refresh_regions.py"
 },
-"expected": "F345",
-"stimulus": "F344",
-"user_result": "F346"
+"expected": "F369",
+"stimulus": "F368",
+"user_result": "F370"
 },
 {
 "covers": [
@@ -414,6 +414,23 @@
 "expected": "F355",
 "stimulus": "F354",
 "user_result": "F356"
+},
+{
+"covers": [
+"P2"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L5"
+],
+"still_passes_if": "F375",
+"test": "test_a_map_the_planner_goes_back_to_answers_with_its_own_towns",
+"test_path": "tests/contract/nearby_towns/test_town_list_file.py"
+},
+"expected": "F373",
+"stimulus": "F372",
+"user_result": "F374"
 }
 ]
 },
@@ -422,7 +439,7 @@
 "C": 2,
 "D": 12,
 "E": 9,
-"F": 367,
+"F": 376,
 "K": 14,
 "L": 5,
 "P": 6,
@@ -1769,8 +1786,6 @@
 "F261": "a planner that answers an empty list at every cut, which the offer of the first scenario of the same oracle refuses",
 "F262": "Marco asks for the towns at a cut while his road map holds no town list yet, as every map built before this change does.",
 "F263": "The planner answers that the town list is not ready yet and that it is made with the next road map update, told apart by its own name from a lookup that went wrong; nothing reaches outside the house, and his trip is exactly as it was.",
-"F264": "Marco reads that the towns are not ready yet and what makes them, and his stints stay exactly as he cut them.",
-"F265": "a planner that answers not ready for a map that does hold a town list, which the offer of the first scenario of the same oracle refuses",
 "F266": "Marco asks for the towns at a cut while the town list of his road map cannot be opened at all.",
 "F267": "The planner answers that it cannot look towns up now, nothing reaches outside the house, and his trip is exactly as it was.",
 "F268": "Marco reads one plain sentence, is offered no town he could mistake for a real one, and his stints stay exactly as he cut them.",
@@ -1853,9 +1868,6 @@
 "F341": "The new map's folder holds the towns of that map, one settlement per line, and its integrity file covers them with the right checksum; no build folder keeps a copy.",
 "F342": "The towns of the map Marco's planner serves arrive with that map and are protected against damage like every other file of it.",
 "F343": "the settlements themselves come from the stand-in of the merge container, because the tool that keeps them lives in that container and not on this host",
-"F344": "A map update stops before the new map starts serving, because the map could not be built.",
-"F345": "No map of the planner holds a town list: nothing of the unfinished update reached a map.",
-"F346": "A map update that did not finish never changes the towns Marco is offered.",
 "F347": "Two older maps on the planner hold their own town lists, and a map update runs to its end, after which the planner keeps only the new map and the one before it.",
 "F348": "Every town list left belongs to a map that is still there, and the new map has its own.",
 "F349": "The towns of a map leave with that map, so Marco is never offered the towns of a map his planner no longer has.",
@@ -1879,7 +1891,16 @@
 "F365": "Marco takes a town for the night at a cut, then gives it up again.",
 "F366": "Each of the two is logged once, naming the trip, the run and the cut it changed, with no town name anywhere in the log.",
 "F367": "Taking a night and giving it up are both readable afterwards, at the cut they happened at.",
+"F368": "A map update merges the regions and makes the towns of the new map, and then stops before that map starts serving, because the road rules of it could not be applied.",
+"F369": "No map of the planner holds a town list, not even the folder the new map was being made in: nothing of the unfinished update reached a map.",
 "F37": "On the Pi every cut answers that the towns are not ready until the first map update that writes a town list. The kept downloads of D578 and the record of the regions are untouched by this change.",
+"F370": "A map update that did not finish never changes the towns Marco is offered, even when it had already made them.",
+"F371": "the stage it stops at is read back from the failure the owner is shown, so the case cannot quietly stop before the towns were made",
+"F372": "The map before an update holds its own towns, the update makes a new map with other towns, and the planner is then put back on the map from before.",
+"F373": "The towns answered are the towns of the map it is back on, and not the towns of the map that was rolled back.",
+"F374": "After a rollback Marco is offered the towns of the map he is back on, as if the update had never run.",
+"F375": "the rollback itself is the pointer going back to that map, which its own script owns; what is read here is which towns answer then",
+"F376": "Marco reads that his towns are still to be made and that a road map update makes them, instead of reading that something went wrong.",
 "F38": "One shared contract is touched and it is recorded as a contract test, the town list file of a tileset, written by the rebuild and read by the planner. The other files of a tileset, the record of the regions, the outlines and the date of the map data, keep their producer and their consumer unchanged; the HTTP towns route gains a code its only consumer, the stint dialog, already shows from the envelope of the planner.",
 "F39": "HTTP GET /api/plan-runs/{plan_run_id}/cuts/{cut_at}/towns of the planner API, which the stint dialog of the web page calls when Marco answers yes at a cut; the Road map screen for the switch and for the rebuild result",
 "F4": "After I change the road map on the Road map screen and the new map serves, the offered towns are the towns of the regions now loaded: a region I added brings its towns, a region I removed takes its towns away.",

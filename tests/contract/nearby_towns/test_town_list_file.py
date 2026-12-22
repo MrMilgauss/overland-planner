@@ -96,3 +96,28 @@ def test_a_map_of_the_same_volume_without_its_towns_is_not_read_as_the_new_map_s
         "whose folder holds it, so a map made before the towns came from the road map has none of its own and tells "
         "the owner a map update will make them. HOW: read the town list of the serving map only."
     )
+
+
+def test_a_map_the_planner_goes_back_to_answers_with_its_own_towns(serving: FakePi) -> None:  # noqa: F811
+    """L5: a rollback switches the pointer to the map before, and the towns of that map are what answers then."""
+    before_the_update = serving.volume / "tilesets" / SERVED
+    (before_the_update / TOWN_LIST).write_text(
+        '{"type":"Feature","properties":{"name":"Susa","place":"town"},'
+        '"geometry":{"type":"Point","coordinates":[7.0472,45.1372]}}\n',
+        encoding="utf-8",
+    )
+    volume = rebuilt_by_the_map_update(serving)
+    written = towns_written_into(volume / REFRESH_DATE)
+    assert written, "the rebuild left no town list of the new map to go back from"
+
+    answered = towns_the_planner_answers(volume, SERVED, (45.1372, 7.0472))
+
+    assert answered == towns_written_into(before_the_update), (
+        f"WHAT: the planner serving the map from before the update answered {answered}. WHY: a rollback puts the "
+        "pointer back on that map, and its towns travel inside its own folder, so Marco is offered the towns of the "
+        "map he is back on and never those of the one that was rolled back. HOW: read the town list of the map that "
+        "serves, whichever one that is."
+    )
+    assert [name for name, _, _ in answered] != [name for name, _, _ in written], (
+        "the two maps must hold different towns, or this case could not tell them apart"
+    )

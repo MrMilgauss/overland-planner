@@ -344,11 +344,6 @@ def given_five_towns_none_reachable(world: PlannerWorld, stop: str) -> None:
     known_towns(world, stop, no_road_near=tuple(name for name, _ in FIVE_TOWNS))
 
 
-@given(parsers.re(r'no town lies near "(?P<stop>[^"]+)"'))
-def given_no_town_lies_near(world: PlannerWorld, stop: str) -> None:
-    towns_near(world, stop, ())
-
-
 @given(parsers.re(r'his road map holds three towns near "(?P<stop>[^"]+)", one of them farther away than 30 km'))
 def given_three_towns_one_too_far(world: PlannerWorld, stop: str) -> None:
     towns_near(world, stop, TOWNS_OF_THE_MAP)
@@ -1589,11 +1584,6 @@ def given_marco_has_switched_the_lookup_back_on(world: PlannerWorld) -> None:
 @when("Marco switches the planner's town lookup off on the Road map screen")
 def when_marco_switches_the_lookup_off(world: PlannerWorld) -> None:
     switch_the_lookup(world, "off")
-
-
-@when("Marco switches the planner's town lookup back on on the Road map screen")
-def when_marco_switches_the_lookup_back_on(world: PlannerWorld) -> None:
-    switch_the_lookup(world, "on")
 
 
 # ----------------------------------------------------------------------------------------------------- Then

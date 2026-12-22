@@ -242,7 +242,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <h5>Covers</h5>
 
-<p>P3</p>
+<p>P4</p>
 
 <pre><code>Marco asks for the towns at a cut while his road map holds no town list yet, as every map built before this change does.
 </code></pre>
@@ -250,7 +250,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <pre><code>The planner answers that the town list is not ready yet and that it is made with the next road map update, told apart by its own name from a lookup that went wrong; nothing reaches outside the house, and his trip is exactly as it was.
 </code></pre>
 
-<pre><code>Marco reads that the towns are not ready yet and what makes them, and his stints stay exactly as he cut them.
+<pre><code>Marco reads that his towns are still to be made and that a road map update makes them, instead of reading that something went wrong.
 </code></pre>
 
 <h5>Disposition</h5>
@@ -261,8 +261,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>test_his_road_map_holds_no_town_list_yet</p>
 
-<pre><code>a planner that answers not ready for a map that does hold a town list, which the offer of the first scenario of the same oracle refuses
-</code></pre>
+<p>None.</p>
 
 <h6>Obligations</h6>
 
@@ -722,13 +721,13 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>P2</p>
 
-<pre><code>A map update stops before the new map starts serving, because the map could not be built.
+<pre><code>A map update merges the regions and makes the towns of the new map, and then stops before that map starts serving, because the road rules of it could not be applied.
 </code></pre>
 
-<pre><code>No map of the planner holds a town list: nothing of the unfinished update reached a map.
+<pre><code>No map of the planner holds a town list, not even the folder the new map was being made in: nothing of the unfinished update reached a map.
 </code></pre>
 
-<pre><code>A map update that did not finish never changes the towns Marco is offered.
+<pre><code>A map update that did not finish never changes the towns Marco is offered, even when it had already made them.
 </code></pre>
 
 <h5>Disposition</h5>
@@ -739,7 +738,8 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>test_a_rebuild_that_failed_leaves_the_towns_of_no_map_behind</p>
 
-<p>None.</p>
+<pre><code>the stage it stops at is read back from the failure the owner is shown, so the case cannot quietly stop before the towns were made
+</code></pre>
 
 <h6>Obligations</h6>
 
@@ -820,6 +820,33 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <p>test_the_towns_the_map_update_wrote_are_the_towns_the_planner_offers</p>
 
 <pre><code>the place nodes come from the stand-in of the merge container; what the check proves is where the file lands and that the planner reads back the towns those lines name
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P2</p>
+
+<pre><code>The map before an update holds its own towns, the update makes a new map with other towns, and the planner is then put back on the map from before.
+</code></pre>
+
+<pre><code>The towns answered are the towns of the map it is back on, and not the towns of the map that was rolled back.
+</code></pre>
+
+<pre><code>After a rollback Marco is offered the towns of the map he is back on, as if the update had never run.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/contract/nearby_towns/test_town_list_file.py</p>
+
+<p>test_a_map_the_planner_goes_back_to_answers_with_its_own_towns</p>
+
+<pre><code>the rollback itself is the pointer going back to that map, which its own script owns; what is read here is which towns answer then
 </code></pre>
 
 <h6>Obligations</h6>

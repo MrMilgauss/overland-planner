@@ -45,11 +45,14 @@ from pytest_bdd import given, parsers, then, when
 
 from overland_planner.adapters.routing.mock_routing_provider import MockRoutingProvider, read_road_map
 from tests.acceptance.overland_route_planner_mvp.steps.closest_town_steps import (
+    ask_for_the_towns,
+    cut_after,
     north_of,
     offered,
     reads_as,
     stop_point,
     the_road_map_folder,
+    then_the_planner_says_not_ready,
     towns_near,
 )
 from tests.acceptance.overland_route_planner_mvp.steps.road_map_fakes import EIGHT, GB, build_volume, town_line
@@ -739,6 +742,13 @@ def given_the_map_he_had_holds(world: PlannerWorld, town: str, stop: str) -> Non
 @given("his planner serves a map made before the towns came from the road map")
 def given_a_map_made_before_the_towns(world: PlannerWorld) -> None:
     towns_near(world, MONCENISIO, (), town_list="missing")
+
+
+@given("that cut was answered that the town list is not ready yet")
+def given_that_cut_was_answered_not_ready(world: PlannerWorld) -> None:
+    """What the same cut answered before the map update: read through the port, so the change itself is observed."""
+    ask_for_the_towns(world, cut_after(world, MONCENISIO))
+    then_the_planner_says_not_ready(world)
 
 
 @given(parsers.re(r'the rebuild of his change has made the new map, which holds "(?P<town>[^"]+)" near that stop'))

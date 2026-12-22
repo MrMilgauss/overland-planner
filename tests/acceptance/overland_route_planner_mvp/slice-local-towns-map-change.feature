@@ -31,8 +31,9 @@ Feature: The towns Marco is offered follow the road map he loads
   @driving_port
   Scenario: The towns of his regions arrive with the next map update
     Given his planner serves a map made before the towns came from the road map
+    And that cut was answered that the town list is not ready yet
     And the rebuild of his change has made the new map, which holds "Modane" near that stop
     And the new map serves
-    When Marco asks for the towns at the cut after "Lago del Moncenisio"
+    When Marco asks for the towns at the cut after "Lago del Moncenisio" again
     Then Marco is offered "Modane 10 km"
     And his trip is exactly as it was before he asked
