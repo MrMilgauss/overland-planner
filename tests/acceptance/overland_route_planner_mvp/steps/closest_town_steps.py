@@ -221,7 +221,7 @@ def no_road_comes_near(world: PlannerWorld, points: tuple[tuple[float, float], .
     written.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
     spy = world.routing_provider
     assert isinstance(spy, CountingRoutingProvider), "the scenario needs the counting road map of the stints steps"
-    spy.rebuild(MockRoutingProvider(script=read_road_map(written)))
+    spy.rebuild(MockRoutingProvider(script=read_road_map(written), served_tileset=THE_MAP))
     planner = world.planner
     assert isinstance(planner, InProcessPlanner), "the scenario needs the in-process planner"
     planner.environ["MOCK_PLAN"] = str(written)
@@ -567,7 +567,7 @@ def roads_of_the_towns(world: PlannerWorld, *, into_km: float | None, onward_km:
     written.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
     spy = world.routing_provider
     assert isinstance(spy, CountingRoutingProvider), "the scenario needs the counting road map of the stints steps"
-    spy.rebuild(MockRoutingProvider(script=read_road_map(written)))
+    spy.rebuild(MockRoutingProvider(script=read_road_map(written), served_tileset=THE_MAP))
     planner = world.planner
     assert isinstance(planner, InProcessPlanner), "the scenario needs the in-process planner"
     planner.environ["MOCK_PLAN"] = str(written)
@@ -1032,7 +1032,7 @@ def forget_the_road_on_from(world: PlannerWorld, stop: str) -> None:
     written.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
     spy = world.routing_provider
     assert isinstance(spy, CountingRoutingProvider), "the scenario needs the counting road map of the stints steps"
-    spy.rebuild(MockRoutingProvider(script=read_road_map(written)))
+    spy.rebuild(MockRoutingProvider(script=read_road_map(written), served_tileset=THE_MAP))
     planner = world.planner
     assert isinstance(planner, InProcessPlanner), "the scenario needs the in-process planner"
     planner.restart()

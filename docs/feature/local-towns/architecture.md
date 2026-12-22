@@ -1321,6 +1321,8 @@ tests\/unit\/adapters\/roadmap\/test\_town\_index\.py
 
 tests\/unit\/adapters\/roadmap\/test\_tileset\_nearby\_towns\.py
 
+web\/src\/lib\/StintsDialog\.test\.ts
+
 None.
 
 None.
@@ -1388,16 +1390,6 @@ Extend
 
 ```text
 The port is what the closest town offer already depends on and what was built to make the source replaceable; it gains one named outcome, the towns are not ready, and keeps everything else.
-```
-
-OverpassNearbyTowns
-
-src\/overland\_planner\/adapters\/geocoding\/overpass\_nearby\_towns\.py\:97
-
-Replace
-
-```text
-The owner removed the public service, so this adapter, its pacing, its query and its recorded answers are deleted; the name rule it owned moves to the new reader, which is then the only owner of that rule.
 ```
 
 SwitchableNearbyTowns
@@ -1610,6 +1602,16 @@ Changed
 
 ```text
 Same setup of the towns of a cut, moved to the town list of the fixture map by the acceptance designer
+```
+
+web component test
+
+web\/src\/lib\/StintsDialog\.test\.ts
+
+Changed
+
+```text
+It pins the sentence the dialog shows when no town is near, so the one string changes with the dialog; the acceptance designer owns it as a support of this slice
 ```
 
 ##### Agreement

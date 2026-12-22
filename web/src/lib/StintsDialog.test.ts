@@ -413,7 +413,7 @@ describe('StintsDialog', () => {
     [
       'no town lies near the stop',
       { status: 200, body: [] },
-      'The planner found no town near the last stop of this stint.',
+      'No town of your road map is near this stop.',
     ],
     [
       'the towns cannot be looked up now',

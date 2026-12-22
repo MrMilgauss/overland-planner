@@ -229,15 +229,15 @@ a planner that drops a line for the wrong reason, for example every line past th
 P1
 
 ```text
-The towns of a map, written line by line as the map update writes them, are read around a stop with a radius: lists of up to 200 towns over the box the loaded regions sit in, radii from 1 to 200 km, and the named cases of a town at the stop itself, a town one metre inside the radius, a town one metre past it and a list with no town at all.
+The towns of a map, written line by line as the map update writes them, are read around a stop with a radius: lists of up to 200 towns over the box the loaded regions sit in, radii from 1 to 200 km, and the named cases of a town at the stop itself, a town at the radius exactly, a town one metre inside the radius, a town one metre past it and a list with no town at all.
 ```
 
 ```text
-The towns answered are exactly the towns of that list whose straight-line distance to the stop, worked out in the test and never read from the index, is within the radius; the town one metre inside is offered and the town one metre past it is not.
+The towns answered are exactly the towns of that list whose straight-line distance to the stop, worked out in the test and never read from the index, is within the radius; the town standing exactly on the circle and the town one metre inside it are offered, the town one metre past it is not.
 ```
 
 ```text
-The towns Marco reads at a cut are the real towns his map holds near that stop: none nearer left out, none farther invented.
+The towns Marco reads at a cut are the real towns his map holds near that stop: none nearer left out, none farther invented, and the town at the very edge of the circle still offered.
 ```
 
 ##### Disposition
@@ -249,7 +249,7 @@ tests\/property\/test\_town\_index\.py
 test\_the\_towns\_answered\_are\_the\_towns\_of\_the\_map\_within\_the\_radius
 
 ```text
-a town whose distance equals the radius to the last float is answered either way; which side of that hairline a float lands on is pinned one metre inside and one metre past it instead
+the generated cases leave out a town within one metre of the radius, because which side of that hairline a float lands on is not the law; the radius itself is pinned on its own, with the radius taken from the town's own distance so that the equality is exact
 ```
 
 ###### Obligations
@@ -391,6 +391,37 @@ a town list whose lines all read as no settlement reads working on that page, be
 
 ###### Obligations
 
+
+
+##### Covers
+
+P3
+
+```text
+The web app shows a cut whose towns the planner answered with no town at all, and the words it shows are read in the dialog of the stints.
+```
+
+```text
+The dialog reads 'No town of your road map is near this stop.', the sentence the product confirmed, and adds no stop.
+```
+
+```text
+Marco reads, in the words the product promised, that his own road map holds no town near this stop.
+```
+
+##### Disposition
+
+Tested
+
+web\/src\/lib\/StintsDialog\.test\.ts
+
+says in plain words that no town lies near the stop\, and adds no stop
+
+```text
+the same dialog reads the other refusal, that the towns cannot be looked up now, which the case beside it pins
+```
+
+###### Obligations
 
 
 ## Expectations

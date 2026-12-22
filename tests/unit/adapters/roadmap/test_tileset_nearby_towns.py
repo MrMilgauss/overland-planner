@@ -9,18 +9,21 @@ are told apart on purpose: only one of them is mended by a map update.
 The road-map volume is a real folder under the test's own temporary path, because the states are states of files. The
 file past the size bound is made as a sparse file, so the bound is observed without writing 128 MB of disk.
 
-While the adapter does not exist yet every case fails on its absence, with the sentence that says what is missing, so
-this file still collects and the failures are read as the missing outcomes rather than as a broken suite.
+The two refusals are one a kind of the other, so each case reads which of them was answered and never only that
+something was refused.
 """
 
 from __future__ import annotations
 
-import importlib
 import json
 from pathlib import Path
 from typing import Any
 
 import pytest
+
+from overland_planner.adapters.roadmap.tileset_nearby_towns import TilesetNearbyTowns
+from overland_planner.application.ports.nearby_towns import NearbyTownsNotReadyError, NearbyTownsUnavailableError
+from overland_planner.domain.catalog.coordinate import Coordinate
 
 AT = (45.2187, 6.9034)  # the stop the cut was made at
 THE_MAP = "20261127"
@@ -58,32 +61,11 @@ def a_road_map(tmp_path: Path, *, town_list: str | None = None, over_the_bound: 
 
 def the_towns_of_the_map(directory: Path | None, *, serving: str | None = THE_MAP, radius_km: float = RADIUS_KM) -> Any:
     """The adapter the offer asks: the volume it reads, the map that serves and the radius it looks within."""
-    adapter = _module("overland_planner.adapters.roadmap.tileset_nearby_towns")
-    return adapter.TilesetNearbyTowns(directory, lambda: serving, radius_km=radius_km)
-
-
-def _module(name: str) -> Any:
-    try:
-        return importlib.import_module(name)
-    except ModuleNotFoundError as missing:
-        raise AssertionError(
-            f"WHAT: the planner has no way to read the towns of the map it serves ({missing.name} is missing). "
-            "WHY: a cut is answered the towns of the loaded map, the plain words that the town list is not ready, "
-            "or the plain words that the towns cannot be looked up now, one outcome per state of that file. "
-            "HOW: read the town list of the serving map and answer each state by its own name."
-        ) from None
+    return TilesetNearbyTowns(directory, lambda: serving, radius_km=radius_km)
 
 
 def asked_for_the_towns(adapter: Any) -> Any:
-    from overland_planner.domain.catalog.coordinate import Coordinate
-
     return adapter.towns_near(Coordinate(*AT))
-
-
-def refusals() -> tuple[Any, Any]:
-    """The two refusals a cut is answered with: the towns are not ready, and they cannot be looked up now."""
-    port = _module("overland_planner.application.ports.nearby_towns")
-    return port.NearbyTownsNotReadyError, port.NearbyTownsUnavailableError
 
 
 # ------------------------------------------------------------------- the towns are not ready yet (F79, F80)
@@ -93,7 +75,6 @@ def refusals() -> tuple[Any, Any]:
 )
 def test_a_map_without_its_towns_answers_that_they_are_not_ready(tmp_path: Path, state: str) -> None:
     """A map update is what gives Marco his towns, so this state is told apart from a lookup that went wrong."""
-    not_ready, _ = refusals()
     if state == "no map has been matched at all":
         adapter = the_towns_of_the_map(a_road_map(tmp_path, town_list=line_of(*NEAR)), serving=None)
     elif state == "no road map volume is set up":
@@ -101,13 +82,13 @@ def test_a_map_without_its_towns_answers_that_they_are_not_ready(tmp_path: Path,
     else:
         adapter = the_towns_of_the_map(a_road_map(tmp_path))
 
-    with pytest.raises(not_ready) as refused:
+    with pytest.raises(NearbyTownsUnavailableError) as refused:
         asked_for_the_towns(adapter)
 
-    assert refused.type is not None, (
-        f"WHAT: with {state} the cut was not answered that the towns are not ready. WHY: Marco is told that a map "
-        "update will make his town list, which is not the sentence of a lookup that went wrong. HOW: answer that "
-        "outcome by its own name."
+    assert issubclass(refused.type, NearbyTownsNotReadyError), (
+        f"WHAT: with {state} the cut was answered {refused.type.__name__}, not that the towns are not ready. "
+        "WHY: Marco is told that a map update will make his town list, which is not the sentence of a lookup that "
+        "went wrong. HOW: keep the two refusals apart and answer this one by its own name."
     )
 
 
@@ -123,7 +104,6 @@ def test_a_map_without_its_towns_answers_that_they_are_not_ready(tmp_path: Path,
 )
 def test_a_town_list_that_cannot_be_read_answers_that_the_towns_cannot_be_looked_up(tmp_path: Path, state: str) -> None:
     """A file that cannot be read is never read as a map with no town near the stop, and never as one not ready."""
-    not_ready, unavailable = refusals()
     if state == "the town list cannot be opened at all":
         volume = a_road_map(tmp_path)
         (volume / THE_MAP / TOWN_LIST).mkdir()
@@ -134,10 +114,10 @@ def test_a_town_list_that_cannot_be_read_answers_that_the_towns_cannot_be_looked
     else:
         volume = a_road_map(tmp_path, town_list="this line is no town\nand this one is not either\n")
 
-    with pytest.raises(unavailable) as refused:
+    with pytest.raises(NearbyTownsUnavailableError) as refused:
         asked_for_the_towns(the_towns_of_the_map(volume))
 
-    assert not issubclass(refused.type, not_ready), (
+    assert not issubclass(refused.type, NearbyTownsNotReadyError), (
         f"WHAT: with {state} the cut was answered that the towns are not ready. WHY: a map update does not mend a "
         "file the planner cannot read, so Marco reads that the towns cannot be looked up now instead. HOW: keep "
         "the two refusals apart."
@@ -215,14 +195,13 @@ def test_the_towns_answered_are_the_towns_of_the_map_that_serves(tmp_path: Path)
     The same planner is asked twice, because the towns of a map are read once and kept while that map serves; a cut
     made after a map update must still be answered the towns of the map that now serves, never the kept ones.
     """
-    adapter = _module("overland_planner.adapters.roadmap.tileset_nearby_towns")
     volume = a_road_map(tmp_path, town_list=line_of(*NEAR) + "\n")
     other = volume / "20261204"
     (other / "outlines").mkdir(parents=True, exist_ok=True)
     (other / "road-map.json").write_text(json.dumps({"schema": 1, "regions": []}), encoding="utf-8")
     (other / TOWN_LIST).write_text(line_of("Bardonecchia", 45.2600, 6.9034) + "\n", encoding="utf-8")
     serves = [THE_MAP]
-    planner = adapter.TilesetNearbyTowns(volume, lambda: serves[0], radius_km=RADIUS_KM)
+    planner = TilesetNearbyTowns(volume, lambda: serves[0], radius_km=RADIUS_KM)
     before = [str(town.name) for town in asked_for_the_towns(planner)]
 
     serves[0] = other.name

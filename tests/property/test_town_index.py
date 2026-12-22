@@ -10,13 +10,12 @@ distances are worked out again here with the haversine formula, never read back 
 within one metre of the radius is left out of the generated cases, because which side of a hairline a float lands on
 is not the law; the examples below pin the boundary one metre inside and one metre past it instead.
 
-While the index does not exist yet the first case fails on its absence, with the sentence that says what is missing,
-so this file still collects and the failure is read as the missing law rather than as a broken suite.
+The town at the radius itself is pinned on its own, with the radius taken from that town's own distance, so that the
+rule reads "at most the radius" and not "nearer than it".
 """
 
 from __future__ import annotations
 
-import importlib
 import json
 import math
 from typing import Any
@@ -24,6 +23,9 @@ from typing import Any
 import pytest
 from hypothesis import assume, example, given, settings
 from hypothesis import strategies as st
+
+from overland_planner.adapters.roadmap.town_index import TownIndex
+from overland_planner.domain.catalog.coordinate import Coordinate
 
 pytestmark = pytest.mark.property
 
@@ -51,18 +53,7 @@ def line_of(name: str, lat: float, lon: float, kind: str = "town") -> str:
 
 def the_towns_within(lines: list[str], radius_km: float, asked: tuple[float, float]) -> list[Any]:
     """The towns of a map that lie within `radius_km` of `asked`, read from the lines of its town list."""
-    try:
-        index = importlib.import_module("overland_planner.adapters.roadmap.town_index")
-    except ModuleNotFoundError as missing:
-        raise AssertionError(
-            f"WHAT: the planner cannot read the towns of its own map ({missing.name} is missing). "
-            "WHY: the towns offered at a cut are the towns of the loaded map within the radius of the stop, read "
-            "from the lines of that map's town list. HOW: read the town list into an index and answer the towns "
-            "within the radius of a point."
-        ) from None
-    from overland_planner.domain.catalog.coordinate import Coordinate
-
-    held = index.TownIndex.read(lines, radius_km=radius_km)
+    held = TownIndex.read(lines, radius_km=radius_km)
     return list(held.towns_near(Coordinate(*asked)))
 
 
@@ -121,6 +112,23 @@ def test_the_radius_is_where_a_town_stops_being_near_the_stop(away_km: float, of
         f"WHAT: a town {away_km:.3f} km from the stop reads {answered} with a radius of 30 km. WHY: the planner "
         "offers the towns of the map within the radius of the stop, the town at the radius itself included. "
         "HOW: answer a town whose distance is at most the radius and no town past it."
+    )
+
+
+def test_a_town_at_the_radius_itself_is_near_the_stop() -> None:
+    """L1 at the radius exactly: the rule is at most the radius, so the town standing on the circle is offered."""
+    stop, town = Coordinate(*ASKED), Coordinate(45.29, 6.9034)
+    away_m = stop.great_circle_distance_m(town)
+    radius_km = away_m / 1000
+    assert radius_km * 1000 == away_m, "this case needs a radius that is the town's own distance, to the last bit"
+
+    answered = as_read(the_towns_within([line_of("Susa", town.latitude, town.longitude)], radius_km, ASKED))
+
+    assert answered == [("Susa", round(town.latitude, 6), round(town.longitude, 6))], (
+        f"WHAT: a town exactly {away_m:.3f} m away reads {answered} with a radius of exactly that. WHY: the planner "
+        "offers the towns of the map within the radius of the stop, the town at the radius itself included, so a "
+        "stop at the rim of the circle is not silently dropped. HOW: offer a town whose distance is at most the "
+        "radius, never only one nearer than it."
     )
 
 

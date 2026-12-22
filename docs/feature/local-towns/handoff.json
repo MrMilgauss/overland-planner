@@ -132,13 +132,13 @@
 "L1/F66",
 "L1/F67"
 ],
-"still_passes_if": "F302",
+"still_passes_if": "F327",
 "test": "test_the_towns_answered_are_the_towns_of_the_map_within_the_radius",
 "test_path": "tests/property/test_town_index.py"
 },
-"expected": "F300",
-"stimulus": "F299",
-"user_result": "F301"
+"expected": "F325",
+"stimulus": "F324",
+"user_result": "F326"
 },
 {
 "covers": [
@@ -217,6 +217,23 @@
 "expected": "F315",
 "stimulus": "F314",
 "user_result": "F316"
+},
+{
+"covers": [
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L3/F84"
+],
+"still_passes_if": "F323",
+"test": "says in plain words that no town lies near the stop, and adds no stop",
+"test_path": "web/src/lib/StintsDialog.test.ts"
+},
+"expected": "F319",
+"stimulus": "F318",
+"user_result": "F320"
 }
 ]
 },
@@ -225,7 +242,7 @@
 "C": 2,
 "D": 12,
 "E": 9,
-"F": 317,
+"F": 327,
 "K": 14,
 "L": 5,
 "P": 6,
@@ -984,6 +1001,12 @@
 "kind": "acceptance oracle of the replan",
 "locator": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_replan.py",
 "reason": "F247"
+},
+{
+"decision": "Changed",
+"kind": "web component test",
+"locator": "web/src/lib/StintsDialog.test.ts",
+"reason": "F322"
 }
 ],
 "not_applicable": [
@@ -998,12 +1021,6 @@
 "locator": "src/overland_planner/application/ports/nearby_towns.py:42",
 "reason": "F223",
 "symbol": "NearbyTowns"
-},
-{
-"decision": "Replace",
-"locator": "src/overland_planner/adapters/geocoding/overpass_nearby_towns.py:97",
-"reason": "F224",
-"symbol": "OverpassNearbyTowns"
 },
 {
 "decision": "Reuse",
@@ -1056,7 +1073,8 @@
 ".github/scripts/build-road-map-fixture.py",
 "tests/property/test_town_index.py",
 "tests/unit/adapters/roadmap/test_town_index.py",
-"tests/unit/adapters/roadmap/test_tileset_nearby_towns.py"
+"tests/unit/adapters/roadmap/test_tileset_nearby_towns.py",
+"web/src/lib/StintsDialog.test.ts"
 ],
 "targets": [
 {
@@ -1513,7 +1531,6 @@
 "F221": "L2: move the refusal family of a cut, TownsRefusedError with CutNotOfferedError, TownsUnavailableError, TownsSwitchedOffError, CutNotPickedError and RoadUnavailableError, out of closest_town_service.py into town_refusals.py as one file for that one sum type, and point every reader at it. The file the slice changes holds eight top level types; the variants of the refusal stay together, the service stays alone. PlannerTownNotFoundError is not a refusal of that family and stays with the service.",
 "F222": "Every sentence, code and status a cut is answered with, and the trip after each refusal",
 "F223": "The port is what the closest town offer already depends on and what was built to make the source replaceable; it gains one named outcome, the towns are not ready, and keeps everything else.",
-"F224": "The owner removed the public service, so this adapter, its pacing, its query and its recorded answers are deleted; the name rule it owned moves to the new reader, which is then the only owner of that rule.",
 "F225": "It wraps any NearbyTowns and reads the switch on every call; it knows nothing of the source, so it keeps the switch behaviour of the Road map screen unchanged.",
 "F226": "It owns the listing of the road-map volume and the marks a directory is read again by; the new adapter follows its pattern of a cache per directory and reads its own file, so neither reader holds the other knowledge.",
 "F227": "It is the one owner of which tileset the engine serves, matching the engine answer, the listing of the volume and the hint of the rebuild; the towns adapter asks it instead of matching again.",
@@ -1595,12 +1612,8 @@
 "F296": "Where each observation of this slice lives, so that every law has an executable projection the acceptance designer writes: L1 and L2 are properties of the index in tests/property/test_town_index.py; the kinds of settlement kept and dropped and the name rule are examples in tests/unit/adapters/roadmap/test_town_index.py; the seven states of the town list, the size bound and the degraded outcome the diagnostics page reads are examples in tests/unit/adapters/roadmap/test_tileset_nearby_towns.py; the offer, the no town answer and what left the house are the acceptance oracle. The crafter writes no test.",
 "F297": "The one shared contract this feature touches, the town list file, has its producer in the rebuild script, which slice S2 builds; before S2 lands there is no real producer output to feed the real consumer, and a hand written file would be no contract check. S1 reads the file and is checked at its own adapter and through the public port.",
 "F298": "This slice changes words on one screen only. The behaviour of the switch is unchanged and is already proven by the switch scenarios of the closest town offer, which stay green; the new words are verified by review alone, because the owner asked for no user view check on this Request, and no test pins them. So this slice has no red of its own.",
-"F299": "The towns of a map, written line by line as the map update writes them, are read around a stop with a radius: lists of up to 200 towns over the box the loaded regions sit in, radii from 1 to 200 km, and the named cases of a town at the stop itself, a town one metre inside the radius, a town one metre past it and a list with no town at all.",
 "F3": "When I cut a stint, the towns the planner offers come from the map loaded on my planner; the planner asks no outside service, so nothing about my trip leaves the house and a busy or unreachable internet service never stops the offer.",
 "F30": "The switch on the Road map screen keeps its place, its name and its behaviour; only the words beneath it change, because the planner asks no service outside the house any more and reads the towns of the map it already holds.",
-"F300": "The towns answered are exactly the towns of that list whose straight-line distance to the stop, worked out in the test and never read from the index, is within the radius; the town one metre inside is offered and the town one metre past it is not.",
-"F301": "The towns Marco reads at a cut are the real towns his map holds near that stop: none nearer left out, none farther invented.",
-"F302": "a town whose distance equals the radius to the last float is answered either way; which side of that hairline a float lands on is pinned one metre inside and one metre past it instead",
 "F303": "A town the map update writes into the town list, with names of 1 to 60 printable characters including a letter past ASCII and a comma, and points over the box of the loaded regions, is read back by the planner.",
 "F304": "The town reads back with the same name and the same point to six decimal places, under a metre of what was written.",
 "F305": "The name Marco reads and the place his route is measured from are the name and the place his map update wrote, never cut or moved.",
@@ -1617,7 +1630,16 @@
 "F315": "The component reads working for the readable list and for the map with no town list yet, and degraded with a named reason for the two states the planner cannot read.",
 "F316": "The owner is shown that something is wrong with his road map only when his planner cannot read the file, not while his towns are simply still to be made by a map update.",
 "F317": "a town list whose lines all read as no settlement reads working on that page, because the probe reads no towns",
+"F318": "The web app shows a cut whose towns the planner answered with no town at all, and the words it shows are read in the dialog of the stints.",
+"F319": "The dialog reads 'No town of your road map is near this stop.', the sentence the product confirmed, and adds no stop.",
 "F32": "A town name is kept only when it is printable and at most 60 characters, as the old adapter kept it; a name past that rule, or a feature without a readable name or point, is dropped and never reaches a trip.",
+"F320": "Marco reads, in the words the product promised, that his own road map holds no town near this stop.",
+"F322": "It pins the sentence the dialog shows when no town is near, so the one string changes with the dialog; the acceptance designer owns it as a support of this slice",
+"F323": "the same dialog reads the other refusal, that the towns cannot be looked up now, which the case beside it pins",
+"F324": "The towns of a map, written line by line as the map update writes them, are read around a stop with a radius: lists of up to 200 towns over the box the loaded regions sit in, radii from 1 to 200 km, and the named cases of a town at the stop itself, a town at the radius exactly, a town one metre inside the radius, a town one metre past it and a list with no town at all.",
+"F325": "The towns answered are exactly the towns of that list whose straight-line distance to the stop, worked out in the test and never read from the index, is within the radius; the town standing exactly on the circle and the town one metre inside it are offered, the town one metre past it is not.",
+"F326": "The towns Marco reads at a cut are the real towns his map holds near that stop: none nearer left out, none farther invented, and the town at the very edge of the circle still offered.",
+"F327": "the generated cases leave out a town within one metre of the radius, because which side of that hairline a float lands on is not the law; the radius itself is pinned on its own, with the radius taken from the town's own distance so that the equality is exact",
 "F33": "Deviation, narrower than the old lookup: only a settlement that the map holds as a node is read. The old query also took the centre of a settlement mapped as an area, so a settlement that exists only as an area is no longer offered. The reason is that the tool of the map update writes points, and a centre of an area would need a second tool in the container.",
 "F34": "The authority sets no bound on how many towns a map holds. The design bounds the town list file at 128 MB and one line at 4096 bytes; a file past a bound reads as unreadable, never as no town near the stop. For the four regions loaded today the file is expected in the tens of MB.",
 "F35": "The planner keeps the towns of one map in memory, the map that serves, and lets them go when another map serves. About 25 MB is expected for the regions of today, on a Pi with about 11 GB free.",

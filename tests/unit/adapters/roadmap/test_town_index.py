@@ -6,17 +6,19 @@ longer than 60 characters; anything else is dropped, so that a map file can neve
 nameless point on a route. A whole file whose lines all read as no town is not this file's law: it is the refusal
 checked in test_tileset_nearby_towns.py.
 
-While the index does not exist yet every case fails on its absence, with the sentence that says what is missing, so
-this file still collects and the failures are read as the missing rule rather than as a broken suite.
+Each case reads one line beside one real town, so that a dropped line is told apart from a file the planner refuses
+to read as a town list at all.
 """
 
 from __future__ import annotations
 
-import importlib
 import json
 from typing import Any
 
 import pytest
+
+from overland_planner.adapters.roadmap.town_index import TownIndex
+from overland_planner.domain.catalog.coordinate import Coordinate
 
 AT = (45.2187, 6.9034)  # the stop the towns are read around; a wide radius keeps the distance out of these cases
 WIDE_KM = 200.0
@@ -41,18 +43,7 @@ def named(name: Any, kind: str = "town") -> str:
 
 def the_towns_read(lines: list[str]) -> list[str]:
     """The names of the towns the index read out of those lines, in the order it answers them."""
-    try:
-        index = importlib.import_module("overland_planner.adapters.roadmap.town_index")
-    except ModuleNotFoundError as missing:
-        raise AssertionError(
-            f"WHAT: the planner cannot read the towns of its own map ({missing.name} is missing). "
-            "WHY: the towns offered at a cut are read from the lines of the loaded map's town list, with the kinds "
-            "of settlement a traveller stays in and names a route can carry. HOW: read the town list into an index "
-            "and answer the towns of a point."
-        ) from None
-    from overland_planner.domain.catalog.coordinate import Coordinate
-
-    held = index.TownIndex.read(lines, radius_km=WIDE_KM)
+    held = TownIndex.read(lines, radius_km=WIDE_KM)
     return [str(town.name) for town in held.towns_near(Coordinate(*AT))]
 
 
