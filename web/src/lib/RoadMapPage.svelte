@@ -442,6 +442,26 @@
     align-items: center;
     gap: var(--space-2);
   }
+  /* The app's own box, not the browser's: a field's border and radius, touch-sized on a phone. */
+  .switch input[type='checkbox'] {
+    appearance: none;
+    flex: none;
+    width: var(--target-min);
+    height: var(--target-min);
+    margin: 0;
+    padding: 0;
+    cursor: pointer;
+  }
+  .switch input[type='checkbox']:checked {
+    border-color: var(--color-accent);
+    background: var(--color-accent)
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+      center / 70% no-repeat;
+  }
+  .switch input[type='checkbox']:disabled {
+    border-style: dashed;
+    cursor: default;
+  }
   h2 {
     margin: var(--space-4) 0 var(--space-2);
   }
