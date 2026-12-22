@@ -97,6 +97,7 @@
     onunreached,
     outsideIds = [],
     coverageKnown = false,
+    townLookup = true,
   }: {
     projectId: string;
     /** The trip's items, to tell why Plan the route is not offered yet; left out, the button is always offered. */
@@ -125,6 +126,8 @@
     /** The trip's items outside the served road map, and whether the planner could tell (the page reads the coverage). */
     outsideIds?: string[];
     coverageKnown?: boolean;
+    /** The owner's town lookup switch, as the page read it: the cut asks about towns only while it is on (D21). */
+    townLookup?: boolean;
   } = $props();
 
   let pressing = $state(false);
@@ -455,6 +458,7 @@
       runId={readyRun.id}
       stops={readyRun.stops}
       stints={stintsOf(readyRun)}
+      {townLookup}
       onstints={(stints) => {
         if (readyRun) readyRun = { ...readyRun, stints };
       }}

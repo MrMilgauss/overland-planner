@@ -287,3 +287,12 @@ plan_run_towns = Table(
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.current_timestamp()),
     CheckConstraint("cut_at > 1", name="ck_plan_run_towns_cut_at"),
 )
+
+# The settings the owner sets in the app (D21; 0016): one row per setting, its key naming it and its value holding the
+# choice he made last, so one switch is one row. `town_lookup` holds the town lookup switch, "on" or "off".
+app_settings = Table(
+    "app_settings",
+    metadata,
+    Column("key", Text, primary_key=True),
+    Column("value", Text, nullable=False),
+)

@@ -46,7 +46,7 @@ _STINTS_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
 _TOWNS_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     **ERROR_RESPONSES,
     422: {"model": ErrorEnvelope, "description": "validation_error (the Start, or the stint that ends at the End)"},
-    503: {"model": ErrorEnvelope, "description": "towns_unavailable"},
+    503: {"model": ErrorEnvelope, "description": "towns_switched_off, towns_unavailable"},
 }
 _PICK_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     **_STINTS_ERROR_RESPONSES,
@@ -143,8 +143,9 @@ def planning_routes(use_cases: PlanningUseCases) -> APIRouter:
         near that stop or a road comes near none of them. Nothing is stored and nothing of the trip changes.
         404 `not_found` for an unknown run; 422 `validation_error` for a row that is not a cut Marco can be asked
         about (the Start, the row right after it, or the stint that ends at the End he chose), refused before
-        anything leaves the house; 503 `towns_unavailable` "The planner cannot look towns up now." when the towns
-        lookup is switched off or the service is busy, down, silent or unreadable."""
+        anything leaves the house; 503 `towns_switched_off` "The planner's town lookup is switched off." while the
+        lookup is off, and 503 `towns_unavailable` "The planner cannot look towns up now." when the towns service is
+        busy, down, silent or unreadable."""
         try:
             return [TownBody.of(town) for town in towns.suggest(plan_run_id, cut_at)]
         except TownsRefusedError as refused:

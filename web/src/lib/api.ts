@@ -823,6 +823,34 @@ export function readMapConfig(): Promise<MapConfig> {
   return call('/api/config/map', {}, 'Could not load the map settings.');
 }
 
+/** The town lookup switch (GET and PUT /api/config/town-lookup): the owner's own choice over what the planner may
+ * ask the towns service, kept by the planner itself. */
+export type TownLookup = 'on' | 'off';
+
+const TOWN_LOOKUP = '/api/config/town-lookup';
+
+function lookupOf(body: { town_lookup?: unknown }, failure: string): TownLookup {
+  if (body.town_lookup !== 'on' && body.town_lookup !== 'off') throw new PlannerError(failure);
+  return body.town_lookup;
+}
+
+/** The choice the planner kept, or its home server's setting while the switch has never been used. */
+export async function readTownLookup(): Promise<TownLookup> {
+  const failure = 'Could not read the town lookup switch.';
+  return lookupOf(await call<{ town_lookup?: unknown }>(TOWN_LOOKUP, {}, failure), failure);
+}
+
+/** Sets the switch; the answer is the choice the planner now holds, which is what the screen shows. */
+export async function setTownLookup(choice: TownLookup): Promise<TownLookup> {
+  const failure = 'Could not set the town lookup switch.';
+  const body = await call<{ town_lookup?: unknown }>(
+    TOWN_LOOKUP,
+    json('PUT', { town_lookup: choice }),
+    failure,
+  );
+  return lookupOf(body, failure);
+}
+
 /** One region of the served map (GET /api/road-map): its size is what its map data weighs. */
 export interface ServedRegion {
   key: string;

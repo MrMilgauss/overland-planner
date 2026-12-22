@@ -133,9 +133,11 @@ class Settings(BaseSettings):
         "https://nominatim.openstreetmap.org/search"
     )
     # The closest town at a stint cut (D22, D25, K2, K7): only the point of the cut's last stop and the radius ever
-    # leave the house. The address is only parsed here; empty means the public Overpass service (usage policy:
-    # https://operations.osmfoundation.org/policies/api/). The radius is how far around that stop a town is looked
-    # for, in km.
+    # leave the house. NEARBY_TOWNS is the default of a fresh install only (D21): it is written once, as the choice of
+    # a planner whose switch has never been used, and from then on the switch of the Road map screen decides every
+    # lookup, whichever way the owner sets it. The address is only parsed here; empty
+    # means the public Overpass service (usage policy: https://operations.osmfoundation.org/policies/api/). The radius
+    # is how far around that stop a town is looked for, in km.
     nearby_towns: Annotated[Literal["on", "off"], Field(validation_alias="NEARBY_TOWNS")] = "on"
     nearby_towns_url: Annotated[str, Field(validation_alias="NEARBY_TOWNS_URL")] = (
         "https://overpass-api.de/api/interpreter"

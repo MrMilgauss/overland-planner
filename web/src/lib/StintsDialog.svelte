@@ -9,6 +9,8 @@
   // answer (`onstints`); a refusal's sentence stays in the dialog. On stints_changed the run is read again: the dialog
   // then shows the stints stored, and the page has them too. On stints_not_latest the page reads its runs again
   // (`onnewer`), so Your route is the newest route, and the dialog then shows that route's stints (D438).
+  // While Marco has the town lookup switched off (`townLookup` false, the switch of the Road map screen) a cut says
+  // nothing about towns at all, no question and no message; the question comes back as soon as the lookup is on.
   // Every cut also asks "Add the closest town?" for the stint that ends there (D25, K6): never for the stint that ends
   // at the End Marco chose and never for the Start, because those rows are not cuts. A yes reads the towns of that cut
   // from the planner and lists at most three of them with their distance; a no, a closed list, an empty answer and a
@@ -45,6 +47,7 @@
     runId,
     stops,
     stints,
+    townLookup = true,
     onstints,
     onrun,
     onnewer,
@@ -53,6 +56,9 @@
     stops: PlanStop[];
     /** The run's stints as the page last read them. */
     stints: RunStints;
+    /** The owner's town lookup switch, as the page read it: while it is off a cut says nothing about towns at all,
+     * no question and no message, because he switched the lookup off himself (owner's answer of 2026-12-21). */
+    townLookup?: boolean;
     /** The stints the planner now holds for the run: saved, or read again after a refusal. */
     onstints: (stints: RunStints) => void;
     /** The route the planner answers a pick with: the page shows that route, so the town is in the itinerary too. */
@@ -259,7 +265,7 @@
               </button>
               join back{night === null ? '' : `, and ${night.name} goes with it`}
             </p>
-            {#if answers[cutRow] === undefined}
+            {#if townLookup && answers[cutRow] === undefined}
               <div class="town-question">
                 <p>Add the closest town?</p>
                 <button
@@ -278,7 +284,7 @@
                   No
                 </button>
               </div>
-            {:else if answers[cutRow] !== 'none'}
+            {:else if townLookup && answers[cutRow] !== 'none'}
               {@const offer = answers[cutRow] as Offer}
               <div class="towns">
                 {#if offer.problem}

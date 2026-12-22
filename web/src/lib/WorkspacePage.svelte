@@ -28,6 +28,7 @@
     openProject,
     readCoverage,
     readMapConfig,
+    readTownLookup,
     readItem,
     readRoadMap,
     removeItem,
@@ -60,6 +61,9 @@
   let servedNames = $state<string[]>([]); // the loaded regions in the road map's own order (the coverage lists them by name)
   let coverageRead = $state(false);
   let placeSearch = $state(false); // the map settings offer "Search for a place"; unreadable counts as not offered
+  // The owner's town lookup switch, read with the settings the page already reads and handed to the cut (D21): a
+  // switch that cannot be read leaves the question at a cut, which the planner then refuses itself.
+  let townLookup = $state(true);
   let outsideWarned: string[] = []; // the items already known to be outside: only a new one is warned about
   let warnings = $state<{ id: string; text: string }[]>([]);
   let coverageReads = 0;
@@ -282,6 +286,10 @@
     .then((config) => (placeSearch = config.place_search === true))
     .catch(() => {});
 
+  readTownLookup()
+    .then((choice) => (townLookup = choice === 'on'))
+    .catch(() => {});
+
   open();
   void watchRoadMap();
   onDestroy(() => {
@@ -331,6 +339,7 @@
           runsRead = true;
         }}
         onplaceschanged={placesChanged}
+        {townLookup}
         onunreached={(ids) => (unreachedIds = ids)}
         {outsideIds}
         coverageKnown={coverage?.known === true}

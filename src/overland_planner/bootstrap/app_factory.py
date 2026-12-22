@@ -38,7 +38,7 @@ from overland_planner.adapters.files.local_file_store import LocalFileStore
 from overland_planner.adapters.files.proc_mount_table import ProcMountTable
 from overland_planner.adapters.geocoding.nominatim_place_search import NominatimPlaceSearch, SwitchedOffPlaceSearch
 from overland_planner.adapters.geocoding.overpass_nearby_towns import OverpassNearbyTowns
-from overland_planner.adapters.geocoding.switched_off_nearby_towns import SwitchedOffNearbyTowns
+from overland_planner.adapters.geocoding.switchable_nearby_towns import SwitchableNearbyTowns
 from overland_planner.adapters.gpx.gpxpy_parser import GpxpyParser
 from overland_planner.adapters.gpx.gpxpy_writer import GpxpyWriter
 from overland_planner.adapters.http.basic_auth import BasicAuthCredentials, BasicAuthMiddleware
@@ -65,6 +65,7 @@ from overland_planner.adapters.persistence.planning_unit_of_work import (
     SqlAlchemyPlanningUnitOfWork,
     SqlAlchemyStintTownUnitOfWork,
 )
+from overland_planner.adapters.persistence.stored_app_settings import StoredAppSettings
 from overland_planner.adapters.roadmap.change_queue import ChangeQueueDir
 from overland_planner.adapters.roadmap.geofabrik_catalogue import DEFAULT_MIN_FEATURES, GeofabrikCatalogue
 from overland_planner.adapters.roadmap.tileset_dir_reader import TilesetDirReader
@@ -104,6 +105,7 @@ from overland_planner.application.platform.facade import (
     DataDirPersistence,
     DiagnosticsService,
     HealthService,
+    TownLookupService,
     log_reason,
 )
 from overland_planner.application.ports.clock import Clock
@@ -175,7 +177,13 @@ class _Wiring:
             settings.road_map_dir, progress_file=None if changes_dir is None else changes_dir / "progress.txt"
         )
         self._place_search = _place_search(settings, clock)
-        self._nearby_towns = _nearby_towns(settings, clock)
+        # The owner's own settings, kept in the planner's own database: the switch outlives one transaction, so the
+        # service that answers the Road map screen and the towns adapter that reads it per call share this one store.
+        self._app_settings = StoredAppSettings(self._database)
+        self.town_lookup = TownLookupService(self._app_settings, settings.nearby_towns)
+        # The towns service is asked only while the lookup is on, read on every call (D21, L13): the owner's choice
+        # takes effect on the very next cut, with no restart.
+        self._nearby_towns = SwitchableNearbyTowns(_nearby_towns(settings, clock), self._app_settings)
         self._catalogue = _region_catalogue(settings, clock, ports.catalogue_min_features)
         self._change_queue = None if changes_dir is None else ChangeQueueDir(changes_dir)
         self._tour_solver = ports.tour_solver or OrToolsTourSolver()
@@ -227,6 +235,12 @@ class _Wiring:
 
     def _catalog_unit_of_work(self) -> SqlAlchemyCatalogUnitOfWork:
         return SqlAlchemyCatalogUnitOfWork(self._database, self._event_log)
+
+    def keep_the_fresh_install_choice(self) -> None:
+        """Once per start, after the migrations: the home server's `NEARBY_TOWNS` is written as the choice of a
+        planner whose switch has never been used, so from then on the planner reads the owner's own choice and that
+        one choice decides every lookup (D21)."""
+        self.town_lookup.keep_the_fresh_install_choice()
 
     def backfill_track_stats(self) -> None:
         """Once per start, after the migrations and probes, before serving (D398)."""
@@ -390,10 +404,12 @@ def _place_search(settings: Settings, clock: Clock) -> NominatimPlaceSearch | Sw
     )
 
 
-def _nearby_towns(settings: Settings, clock: Clock) -> OverpassNearbyTowns | SwitchedOffNearbyTowns:
-    """The towns at a cut: Overpass (nothing is sent before a cut is asked about), or nothing when switched off."""
-    if settings.nearby_towns == "off":
-        return SwitchedOffNearbyTowns()
+def _nearby_towns(settings: Settings, clock: Clock) -> OverpassNearbyTowns:
+    """The towns service itself (nothing is sent before a cut is asked about): it is always built and only built.
+
+    Whether it is asked at all is no longer decided here but on every call, in `SwitchableNearbyTowns`, which wraps
+    this adapter and reads the switch the owner keeps (D21).
+    """
     return OverpassNearbyTowns(
         settings.nearby_towns_url,
         radius_km=settings.nearby_towns_radius_km,
@@ -450,6 +466,7 @@ def create_app(
     wiring = _Wiring(settings, clock, event_log, ports, _road_map(settings, gate))
     health = gate.probe_in_order(wiring.probe_registry().components(), clock=clock, reprobed=("routing_provider",))
     _log_degraded(health, event_log)
+    wiring.keep_the_fresh_install_choice()
     wiring.backfill_track_stats()
 
     logging.getLogger("uvicorn.access").disabled = True
@@ -464,7 +481,7 @@ def create_app(
         base_attribution=settings.map_base_attribution,
         place_search=settings.place_search == "on",
     )
-    app.include_router(platform_routes(health, map_config))
+    app.include_router(platform_routes(health, map_config, wiring.town_lookup))
 
     app.include_router(wiring.catalog_router())
     app.include_router(wiring.planning_router(health))

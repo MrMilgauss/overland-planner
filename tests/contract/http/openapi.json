@@ -669,6 +669,19 @@
         "title": "G4Resource",
         "type": "object"
       },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
       "HistoryEntryResource": {
         "description": "One line of an item's history (D397, D409): what was done, in the owner's words, and when.",
         "properties": {
@@ -3847,6 +3860,24 @@
         "title": "TownBody",
         "type": "object"
       },
+      "TownLookupBody": {
+        "description": "The town lookup switch the owner sets on the Road map screen (D21): the closed choice, read and set.\n\nIt is the body of the set and the answer of both operations, because the screen shows what the planner really\nkept, never what was asked for. Anything that is no choice at all is refused here, at the boundary, with 422\n`validation_error`, and nothing the owner chose changes.",
+        "properties": {
+          "town_lookup": {
+            "enum": [
+              "on",
+              "off"
+            ],
+            "title": "Town Lookup",
+            "type": "string"
+          }
+        },
+        "required": [
+          "town_lookup"
+        ],
+        "title": "TownLookupBody",
+        "type": "object"
+      },
       "TownPick": {
         "description": "The town Marco picked out of the offer (D37): its name and where it lies, as the offer gave them.",
         "properties": {
@@ -3957,6 +3988,46 @@
         "title": "TripGroupBody",
         "type": "object"
       },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      },
       "WarningResource": {
         "description": "An unresolved import warning of an item (D393, D409): `id` names it for a dismissal; `text`, no file prefix.",
         "properties": {
@@ -4029,6 +4100,62 @@
           }
         },
         "summary": "Api Config Map"
+      }
+    },
+    "/api/config/town-lookup": {
+      "get": {
+        "description": "What the Road map screen shows: the choice the owner kept, or his home server's setting while he has set\nthe switch never.",
+        "operationId": "api_config_town_lookup_api_config_town_lookup_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TownLookupBody"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Api Config Town Lookup"
+      },
+      "put": {
+        "description": "The switch the owner pressed on the Road map screen: the planner keeps that choice and answers the choice\nit now holds, so the screen shows what was really kept.",
+        "operationId": "set_api_config_town_lookup_api_config_town_lookup_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TownLookupBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TownLookupBody"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Api Config Town Lookup"
       }
     },
     "/api/diagnostics": {
@@ -4459,7 +4586,7 @@
     },
     "/api/plan-runs/{plan_run_id}/cuts/{cut_at}/towns": {
       "get": {
-        "description": "The towns offered at the cut `cut_at` (D25): at most three, the nearest first, each with its name, its\npoint and how far it lies from the last stop of the stint that ends there. An empty list when no town lies\nnear that stop or a road comes near none of them. Nothing is stored and nothing of the trip changes.\n404 `not_found` for an unknown run; 422 `validation_error` for a row that is not a cut Marco can be asked\nabout (the Start, the row right after it, or the stint that ends at the End he chose), refused before\nanything leaves the house; 503 `towns_unavailable` \"The planner cannot look towns up now.\" when the towns\nlookup is switched off or the service is busy, down, silent or unreadable.",
+        "description": "The towns offered at the cut `cut_at` (D25): at most three, the nearest first, each with its name, its\npoint and how far it lies from the last stop of the stint that ends there. An empty list when no town lies\nnear that stop or a road comes near none of them. Nothing is stored and nothing of the trip changes.\n404 `not_found` for an unknown run; 422 `validation_error` for a row that is not a cut Marco can be asked\nabout (the Start, the row right after it, or the stint that ends at the End he chose), refused before\nanything leaves the house; 503 `towns_switched_off` \"The planner's town lookup is switched off.\" while the\nlookup is off, and 503 `towns_unavailable` \"The planner cannot look towns up now.\" when the towns service is\nbusy, down, silent or unreadable.",
         "operationId": "plan_run_cut_towns_api_plan_runs__plan_run_id__cuts__cut_at__towns_get",
         "parameters": [
           {
@@ -4524,7 +4651,7 @@
                 }
               }
             },
-            "description": "towns_unavailable"
+            "description": "towns_switched_off, towns_unavailable"
           }
         },
         "summary": "Plan Run Cut Towns"

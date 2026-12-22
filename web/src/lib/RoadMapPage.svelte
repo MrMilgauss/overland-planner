@@ -17,12 +17,15 @@
     planChange,
     previewChange,
     readRoadMap,
+    readTownLookup,
     searchRegions,
+    setTownLookup,
     type ChangePreview,
     type LastRoadMapChange,
     type RoadMapChange,
     type RoadMapLimits,
     type ServedRoadMap,
+    type TownLookup,
   } from './api';
   import ApplyingPanel from './ApplyingPanel.svelte';
   import ChangeEndedPanel from './ChangeEndedPanel.svelte';
@@ -63,6 +66,30 @@
   let reviewKeys = $state.raw<string[] | undefined>();
   let insideOf = $state.raw<Record<string, string>>({});
   let asked = 0;
+
+  // The switch over what the planner may ask the towns service (D21): the owner keeps on this screen what the
+  // planner fetches from outside, so his town lookup is one more box here. The screen shows the choice the planner
+  // kept, never a guess of its own, so the box appears once that choice has been read.
+  let townLookup = $state<TownLookup | undefined>();
+  let lookupBusy = $state(false);
+  let lookupFailure = $state('');
+
+  readTownLookup()
+    .then((choice) => (townLookup = choice))
+    .catch(() => {});
+
+  /** The switch Marco just pressed: the planner keeps it, and the screen then shows what it really kept. */
+  async function switchTownLookup(on: boolean): Promise<void> {
+    lookupBusy = true;
+    lookupFailure = '';
+    try {
+      townLookup = await setTownLookup(on ? 'on' : 'off');
+    } catch (error) {
+      lookupFailure = failureText(error);
+      townLookup = on ? 'off' : 'on'; // nothing was kept, so the switch goes back to the choice that still holds
+    }
+    lookupBusy = false;
+  }
 
   // The planner is asked once on open, and again every 10 seconds while a change is planned or running. Only the answer
   // to the latest read is shown (an earlier one answering late never undoes it), and only that answer sets the one timer.
@@ -328,6 +355,28 @@
       {/if}
     </section>
     <KnownRoadsBox />
+    {#if townLookup}
+      <section class="box" aria-label="Towns the planner may look up">
+        <h2>Towns the planner may look up</h2>
+        <p class="sub">
+          When you cut a stint, the planner can offer the closest towns to that night, so you can
+          look for a hotel. It asks a public service about that one stop only. Switch it off and no
+          cut asks about towns.
+        </p>
+        <label class="switch">
+          <input
+            type="checkbox"
+            checked={townLookup === 'on'}
+            disabled={lookupBusy}
+            onchange={(event) => void switchTownLookup(event.currentTarget.checked)}
+          />
+          Look up the closest town at a stint cut
+        </label>
+        {#if lookupFailure}
+          <p role="alert">{lookupFailure}</p>
+        {/if}
+      </section>
+    {/if}
   {:else if phase === 'choose' && draft}
     <RegionDraftList {draft} discard={clearChoice} {review} />
   {:else if phase === 'review'}
@@ -378,6 +427,21 @@
 {/snippet}
 
 <style>
+  .box {
+    margin: var(--space-4) 0;
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+  }
+  .sub {
+    color: var(--color-text-muted);
+  }
+  .switch {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
   h2 {
     margin: var(--space-4) 0 var(--space-2);
   }

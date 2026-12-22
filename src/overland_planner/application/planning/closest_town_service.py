@@ -31,7 +31,12 @@ from overland_planner.application.planning.plan_run_queries import PlanRunNotFou
 from overland_planner.application.planning.run_road_shapes import arrival
 from overland_planner.application.planning.run_stints_service import checked_save
 from overland_planner.application.ports.event_log import EventLog
-from overland_planner.application.ports.nearby_towns import NearbyTowns, NearbyTownsUnavailableError, TownHit
+from overland_planner.application.ports.nearby_towns import (
+    NearbyTowns,
+    NearbyTownsSwitchedOffError,
+    NearbyTownsUnavailableError,
+    TownHit,
+)
 from overland_planner.application.ports.plan_run_repository import PlanRunDetail, RunStints
 from overland_planner.application.ports.routing_provider import RoutingProvider, RoutingProviderError
 from overland_planner.application.ports.stint_town_unit_of_work import StintTownUnitOfWork
@@ -65,11 +70,26 @@ class CutNotOfferedError(TownsRefusedError):
 
 
 class TownsUnavailableError(TownsRefusedError):
+    """The towns service cannot answer: busy, down, silent or unreadable. A lookup that is switched off is
+    `TownsSwitchedOffError`, never this one."""
+
     reason = "towns_unavailable"
     http_status = 503
 
     def __init__(self) -> None:
         super().__init__("The planner cannot look towns up now.")
+
+
+class TownsSwitchedOffError(TownsRefusedError):
+    """The town lookup is switched off (D21): the owner's own choice, whether he made it himself or his planner
+    started with it, and never a towns service that cannot answer, so the two causes stay apart in the answer and in
+    the log."""
+
+    reason = "towns_switched_off"
+    http_status = 503
+
+    def __init__(self) -> None:
+        super().__init__("The planner's town lookup is switched off.")
 
 
 class CutNotPickedError(TownsRefusedError):
@@ -294,6 +314,8 @@ class ClosestTownService:
         """What the towns service names around that one point; its every failure is one named outcome here (L8)."""
         try:
             return self._towns.towns_near(origin)
+        except NearbyTownsSwitchedOffError:
+            raise TownsSwitchedOffError from None
         except NearbyTownsUnavailableError:
             raise TownsUnavailableError from None
 

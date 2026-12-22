@@ -8,6 +8,7 @@ from overland_planner.application.platform.diagnostics_service import (
 )
 from overland_planner.application.platform.health_service import HealthDetail, HealthService, HealthStatus, Liveness
 from overland_planner.application.platform.migration_policy import MigrationAction, PreMigrationCopies, RevisionChain
+from overland_planner.application.platform.town_lookup_service import TownLookupService
 
 __all__ = [
     "DataDirPersistence",
@@ -20,6 +21,7 @@ __all__ = [
     "MigrationAction",
     "PreMigrationCopies",
     "RevisionChain",
+    "TownLookupService",
     "UnknownProjectError",
     "log_reason",
 ]

@@ -20,6 +20,7 @@ from overland_planner.application.platform.facade import DiagnosticsReport
 from overland_planner.application.ports.nearby_towns import TownHit
 from overland_planner.application.ports.plan_run_repository import PlanRunDetail, RunChanges, RunStints
 from overland_planner.application.ports.repositories import StoredHistory, StoredWarning
+from overland_planner.application.ports.town_lookup_switch import TownLookup
 from overland_planner.application.roadmap.facade import (
     CatalogueHit,
     ChangeSummary,
@@ -62,6 +63,17 @@ class MapConfig(BaseModel):
     base_style_url: str
     base_attribution: str
     place_search: bool
+
+
+class TownLookupBody(BaseModel):
+    """The town lookup switch the owner sets on the Road map screen (D21): the closed choice, read and set.
+
+    It is the body of the set and the answer of both operations, because the screen shows what the planner really
+    kept, never what was asked for. Anything that is no choice at all is refused here, at the boundary, with 422
+    `validation_error`, and nothing the owner chose changes.
+    """
+
+    town_lookup: TownLookup
 
 
 class ServedRegionBody(BaseModel):
