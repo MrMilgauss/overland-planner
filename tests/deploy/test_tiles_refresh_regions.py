@@ -614,9 +614,10 @@ def test_a_rebuild_that_failed_leaves_the_towns_of_no_map_behind(serving: FakePi
 
     result = serving.tiles_refresh(env=env)
 
-    assert (result.returncode == 1 and "overrides" in result.stderr.lower()) or result.returncode == 1, result.stderr[
-        -300:
-    ]
+    assert result.returncode == 1 and facts_of_failure(serving)["code"] == "overrides", (
+        f"this case needs a run that stopped after its towns were made: {facts_of_failure(serving)} "
+        f"{result.stderr[-200:]}"
+    )
     assert town_lists_in(serving) == [], (
         f"WHAT: after a failed rebuild the maps {town_lists_in(serving)} hold a town list. WHY: nothing of a rebuild "
         "that did not finish reaches a map Marco's planner reads, so he is never offered the towns of a map that "
