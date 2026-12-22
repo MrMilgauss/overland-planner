@@ -11,9 +11,9 @@ composition root reads and validates the file once at start-up; a bad file refus
 FEASIBILITY_LIMIT_S and OPTIMISATION_LIMIT_S (ADR-014 section 2) are whole seconds above 0, written in ASCII digits;
 the feasibility limit may not exceed the optimisation limit (D116), else the start is refused naming
 FEASIBILITY_LIMIT_S.
-The closest town at a stint cut (D22, D25): NEARBY_TOWNS is `on` (default) or `off`, NEARBY_TOWNS_URL is the towns
-service's address (empty means the public Overpass service) and NEARBY_TOWNS_RADIUS_KM is how far around the cut's
-last stop a town is looked for, above 0; an empty value is the default.
+The closest town at a stint cut (D22, D25, K6): NEARBY_TOWNS is `on` (default) or `off` and NEARBY_TOWNS_RADIUS_KM is
+how far around the cut's last stop a town is looked for, above 0; an empty value is the default. There is no address
+to set: the towns come from the map loaded on the planner.
 ROUTING_PROVIDER is `mock` (default) or `valhalla`; the engine's keys (ADR-013 Amendment 4, D247) are VALHALLA_URL (http
 or https with a host), VALHALLA_EXPECTED_VERSION, VALHALLA_MAX_MATRIX_PAIRS (1 or more), VALHALLA_CONCURRENCY (1 to 8)
 CONFIRMED_SNAP_M (above 0) and NEAREST_ROAD_SEARCH_M (above 0, metres; how far the engine looks for a place's nearest
@@ -132,16 +132,12 @@ class Settings(BaseSettings):
     place_search_url: Annotated[str, Field(validation_alias="PLACE_SEARCH_URL")] = (
         "https://nominatim.openstreetmap.org/search"
     )
-    # The closest town at a stint cut (D22, D25, K2, K7): only the point of the cut's last stop and the radius ever
-    # leave the house. NEARBY_TOWNS is the default of a fresh install only (D21): it is written once, as the choice of
-    # a planner whose switch has never been used, and from then on the switch of the Road map screen decides every
-    # lookup, whichever way the owner sets it. The address is only parsed here; empty
-    # means the public Overpass service (usage policy: https://operations.osmfoundation.org/policies/api/). The radius
+    # The closest town at a stint cut (D22, D25, K6): nothing leaves the house at all, because the towns come from the
+    # map loaded on the planner and no address of a town service is kept any more. NEARBY_TOWNS is the default of a
+    # fresh install only (D21): it is written once, as the choice of a planner whose switch has never been used, and
+    # from then on the switch of the Road map screen decides every lookup, whichever way the owner sets it. The radius
     # is how far around that stop a town is looked for, in km.
     nearby_towns: Annotated[Literal["on", "off"], Field(validation_alias="NEARBY_TOWNS")] = "on"
-    nearby_towns_url: Annotated[str, Field(validation_alias="NEARBY_TOWNS_URL")] = (
-        "https://overpass-api.de/api/interpreter"
-    )
     nearby_towns_radius_km: Annotated[float, Field(validation_alias="NEARBY_TOWNS_RADIUS_KM", gt=0)] = 30.0
 
     # The free list of regions the road map is built from (slice 12c, D306): Geofabrik's index, normally left unset. The
@@ -232,7 +228,6 @@ class Settings(BaseSettings):
         "place_search",
         "place_search_url",
         "nearby_towns",
-        "nearby_towns_url",
         "nearby_towns_radius_km",
         "geofabrik_index_url",
         mode="before",

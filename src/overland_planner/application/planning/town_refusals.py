@@ -29,14 +29,25 @@ class CutNotOfferedError(TownsRefusedError):
 
 
 class TownsUnavailableError(TownsRefusedError):
-    """The towns service cannot answer: busy, down, silent or unreadable. A lookup that is switched off is
-    `TownsSwitchedOffError`, never this one."""
+    """The town list of the map that serves cannot be read at all. A map that holds no town list yet is
+    `TownsNotReadyError` and a lookup that is switched off is `TownsSwitchedOffError`, never this one."""
 
     reason = "towns_unavailable"
     http_status = 503
 
     def __init__(self) -> None:
         super().__init__("The planner cannot look towns up now.")
+
+
+class TownsNotReadyError(TownsRefusedError):
+    """The map that serves holds no town list yet (D8, D9, B1): nothing is wrong, so Marco reads what is missing and
+    what makes it, never the sentence of a lookup that went wrong."""
+
+    reason = "towns_not_ready"
+    http_status = 503
+
+    def __init__(self) -> None:
+        super().__init__("The town list is not ready yet. It is made with the next road map update.")
 
 
 class TownsSwitchedOffError(TownsRefusedError):

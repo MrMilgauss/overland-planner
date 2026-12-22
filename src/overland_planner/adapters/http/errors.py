@@ -12,9 +12,10 @@ owner's sentence (D395, D396): 409 `direction_changed` or `track_file_changed`, 
 `merge_not_tracks` ("Only trails can be merged"), `merge_different_files` ("Only segments of the same file can be
 merged"), `merge_repeated_segment` ("These include the same part of the file twice"), `merge_source_unknown` or
 `validation_error` (more than 50 trails).
-A refused pick or delete of a town answers its own status and code with its sentence (D37, D41): 422
-`validation_error` for a row that is no cut of the stints being saved, 503 `towns_unavailable` or
-`road_unavailable`, and 404 `not_found` for a place the route holds no town of the planner for.
+A refused offer, pick or delete of a town answers its own status and code with its sentence (D8, D37, D41): 422
+`validation_error` for a row that is no cut of the route or of the stints being saved, 503 `towns_switched_off`,
+`towns_not_ready` (the map that serves holds no town list yet), `towns_unavailable` (its town list cannot be read at
+all) or `road_unavailable`, and 404 `not_found` for a place the route holds no town of the planner for.
 A refused save of stints answers its own status and code with its sentence
 (D426, D427): 422 `run_has_no_route`, 409 `stints_not_latest` or `stints_changed`, or 422 `validation_error` with the
 rule's sentence. A forget of the known roads while a plan job is active answers 409 `plan_job_active` (D352), and

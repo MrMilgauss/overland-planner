@@ -46,7 +46,7 @@ _STINTS_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
 _TOWNS_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     **ERROR_RESPONSES,
     422: {"model": ErrorEnvelope, "description": "validation_error (the Start, or the stint that ends at the End)"},
-    503: {"model": ErrorEnvelope, "description": "towns_switched_off, towns_unavailable"},
+    503: {"model": ErrorEnvelope, "description": "towns_switched_off, towns_not_ready, towns_unavailable"},
 }
 _PICK_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     **_STINTS_ERROR_RESPONSES,
@@ -141,11 +141,13 @@ def planning_routes(use_cases: PlanningUseCases) -> APIRouter:
         """The towns offered at the cut `cut_at` (D25): at most three, the nearest first, each with its name, its
         point and how far it lies from the last stop of the stint that ends there. An empty list when no town lies
         near that stop or a road comes near none of them. Nothing is stored and nothing of the trip changes.
+        The towns come from the map loaded on this planner, so nothing is asked outside the house (K6, C2).
         404 `not_found` for an unknown run; 422 `validation_error` for a row that is not a cut Marco can be asked
         about (the Start, the row right after it, or the stint that ends at the End he chose), refused before
-        anything leaves the house; 503 `towns_switched_off` "The planner's town lookup is switched off." while the
-        lookup is off, and 503 `towns_unavailable` "The planner cannot look towns up now." when the towns service is
-        busy, down, silent or unreadable."""
+        anything is read; 503 `towns_switched_off` "The planner's town lookup is switched off." while the lookup is
+        off; 503 `towns_not_ready` "The town list is not ready yet. It is made with the next road map update." while
+        the map that serves holds no town list; and 503 `towns_unavailable` "The planner cannot look towns up now."
+        when the town list of that map cannot be read at all."""
         try:
             return [TownBody.of(town) for town in towns.suggest(plan_run_id, cut_at)]
         except TownsRefusedError as refused:

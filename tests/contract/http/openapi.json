@@ -4586,7 +4586,7 @@
     },
     "/api/plan-runs/{plan_run_id}/cuts/{cut_at}/towns": {
       "get": {
-        "description": "The towns offered at the cut `cut_at` (D25): at most three, the nearest first, each with its name, its\npoint and how far it lies from the last stop of the stint that ends there. An empty list when no town lies\nnear that stop or a road comes near none of them. Nothing is stored and nothing of the trip changes.\n404 `not_found` for an unknown run; 422 `validation_error` for a row that is not a cut Marco can be asked\nabout (the Start, the row right after it, or the stint that ends at the End he chose), refused before\nanything leaves the house; 503 `towns_switched_off` \"The planner's town lookup is switched off.\" while the\nlookup is off, and 503 `towns_unavailable` \"The planner cannot look towns up now.\" when the towns service is\nbusy, down, silent or unreadable.",
+        "description": "The towns offered at the cut `cut_at` (D25): at most three, the nearest first, each with its name, its\npoint and how far it lies from the last stop of the stint that ends there. An empty list when no town lies\nnear that stop or a road comes near none of them. Nothing is stored and nothing of the trip changes.\nThe towns come from the map loaded on this planner, so nothing is asked outside the house (K6, C2).\n404 `not_found` for an unknown run; 422 `validation_error` for a row that is not a cut Marco can be asked\nabout (the Start, the row right after it, or the stint that ends at the End he chose), refused before\nanything is read; 503 `towns_switched_off` \"The planner's town lookup is switched off.\" while the lookup is\noff; 503 `towns_not_ready` \"The town list is not ready yet. It is made with the next road map update.\" while\nthe map that serves holds no town list; and 503 `towns_unavailable` \"The planner cannot look towns up now.\"\nwhen the town list of that map cannot be read at all.",
         "operationId": "plan_run_cut_towns_api_plan_runs__plan_run_id__cuts__cut_at__towns_get",
         "parameters": [
           {
@@ -4651,7 +4651,7 @@
                 }
               }
             },
-            "description": "towns_switched_off, towns_unavailable"
+            "description": "towns_switched_off, towns_not_ready, towns_unavailable"
           }
         },
         "summary": "Plan Run Cut Towns"

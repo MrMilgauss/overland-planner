@@ -1,13 +1,14 @@
 """Offering the towns of a cut (D1, D3, D4, D20, D26, K3, K6; laws L5, L7, L8).
 
 Marco cuts his route and asks for the towns near the last stop of the stint that ends there. Nothing is written: the
-run is read, the row he named is checked, the towns service is asked about that one point, every settlement the road
+run is read, the row he named is checked, the town source is asked about that one point, every settlement the road
 map cannot reach is dropped, and the three nearest are answered (`TownSuggestions.nearest` owns that order and cap).
 
 The Start and the stint that ends at the End Marco chose are never asked about (K6): such a row is refused before
-anything leaves the house, as is a row that is not a stop of the route or the row right after the Start, which cannot
-start a stint. A towns service that is off, busy, down, silent or unreadable, and a road map that cannot answer, are
-one sentence to Marco: the towns cannot be looked up now. No town is ever invented.
+anything is read, as is a row that is not a stop of the route or the row right after the Start, which cannot start a
+stint. A map that holds no town list yet is its own plain-words answer, the towns are not ready (D8, D9); a town list
+that cannot be read at all, and a road map that cannot answer, are one sentence to Marco: the towns cannot be looked
+up now. A lookup the owner switched off keeps its own sentence. No town is ever invented.
 
 Picking one (D10, D13, D14, D42; laws L9, L10, L11) writes the stints Marco holds, the town of that cut and its place
 of the trip in one transaction, never apart. Both roads the town sits between are looked up before the transaction
@@ -33,6 +34,7 @@ from overland_planner.application.planning.town_refusals import (
     CutNotOfferedError,
     CutNotPickedError,
     RoadUnavailableError,
+    TownsNotReadyError,
     TownsRefusedError,
     TownsSwitchedOffError,
     TownsUnavailableError,
@@ -40,6 +42,7 @@ from overland_planner.application.planning.town_refusals import (
 from overland_planner.application.ports.event_log import EventLog
 from overland_planner.application.ports.nearby_towns import (
     NearbyTowns,
+    NearbyTownsNotReadyError,
     NearbyTownsSwitchedOffError,
     NearbyTownsUnavailableError,
     TownHit,
@@ -262,11 +265,13 @@ class ClosestTownService:
         return TownSuggestions.nearest(self._drivable(self._named_near(origin)), origin)
 
     def _named_near(self, origin: Coordinate) -> tuple[TownHit, ...]:
-        """What the towns service names around that one point; its every failure is one named outcome here (L8)."""
+        """What the town source names around that one point; its every failure is one named outcome here (L8)."""
         try:
             return self._towns.towns_near(origin)
         except NearbyTownsSwitchedOffError:
             raise TownsSwitchedOffError from None
+        except NearbyTownsNotReadyError:
+            raise TownsNotReadyError from None
         except NearbyTownsUnavailableError:
             raise TownsUnavailableError from None
 

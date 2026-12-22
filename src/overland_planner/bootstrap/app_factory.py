@@ -37,7 +37,6 @@ from overland_planner.adapters.clock.system_clock import SystemClock
 from overland_planner.adapters.files.local_file_store import LocalFileStore
 from overland_planner.adapters.files.proc_mount_table import ProcMountTable
 from overland_planner.adapters.geocoding.nominatim_place_search import NominatimPlaceSearch, SwitchedOffPlaceSearch
-from overland_planner.adapters.geocoding.overpass_nearby_towns import OverpassNearbyTowns
 from overland_planner.adapters.geocoding.switchable_nearby_towns import SwitchableNearbyTowns
 from overland_planner.adapters.gpx.gpxpy_parser import GpxpyParser
 from overland_planner.adapters.gpx.gpxpy_writer import GpxpyWriter
@@ -69,6 +68,7 @@ from overland_planner.adapters.persistence.stored_app_settings import StoredAppS
 from overland_planner.adapters.roadmap.change_queue import ChangeQueueDir
 from overland_planner.adapters.roadmap.geofabrik_catalogue import DEFAULT_MIN_FEATURES, GeofabrikCatalogue
 from overland_planner.adapters.roadmap.tileset_dir_reader import TilesetDirReader
+from overland_planner.adapters.roadmap.tileset_nearby_towns import TilesetNearbyTowns
 from overland_planner.adapters.routing.mock_routing_provider import (
     InvalidRoadMapError,
     MockRoutingProvider,
@@ -181,11 +181,27 @@ class _Wiring:
         # service that answers the Road map screen and the towns adapter that reads it per call share this one store.
         self._app_settings = StoredAppSettings(self._database)
         self.town_lookup = TownLookupService(self._app_settings, settings.nearby_towns)
-        # The towns service is asked only while the lookup is on, read on every call (D21, L13): the owner's choice
-        # takes effect on the very next cut, with no restart.
-        self._nearby_towns = SwitchableNearbyTowns(_nearby_towns(settings, clock), self._app_settings)
         self._catalogue = _region_catalogue(settings, clock, ports.catalogue_min_features)
         self._change_queue = None if changes_dir is None else ChangeQueueDir(changes_dir)
+        # The one owner of which map the engine serves (D4): the Road map screen and the towns of a cut read it here,
+        # so neither matches the engine's answer to a tileset directory a second time.
+        self._road_map = RoadMapService(
+            self._routing_provider if isinstance(self._routing_provider, ServedMap) else None,
+            self._tileset_store,
+            self._catalogue,
+            self._change_queue,
+            self._clock,
+        )
+        # The towns of the map loaded on this planner, asked only while the lookup is on and read on every call
+        # (D21, L13): the owner's choice takes effect on the very next cut, with no restart. Nothing leaves the house.
+        self._nearby_towns = SwitchableNearbyTowns(
+            TilesetNearbyTowns(
+                settings.road_map_dir,
+                lambda: self._road_map.served().name,
+                radius_km=settings.nearby_towns_radius_km,
+            ),
+            self._app_settings,
+        )
         self._tour_solver = ports.tour_solver or OrToolsTourSolver()
         self._upload_limits = UploadLimits(
             file_mb=settings.max_upload_file_mb,
@@ -345,15 +361,6 @@ class _Wiring:
         return PointClassifier(self._routing_provider, self._settings.road_limits())
 
     def road_map_router(self) -> APIRouter:
-        provider = self._routing_provider
-        served_map = provider if isinstance(provider, ServedMap) else None
-        road_map = RoadMapService(
-            served_map,
-            self._tileset_store,
-            self._catalogue,
-            self._change_queue,
-            self._clock,
-        )
         projects = ProjectService(self._catalog_unit_of_work, self._clock, self._event_log)
         known_roads = KnownRoadsService(
             self._leg_store,
@@ -361,7 +368,8 @@ class _Wiring:
             lambda: {trip.id: trip.name.value for trip in projects.list()},
             projects.open,
         )
-        return road_map_routes(road_map, CoverageService(projects.items, road_map.served), known_roads)
+        # The one RoadMapService of the planner, which the towns of a cut read which map serves through too (D4).
+        return road_map_routes(self._road_map, CoverageService(projects.items, self._road_map.served), known_roads)
 
     def place_router(self) -> APIRouter:
         return place_routes(PlaceSearchService(self._place_search))
@@ -399,20 +407,6 @@ def _place_search(settings: Settings, clock: Clock) -> NominatimPlaceSearch | Sw
         return SwitchedOffPlaceSearch()
     return NominatimPlaceSearch(
         settings.place_search_url,
-        user_agent=f"overland-planner/{settings.planner_git_sha} {_USER_AGENT_WHO}",
-        monotonic=clock.monotonic,
-    )
-
-
-def _nearby_towns(settings: Settings, clock: Clock) -> OverpassNearbyTowns:
-    """The towns service itself (nothing is sent before a cut is asked about): it is always built and only built.
-
-    Whether it is asked at all is no longer decided here but on every call, in `SwitchableNearbyTowns`, which wraps
-    this adapter and reads the switch the owner keeps (D21).
-    """
-    return OverpassNearbyTowns(
-        settings.nearby_towns_url,
-        radius_km=settings.nearby_towns_radius_km,
         user_agent=f"overland-planner/{settings.planner_git_sha} {_USER_AGENT_WHO}",
         monotonic=clock.monotonic,
     )
