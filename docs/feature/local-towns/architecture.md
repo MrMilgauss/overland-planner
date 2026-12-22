@@ -1275,6 +1275,14 @@ Extend
 The sentence for no town near names the road map of the owner
 ```
 
+deploy\/compose\.yaml
+
+Extend
+
+```text
+The NEARBY_TOWNS_URL line of the planner service goes, so no address of a town service is passed to the planner any more; NEARBY_TOWNS stays, because it is still the switch default of a fresh install, and NEARBY_TOWNS_RADIUS_KM stays, because the radius is unchanged
+```
+
 tests\/acceptance\/overland\_route\_planner\_mvp\/slice\-local\-towns\-from\-the\-map\.feature
 
 #### Verification
@@ -1540,6 +1548,16 @@ UnchangedCompatible
 
 ```text
 Its decision on how a picked town is held stands; only the sentence on where towns come from is replaced, by the new record of this feature, which names it
+```
+
+compose contract test
+
+tests\/deploy\/test\_compose\_contract\.py
+
+Changed
+
+```text
+It checks which settings the compose file passes to the planner, so the row for the address of the town service goes with it while the switch and the radius rows stay
 ```
 
 ##### Agreement

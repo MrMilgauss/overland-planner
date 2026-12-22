@@ -3,7 +3,7 @@
 "B": 4,
 "C": 2,
 "D": 12,
-"F": 241,
+"F": 243,
 "K": 11,
 "L": 5,
 "P": 6,
@@ -718,6 +718,12 @@
 "kind": "architecture record",
 "locator": "docs/product/architecture/ADR-021.md",
 "reason": "F241"
+},
+{
+"decision": "Changed",
+"kind": "compose contract test",
+"locator": "tests/deploy/test_compose_contract.py",
+"reason": "F243"
 }
 ],
 "reuse": [
@@ -831,6 +837,11 @@
 "change": "Extend",
 "path": "web/src/lib/StintsDialog.svelte",
 "reason": "F217"
+},
+{
+"change": "Extend",
+"path": "deploy/compose.yaml",
+"reason": "F242"
 }
 ],
 "verification": [
@@ -1138,6 +1149,8 @@
 "F24": "The map update makes the town list in the container that already merges the extracts: osmium keeps the place nodes of the merged file and writes one GeoJSON feature per line into the build folder; the promote moves that file into the new tileset with the other map files and covers it with SHA256SUMS. No new step is added to the rebuild, so the Road map screen keeps the four steps it shows.",
 "F240": "The fixture map of the browser checks gains a town list, so a cut in those checks is offered towns",
 "F241": "Its decision on how a picked town is held stands; only the sentence on where towns come from is replaced, by the new record of this feature, which names it",
+"F242": "The NEARBY_TOWNS_URL line of the planner service goes, so no address of a town service is passed to the planner any more; NEARBY_TOWNS stays, because it is still the switch default of a fresh install, and NEARBY_TOWNS_RADIUS_KM stays, because the radius is unchanged",
+"F243": "It checks which settings the compose file passes to the planner, so the row for the address of the town service goes with it while the switch and the radius rows stay",
 "F25": "A town list that cannot be made fails the rebuild at the merge step with the code towns, so the previous map keeps serving and nothing is half applied. The planner owns the sentence the owner reads for that code, as it owns every other rebuild failure sentence.",
 "F26": "Failure algebra of the towns adapter: no map matched and no town list of the map that serves are one outcome, the towns are not ready yet; a town list that cannot be read at all, because of an input error, a size past the bound or no readable line in a file that is not empty, is the towns cannot be looked up now and degrades the component; a readable list answers the towns within the radius, an empty answer among them. An unreadable line is dropped, as an unreadable settlement of the old service was.",
 "F27": "The words the owner reads are confirmed as the product proposed them: no town near a stop reads No town of your road map is near this stop, and no town list yet reads The town list is not ready yet. It is made with the next road map update.",
