@@ -224,6 +224,175 @@ a planner that drops a line for the wrong reason, for example every line past th
 ###### Obligations
 
 
+##### Covers
+
+P1
+
+```text
+The towns of a map, written line by line as the map update writes them, are read around a stop with a radius: lists of up to 200 towns over the box the loaded regions sit in, radii from 1 to 200 km, and the named cases of a town at the stop itself, a town one metre inside the radius, a town one metre past it and a list with no town at all.
+```
+
+```text
+The towns answered are exactly the towns of that list whose straight-line distance to the stop, worked out in the test and never read from the index, is within the radius; the town one metre inside is offered and the town one metre past it is not.
+```
+
+```text
+The towns Marco reads at a cut are the real towns his map holds near that stop: none nearer left out, none farther invented.
+```
+
+##### Disposition
+
+Tested
+
+tests\/property\/test\_town\_index\.py
+
+test\_the\_towns\_answered\_are\_the\_towns\_of\_the\_map\_within\_the\_radius
+
+```text
+a town whose distance equals the radius to the last float is answered either way; which side of that hairline a float lands on is pinned one metre inside and one metre past it instead
+```
+
+###### Obligations
+
+
+
+
+
+
+##### Covers
+
+P1
+
+```text
+A town the map update writes into the town list, with names of 1 to 60 printable characters including a letter past ASCII and a comma, and points over the box of the loaded regions, is read back by the planner.
+```
+
+```text
+The town reads back with the same name and the same point to six decimal places, under a metre of what was written.
+```
+
+```text
+The name Marco reads and the place his route is measured from are the name and the place his map update wrote, never cut or moved.
+```
+
+##### Disposition
+
+Tested
+
+tests\/property\/test\_town\_index\.py
+
+test\_a\_town\_the\_map\_update\_writes\_reads\_back\_as\_the\_town\_it\_named
+
+None.
+
+###### Obligations
+
+
+
+
+##### Covers
+
+P1
+
+```text
+One line of a map's town list at a time: each of the three kinds of settlement, seven kinds that are no settlement to stay in, a name of 60 characters, a name of 61, a blank name, a name that is not text, a name holding a character that cannot be printed, a feature with no name, with no point, with an empty point, with a line instead of a point, a line that is no feature and an empty line.
+```
+
+```text
+A city, a town and a village become a town Marco can be offered, the 60-character name among them; every other kind and every line that carries no readable name or point is dropped, and the real town beside it is still offered.
+```
+
+```text
+A map file can never put an unreadable name, a nameless point or a farmstead on Marco's route, and one bad line never costs him the towns beside it.
+```
+
+##### Disposition
+
+Tested
+
+tests\/unit\/adapters\/roadmap\/test\_town\_index\.py
+
+test\_a\_line\_that\_is\_no\_readable\_town\_never\_reaches\_a\_route
+
+```text
+a settlement the map holds as an area and not as a node is not offered at all, which is the deviation K3 names
+```
+
+###### Obligations
+
+
+##### Covers
+
+P1
+
+P3
+
+```text
+Each state of the town list of the map that serves, asked at a cut: no map matched, no road-map volume at all, a map with no town list, a town list that cannot be opened, one past the 128 MB size bound, one holding a line past its 4096-byte bound, one whose lines none read as a settlement, one readable with no town within 30 km, one readable with a town within it, and the same planner after another map starts to serve.
+```
+
+```text
+The first three answer that the towns are not ready; the four unreadable states answer that the towns cannot be looked up now and never that they are not ready; a readable list answers the towns within the radius, no town at all being one of those answers; after another map serves, the towns of that map answer.
+```
+
+```text
+Marco is told a map update will make his town list when that is true, reads that the towns cannot be looked up now when his map file is broken, reads no town near this stop when his map holds none near it, and after a map update is offered the towns of the map he now has.
+```
+
+##### Disposition
+
+Tested
+
+tests\/unit\/adapters\/roadmap\/test\_tileset\_nearby\_towns\.py
+
+test\_a\_town\_list\_that\_cannot\_be\_read\_answers\_that\_the\_towns\_cannot\_be\_looked\_up
+
+```text
+the size bound is observed with a file well past 128 MB counted either way, made as a sparse file, so the exact number of bytes is not retold here
+```
+
+###### Obligations
+
+
+
+
+
+
+
+
+
+##### Covers
+
+P1
+
+```text
+The diagnostics page reads the town lookup of a planner whose map holds a readable town list, a planner whose map holds no town list yet, and a planner whose town list cannot be opened or is past the size bound.
+```
+
+```text
+The component reads working for the readable list and for the map with no town list yet, and degraded with a named reason for the two states the planner cannot read.
+```
+
+```text
+The owner is shown that something is wrong with his road map only when his planner cannot read the file, not while his towns are simply still to be made by a map update.
+```
+
+##### Disposition
+
+Tested
+
+tests\/unit\/adapters\/roadmap\/test\_tileset\_nearby\_towns\.py
+
+test\_the\_diagnostics\_page\_reads\_the\_component\_degraded\_only\_when\_the\_file\_is\_unreadable
+
+```text
+a town list whose lines all read as no settlement reads working on that page, because the probe reads no towns
+```
+
+###### Obligations
+
+
+
 ## Expectations
 
 ### Rows

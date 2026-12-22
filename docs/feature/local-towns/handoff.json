@@ -118,6 +118,105 @@
 "expected": "F274",
 "stimulus": "F273",
 "user_result": "F275"
+},
+{
+"covers": [
+"P1"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L1",
+"L1/F64",
+"L1/F65",
+"L1/F66",
+"L1/F67"
+],
+"still_passes_if": "F302",
+"test": "test_the_towns_answered_are_the_towns_of_the_map_within_the_radius",
+"test_path": "tests/property/test_town_index.py"
+},
+"expected": "F300",
+"stimulus": "F299",
+"user_result": "F301"
+},
+{
+"covers": [
+"P1"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L2",
+"L2/F73",
+"L2/F74"
+],
+"test": "test_a_town_the_map_update_writes_reads_back_as_the_town_it_named",
+"test_path": "tests/property/test_town_index.py"
+},
+"expected": "F304",
+"stimulus": "F303",
+"user_result": "F305"
+},
+{
+"covers": [
+"P1"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L1"
+],
+"still_passes_if": "F309",
+"test": "test_a_line_that_is_no_readable_town_never_reaches_a_route",
+"test_path": "tests/unit/adapters/roadmap/test_town_index.py"
+},
+"expected": "F307",
+"stimulus": "F306",
+"user_result": "F308"
+},
+{
+"covers": [
+"P1",
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L3",
+"L3/F79",
+"L3/F80",
+"L3/F81",
+"L3/F82",
+"L3/F83",
+"L3/F84",
+"L3/F85"
+],
+"still_passes_if": "F313",
+"test": "test_a_town_list_that_cannot_be_read_answers_that_the_towns_cannot_be_looked_up",
+"test_path": "tests/unit/adapters/roadmap/test_tileset_nearby_towns.py"
+},
+"expected": "F311",
+"stimulus": "F310",
+"user_result": "F312"
+},
+{
+"covers": [
+"P1"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L3/F81",
+"L3/F82"
+],
+"still_passes_if": "F317",
+"test": "test_the_diagnostics_page_reads_the_component_degraded_only_when_the_file_is_unreadable",
+"test_path": "tests/unit/adapters/roadmap/test_tileset_nearby_towns.py"
+},
+"expected": "F315",
+"stimulus": "F314",
+"user_result": "F316"
 }
 ]
 },
@@ -126,7 +225,7 @@
 "C": 2,
 "D": 12,
 "E": 9,
-"F": 298,
+"F": 317,
 "K": 14,
 "L": 5,
 "P": 6,
@@ -1496,9 +1595,28 @@
 "F296": "Where each observation of this slice lives, so that every law has an executable projection the acceptance designer writes: L1 and L2 are properties of the index in tests/property/test_town_index.py; the kinds of settlement kept and dropped and the name rule are examples in tests/unit/adapters/roadmap/test_town_index.py; the seven states of the town list, the size bound and the degraded outcome the diagnostics page reads are examples in tests/unit/adapters/roadmap/test_tileset_nearby_towns.py; the offer, the no town answer and what left the house are the acceptance oracle. The crafter writes no test.",
 "F297": "The one shared contract this feature touches, the town list file, has its producer in the rebuild script, which slice S2 builds; before S2 lands there is no real producer output to feed the real consumer, and a hand written file would be no contract check. S1 reads the file and is checked at its own adapter and through the public port.",
 "F298": "This slice changes words on one screen only. The behaviour of the switch is unchanged and is already proven by the switch scenarios of the closest town offer, which stay green; the new words are verified by review alone, because the owner asked for no user view check on this Request, and no test pins them. So this slice has no red of its own.",
+"F299": "The towns of a map, written line by line as the map update writes them, are read around a stop with a radius: lists of up to 200 towns over the box the loaded regions sit in, radii from 1 to 200 km, and the named cases of a town at the stop itself, a town one metre inside the radius, a town one metre past it and a list with no town at all.",
 "F3": "When I cut a stint, the towns the planner offers come from the map loaded on my planner; the planner asks no outside service, so nothing about my trip leaves the house and a busy or unreachable internet service never stops the offer.",
 "F30": "The switch on the Road map screen keeps its place, its name and its behaviour; only the words beneath it change, because the planner asks no service outside the house any more and reads the towns of the map it already holds.",
+"F300": "The towns answered are exactly the towns of that list whose straight-line distance to the stop, worked out in the test and never read from the index, is within the radius; the town one metre inside is offered and the town one metre past it is not.",
+"F301": "The towns Marco reads at a cut are the real towns his map holds near that stop: none nearer left out, none farther invented.",
+"F302": "a town whose distance equals the radius to the last float is answered either way; which side of that hairline a float lands on is pinned one metre inside and one metre past it instead",
+"F303": "A town the map update writes into the town list, with names of 1 to 60 printable characters including a letter past ASCII and a comma, and points over the box of the loaded regions, is read back by the planner.",
+"F304": "The town reads back with the same name and the same point to six decimal places, under a metre of what was written.",
+"F305": "The name Marco reads and the place his route is measured from are the name and the place his map update wrote, never cut or moved.",
+"F306": "One line of a map's town list at a time: each of the three kinds of settlement, seven kinds that are no settlement to stay in, a name of 60 characters, a name of 61, a blank name, a name that is not text, a name holding a character that cannot be printed, a feature with no name, with no point, with an empty point, with a line instead of a point, a line that is no feature and an empty line.",
+"F307": "A city, a town and a village become a town Marco can be offered, the 60-character name among them; every other kind and every line that carries no readable name or point is dropped, and the real town beside it is still offered.",
+"F308": "A map file can never put an unreadable name, a nameless point or a farmstead on Marco's route, and one bad line never costs him the towns beside it.",
+"F309": "a settlement the map holds as an area and not as a node is not offered at all, which is the deviation K3 names",
 "F31": "Unchanged bounds from the closest town offer: the radius is NEARBY_TOWNS_RADIUS_KM, greater than zero, 30 km by default; the kinds of settlement are city, town and village; at most three towns are offered, the nearest first, each with its name and the straight-line distance from the last stop of the stint.",
+"F310": "Each state of the town list of the map that serves, asked at a cut: no map matched, no road-map volume at all, a map with no town list, a town list that cannot be opened, one past the 128 MB size bound, one holding a line past its 4096-byte bound, one whose lines none read as a settlement, one readable with no town within 30 km, one readable with a town within it, and the same planner after another map starts to serve.",
+"F311": "The first three answer that the towns are not ready; the four unreadable states answer that the towns cannot be looked up now and never that they are not ready; a readable list answers the towns within the radius, no town at all being one of those answers; after another map serves, the towns of that map answer.",
+"F312": "Marco is told a map update will make his town list when that is true, reads that the towns cannot be looked up now when his map file is broken, reads no town near this stop when his map holds none near it, and after a map update is offered the towns of the map he now has.",
+"F313": "the size bound is observed with a file well past 128 MB counted either way, made as a sparse file, so the exact number of bytes is not retold here",
+"F314": "The diagnostics page reads the town lookup of a planner whose map holds a readable town list, a planner whose map holds no town list yet, and a planner whose town list cannot be opened or is past the size bound.",
+"F315": "The component reads working for the readable list and for the map with no town list yet, and degraded with a named reason for the two states the planner cannot read.",
+"F316": "The owner is shown that something is wrong with his road map only when his planner cannot read the file, not while his towns are simply still to be made by a map update.",
+"F317": "a town list whose lines all read as no settlement reads working on that page, because the probe reads no towns",
 "F32": "A town name is kept only when it is printable and at most 60 characters, as the old adapter kept it; a name past that rule, or a feature without a readable name or point, is dropped and never reaches a trip.",
 "F33": "Deviation, narrower than the old lookup: only a settlement that the map holds as a node is read. The old query also took the centre of a settlement mapped as an area, so a settlement that exists only as an area is no longer offered. The reason is that the tool of the map update writes points, and a centre of an area would need a second tool in the container.",
 "F34": "The authority sets no bound on how many towns a map holds. The design bounds the town list file at 128 MB and one line at 4096 bytes; a file past a bound reads as unreadable, never as no town near the stop. For the four regions loaded today the file is expected in the tens of MB.",
