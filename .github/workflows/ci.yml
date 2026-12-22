@@ -206,7 +206,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 40 # D374: the same code took 16 to 25+ min on hosted runners (slice 05); D340 had 25
+    timeout-minutes: 60 # D374 had 40; closest-town (3c5d581) reached 93 % at 40 min twice, nothing failed
     env:
       PLANNER_TEST_WORKSPACE: ${{ github.workspace }}/.data/ci
       DATA_DIR: ${{ github.workspace }}/.data/ci/data
