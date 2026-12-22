@@ -126,12 +126,12 @@
 "C": 2,
 "D": 12,
 "E": 9,
-"F": 294,
-"K": 13,
+"F": 298,
+"K": 14,
 "L": 5,
 "P": 6,
 "S": 3,
-"T": 2,
+"T": 3,
 "Y": 10
 },
 "design": {
@@ -353,6 +353,10 @@
 "S2"
 ],
 "text": "F245"
+},
+{
+"id": "K14",
+"text": "F249"
 }
 ],
 "constructors": [
@@ -371,18 +375,6 @@
 {
 "name": "TownsNotReadyError",
 "signature": "TownsNotReadyError() -> TownsRefusedError with reason towns_not_ready and http_status 503"
-}
-],
-"contract_tests": [
-{
-"command": "uv run pytest -q tests/contract/nearby_towns/test_town_list_file.py",
-"consumer": "src/overland_planner/adapters/roadmap/town_index.py",
-"contract": "the town list file of a tileset, one GeoJSON feature per line",
-"id": "T2",
-"obligation": "F182",
-"observation": "F183",
-"oracle": "tests/contract/nearby_towns/test_town_list_file.py",
-"producer": "deploy/scripts/tiles-refresh.sh"
 }
 ],
 "decisions": [
@@ -483,6 +475,9 @@
 ],
 "laws": [
 {
+"evidence": [
+"tests/property/test_town_index.py"
+],
 "id": "L1",
 "kind": "Invariant",
 "layer": "Adapter",
@@ -508,6 +503,9 @@
 }
 },
 {
+"evidence": [
+"tests/property/test_town_index.py"
+],
 "id": "L2",
 "kind": "RoundTrip",
 "layer": "Adapter",
@@ -531,6 +529,9 @@
 }
 },
 {
+"evidence": [
+"tests/unit/adapters/roadmap/test_tileset_nearby_towns.py"
+],
 "id": "L3",
 "kind": "Invariant",
 "layer": "Adapter",
@@ -791,6 +792,9 @@
 "stimulus": "F218"
 },
 "records": {
+"decisions": [
+"F296"
+],
 "impact": [
 {
 "decision": "Migrated",
@@ -883,6 +887,12 @@
 "reason": "F247"
 }
 ],
+"not_applicable": [
+{
+"analysis": "contract_tests",
+"reason": "F297"
+}
+],
 "reuse": [
 {
 "decision": "Extend",
@@ -944,7 +954,10 @@
 "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_join_back.py",
 "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_replan.py",
 "tests/e2e/closest-town.spec.ts",
-".github/scripts/build-road-map-fixture.py"
+".github/scripts/build-road-map-fixture.py",
+"tests/property/test_town_index.py",
+"tests/unit/adapters/roadmap/test_town_index.py",
+"tests/unit/adapters/roadmap/test_tileset_nearby_towns.py"
 ],
 "targets": [
 {
@@ -1010,7 +1023,7 @@
 ],
 "verification": [
 "uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_local_towns_from_the_map.py",
-"uv run pytest -q tests/unit/adapters/roadmap tests/unit/application/planning tests/property/test_town_suggestions.py",
+"uv run pytest -q tests/unit/adapters/roadmap tests/unit/application/planning tests/property/test_town_index.py tests/property/test_town_suggestions.py",
 "uv run lint-imports"
 ]
 },
@@ -1026,6 +1039,18 @@
 "stimulus": "F196"
 },
 "records": {
+"contract_tests": [
+{
+"command": "uv run pytest -q tests/contract/nearby_towns/test_town_list_file.py",
+"consumer": "src/overland_planner/adapters/roadmap/town_index.py",
+"contract": "towns.geojsonseq of a tileset, one GeoJSON feature per line",
+"id": "T3",
+"obligation": "F295",
+"observation": "F183",
+"oracle": "tests/contract/nearby_towns/test_town_list_file.py",
+"producer": "deploy/scripts/tiles-refresh.sh"
+}
+],
 "impact": [
 {
 "decision": "Changed",
@@ -1082,7 +1107,9 @@
 "supports": [
 "tests/acceptance/overland_route_planner_mvp/test_slice_local_towns_map_change.py",
 "tests/acceptance/overland_route_planner_mvp/steps/road_map_workflow_steps.py",
-"tests/acceptance/overland_route_planner_mvp/steps/road_map_fakes.py"
+"tests/acceptance/overland_route_planner_mvp/steps/road_map_fakes.py",
+"tests/contract/nearby_towns/test_town_list_file.py",
+"tests/deploy/test_tiles_refresh_regions.py"
 ],
 "targets": [
 {
@@ -1114,7 +1141,7 @@
 },
 "records": {
 "decisions": [
-"F188"
+"F298"
 ],
 "impact": [
 {
@@ -1342,13 +1369,11 @@
 "F179": "A lookup that keeps answering after the owner switched it off",
 "F180": "None; the switch wrapper is unchanged",
 "F181": "The new towns adapter keeps the general laws of this repository: bootstrap over adapters over application over domain, the application reaches the platform settings only through its facade, and no framework or client reaches the domain. These existing contracts govern every module, the new one included, so no row is added to them.",
-"F182": "A town list the map update writes reads back in the planner as the towns it named: the two parties are the rebuild script on the Pi and the planner, and a list written by an older rebuild is read by a newer planner, so the file outlives the version that wrote it.",
 "F183": "The towns the planner answers near a point of the recorded map, read through the port, with their names and points",
 "F184": "The words under the town switch say that the towns come from the map on this planner and that nothing is asked outside the house; the switch, its name and its behaviour stay",
 "F185": "Marco opens the Road map screen, reads the box about the towns the planner may look up, and switches the town lookup off; he then cuts a stint and reads what the dialog offers.",
 "F186": "The box says that the towns come from the map loaded on this planner and names no service outside the house; with the lookup off, no cut asks about towns at all, no question and no message, and his trip is exactly as it was.",
 "F187": "The box still speaks of a public service or of asking outside the house; or a cut asks about towns while the lookup is off.",
-"F188": "This slice changes words on one screen only. The behaviour of the switch is unchanged and is already proven by the switch scenarios of the closest town offer, which stay green; the new words are verified by review and by the user view check, and no test pins them. So this slice has no red of its own.",
 "F189": "The slice changes words on one screen and the switch it already carries; no shared contract and no persisted data is touched, and the page and the planner ship in the same image.",
 "F19": "The driven port NearbyTowns, its TownHit record and its switched-off outcome are kept; only the adapter behind it changes. The cap of three, the straight-line distance, the road-reachability filter and the logging of ClosestTownService stay exactly as they are.",
 "F190": "The slice changes the text of one Svelte component; it reaches no boundary, no dependency direction and no owner of a fact, and the general laws already govern everything it touches.",
@@ -1467,6 +1492,10 @@
 "F292": "Reading this one text shows nothing about other wording: help pages, messages, settings and the user guide may still speak of a public service, and that stays outside this observation.\n",
 "F293": "Nowhere in the planner do I find a setting, an address or an option for the public town service (Overpass), and no action of mine makes the planner ask that service.\n",
 "F294": "This is a claim of absence. Walking a finite set of screens and watching a finite set of actions cannot show that no hidden setting, no stored address and no unused request path remains; only candidate review can judge that global absence.\n",
+"F295": "A town list the map update writes reads back in the planner as the towns it named: the two parties are the rebuild script on the Pi and the planner, and a list written by an older rebuild is read by a newer planner, so the file outlives the version that wrote it. The producer side is the rebuild, which this slice builds, so the check belongs here and not before.",
+"F296": "Where each observation of this slice lives, so that every law has an executable projection the acceptance designer writes: L1 and L2 are properties of the index in tests/property/test_town_index.py; the kinds of settlement kept and dropped and the name rule are examples in tests/unit/adapters/roadmap/test_town_index.py; the seven states of the town list, the size bound and the degraded outcome the diagnostics page reads are examples in tests/unit/adapters/roadmap/test_tileset_nearby_towns.py; the offer, the no town answer and what left the house are the acceptance oracle. The crafter writes no test.",
+"F297": "The one shared contract this feature touches, the town list file, has its producer in the rebuild script, which slice S2 builds; before S2 lands there is no real producer output to feed the real consumer, and a hand written file would be no contract check. S1 reads the file and is checked at its own adapter and through the public port.",
+"F298": "This slice changes words on one screen only. The behaviour of the switch is unchanged and is already proven by the switch scenarios of the closest town offer, which stay green; the new words are verified by review alone, because the owner asked for no user view check on this Request, and no test pins them. So this slice has no red of its own.",
 "F3": "When I cut a stint, the towns the planner offers come from the map loaded on my planner; the planner asks no outside service, so nothing about my trip leaves the house and a busy or unreachable internet service never stops the offer.",
 "F30": "The switch on the Road map screen keeps its place, its name and its behaviour; only the words beneath it change, because the planner asks no service outside the house any more and reads the towns of the map it already holds.",
 "F31": "Unchanged bounds from the closest town offer: the radius is NEARBY_TOWNS_RADIUS_KM, greater than zero, 30 km by default; the kinds of settlement are city, town and village; at most three towns are offered, the nearest first, each with its name and the straight-line distance from the last stop of the stint.",

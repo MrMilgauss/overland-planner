@@ -181,6 +181,12 @@ One line of towns.geojsonseq is one GeoJSON feature: properties.name is the town
 ```
 Governed slices: S1, S2
 
+#### K14
+
+```text
+Owner (2026-12-22): no EXAMINE (user-view check) for this Request: "No, the previous UX was acceptable for now. I will give you feedback while using the app once is created".
+```
+
 ### Reuse
 
 None.
@@ -409,7 +415,7 @@ A town one metre past the radius is answered, or a town one metre inside it is l
 
 ##### Evidence
 
-None.
+tests\/property\/test\_town\_index\.py
 
 #### L2
 
@@ -463,7 +469,7 @@ A name that comes back changed or cut, or a point that moves by more than one me
 
 ##### Evidence
 
-None.
+tests\/property\/test\_town\_index\.py
 
 #### L3
 
@@ -517,7 +523,7 @@ Seven named states of one file, a closed set, so examples read better than gener
 
 ##### Evidence
 
-None.
+tests\/unit\/adapters\/roadmap\/test\_tileset\_nearby\_towns\.py
 
 #### L4
 
@@ -1173,27 +1179,7 @@ uv run lint-imports
 
 ### Contract tests
 
-#### T2
-
-```text
-A town list the map update writes reads back in the planner as the towns it named: the two parties are the rebuild script on the Pi and the planner, and a list written by an older rebuild is read by a newer planner, so the file outlives the version that wrote it.
-```
-
-the town list file of a tileset\, one GeoJSON feature per line
-
-deploy\/scripts\/tiles\-refresh\.sh
-
-src\/overland\_planner\/adapters\/roadmap\/town\_index\.py
-
-```text
-The towns the planner answers near a point of the recorded map, read through the port, with their names and points
-```
-
-tests\/contract\/nearby\_towns\/test\_town\_list\_file\.py
-
-```text
-uv run pytest -q tests/contract/nearby_towns/test_town_list_file.py
-```
+None.
 
 ## Slices
 
@@ -1303,7 +1289,7 @@ tests\/acceptance\/overland\_route\_planner\_mvp\/slice\-local\-towns\-from\-the
 
 ```text
 uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_local_towns_from_the_map.py
-uv run pytest -q tests/unit/adapters/roadmap tests/unit/application/planning tests/property/test_town_suggestions.py
+uv run pytest -q tests/unit/adapters/roadmap tests/unit/application/planning tests/property/test_town_index.py tests/property/test_town_suggestions.py
 uv run lint-imports
 ```
 
@@ -1328,6 +1314,12 @@ tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_re
 tests\/e2e\/closest\-town\.spec\.ts
 
 \.github\/scripts\/build\-road\-map\-fixture\.py
+
+tests\/property\/test\_town\_index\.py
+
+tests\/unit\/adapters\/roadmap\/test\_town\_index\.py
+
+tests\/unit\/adapters\/roadmap\/test\_tileset\_nearby\_towns\.py
 
 None.
 
@@ -1378,7 +1370,9 @@ uv run lint-imports
 
 ##### Decisions
 
-None.
+```text
+Where each observation of this slice lives, so that every law has an executable projection the acceptance designer writes: L1 and L2 are properties of the index in tests/property/test_town_index.py; the kinds of settlement kept and dropped and the name rule are examples in tests/unit/adapters/roadmap/test_town_index.py; the seven states of the town list, the size bound and the degraded outcome the diagnostics page reads are examples in tests/unit/adapters/roadmap/test_tileset_nearby_towns.py; the offer, the no town answer and what left the house are the acceptance oracle. The crafter writes no test.
+```
 
 ##### Constraints
 
@@ -1624,7 +1618,11 @@ None.
 
 ##### Not applicable
 
-None.
+contract_tests
+
+```text
+The one shared contract this feature touches, the town list file, has its producer in the rebuild script, which slice S2 builds; before S2 lands there is no real producer output to feed the real consumer, and a hand written file would be no contract check. S1 reads the file and is checked at its own adapter and through the public port.
+```
 
 ##### Boundaries
 
@@ -1715,6 +1713,10 @@ tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_local\_towns\_map
 tests\/acceptance\/overland\_route\_planner\_mvp\/steps\/road\_map\_workflow\_steps\.py
 
 tests\/acceptance\/overland\_route\_planner\_mvp\/steps\/road\_map\_fakes\.py
+
+tests\/contract\/nearby\_towns\/test\_town\_list\_file\.py
+
+tests\/deploy\/test\_tiles\_refresh\_regions\.py
 
 None.
 
@@ -1890,7 +1892,27 @@ None.
 
 ##### Contract tests
 
-None.
+###### T3
+
+```text
+A town list the map update writes reads back in the planner as the towns it named: the two parties are the rebuild script on the Pi and the planner, and a list written by an older rebuild is read by a newer planner, so the file outlives the version that wrote it. The producer side is the rebuild, which this slice builds, so the check belongs here and not before.
+```
+
+towns\.geojsonseq of a tileset\, one GeoJSON feature per line
+
+deploy\/scripts\/tiles\-refresh\.sh
+
+src\/overland\_planner\/adapters\/roadmap\/town\_index\.py
+
+```text
+The towns the planner answers near a point of the recorded map, read through the port, with their names and points
+```
+
+tests\/contract\/nearby\_towns\/test\_town\_list\_file\.py
+
+```text
+uv run pytest -q tests/contract/nearby_towns/test_town_list_file.py
+```
 
 ### S3
 
@@ -1948,7 +1970,7 @@ None.
 ##### Decisions
 
 ```text
-This slice changes words on one screen only. The behaviour of the switch is unchanged and is already proven by the switch scenarios of the closest town offer, which stay green; the new words are verified by review and by the user view check, and no test pins them. So this slice has no red of its own.
+This slice changes words on one screen only. The behaviour of the switch is unchanged and is already proven by the switch scenarios of the closest town offer, which stay green; the new words are verified by review alone, because the owner asked for no user view check on this Request, and no test pins them. So this slice has no red of its own.
 ```
 
 ##### Constraints
