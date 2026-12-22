@@ -254,9 +254,12 @@ test("The roads the planner remembers are in their own closed panel below the re
   // Then a closed panel "Roads the planner remembers" with their number sits below the regions
   const panel = page.locator("details").filter({ hasText: BOX });
   const title = panel.locator("summary");
-  await expect(title).toHaveText(
-    `${BOX} · ${known.roads.toLocaleString("en-GB")}`,
+  // (specs running in parallel plan trips too, so the planner may remember more roads by the time the screen reads)
+  await expect(title).toHaveText(new RegExp(`^${BOX} · [\\d,]+$`));
+  const shown = Number(
+    (await title.innerText()).split(" · ")[1].replaceAll(",", ""),
   );
+  expect(shown).toBeGreaterThanOrEqual(known.roads);
   await expect(panel).not.toHaveAttribute("open");
   const box = page.getByRole("region", { name: BOX });
   const row = box.getByRole("listitem").filter({ hasText: trip });
