@@ -25,11 +25,18 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable, Iterable
-from typing import ClassVar
 
 from overland_planner.application.planning.plan_run_queries import PlanRunNotFoundError, PlanRunQueries
 from overland_planner.application.planning.run_road_shapes import arrival
 from overland_planner.application.planning.run_stints_service import checked_save
+from overland_planner.application.planning.town_refusals import (
+    CutNotOfferedError,
+    CutNotPickedError,
+    RoadUnavailableError,
+    TownsRefusedError,
+    TownsSwitchedOffError,
+    TownsUnavailableError,
+)
 from overland_planner.application.ports.event_log import EventLog
 from overland_planner.application.ports.nearby_towns import (
     NearbyTowns,
@@ -52,62 +59,6 @@ from overland_planner.domain.routing.road_leg import RoadLeg, RoadMeasure
 # Row 0 is the Start and row 1 cannot start a stint ("The first stint needs a stop after the Start", D427), so the
 # first row a cut can name is row 2; the last stint ends at the End, which is the last row, and is never asked about.
 FIRST_CUT_ROW = 2
-
-
-class TownsRefusedError(ValueError):
-    """An offer refused; the message is the sentence Marco reads, `reason` the code the planner answers with."""
-
-    reason: ClassVar[str] = "validation_error"
-    http_status: ClassVar[int] = 422
-
-
-class CutNotOfferedError(TownsRefusedError):
-    def __init__(self) -> None:
-        super().__init__(
-            "Towns are offered at a cut of the route only, never at the Start and never for the stint that ends at "
-            "the End."
-        )
-
-
-class TownsUnavailableError(TownsRefusedError):
-    """The towns service cannot answer: busy, down, silent or unreadable. A lookup that is switched off is
-    `TownsSwitchedOffError`, never this one."""
-
-    reason = "towns_unavailable"
-    http_status = 503
-
-    def __init__(self) -> None:
-        super().__init__("The planner cannot look towns up now.")
-
-
-class TownsSwitchedOffError(TownsRefusedError):
-    """The town lookup is switched off (D21): the owner's own choice, whether he made it himself or his planner
-    started with it, and never a towns service that cannot answer, so the two causes stay apart in the answer and in
-    the log."""
-
-    reason = "towns_switched_off"
-    http_status = 503
-
-    def __init__(self) -> None:
-        super().__init__("The planner's town lookup is switched off.")
-
-
-class CutNotPickedError(TownsRefusedError):
-    """The row named is not a cut of the stints the request saves, the Start, or the stint ending at the End (B6)."""
-
-    def __init__(self) -> None:
-        super().__init__(
-            "A town is added at a cut of the stints being saved, never at the Start and never for the stint that "
-            "ends at the End."
-        )
-
-
-class RoadUnavailableError(TownsRefusedError):
-    reason = "road_unavailable"
-    http_status = 503
-
-    def __init__(self) -> None:
-        super().__init__("The road to the town cannot be worked out now.")
 
 
 class PlannerTownNotFoundError(LookupError):

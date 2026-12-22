@@ -3,7 +3,6 @@
 from overland_planner.application.planning.closest_town_service import (
     ClosestTownService,
     PlannerTownNotFoundError,
-    TownsRefusedError,
 )
 from overland_planner.application.planning.fingerprint_memo import FingerprintMemo
 from overland_planner.application.planning.plan_job_registry import (
@@ -35,6 +34,7 @@ from overland_planner.application.planning.run_geometry import (
 )
 from overland_planner.application.planning.run_road_shapes import LegShape, RoadLeg, RunRoadShapes, road_legs
 from overland_planner.application.planning.run_stints_service import RunStintsService, StintsRefusedError
+from overland_planner.application.planning.town_refusals import TownsRefusedError
 
 __all__ = [
     "ClosestTownService",
