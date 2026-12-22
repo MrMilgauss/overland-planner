@@ -3,6 +3,17 @@
   "jev": "unauthorized",
   "schema-version": 1,
   "lanes": {
-    "trunk": "main"
+    "trunk": "main",
+    "disposable": [
+      ".venv/**",
+      "web/node_modules/**",
+      "web/dist/**",
+      "web/.vitest/**",
+      ".data/**",
+      ".mypy_cache/**",
+      ".import_linter_cache/**",
+      ".nwave/des/**",
+      ".DS_Store"
+    ]
   }
 }
