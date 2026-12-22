@@ -298,6 +298,18 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <pre><code>Unchanged from closest-town: up to 3 towns, name and distance, from the stint&#x27;s last stop; pick one or none; same radius and kinds of settlement as today.
 </code></pre>
 
+<h4>K12</h4>
+
+<pre><code>The town list of a map is the file towns.geojsonseq inside its tileset directory, beside road-map.json, data-date.txt and the outlines folder, and it is covered by the SHA256SUMS of that directory. A tileset directory without that file is a map with no town list.
+</code></pre>
+<p>Governed slices: S1, S2</p>
+
+<h4>K13</h4>
+
+<pre><code>One line of towns.geojsonseq is one GeoJSON feature: properties.name is the town name Marco reads, properties.place is the kind of settlement and is city, town or village, geometry.type is Point, and geometry.coordinates is longitude first and latitude second, as GeoJSON counts them. A line that is not such a feature, that carries no readable name or point, or whose name breaks the name rule, is dropped; a file with lines none of which reads is a refusal.
+</code></pre>
+<p>Governed slices: S1, S2</p>
+
 <h3>Reuse</h3>
 
 <p>None.</p>
@@ -1265,6 +1277,20 @@ uv run lint-imports
 
 <p>tests/acceptance/overland_route_planner_mvp/steps/road_map_fakes.py</p>
 
+<p>tests/acceptance/overland_route_planner_mvp/slice-closest-town-suggest.feature</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_pick.py</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_join_back.py</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_replan.py</p>
+
+<p>tests/e2e/closest-town.spec.ts</p>
+
+<p>.github/scripts/build-road-map-fixture.py</p>
+
 <p>None.</p>
 
 <p>None.</p>
@@ -1496,6 +1522,33 @@ uv run lint-imports
 <p>Changed</p>
 
 <pre><code>It checks which settings the compose file passes to the planner, so the row for the address of the town service goes with it while the switch and the radius rows stay
+</code></pre>
+
+<p>acceptance oracle of the town pick</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_pick.py</p>
+
+<p>Changed</p>
+
+<pre><code>It sets up the towns of a cut through the faked service; the towns come from the town list of the fixture map instead, and the acceptance designer owns that move
+</code></pre>
+
+<p>acceptance oracle of the join back</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_join_back.py</p>
+
+<p>Changed</p>
+
+<pre><code>Same setup of the towns of a cut, moved to the town list of the fixture map by the acceptance designer
+</code></pre>
+
+<p>acceptance oracle of the replan</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_replan.py</p>
+
+<p>Changed</p>
+
+<pre><code>Same setup of the towns of a cut, moved to the town list of the fixture map by the acceptance designer
 </code></pre>
 
 <h5>Agreement</h5>
@@ -1779,7 +1832,7 @@ npm --prefix web run check
 
 <h4>Supports</h4>
 
-<p>None.</p>
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_switch.py</p>
 
 <p>None.</p>
 
@@ -1821,7 +1874,14 @@ npm --prefix web run check
 
 <h5>Impact</h5>
 
-<p>None.</p>
+<p>acceptance oracle of the switch</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/slice-closest-town-switch.feature</p>
+
+<p>Changed</p>
+
+<pre><code>Its scenarios keep the behaviour of the switch and lose the step that nothing was asked of a service outside the house; the acceptance designer owns that move with its test module
+</code></pre>
 
 <h5>Agreement</h5>
 

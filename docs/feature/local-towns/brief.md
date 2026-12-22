@@ -148,14 +148,13 @@ Proposed
 
 
 ```text
-EXAMINE (user-view check) for this Request: last Request the owner skipped it; ask the owner before the final review, it does not block DESIGN or DISTILL.
+Owner (2026-12-22): no EXAMINE (user-view check) for this Request: "No, the previous UX was acceptable for now. I will give you feedback while using the app once is created".
 ```
 
 #### Status
 
-Open
+Confirmed
 
-Product
 
 ## Journey
 

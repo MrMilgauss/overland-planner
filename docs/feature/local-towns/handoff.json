@@ -3,8 +3,8 @@
 "B": 4,
 "C": 2,
 "D": 12,
-"F": 243,
-"K": 11,
+"F": 249,
+"K": 13,
 "L": 5,
 "P": 6,
 "S": 3,
@@ -214,6 +214,22 @@
 {
 "id": "K11",
 "text": "F16"
+},
+{
+"id": "K12",
+"slices": [
+"S1",
+"S2"
+],
+"text": "F244"
+},
+{
+"id": "K13",
+"slices": [
+"S1",
+"S2"
+],
+"text": "F245"
 }
 ],
 "constructors": [
@@ -724,6 +740,24 @@
 "kind": "compose contract test",
 "locator": "tests/deploy/test_compose_contract.py",
 "reason": "F243"
+},
+{
+"decision": "Changed",
+"kind": "acceptance oracle of the town pick",
+"locator": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_pick.py",
+"reason": "F246"
+},
+{
+"decision": "Changed",
+"kind": "acceptance oracle of the join back",
+"locator": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_join_back.py",
+"reason": "F247"
+},
+{
+"decision": "Changed",
+"kind": "acceptance oracle of the replan",
+"locator": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_replan.py",
+"reason": "F247"
 }
 ],
 "reuse": [
@@ -780,7 +814,14 @@
 "supports": [
 "tests/acceptance/overland_route_planner_mvp/test_slice_local_towns_from_the_map.py",
 "tests/acceptance/overland_route_planner_mvp/steps/closest_town_steps.py",
-"tests/acceptance/overland_route_planner_mvp/steps/road_map_fakes.py"
+"tests/acceptance/overland_route_planner_mvp/steps/road_map_fakes.py",
+"tests/acceptance/overland_route_planner_mvp/slice-closest-town-suggest.feature",
+"tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py",
+"tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_pick.py",
+"tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_join_back.py",
+"tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_replan.py",
+"tests/e2e/closest-town.spec.ts",
+".github/scripts/build-road-map-fixture.py"
 ],
 "targets": [
 {
@@ -952,6 +993,14 @@
 "decisions": [
 "F188"
 ],
+"impact": [
+{
+"decision": "Changed",
+"kind": "acceptance oracle of the switch",
+"locator": "tests/acceptance/overland_route_planner_mvp/slice-closest-town-switch.feature",
+"reason": "F248"
+}
+],
 "not_applicable": [
 {
 "analysis": "contract_tests",
@@ -975,6 +1024,9 @@
 }
 ]
 },
+"supports": [
+"tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_switch.py"
+],
 "targets": [
 {
 "change": "Extend",
@@ -1079,7 +1131,6 @@
 "F177": "The switch is read on every call, as before, so off means no cut asks and on reads the map again at the next cut",
 "F178": "Nothing",
 "F179": "A lookup that keeps answering after the owner switched it off",
-"F18": "EXAMINE (user-view check) for this Request: last Request the owner skipped it; ask the owner before the final review, it does not block DESIGN or DISTILL.",
 "F180": "None; the switch wrapper is unchanged",
 "F181": "The new towns adapter keeps the general laws of this repository: bootstrap over adapters over application over domain, the application reaches the platform settings only through its facade, and no framework or client reaches the domain. These existing contracts govern every module, the new one included, so no row is added to them.",
 "F182": "A town list the map update writes reads back in the planner as the towns it named: the two parties are the rebuild script on the Pi and the planner, and a list written by an older rebuild is read by a newer planner, so the file outlives the version that wrote it.",
@@ -1151,6 +1202,12 @@
 "F241": "Its decision on how a picked town is held stands; only the sentence on where towns come from is replaced, by the new record of this feature, which names it",
 "F242": "The NEARBY_TOWNS_URL line of the planner service goes, so no address of a town service is passed to the planner any more; NEARBY_TOWNS stays, because it is still the switch default of a fresh install, and NEARBY_TOWNS_RADIUS_KM stays, because the radius is unchanged",
 "F243": "It checks which settings the compose file passes to the planner, so the row for the address of the town service goes with it while the switch and the radius rows stay",
+"F244": "The town list of a map is the file towns.geojsonseq inside its tileset directory, beside road-map.json, data-date.txt and the outlines folder, and it is covered by the SHA256SUMS of that directory. A tileset directory without that file is a map with no town list.",
+"F245": "One line of towns.geojsonseq is one GeoJSON feature: properties.name is the town name Marco reads, properties.place is the kind of settlement and is city, town or village, geometry.type is Point, and geometry.coordinates is longitude first and latitude second, as GeoJSON counts them. A line that is not such a feature, that carries no readable name or point, or whose name breaks the name rule, is dropped; a file with lines none of which reads is a refusal.",
+"F246": "It sets up the towns of a cut through the faked service; the towns come from the town list of the fixture map instead, and the acceptance designer owns that move",
+"F247": "Same setup of the towns of a cut, moved to the town list of the fixture map by the acceptance designer",
+"F248": "Its scenarios keep the behaviour of the switch and lose the step that nothing was asked of a service outside the house; the acceptance designer owns that move with its test module",
+"F249": "Owner (2026-12-22): no EXAMINE (user-view check) for this Request: \"No, the previous UX was acceptable for now. I will give you feedback while using the app once is created\".",
 "F25": "A town list that cannot be made fails the rebuild at the merge step with the code towns, so the previous map keeps serving and nothing is half applied. The planner owns the sentence the owner reads for that code, as it owns every other rebuild failure sentence.",
 "F26": "Failure algebra of the towns adapter: no map matched and no town list of the map that serves are one outcome, the towns are not ready yet; a town list that cannot be read at all, because of an input error, a size past the bound or no readable line in a file that is not empty, is the towns cannot be looked up now and degrades the component; a readable list answers the towns within the radius, an empty answer among them. An unreadable line is dropped, as an unreadable settlement of the old service was.",
 "F27": "The words the owner reads are confirmed as the product proposed them: no town near a stop reads No town of your road map is near this stop, and no town list yet reads The town list is not ready yet. It is made with the next road map update.",
@@ -1268,10 +1325,9 @@
 },
 {
 "status": {
-"kind": "Open",
-"owner": "Product"
+"kind": "Confirmed"
 },
-"text": "F18"
+"text": "F249"
 }
 ],
 "promises": [
