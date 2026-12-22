@@ -1,28 +1,1225 @@
 {
 "counters": {
-"F": 18,
+"B": 4,
+"C": 2,
+"D": 12,
+"F": 241,
+"K": 11,
+"L": 5,
 "P": 6,
-"S": 3
+"S": 3,
+"T": 2,
+"Y": 10
+},
+"design": {
+"adrs": [
+{
+"key": "022",
+"status": "Accepted",
+"title": "Towns from the map files on the Pi"
+}
+],
+"paradigm": "object_oriented",
+"shared": {
+"architectural_tests": [
+{
+"command": "uv run lint-imports",
+"id": "T1",
+"obligation": "F181",
+"oracle": "pyproject.toml"
+}
+],
+"boundaries": {
+"dependency_direction": "F44",
+"driven_ports": [
+"F40",
+"F41",
+"F42",
+"F43"
+],
+"driving_port": "F39",
+"failures": [
+{
+"condition": "F45",
+"id": "B1",
+"observation": "F46",
+"outcome": "Refusal"
+},
+{
+"condition": "F47",
+"id": "B2",
+"observation": "F48",
+"outcome": "Refusal"
+},
+{
+"condition": "F49",
+"id": "B3",
+"observation": "F50",
+"outcome": "Refusal"
+},
+{
+"condition": "F51",
+"id": "B4",
+"observation": "F52",
+"outcome": "Refusal"
+}
+]
+},
+"claims": [
+{
+"admitted_input": "F105",
+"bypass": "F107",
+"constructor": "TownIndex.read",
+"consumer": "src/overland_planner/application/planning/closest_town_service.py",
+"harm": "F104",
+"id": "C1",
+"owner": "src/overland_planner/adapters/roadmap/town_index.py",
+"proposition": "F103",
+"public_observation": "F106"
+},
+{
+"admitted_input": "F110",
+"bypass": "F112",
+"constructor": "TilesetNearbyTowns",
+"consumer": "src/overland_planner/application/planning/closest_town_service.py",
+"harm": "F109",
+"id": "C2",
+"owner": "src/overland_planner/adapters/roadmap/tileset_nearby_towns.py",
+"proposition": "F108",
+"public_observation": "F111"
+}
+],
+"closure": [
+{
+"axis": "Safety",
+"basis": "F122",
+"design": "Pass",
+"runtime": "DesignedNotBuilt",
+"subject": "F121"
+},
+{
+"axis": "Inhabitation",
+"basis": "F123",
+"design": "Pass",
+"runtime": "DesignedNotBuilt",
+"subject": "F121"
+},
+{
+"axis": "PublicReachability",
+"basis": "F124",
+"design": "Pass",
+"runtime": "DesignedNotBuilt",
+"subject": "F121"
+},
+{
+"axis": "Liveness",
+"basis": "F125",
+"design": "Pass",
+"runtime": "DesignedNotBuilt",
+"subject": "F121"
+},
+{
+"axis": "Safety",
+"basis": "F127",
+"design": "Pass",
+"runtime": "DesignedNotBuilt",
+"subject": "F126"
+},
+{
+"axis": "Liveness",
+"basis": "F128",
+"design": "Pass",
+"runtime": "DesignedNotBuilt",
+"subject": "F126"
+},
+{
+"axis": "Inhabitation",
+"basis": "F129",
+"design": "Pass",
+"runtime": "DesignedNotBuilt",
+"subject": "F126"
+},
+{
+"axis": "PublicReachability",
+"basis": "F130",
+"design": "Pass",
+"runtime": "DesignedNotBuilt",
+"subject": "F126"
+}
+],
+"constraints": [
+{
+"id": "K1",
+"slices": [
+"S1"
+],
+"text": "F31"
+},
+{
+"id": "K2",
+"slices": [
+"S1"
+],
+"text": "F32"
+},
+{
+"id": "K3",
+"slices": [
+"S1",
+"S2"
+],
+"text": "F33"
+},
+{
+"id": "K4",
+"slices": [
+"S1"
+],
+"text": "F34"
+},
+{
+"id": "K5",
+"slices": [
+"S1"
+],
+"text": "F35"
+},
+{
+"id": "K6",
+"slices": [
+"S1"
+],
+"text": "F36"
+},
+{
+"id": "K7",
+"slices": [
+"S1",
+"S2"
+],
+"text": "F37"
+},
+{
+"id": "K8",
+"text": "F13"
+},
+{
+"id": "K9",
+"text": "F14"
+},
+{
+"id": "K10",
+"text": "F15"
+},
+{
+"id": "K11",
+"text": "F16"
+}
+],
+"constructors": [
+{
+"name": "TownIndex.read",
+"signature": "read(lines: Iterable[str], radius_km: float) -> TownIndex"
+},
+{
+"name": "TilesetNearbyTowns",
+"signature": "TilesetNearbyTowns(directory: Path | None, serving: Callable[[], str | None], radius_km: float)"
+},
+{
+"name": "NearbyTownsNotReadyError",
+"signature": "NearbyTownsNotReadyError() -> NearbyTownsUnavailableError"
+},
+{
+"name": "TownsNotReadyError",
+"signature": "TownsNotReadyError() -> TownsRefusedError with reason towns_not_ready and http_status 503"
+}
+],
+"contract_tests": [
+{
+"command": "uv run pytest -q tests/contract/nearby_towns/test_town_list_file.py",
+"consumer": "src/overland_planner/adapters/roadmap/town_index.py",
+"contract": "the town list file of a tileset, one GeoJSON feature per line",
+"id": "T2",
+"obligation": "F182",
+"observation": "F183",
+"oracle": "tests/contract/nearby_towns/test_town_list_file.py",
+"producer": "deploy/scripts/tiles-refresh.sh"
+}
+],
+"decisions": [
+{
+"id": "D1",
+"slices": [
+"S1"
+],
+"text": "F19"
+},
+{
+"id": "D2",
+"slices": [
+"S1"
+],
+"text": "F20"
+},
+{
+"id": "D3",
+"slices": [
+"S1"
+],
+"text": "F21"
+},
+{
+"id": "D4",
+"slices": [
+"S1"
+],
+"text": "F22"
+},
+{
+"id": "D5",
+"slices": [
+"S1",
+"S2"
+],
+"text": "F23"
+},
+{
+"id": "D6",
+"slices": [
+"S2"
+],
+"text": "F24"
+},
+{
+"id": "D7",
+"slices": [
+"S2"
+],
+"text": "F25"
+},
+{
+"id": "D8",
+"slices": [
+"S1",
+"S2"
+],
+"text": "F26"
+},
+{
+"id": "D9",
+"slices": [
+"S1",
+"S2"
+],
+"text": "F27"
+},
+{
+"id": "D10",
+"slices": [
+"S2"
+],
+"text": "F28"
+},
+{
+"id": "D11",
+"slices": [
+"S1",
+"S2"
+],
+"text": "F29"
+},
+{
+"id": "D12",
+"slices": [
+"S3"
+],
+"text": "F30"
+}
+],
+"equality": [
+{
+"definition": "F61",
+"under": "the towns offered at a point"
+}
+],
+"laws": [
+{
+"id": "L1",
+"kind": "Invariant",
+"layer": "Adapter",
+"owner": "src/overland_planner/adapters/roadmap/town_index.py",
+"statement": "F62",
+"treatment": {
+"falsifier": "F70",
+"generator": {
+"depth_bound": "one list, no nesting",
+"domain": "F63",
+"must_include": [
+"F64",
+"F65",
+"F66",
+"F67"
+],
+"seed_policy": "the native seed of the suite, printed on a failure and replayable",
+"shrinking": "F68",
+"size_bound": "at most 200 towns in a list, at least one"
+},
+"independent_observation": "F69",
+"kind": "Broad"
+}
+},
+{
+"id": "L2",
+"kind": "RoundTrip",
+"layer": "Adapter",
+"owner": "src/overland_planner/adapters/roadmap/town_index.py",
+"statement": "F71",
+"treatment": {
+"falsifier": "F77",
+"generator": {
+"depth_bound": "one list, no nesting",
+"domain": "F72",
+"must_include": [
+"F73",
+"F74"
+],
+"seed_policy": "the native seed of the suite, printed on a failure",
+"shrinking": "F75",
+"size_bound": "at most 200 towns"
+},
+"independent_observation": "F76",
+"kind": "Broad"
+}
+},
+{
+"id": "L3",
+"kind": "Invariant",
+"layer": "Adapter",
+"owner": "src/overland_planner/adapters/roadmap/tileset_nearby_towns.py",
+"statement": "F78",
+"treatment": {
+"cases": [
+"F79",
+"F80",
+"F81",
+"F82",
+"F83",
+"F84",
+"F85"
+],
+"kind": "Finite",
+"reason": "F86"
+}
+},
+{
+"id": "L4",
+"kind": "Invariant",
+"layer": "Application",
+"owner": "src/overland_planner/application/planning/closest_town_service.py",
+"statement": "F87",
+"treatment": {
+"cases": [
+"F88",
+"F89",
+"F90"
+],
+"kind": "Finite",
+"reason": "F91"
+}
+},
+{
+"id": "L5",
+"kind": "Invariant",
+"layer": "Infrastructure",
+"owner": "deploy/scripts/tiles-refresh.sh",
+"statement": "F92",
+"treatment": {
+"cases": [
+"F93",
+"F94",
+"F95"
+],
+"kind": "Finite",
+"reason": "F96"
+}
+}
+],
+"not_applicable": [
+{
+"analysis": "agreement",
+"reason": "F38"
+}
+],
+"observations": [
+{
+"cannot_distinguish": "F54",
+"description": "F53",
+"result_type": "list of TownBody over HTTP"
+},
+{
+"cannot_distinguish": "F56",
+"description": "F55",
+"result_type": "ErrorEnvelope"
+},
+{
+"cannot_distinguish": "F58",
+"description": "F57",
+"result_type": "list of requests"
+},
+{
+"cannot_distinguish": "F60",
+"description": "F59",
+"result_type": "the rendered Road map screen"
+}
+],
+"refuted": [
+{
+"cause": "F98",
+"counterexample": "F99",
+"statement": "F97"
+},
+{
+"cause": "F101",
+"counterexample": "F102",
+"statement": "F100"
+}
+],
+"risks": [
+{
+"allowed": "F133",
+"forbidden": "F134",
+"id": "Y1",
+"kind": "Stressor",
+"owner": "owner",
+"preserved": "F132",
+"residue": "F135",
+"source": "F131"
+},
+{
+"allowed": "F138",
+"forbidden": "F139",
+"id": "Y2",
+"kind": "Stressor",
+"owner": "crafter",
+"preserved": "F137",
+"residue": "F140",
+"source": "F136"
+},
+{
+"allowed": "F143",
+"forbidden": "F144",
+"id": "Y3",
+"kind": "Stressor",
+"owner": "architect",
+"preserved": "F142",
+"residue": "F145",
+"source": "F141"
+},
+{
+"allowed": "F148",
+"forbidden": "F149",
+"id": "Y4",
+"kind": "Stressor",
+"owner": "architect",
+"preserved": "F147",
+"residue": "F150",
+"source": "F146"
+},
+{
+"allowed": "F153",
+"forbidden": "F154",
+"id": "Y5",
+"kind": "SinglePointOfFailure",
+"owner": "owner",
+"preserved": "F152",
+"residue": "F155",
+"source": "F151"
+},
+{
+"allowed": "F158",
+"forbidden": "F159",
+"id": "Y6",
+"kind": "Bypass",
+"owner": "owner",
+"preserved": "F157",
+"residue": "F160",
+"source": "F156"
+},
+{
+"allowed": "F163",
+"forbidden": "F164",
+"id": "Y7",
+"kind": "Stressor",
+"owner": "crafter",
+"preserved": "F162",
+"residue": "F165",
+"source": "F161"
+},
+{
+"allowed": "F168",
+"forbidden": "F169",
+"id": "Y8",
+"kind": "Stressor",
+"owner": "crafter",
+"preserved": "F167",
+"residue": "F170",
+"source": "F166"
+},
+{
+"allowed": "F173",
+"forbidden": "F174",
+"id": "Y9",
+"kind": "Stressor",
+"owner": "crafter",
+"preserved": "F172",
+"residue": "F175",
+"source": "F171"
+},
+{
+"allowed": "F178",
+"forbidden": "F179",
+"id": "Y10",
+"kind": "Stressor",
+"owner": "crafter",
+"preserved": "F177",
+"residue": "F180",
+"source": "F176"
+}
+],
+"states": [
+{
+"kind": "Admitted",
+"owner": "crafter",
+"state": "F113"
+},
+{
+"kind": "Admitted",
+"owner": "crafter",
+"state": "F114"
+},
+{
+"kind": "Admitted",
+"owner": "crafter",
+"state": "F115"
+},
+{
+"kind": "Excluded",
+"owner": "architect",
+"state": "F116"
+},
+{
+"kind": "Excluded",
+"owner": "architect",
+"state": "F117"
+},
+{
+"kind": "Excluded",
+"owner": "architect",
+"state": "F118"
+},
+{
+"kind": "Unknown",
+"owner": "owner",
+"state": "F119"
+},
+{
+"kind": "Unknown",
+"owner": "crafter",
+"state": "F120"
+}
+]
+},
+"slices": {
+"S1": {
+"oracle": "tests/acceptance/overland_route_planner_mvp/slice-local-towns-from-the-map.feature",
+"prefactoring": {
+"existing_oracle": "tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py",
+"move": "F221",
+"preserved": "F222",
+"verification": [
+"uv run pytest -q tests/unit/application/planning/test_closest_town_service.py tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_suggest.py",
+"uv run lint-imports"
+]
+},
+"public_oracle": {
+"expected": "F219",
+"falsifier": "F220",
+"promises": [
+"P1",
+"P3",
+"P6"
+],
+"stimulus": "F218"
+},
+"records": {
+"impact": [
+{
+"decision": "Migrated",
+"kind": "deleted adapter",
+"locator": "src/overland_planner/adapters/geocoding/overpass_nearby_towns.py",
+"reason": "F231"
+},
+{
+"decision": "Migrated",
+"kind": "deleted contract test",
+"locator": "tests/contract/nearby_towns/test_recorded_town_answers.py",
+"reason": "F232"
+},
+{
+"decision": "Migrated",
+"kind": "acceptance oracle of the closest town offer",
+"locator": "tests/acceptance/overland_route_planner_mvp/slice-closest-town-suggest.feature",
+"reason": "F233"
+},
+{
+"decision": "Changed",
+"kind": "acceptance steps",
+"locator": "tests/acceptance/overland_route_planner_mvp/steps/closest_town_steps.py",
+"reason": "F234"
+},
+{
+"decision": "Changed",
+"kind": "acceptance fakes",
+"locator": "tests/acceptance/overland_route_planner_mvp/steps/road_map_fakes.py",
+"reason": "F235"
+},
+{
+"decision": "UnchangedCompatible",
+"kind": "unit tests of the switch wrapper",
+"locator": "tests/unit/adapters/geocoding/test_switchable_nearby_towns.py",
+"reason": "F236"
+},
+{
+"decision": "Changed",
+"kind": "contract snapshot",
+"locator": "tests/contract/http/openapi.json",
+"reason": "F237"
+},
+{
+"decision": "UnchangedCompatible",
+"kind": "web client",
+"locator": "web/src/lib/api.ts",
+"reason": "F238"
+},
+{
+"decision": "Changed",
+"kind": "end to end spec",
+"locator": "tests/e2e/closest-town.spec.ts",
+"reason": "F239"
+},
+{
+"decision": "Changed",
+"kind": "fixture road map builder",
+"locator": ".github/scripts/build-road-map-fixture.py",
+"reason": "F240"
+},
+{
+"decision": "UnchangedCompatible",
+"kind": "architecture record",
+"locator": "docs/product/architecture/ADR-021.md",
+"reason": "F241"
+}
+],
+"reuse": [
+{
+"decision": "Extend",
+"locator": "src/overland_planner/application/ports/nearby_towns.py:42",
+"reason": "F223",
+"symbol": "NearbyTowns"
+},
+{
+"decision": "Replace",
+"locator": "src/overland_planner/adapters/geocoding/overpass_nearby_towns.py:97",
+"reason": "F224",
+"symbol": "OverpassNearbyTowns"
+},
+{
+"decision": "Reuse",
+"locator": "src/overland_planner/adapters/geocoding/switchable_nearby_towns.py:21",
+"reason": "F225",
+"symbol": "SwitchableNearbyTowns"
+},
+{
+"decision": "Reuse",
+"locator": "src/overland_planner/adapters/roadmap/tileset_dir_reader.py:67",
+"reason": "F226",
+"symbol": "TilesetDirReader"
+},
+{
+"decision": "Reuse",
+"locator": "src/overland_planner/application/roadmap/service.py:358",
+"reason": "F227",
+"symbol": "served"
+},
+{
+"decision": "Reuse",
+"locator": "src/overland_planner/domain/planning/town_suggestion.py:55",
+"reason": "F228",
+"symbol": "TownSuggestions.nearest"
+},
+{
+"decision": "Reuse",
+"locator": "src/overland_planner/domain/catalog/coordinate.py:38",
+"reason": "F229",
+"symbol": "great_circle_distance_m"
+},
+{
+"decision": "Reuse",
+"locator": "src/overland_planner/application/platform/town_lookup_service.py:13",
+"reason": "F230",
+"symbol": "TownLookupService"
+}
+]
+},
+"supports": [
+"tests/acceptance/overland_route_planner_mvp/test_slice_local_towns_from_the_map.py",
+"tests/acceptance/overland_route_planner_mvp/steps/closest_town_steps.py",
+"tests/acceptance/overland_route_planner_mvp/steps/road_map_fakes.py"
+],
+"targets": [
+{
+"change": "Create",
+"path": "src/overland_planner/adapters/roadmap/town_index.py",
+"reason": "F207"
+},
+{
+"change": "Create",
+"path": "src/overland_planner/adapters/roadmap/tileset_nearby_towns.py",
+"reason": "F208"
+},
+{
+"change": "Create",
+"path": "src/overland_planner/application/planning/town_refusals.py",
+"reason": "F209"
+},
+{
+"change": "Extend",
+"path": "src/overland_planner/application/ports/nearby_towns.py",
+"reason": "F210"
+},
+{
+"change": "Extend",
+"path": "src/overland_planner/application/planning/closest_town_service.py",
+"reason": "F211"
+},
+{
+"change": "Extend",
+"path": "src/overland_planner/bootstrap/app_factory.py",
+"reason": "F212"
+},
+{
+"change": "Extend",
+"path": "src/overland_planner/bootstrap/settings.py",
+"reason": "F213"
+},
+{
+"change": "Extend",
+"path": "src/overland_planner/adapters/http/planning_routes.py",
+"reason": "F214"
+},
+{
+"change": "Extend",
+"path": "src/overland_planner/adapters/http/errors.py",
+"reason": "F215"
+},
+{
+"change": "Extend",
+"path": ".env.example",
+"reason": "F216"
+},
+{
+"change": "Extend",
+"path": "web/src/lib/StintsDialog.svelte",
+"reason": "F217"
+}
+],
+"verification": [
+"uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_local_towns_from_the_map.py",
+"uv run pytest -q tests/unit/adapters/roadmap tests/unit/application/planning tests/property/test_town_suggestions.py",
+"uv run lint-imports"
+]
+},
+"S2": {
+"oracle": "tests/acceptance/overland_route_planner_mvp/slice-local-towns-map-change.feature",
+"public_oracle": {
+"expected": "F197",
+"falsifier": "F198",
+"promises": [
+"P2",
+"P4"
+],
+"stimulus": "F196"
+},
+"records": {
+"impact": [
+{
+"decision": "Changed",
+"kind": "rebuild script tests",
+"locator": "tests/deploy/test_tiles_refresh_regions.py",
+"reason": "F202"
+},
+{
+"decision": "Changed",
+"kind": "rebuild result messages test",
+"locator": "tests/unit/application/roadmap/test_messages.py",
+"reason": "F203"
+},
+{
+"decision": "UnchangedCompatible",
+"kind": "rollback script",
+"locator": "deploy/scripts/tiles-rollback.sh",
+"reason": "F204"
+},
+{
+"decision": "UnchangedCompatible",
+"kind": "first tileset seed",
+"locator": "deploy/scripts/tiles-seed.sh",
+"reason": "F205"
+}
+],
+"not_applicable": [
+{
+"analysis": "prefactoring",
+"reason": "F206"
+}
+],
+"reuse": [
+{
+"decision": "Extend",
+"locator": "deploy/scripts/tiles-refresh.sh:614",
+"reason": "F199",
+"symbol": "promote"
+},
+{
+"decision": "Extend",
+"locator": "deploy/scripts/tiles-refresh.sh:552",
+"reason": "F200",
+"symbol": "merge"
+},
+{
+"decision": "Extend",
+"locator": "src/overland_planner/application/roadmap/messages.py:35",
+"reason": "F201",
+"symbol": "failure_message"
+}
+]
+},
+"supports": [
+"tests/acceptance/overland_route_planner_mvp/test_slice_local_towns_map_change.py",
+"tests/acceptance/overland_route_planner_mvp/steps/road_map_workflow_steps.py",
+"tests/acceptance/overland_route_planner_mvp/steps/road_map_fakes.py"
+],
+"targets": [
+{
+"change": "Extend",
+"path": "deploy/scripts/tiles-refresh.sh",
+"reason": "F194"
+},
+{
+"change": "Extend",
+"path": "src/overland_planner/application/roadmap/messages.py",
+"reason": "F195"
+}
+],
+"verification": [
+"uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_local_towns_map_change.py",
+"uv run pytest -q tests/deploy/test_tiles_refresh_regions.py tests/unit/application/roadmap/test_messages.py",
+"uv run pytest -q tests/contract/nearby_towns/test_town_list_file.py"
+]
+},
+"S3": {
+"oracle": "tests/acceptance/overland_route_planner_mvp/slice-closest-town-switch.feature",
+"public_oracle": {
+"expected": "F186",
+"falsifier": "F187",
+"promises": [
+"P5"
+],
+"stimulus": "F185"
+},
+"records": {
+"decisions": [
+"F188"
+],
+"not_applicable": [
+{
+"analysis": "contract_tests",
+"reason": "F189"
+},
+{
+"analysis": "architectural_tests",
+"reason": "F190"
+},
+{
+"analysis": "prefactoring",
+"reason": "F191"
+},
+{
+"analysis": "reuse",
+"reason": "F192"
+},
+{
+"analysis": "agreement",
+"reason": "F193"
+}
+]
+},
+"targets": [
+{
+"change": "Extend",
+"path": "web/src/lib/RoadMapPage.svelte",
+"reason": "F184"
+}
+],
+"verification": [
+"uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_switch.py",
+"npm --prefix web run check"
+]
+}
+}
 },
 "facts": {
 "F1": "Owner chose \"Option 1\" (2026-12-22), after the closest-town lookup failed on the Pi with \"The planner cannot look towns up now.\" because the public Overpass service was at capacity. Option 1 as offered: \"Towns from the map on the Pi (recommended): reliable, private, works when the internet is slow or down. The Pi keeps the full map files of Spain, Italy, Switzerland and France, which it uses for the roads, and these files contain every town. The planner can read the towns from them each time it loads the map. Then it does not depend on a busy outside service, and nothing leaves the house. It finds towns only inside the map regions you loaded.\" Owner answers: keep the on/off switch on the Road map screen (its text changes: no outside service any more); remove the public town service (Overpass) entirely: only towns from the map on the Pi, no towns outside the loaded regions. Proposed with all options: a clearer message, such as \"The town service is busy. Try again in a few minutes.\"",
 "F10": "Marco adds a region on the Road map screen; once the new map serves, a cut in that region offers its towns, and while no town list exists yet a cut says the towns are not ready.",
+"F100": "Every settlement of the loaded map is offered.",
+"F101": "The law is narrower than it reads: only settlements the map holds as a node are written to the town list, because the tool of the map update writes points.",
+"F102": "A village mapped only as an area, with no place node, lies 5 km from the stop and is not offered.",
+"F103": "A settlement whose name is not printable, is empty or is longer than 60 characters cannot reach a trip, a plan or the log.",
+"F104": "A name from a map file is data the owner did not write; an unprintable or endless name would land in his itinerary, his GPX file and his exports.",
+"F105": "One line of the town list of the map that serves",
+"F106": "The towns offered at a cut hold no such name",
+"F107": "A caller that builds a TownHit itself; the pick route, which takes the name from the client and is checked by the request model of the HTTP adapter as before",
+"F108": "No point of the trip and no name of the trip can leave the house for a town lookup, because the planner holds no address, no client and no setting for a town service any more.",
+"F109": "The stop Marco cut at says where he sleeps; the old lookup sent that point to a public service.",
 "F11": "Marco reads the town switch on the Road map screen: it says the towns come from the map on this planner, and off still means no cut asks about towns.",
+"F110": "The point of the last stop of the stint that ends at the cut",
+"F111": "The recording loopback server of the acceptance universe saw no request at all while towns were offered",
+"F112": "None for towns; the place search and the region list keep their own addresses and their own switches, which this change does not touch",
+"F113": "A map that serves with a town list, read once and kept while that map serves",
+"F114": "A map that serves with no town list: every cut is answered that the towns are not ready",
+"F115": "A town list a line of which cannot be read: that line is dropped and the rest is answered",
+"F116": "A town answered from a map that does not serve, because the town list travels inside the tileset directory and the switch is one atomic move",
+"F117": "A town invented when the file cannot be read: an unreadable list is a refusal, never an empty answer",
+"F118": "A request leaving the house for a town: no address, no client and no setting for a town service is left",
+"F119": "How many settlements the four loaded regions hold as nodes, so how large the town list and the memory it needs really are; measured on the first rebuild of the Pi",
 "F12": "Towns outside the loaded regions; any online fallback; places other than settlements (hotels, campsites).",
+"F120": "Whether the tool of the map update accepts the flags the script passes in the pinned container; the first rebuild on the Pi settles it, and a failure keeps the previous map serving",
+"F121": "The towns offered at a cut come from the map loaded on the Pi",
+"F122": "Every outcome of the town list is named and closed: not ready, cannot be looked up now, and the towns within the radius. An unreadable file and an unreadable line cannot become an invented town, and no outside address is left to ask.",
+"F123": "A town list written by the map update, read by TownIndex.read, answered by TilesetNearbyTowns through the switch wrapper and offered by ClosestTownService, builds a real offer from admitted input with no cycle.",
+"F124": "The path ends at the existing public port GET /api/plan-runs/{plan_run_id}/cuts/{cut_at}/towns, which the stint dialog already calls; no new port and no new route is needed.",
+"F125": "Not applicable: a lookup is a bounded read of one file in the planner process, with no waiting on another party, no retry and no queue. Nothing in the change waits for progress.",
+"F126": "The map update writes the town list of the map it builds",
+"F127": "The town list is written into the build folder and moved into the new tileset by the same promote that moves road-map.json, under SHA256SUMS; a failure before the switch leaves the previous map serving and no town list anywhere.",
+"F128": "Not applicable: the rebuild is one sequential script with the stop of the owner looked for between steps, as before; this change adds no waiting.",
+"F129": "The merged extracts of the regions the owner chose are the input the place nodes are kept from, so a real town list is built from the files the rebuild already downloads and keeps.",
 "F13": "Owner (2026-12-22): towns come from the map data already on the Pi, read at each map update (Option 1).",
+"F130": "The rebuild is started from the Road map screen through the existing change workflow, and its result reaches the owner as the rebuilt or not applied message of that screen.",
+"F131": "Negated assumption: every settlement of the map is held as a node. A settlement mapped only as an area carries no node.",
+"F132": "Every settlement held as a node is offered, which is the great majority",
+"F133": "A settlement that exists only as an area is never offered, as the scope out of towns past the loaded regions is accepted",
+"F134": "An area read as a point at a wrong place, or a town offered with no name",
+"F135": "A town Marco knows is near is not offered; he can enter the place himself, as he always could",
+"F136": "Negated assumption: the tool of the map update accepts the flags the script passes in the pinned container.",
+"F137": "The previous map keeps serving and keeps its own town list; nothing is half applied",
+"F138": "The rebuild fails at the merge step and the owner reads one plain sentence with the code towns",
+"F139": "A new map that serves with no town list or with a silently empty one",
 "F14": "Owner (2026-12-22): keep the on/off switch on the Road map screen; its text changes, no outside service.",
+"F140": "The owner cannot change regions until the flags are right; the first rebuild on the Pi settles it",
+"F141": "Negated assumption: the planner has memory to spare for the towns of one map. The list is far larger than expected.",
+"F142": "A list past the size bound is a refusal, so the planner never reads a file it cannot hold",
+"F143": "Cuts answer that the towns cannot be looked up now while the file is past the bound",
+"F144": "A planner that stops serving because it read a town list",
+"F145": "The bound is a guess until the first rebuild measures the real file",
+"F146": "Negated assumption: the engine answers which map it serves. During a rebuild the engine is stopped.",
+"F147": "The last matched map is kept, and that map is the one still serving, so its towns are the right towns",
+"F148": "While no map was ever matched, a cut answers that the towns are not ready",
+"F149": "Towns of a map that is not serving",
 "F15": "Owner (2026-12-22): remove Overpass entirely; no towns outside the loaded regions.",
+"F150": "None beyond what the road map screen already carries for a stopped engine",
+"F151": "The town list of the map that serves is the only source of towns; the owner removed every outside fallback.",
+"F152": "The offer works whenever the planner runs and the map has a town list",
+"F153": "No town at all while the map has no town list, said in plain words",
+"F154": "A silent empty offer that reads like no town is near",
+"F155": "A first map update is needed before the offer works on the Pi; the owner accepted that with the removal of the outside service",
+"F156": "An outside writer: a town list hand edited, truncated or replaced in the volume, or a file left by a tool other than the rebuild.",
+"F157": "A line that does not read is dropped and a file no line of which reads is a refusal",
+"F158": "Fewer towns than the map really holds, with no warning",
+"F159": "A name or a point from such a file reaching a trip without the name rule",
 "F16": "Unchanged from closest-town: up to 3 towns, name and distance, from the stint's last stop; pick one or none; same radius and kinds of settlement as today.",
+"F160": "Nobody but the rebuild is meant to write the volume; the integrity file of the tileset is the record that would show it",
+"F161": "Second set, walked over the finished design: the Pi loses power between the promote and the switch of the pointers.",
+"F162": "The previous map and its town list keep serving, because the pointer was never written",
+"F163": "A new tileset directory with a town list nobody serves stays for inspection, and the next prune or rebuild clears it",
+"F164": "A town list of the unfinished map answered while the previous map serves",
+"F165": "Disk held by a tileset nobody serves until the next rebuild, which the existing rebuild already carries",
+"F166": "Second set: a rollback to the previous tileset after the new map has served.",
+"F167": "Each tileset carries its own town list, so the rollback answers with the towns of the map it brings back",
+"F168": "Towns of the older map, which are the towns of the map that then serves",
+"F169": "Towns of the map that was rolled back",
 "F17": "Plain-words messages (proposed with all options): no town near -> 'No town of your road map is near this stop.'; not ready -> 'The town list is not ready yet. It is made with the next road map update.' Final wording owned by the design and oracle.",
+"F170": "None; the rollback script needs no change, because the town list sits inside the directory it switches to",
+"F171": "Second set: two rebuilds on the same day, the second while the planner holds the towns of the first in memory.",
+"F172": "The towns kept in memory belong to a named tileset and its file marks; another name or another file makes the planner read again",
+"F173": "One read of the new list at the first cut after the switch",
+"F174": "Towns of the first rebuild answered once the second map serves",
+"F175": "None",
+"F176": "Second set: the owner switches the town lookup off and on again while the planner runs.",
+"F177": "The switch is read on every call, as before, so off means no cut asks and on reads the map again at the next cut",
+"F178": "Nothing",
+"F179": "A lookup that keeps answering after the owner switched it off",
 "F18": "EXAMINE (user-view check) for this Request: last Request the owner skipped it; ask the owner before the final review, it does not block DESIGN or DISTILL.",
+"F180": "None; the switch wrapper is unchanged",
+"F181": "The new towns adapter keeps the general laws of this repository: bootstrap over adapters over application over domain, the application reaches the platform settings only through its facade, and no framework or client reaches the domain. These existing contracts govern every module, the new one included, so no row is added to them.",
+"F182": "A town list the map update writes reads back in the planner as the towns it named: the two parties are the rebuild script on the Pi and the planner, and a list written by an older rebuild is read by a newer planner, so the file outlives the version that wrote it.",
+"F183": "The towns the planner answers near a point of the recorded map, read through the port, with their names and points",
+"F184": "The words under the town switch say that the towns come from the map on this planner and that nothing is asked outside the house; the switch, its name and its behaviour stay",
+"F185": "Marco opens the Road map screen, reads the box about the towns the planner may look up, and switches the town lookup off; he then cuts a stint and reads what the dialog offers.",
+"F186": "The box says that the towns come from the map loaded on this planner and names no service outside the house; with the lookup off, no cut asks about towns at all, no question and no message, and his trip is exactly as it was.",
+"F187": "The box still speaks of a public service or of asking outside the house; or a cut asks about towns while the lookup is off.",
+"F188": "This slice changes words on one screen only. The behaviour of the switch is unchanged and is already proven by the switch scenarios of the closest town offer, which stay green; the new words are verified by review and by the user view check, and no test pins them. So this slice has no red of its own.",
+"F189": "The slice changes words on one screen and the switch it already carries; no shared contract and no persisted data is touched, and the page and the planner ship in the same image.",
+"F19": "The driven port NearbyTowns, its TownHit record and its switched-off outcome are kept; only the adapter behind it changes. The cap of three, the straight-line distance, the road-reachability filter and the logging of ClosestTownService stay exactly as they are.",
+"F190": "The slice changes the text of one Svelte component; it reaches no boundary, no dependency direction and no owner of a fact, and the general laws already govern everything it touches.",
+"F191": "The only file the slice touches, web/src/lib/RoadMapPage.svelte, is one component in one file, so there is nothing to move; the paragraph it changes is inside that component.",
+"F192": "The slice adds no code target: it changes the text of the box the Road map screen already has, which the page itself owns.",
+"F193": "No shared contract is touched: the words live in the page that shows them, and no producer or consumer reads them.",
+"F194": "After the merge, in the same container run, keep the place nodes of the merged file and write the town list into the build folder; move it into the new tileset in the promote under SHA256SUMS; fail the merge step with the code towns when it cannot be made",
+"F195": "One more rebuild failure code, towns, with the words the owner reads and what to do",
+"F196": "Marco adds a region on the Road map screen and the rebuild runs to its end, so the new map serves. He then plans a route inside the region he added, cuts a stint there and asks for the towns at that cut, through the same towns call of the planner API. The second stimulus is the same call while the map that serves has no town list at all.",
+"F197": "After the new map serves, the cut is offered the towns of the region he added, and a cut in a region he removed is offered none of its towns any more. While the map that serves has no town list, the cut is answered that the town list is not ready yet and that it is made with the next road map update, and his stints stay exactly as he cut them.",
+"F198": "A town of a region he removed still offered after the new map serves; no town offered in the region he added; the not ready answer given while the serving map holds a town list, or the cannot be looked up now answer given while it holds none; or a cut that changes his stints.",
+"F199": "The promote already moves the record of the regions, the date of the map data and the outlines into the new tileset and hashes them; the town list is one more file of the same move, so the switch stays one atomic move.",
 "F2": "At a stint cut the planner offers the closest towns from the map loaded on the Pi, with no outside service, so the offer works whenever the planner runs",
+"F20": "Owners: TownIndex owns the towns of one map and which of them lie within the radius of a point; TilesetNearbyTowns owns finding the map that serves, reading its town list once per map, the name rule and the translation of every failure into a port outcome; the refusal types a cut answers with keep their owner in the application layer. The only per-process state added is the towns of the one map that serves.",
+"F200": "The container of the merge step already installs the tool that reads the map files and already holds the merged file, so keeping the place nodes needs no new container, no new step and no network.",
+"F201": "The planner owns every sentence the owner reads for a rebuild code; the new code is one row of that one table",
+"F202": "The offline rebuild harness gains the town list: it is written, it travels into the new tileset under the integrity file, it is absent after a failed run, and a rebuild that cannot make it fails with the code towns",
+"F203": "One more code to read back as the sentence the owner sees",
+"F204": "It switches the pointer to a tileset directory, and the town list travels inside that directory, so the rollback brings the towns of the map it brings back with no change",
+"F205": "A seeded map has no town list, which is the not ready state the owner reads until the first rebuild",
+"F206": "Per touched file: deploy/scripts/tiles-refresh.sh is a shell script, not a file of types, and holds the rebuild as a sequence of steps, so no move of types applies to it; src/overland_planner/application/roadmap/messages.py holds one table of codes and the two functions that read it, one concept in one file, so nothing moves.",
+"F207": "The towns of one map and which of them lie within the radius of a point, read from the lines of the town list with the name rule applied",
+"F208": "The NearbyTowns adapter on the road-map volume: the map that serves, its town list read once per map, every failure translated into a port outcome, and a probe that reads no towns",
+"F209": "The refusal family of a cut, moved out of the town service unchanged before the behaviour changes, and gaining the not ready refusal",
+"F21": "The radius stays with the adapter, where the Overpass query held it, so no second owner decides which towns are near a stop. Rejected: a domain gazetteer with its own settlement value object, because it would hold the same fact as the port record TownHit and need a mapping at the boundary that no promise reads; its cost would be a second carrier for one fact.",
+"F210": "One more named outcome, the towns are not ready, and a contract that no longer speaks of a service outside the house",
+"F211": "The refusals move out, and the new outcome is translated into the refusal a cut answers with",
+"F212": "One RoadMapService owner, the new towns adapter wired behind the switch wrapper, the old adapter unwired",
+"F213": "The address of the town service leaves the settings and the list the diagnostics page shows",
+"F214": "The towns route answers one more code and no longer promises a service that can be busy",
+"F215": "The list of codes the planner answers with holds the new one",
+"F216": "The address of the town service and its usage policy note go; the switch and the radius stay",
+"F217": "The sentence for no town near names the road map of the owner",
+"F218": "Marco has planned the route of his trip and cut a stint after a stop in a region his road map holds. The planner can reach nothing outside the house. He asks for the towns at that cut: GET /api/plan-runs/{plan_run_id}/cuts/{cut_at}/towns of the planner API, the call the stint dialog makes when he answers yes.",
+"F219": "The planner answers the three nearest towns of the map loaded on it, each with its name and how far it lies from the last stop of that stint, nearest first; the recording loopback server of the universe saw no request at all; and a cut whose stop lies outside every loaded region is answered an empty list, which the dialog reads as no town of your road map being near this stop. His places, stops, stints, revision and plan runs are exactly as they were.",
+"F22": "The application factory holds one RoadMapService and the towns adapter reads the name of the serving tileset through it. Building a second one for the towns would make two owners of which map serves.",
+"F220": "A request reaching the recording server; a town answered that the loaded map does not hold, or a town of the map within the radius left out; more than three towns, or an order that is not nearest first; an empty list answered for a stop that has towns near it; or any change to his trip.",
+"F221": "L2: move the refusal family of a cut, TownsRefusedError with CutNotOfferedError, TownsUnavailableError, TownsSwitchedOffError, CutNotPickedError and RoadUnavailableError, out of closest_town_service.py into town_refusals.py as one file for that one sum type, and point every reader at it. The file the slice changes holds eight top level types; the variants of the refusal stay together, the service stays alone. PlannerTownNotFoundError is not a refusal of that family and stays with the service.",
+"F222": "Every sentence, code and status a cut is answered with, and the trip after each refusal",
+"F223": "The port is what the closest town offer already depends on and what was built to make the source replaceable; it gains one named outcome, the towns are not ready, and keeps everything else.",
+"F224": "The owner removed the public service, so this adapter, its pacing, its query and its recorded answers are deleted; the name rule it owned moves to the new reader, which is then the only owner of that rule.",
+"F225": "It wraps any NearbyTowns and reads the switch on every call; it knows nothing of the source, so it keeps the switch behaviour of the Road map screen unchanged.",
+"F226": "It owns the listing of the road-map volume and the marks a directory is read again by; the new adapter follows its pattern of a cache per directory and reads its own file, so neither reader holds the other knowledge.",
+"F227": "It is the one owner of which tileset the engine serves, matching the engine answer, the listing of the volume and the hint of the rebuild; the towns adapter asks it instead of matching again.",
+"F228": "It already owns the order and the cap of three over any settlement with a name and a point, so the new source needs no ordering of its own.",
+"F229": "The straight-line distance is already the domain rule the offer uses; the new index measures the radius with the same method, so one owner decides how far a town is.",
+"F23": "The towns of a map are read from a town list file that lives inside the serving tileset directory of the road-map volume, beside road-map.json and the outlines. The map update writes it, and the atomic tileset switch the planner already relies on makes the towns of a map arrive and leave with that map.",
+"F230": "The stored switch and its fresh install default are untouched by a change of source.",
+"F231": "Deleted with the public service; its name rule moves to the new reader and its unit tests go with it",
+"F232": "The recorded answers of the public service have no producer any more; the town list file contract test takes its place",
+"F233": "Its towns come from a faked service at the network edge; the source becomes the town list of the fixture map, and the scenarios for a busy or silent service are replaced by the not ready and cannot be read outcomes",
+"F234": "The step that places towns near a stop writes them into the town list of the fixture map instead of answering a request",
+"F235": "The towns service fake and its answer record go; build_volume gains the town list of a fixture map, and the recording server stays in the universe to show that nothing was asked",
+"F236": "It wraps any NearbyTowns and tests the switch, not the source",
+"F237": "The towns route documents one more code, so the snapshot is regenerated with make openapi-snapshot and committed with the change",
+"F238": "A refusal already shows the sentence the planner sent, so the not ready words reach the dialog with no change",
+"F239": "It sets up the offer through the faked service; it reads the town list of the fixture map instead",
+"F24": "The map update makes the town list in the container that already merges the extracts: osmium keeps the place nodes of the merged file and writes one GeoJSON feature per line into the build folder; the promote moves that file into the new tileset with the other map files and covers it with SHA256SUMS. No new step is added to the rebuild, so the Road map screen keeps the four steps it shows.",
+"F240": "The fixture map of the browser checks gains a town list, so a cut in those checks is offered towns",
+"F241": "Its decision on how a picked town is held stands; only the sentence on where towns come from is replaced, by the new record of this feature, which names it",
+"F25": "A town list that cannot be made fails the rebuild at the merge step with the code towns, so the previous map keeps serving and nothing is half applied. The planner owns the sentence the owner reads for that code, as it owns every other rebuild failure sentence.",
+"F26": "Failure algebra of the towns adapter: no map matched and no town list of the map that serves are one outcome, the towns are not ready yet; a town list that cannot be read at all, because of an input error, a size past the bound or no readable line in a file that is not empty, is the towns cannot be looked up now and degrades the component; a readable list answers the towns within the radius, an empty answer among them. An unreadable line is dropped, as an unreadable settlement of the old service was.",
+"F27": "The words the owner reads are confirmed as the product proposed them: no town near a stop reads No town of your road map is near this stop, and no town list yet reads The town list is not ready yet. It is made with the next road map update.",
+"F28": "The rebuild estimate figures stay as the owner approved them. Keeping the place nodes of the merged file is one more read of that file, about two minutes of a rebuild whose rest is already over an hour for the map of today, which is inside the error of the estimate.",
+"F29": "No model checker claim is made for this change. The one temporal property it could need, that the towns answered are the towns of the map that serves, is inherited unchanged from the tileset switch and prune the planner already relies on for road-map.json and the outlines; the town list is one more file of the same directory and the same atomic move. Quint, TLC, Apalache and Agda are all absent on this host, and no new state model is claimed for them.",
 "F3": "When I cut a stint, the towns the planner offers come from the map loaded on my planner; the planner asks no outside service, so nothing about my trip leaves the house and a busy or unreachable internet service never stops the offer.",
+"F30": "The switch on the Road map screen keeps its place, its name and its behaviour; only the words beneath it change, because the planner asks no service outside the house any more and reads the towns of the map it already holds.",
+"F31": "Unchanged bounds from the closest town offer: the radius is NEARBY_TOWNS_RADIUS_KM, greater than zero, 30 km by default; the kinds of settlement are city, town and village; at most three towns are offered, the nearest first, each with its name and the straight-line distance from the last stop of the stint.",
+"F32": "A town name is kept only when it is printable and at most 60 characters, as the old adapter kept it; a name past that rule, or a feature without a readable name or point, is dropped and never reaches a trip.",
+"F33": "Deviation, narrower than the old lookup: only a settlement that the map holds as a node is read. The old query also took the centre of a settlement mapped as an area, so a settlement that exists only as an area is no longer offered. The reason is that the tool of the map update writes points, and a centre of an area would need a second tool in the container.",
+"F34": "The authority sets no bound on how many towns a map holds. The design bounds the town list file at 128 MB and one line at 4096 bytes; a file past a bound reads as unreadable, never as no town near the stop. For the four regions loaded today the file is expected in the tens of MB.",
+"F35": "The planner keeps the towns of one map in memory, the map that serves, and lets them go when another map serves. About 25 MB is expected for the regions of today, on a Pi with about 11 GB free.",
+"F36": "Nothing of the public town service stays: the address setting NEARBY_TOWNS_URL leaves the settings, the example environment file and the list of settings the diagnostics page shows, and the adapter that spoke to it is deleted with its recorded answers.",
+"F37": "On the Pi every cut answers that the towns are not ready until the first map update that writes a town list. The kept downloads of D578 and the record of the regions are untouched by this change.",
+"F38": "One shared contract is touched and it is recorded as a contract test, the town list file of a tileset, written by the rebuild and read by the planner. The other files of a tileset, the record of the regions, the outlines and the date of the map data, keep their producer and their consumer unchanged; the HTTP towns route gains a code its only consumer, the stint dialog, already shows from the envelope of the planner.",
+"F39": "HTTP GET /api/plan-runs/{plan_run_id}/cuts/{cut_at}/towns of the planner API, which the stint dialog of the web page calls when Marco answers yes at a cut; the Road map screen for the switch and for the rebuild result",
 "F4": "After I change the road map on the Road map screen and the new map serves, the offered towns are the towns of the regions now loaded: a region I added brings its towns, a region I removed takes its towns away.",
+"F40": "NearbyTowns: the settlements within the radius of one point, now the towns of the map that serves",
+"F41": "TilesetStore and ServedMap: which tileset directory the engine serves and what it holds",
+"F42": "RoutingProvider through PointClassifier: whether a road comes near a town",
+"F43": "EventLog: the offered, picked and refused lines of a run",
+"F44": "Inward: the web page calls the HTTP adapter, the adapter calls the application service, the service depends on the NearbyTowns port, and the new adapter behind that port is the only module that knows the road-map volume holds a town list",
+"F45": "The map that serves holds no town list, because it was built before this change or because no map has been matched yet",
+"F46": "A cut is answered 503 with the code towns_not_ready and the sentence The town list is not ready yet. It is made with the next road map update, and the trip stays exactly as it was",
+"F47": "The town list of the map that serves cannot be read: an input error, a size past the bound, or lines none of which reads as a settlement",
+"F48": "A cut is answered 503 with the code towns_unavailable and the sentence The planner cannot look towns up now, the component reads degraded on the diagnostics page, and the trip stays exactly as it was",
+"F49": "No town of the loaded map lies within the radius of the stop, or a road comes near none of those towns",
 "F5": "When no town of the loaded map lies near the stint's last stop (for example the stop is outside every loaded region), the planner says so in plain words and my stints stay exactly as I cut them.",
+"F50": "A cut is answered an empty list, and the dialog reads No town of your road map is near this stop, with the trip exactly as it was",
+"F51": "The town list cannot be made during a rebuild",
+"F52": "The rebuild fails at the merge step with the code towns, the previous map keeps serving with its own town list, and the Road map screen reads that the rebuild did not finish because the town list could not be made",
+"F53": "The towns offered at a cut, in the order they are shown, each with its name and how far it lies from the last stop of the stint",
+"F54": "Which region a town came from, whether the map holds further towns past the three offered, and which file or map the planner read them from",
+"F55": "The refusal a cut is answered with: its code and the sentence Marco reads",
+"F56": "Why no town list exists: a map built before this update and a map change still running read the same",
+"F57": "What left the house while Marco was offered towns: the requests the recording loopback server saw",
+"F58": "Reads of the map files on the Pi, which leave the house not at all",
+"F59": "The words under the town switch on the Road map screen and what the switch does to a cut",
 "F6": "When the planner has no town list yet (a map built before this update, or a map change still running), a cut tells me in plain words that the towns are not ready and what to do, and my stints stay exactly as I cut them.",
+"F60": "Where the towns come from, which the words say but the behaviour of the switch does not show",
+"F61": "Two town lists are equal when every point is answered the same towns within the radius. The order of the lines of the file, a line repeated, the tags a feature carries and the file name are not observable.",
+"F62": "The towns answered for a point are exactly the towns of the loaded map whose great-circle distance to that point is at most the radius.",
+"F63": "Latitudes from 35 to 52 and longitudes from minus 10 to 19, the box the loaded regions sit in, for the asked point and for every town of the list; names from one to 60 printable characters; radius from 1 to 200 km",
+"F64": "a town at the radius exactly",
+"F65": "a town one metre past the radius",
+"F66": "a town at the same point as the stop",
+"F67": "a list with no town at all",
+"F68": "the native shrinking of the suite, towards the shortest list and the smallest coordinates",
+"F69": "The straight-line distance worked out from the generated coordinates themselves, never from the index, decides which towns the answer must hold",
 "F7": "The town switch on the Road map screen stays and works as before (off: no cut asks about towns), and its text no longer speaks of a public service: it says the towns come from the map on this planner.",
+"F70": "A town one metre past the radius is answered, or a town one metre inside it is left out",
+"F71": "A town the map update writes reads back in the planner with the same name and the same point to six decimal places.",
+"F72": "Names of one to 60 printable characters, including letters with accents and a name with a comma; points over the box of the loaded regions",
+"F73": "a name with a letter past ASCII",
+"F74": "a point with a negative longitude",
+"F75": "the native shrinking of the suite",
+"F76": "The name and point the test generated, compared with the name and point the index answers after the line has been written and read",
+"F77": "A name that comes back changed or cut, or a point that moves by more than one metre",
+"F78": "Each state of the town list has one outcome at a cut: no map matched and no town list are the towns are not ready; a file past the size bound, a file that cannot be read and a file whose lines none read as a settlement are the towns cannot be looked up now; a readable file is the towns within the radius, none of them among those answers.",
+"F79": "no tileset matched the engine",
 "F8": "The public town service (Overpass) is gone: the planner has no setting, address or request for it.",
-"F9": "Marco cuts a stint while the planner cannot reach the internet and still gets up to 3 towns near the stop, read from the map loaded on his planner; a stop outside the loaded map gets a plain no-town answer."
+"F80": "the serving tileset holds no town list",
+"F81": "the town list is larger than the bound",
+"F82": "the town list cannot be read at all",
+"F83": "the town list holds lines and none of them reads as a settlement",
+"F84": "the town list is readable and no town lies within the radius",
+"F85": "the town list is readable and towns lie within the radius",
+"F86": "Seven named states of one file, a closed set, so examples read better than generated cases",
+"F87": "A cut the planner cannot answer leaves the trip exactly as it was: the same places, the same stops, the same stints, the same revision and no new plan run.",
+"F88": "the towns are not ready",
+"F89": "the towns cannot be looked up now",
+"F9": "Marco cuts a stint while the planner cannot reach the internet and still gets up to 3 towns near the stop, read from the map loaded on his planner; a stop outside the loaded map gets a plain no-town answer.",
+"F90": "the town lookup is switched off",
+"F91": "Three named refusals of one read-only operation, already the law of the closest town offer, kept unchanged",
+"F92": "A tileset directory holds the town list of its own map only: the promote writes it inside the new directory under SHA256SUMS, the prune deletes it with its map, and a rollback to the previous map answers with the town list of that map.",
+"F93": "a rebuild that ended well leaves the town list in the new tileset and under its SHA256SUMS",
+"F94": "a rebuild that failed before the switch leaves no town list in any tileset",
+"F95": "the prune deletes the town list with the tileset it belongs to",
+"F96": "The states of one directory under the existing offline rebuild harness, a closed set",
+"F97": "The planner can read the towns out of the map files themselves at the moment of a cut, so no town list has to be stored at all.",
+"F98": "The carrier is wrong: the map files are one merged file of about ten GB that the rebuild deletes after the build, and the kept region downloads are in a format the planner cannot read without the map tool, which lives only in the rebuild container.",
+"F99": "After a rebuild that ended well only the tileset and the kept downloads remain; a cut asked at that moment has nothing to read, and reading ten GB per cut would never answer in the time a dialog has."
 },
 "product": {
 "decisions": [
