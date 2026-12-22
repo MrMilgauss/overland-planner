@@ -234,6 +234,54 @@
 "expected": "F319",
 "stimulus": "F318",
 "user_result": "F320"
+},
+{
+"covers": [
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L3/F80",
+"L3/F82",
+"L4/F88",
+"L4/F90"
+],
+"test": "test_each_answer_the_towns_of_the_map_cannot_give_is_its_own_words_at_the_cut",
+"test_path": "tests/unit/application/planning/test_closest_town_service.py"
+},
+"expected": "F360",
+"stimulus": "F359",
+"user_result": "F361"
+},
+{
+"covers": [
+"P1"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L3/F85"
+],
+"test": "test_an_offer_is_logged_with_the_cut_and_how_many_towns_it_held",
+"test_path": "tests/unit/application/planning/test_closest_town_service.py"
+},
+"expected": "F363",
+"stimulus": "F362",
+"user_result": "F364"
+},
+{
+"covers": [
+"P1"
+],
+"disposition": {
+"kind": "Tested",
+"test": "test_a_pick_and_a_delete_are_each_logged_once_with_the_cut_they_changed",
+"test_path": "tests/unit/application/planning/test_closest_town_service.py"
+},
+"expected": "F366",
+"stimulus": "F365",
+"user_result": "F367"
 }
 ],
 "S2": [
@@ -374,7 +422,7 @@
 "C": 2,
 "D": 12,
 "E": 9,
-"F": 358,
+"F": 367,
 "K": 14,
 "L": 5,
 "P": 6,
@@ -1821,7 +1869,16 @@
 "F356": "The towns Marco reads are the towns his own map update wrote, at the places it put them.",
 "F357": "the place nodes come from the stand-in of the merge container; what the check proves is where the file lands and that the planner reads back the towns those lines name",
 "F358": "The stand-in for the merge container must leave a town list behind, so that the offline harness can observe the file travelling into the new tileset; the acceptance designer owns it as a support of this slice",
+"F359": "A cut is asked for its towns while the towns of the map cannot be given: the map holds no town list yet, the owner has switched the lookup off, or the town list cannot be read at all.",
 "F36": "Nothing of the public town service stays: the address setting NEARBY_TOWNS_URL leaves the settings, the example environment file and the list of settings the diagnostics page shows, and the adapter that spoke to it is deleted with its recorded answers.",
+"F360": "Each cause is answered with its own sentence and its own code at 503, and the planner's log of the refusal names the run and that code and nothing of the stop or of a town.",
+"F361": "Marco reads which of the three it is: a map update will make his towns, he switched the lookup off himself, or his planner cannot read the list at all.",
+"F362": "A cut is offered the towns of the map, some of them dropped because no road comes near them.",
+"F363": "One line of the planner's own log names the trip, the run, the cut and how many towns were offered, and holds no town name and no point; nothing is logged as a refusal.",
+"F364": "What the planner writes about Marco's offer can be followed without any place of his trip reaching the log.",
+"F365": "Marco takes a town for the night at a cut, then gives it up again.",
+"F366": "Each of the two is logged once, naming the trip, the run and the cut it changed, with no town name anywhere in the log.",
+"F367": "Taking a night and giving it up are both readable afterwards, at the cut they happened at.",
 "F37": "On the Pi every cut answers that the towns are not ready until the first map update that writes a town list. The kept downloads of D578 and the record of the regions are untouched by this change.",
 "F38": "One shared contract is touched and it is recorded as a contract test, the town list file of a tileset, written by the rebuild and read by the planner. The other files of a tileset, the record of the regions, the outlines and the date of the map data, keep their producer and their consumer unchanged; the HTTP towns route gains a code its only consumer, the stint dialog, already shows from the envelope of the planner.",
 "F39": "HTTP GET /api/plan-runs/{plan_run_id}/cuts/{cut_at}/towns of the planner API, which the stint dialog of the web page calls when Marco answers yes at a cut; the Road map screen for the switch and for the rebuild result",

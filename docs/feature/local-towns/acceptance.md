@@ -424,6 +424,97 @@ the same dialog reads the other refusal, that the towns cannot be looked up now,
 ###### Obligations
 
 
+##### Covers
+
+P3
+
+```text
+A cut is asked for its towns while the towns of the map cannot be given: the map holds no town list yet, the owner has switched the lookup off, or the town list cannot be read at all.
+```
+
+```text
+Each cause is answered with its own sentence and its own code at 503, and the planner's log of the refusal names the run and that code and nothing of the stop or of a town.
+```
+
+```text
+Marco reads which of the three it is: a map update will make his towns, he switched the lookup off himself, or his planner cannot read the list at all.
+```
+
+##### Disposition
+
+Tested
+
+tests\/unit\/application\/planning\/test\_closest\_town\_service\.py
+
+test\_each\_answer\_the\_towns\_of\_the\_map\_cannot\_give\_is\_its\_own\_words\_at\_the\_cut
+
+None.
+
+###### Obligations
+
+
+
+
+
+##### Covers
+
+P1
+
+```text
+A cut is offered the towns of the map, some of them dropped because no road comes near them.
+```
+
+```text
+One line of the planner's own log names the trip, the run, the cut and how many towns were offered, and holds no town name and no point; nothing is logged as a refusal.
+```
+
+```text
+What the planner writes about Marco's offer can be followed without any place of his trip reaching the log.
+```
+
+##### Disposition
+
+Tested
+
+tests\/unit\/application\/planning\/test\_closest\_town\_service\.py
+
+test\_an\_offer\_is\_logged\_with\_the\_cut\_and\_how\_many\_towns\_it\_held
+
+None.
+
+###### Obligations
+
+
+##### Covers
+
+P1
+
+```text
+Marco takes a town for the night at a cut, then gives it up again.
+```
+
+```text
+Each of the two is logged once, naming the trip, the run and the cut it changed, with no town name anywhere in the log.
+```
+
+```text
+Taking a night and giving it up are both readable afterwards, at the cut they happened at.
+```
+
+##### Disposition
+
+Tested
+
+tests\/unit\/application\/planning\/test\_closest\_town\_service\.py
+
+test\_a\_pick\_and\_a\_delete\_are\_each\_logged\_once\_with\_the\_cut\_they\_changed
+
+None.
+
+###### Obligations
+
+None.
+
 ### S2
 
 ##### Covers

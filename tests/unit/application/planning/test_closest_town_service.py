@@ -39,7 +39,17 @@ from overland_planner.application.planning.run_stints_service import (
     StintsNotLatestError,
     StintsRefusedError,
 )
-from overland_planner.application.ports.nearby_towns import NearbyTownsUnavailableError, TownHit
+from overland_planner.application.planning.town_refusals import (
+    TownsNotReadyError,
+    TownsRefusedError,
+    TownsSwitchedOffError,
+)
+from overland_planner.application.ports.nearby_towns import (
+    NearbyTownsNotReadyError,
+    NearbyTownsSwitchedOffError,
+    NearbyTownsUnavailableError,
+    TownHit,
+)
 from overland_planner.application.ports.plan_run_repository import PlanRunDetail, RunStints
 from overland_planner.application.ports.routing_provider import ProviderUnavailable, RoutingObserver
 from overland_planner.application.routing.point_classifier import PointClassifier
@@ -126,13 +136,21 @@ TRIP_NAME = "Alpi Occidentali giugno 2027"
 class _NamedTowns:
     """The towns service: it records the one point it is asked about and answers the settlements it knows."""
 
-    def __init__(self, hits: tuple[TownHit, ...] = (), unavailable: bool = False) -> None:
+    def __init__(
+        self,
+        hits: tuple[TownHit, ...] = (),
+        unavailable: bool = False,
+        answers_with: type[NearbyTownsUnavailableError] | None = None,
+    ) -> None:
         self._hits = hits
         self._unavailable = unavailable
+        self._answers_with = answers_with
         self.asked: list[Coordinate] = []
 
     def towns_near(self, point: Coordinate) -> tuple[TownHit, ...]:
         self.asked.append(point)
+        if self._answers_with is not None:
+            raise self._answers_with
         if self._unavailable:
             raise NearbyTownsUnavailableError
         return self._hits
@@ -160,13 +178,18 @@ class _AwayFromTheRoad(RecordingRoadMap):
 
 
 def _service(
-    towns: _NamedTowns, road_map: RecordingRoadMap | None = None, stops: tuple[PlanStop, ...] = STOPS
+    towns: _NamedTowns,
+    road_map: RecordingRoadMap | None = None,
+    stops: tuple[PlanStop, ...] = STOPS,
+    log: RecordingEventLog | None = None,
 ) -> ClosestTownService:
     planning = InMemoryPlanning()
     planning.seed_run(PROJECT, 1)
     planning.runs = [replace(run, stops=stops) for run in planning.runs]
     classifier = PointClassifier(road_map or _AwayFromTheRoad({}), NEAR_LIMITS)
-    return ClosestTownService(PlanRunQueries(planning.unit_of_work), towns, lambda: classifier, RecordingEventLog())
+    return ClosestTownService(
+        PlanRunQueries(planning.unit_of_work), towns, lambda: classifier, log or RecordingEventLog()
+    )
 
 
 def _run_id() -> str:
@@ -221,6 +244,75 @@ def test_a_towns_service_that_cannot_answer_is_one_sentence_and_no_town() -> Non
 def test_a_road_map_that_cannot_answer_gives_that_same_sentence_and_no_town() -> None:
     with pytest.raises(TownsUnavailableError, match=r"^The planner cannot look towns up now\.$"):
         _service(_NamedTowns(AROUND), _AwayFromTheRoad({}, fails=True)).suggest(_run_id(), CUT_AFTER_MONCENISIO)
+
+
+@pytest.mark.parametrize(
+    ("answered", "refusal", "reason", "sentence"),
+    [
+        (
+            NearbyTownsNotReadyError,
+            TownsNotReadyError,
+            "towns_not_ready",
+            "The town list is not ready yet. It is made with the next road map update.",
+        ),
+        (
+            NearbyTownsSwitchedOffError,
+            TownsSwitchedOffError,
+            "towns_switched_off",
+            "The planner's town lookup is switched off.",
+        ),
+        (
+            NearbyTownsUnavailableError,
+            TownsUnavailableError,
+            "towns_unavailable",
+            "The planner cannot look towns up now.",
+        ),
+    ],
+    ids=["the towns are not ready", "the lookup is switched off", "the towns cannot be looked up"],
+)
+def test_each_answer_the_towns_of_the_map_cannot_give_is_its_own_words_at_the_cut(
+    answered: type[NearbyTownsUnavailableError], refusal: type[TownsRefusedError], reason: str, sentence: str
+) -> None:
+    """Three causes, three answers: Marco reads which one it is, and the planner answers each with its own code."""
+    log = RecordingEventLog()
+
+    with pytest.raises(refusal) as refused:
+        _service(_NamedTowns(AROUND, answers_with=answered), log=log).suggest(_run_id(), CUT_AFTER_MONCENISIO)
+
+    assert (str(refused.value), refused.value.reason, refused.value.http_status) == (sentence, reason, 503), (
+        f"WHAT: the cut was answered {str(refused.value)!r} with {refused.value.reason!r} and "
+        f"{refused.value.http_status}. WHY: a map whose towns are still to be made, a lookup the owner switched off "
+        "and a town list that cannot be read are three different things to Marco, and each has its own words and "
+        "its own code in the answer. HOW: answer each cause by its own name."
+    )
+    assert log.fields_of("plan_run.towns.refused") == [
+        {"project_id": PROJECT, "plan_run_id": _run_id(), "code": reason}
+    ], (
+        f"WHAT: the refusal was logged as {log.fields_of('plan_run.towns.refused')}. WHY: the planner's own log says "
+        "which run was refused and why, and never the point of the stop or the name of a town. HOW: log the run, "
+        "its trip and the code of the refusal."
+    )
+    assert log.fields_of("plan_run.towns.offered") == [], "a refused cut is no offer"
+
+
+def test_an_offer_is_logged_with_the_cut_and_how_many_towns_it_held() -> None:
+    """The planner's own log of an offer: which run, which cut and how many towns, never a name and never a point."""
+    log = RecordingEventLog()
+    far = {AROUND[1].point: 2_000, AROUND[4].point: None}
+
+    offered = _service(_NamedTowns(AROUND), _AwayFromTheRoad(far), log=log).suggest(_run_id(), CUT_AFTER_MONCENISIO)
+
+    assert log.fields_of("plan_run.towns.offered") == [
+        {"project_id": PROJECT, "plan_run_id": _run_id(), "cut_at": CUT_AFTER_MONCENISIO, "towns": len(offered)}
+    ], (
+        f"WHAT: the offer was logged as {log.fields_of('plan_run.towns.offered')} for {len(offered)} towns. "
+        "WHY: the log says which cut of which run was offered towns and how many, so the offer can be followed "
+        "without any of Marco's own places reaching it. HOW: log the run, its trip, the cut and the count."
+    )
+    assert log.fields_of("plan_run.towns.refused") == [], "an offer that was given is no refusal"
+    assert all("Bardonecchia" not in str(fields) for fields in log.fields_of("plan_run.towns.offered")), (
+        "no town's name is ever logged"
+    )
 
 
 def test_no_town_is_offered_when_a_road_comes_near_none_of_those_the_service_named() -> None:
@@ -357,7 +449,9 @@ def _town_place(item_id: str = "town-1", name: str = "Susa") -> PoiItem:
     return PoiItem.planner_added(item_id, PROJECT, name, PICKED.point)
 
 
-def _picking(database: _Database, road_map: RecordingRoadMap | None = None) -> ClosestTownService:
+def _picking(
+    database: _Database, road_map: RecordingRoadMap | None = None, log: RecordingEventLog | None = None
+) -> ClosestTownService:
     """The service as the planner composes it for a pick and a delete: the run queries and the transaction on the one
     database, and the road map it asks the roads of the town for."""
     classifier = PointClassifier(_AwayFromTheRoad({}), NEAR_LIMITS)
@@ -365,7 +459,7 @@ def _picking(database: _Database, road_map: RecordingRoadMap | None = None) -> C
         PlanRunQueries(database.transaction),
         _NamedTowns(AROUND),
         lambda: classifier,
-        RecordingEventLog(),
+        log or RecordingEventLog(),
         unit_of_work=database.transaction,
         roads=road_map or RecordingRoadMap(ROADS_M, leg_s=ROADS_S),
     )
@@ -454,6 +548,32 @@ def test_picking_a_town_adds_no_plan_and_leaves_the_trip_revision_where_it_was()
     assert (after["plans"], after["revision"]) == (before["plans"], before["revision"]) == (1, 1), (
         "the route stays up to date and History gets no new plan: a picked town is not a plan input"
     )
+
+
+def test_a_pick_and_a_delete_are_each_logged_once_with_the_cut_they_changed() -> None:
+    """The planner's own log of a night taken and given up: which run, which trip and which cut, never a name."""
+    database = _Database()
+    database.split(*THE_SPLIT)
+    log = RecordingEventLog()
+
+    picked = _picking(database, log=log).pick(_run_id(), CUT_AFTER_MONCENISIO, 1, THE_SPLIT, PICKED)
+    taken = picked.towns.items[0]
+    _picking(database, log=log).delete_town(_run_id(), taken.item_id)
+
+    assert log.fields_of("plan_run.towns.picked") == [
+        {"project_id": PROJECT, "plan_run_id": _run_id(), "cut_at": taken.cut_at}
+    ], (
+        f"WHAT: the pick was logged as {log.fields_of('plan_run.towns.picked')}. WHY: the log follows the nights "
+        "Marco takes by the cut they sit at, and never carries the name of a town or the point of a stop. "
+        "HOW: log the run, its trip and that cut, once."
+    )
+    assert log.fields_of("plan_run.towns.deleted") == [
+        {"project_id": PROJECT, "plan_run_id": _run_id(), "cut_at": taken.cut_at}
+    ], (
+        f"WHAT: the delete was logged as {log.fields_of('plan_run.towns.deleted')}. WHY: giving a night up is read "
+        "in the log at the same cut it was taken at. HOW: log the run, its trip and that cut, once."
+    )
+    assert "Susa" not in str(log.events), "no town's name is ever logged"
 
 
 def test_a_second_pick_at_the_same_cut_leaves_that_cut_one_town() -> None:
