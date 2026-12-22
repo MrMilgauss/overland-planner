@@ -1,8 +1,8 @@
 """pytest-bdd binding: a new plan starts from Marco's own places, read back at the planner's own HTTP API.
 
-The scenarios drive the real app from the composition root in-process (`@driving_port`), with the towns service faked
-at the network edge by the recording loopback server of the first slice and the offline road map behind the counting
-spy answering the roads the picks need. Asking for a plan is one press of Plan the route
+The scenarios drive the real app from the composition root in-process (`@driving_port`), with the towns of the offer
+read from the town list of the fixture map, as the first slice writes it, and the offline road map behind the
+counting spy answering the roads the picks need. Asking for a plan is one press of Plan the route
 (`POST /api/projects/{project_id}/plan-runs`), so what is read back here is the new route, the place list of the trip
 and every route the trip holds, the ones planned earlier included.
 

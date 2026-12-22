@@ -8,12 +8,11 @@ flag of every route, his plan runs and the stints of every route):
 - `the refusal`    -> the sentence the planner gives when it cannot look towns up now, or when the row named is
                       not a cut Marco can be asked about (the Start, or the stint that ends at the End)
 
-The towns service is an external, non-deterministic port (docs/architecture/atdd-infrastructure-policy.md, the
-place-search row is the pattern): it is faked at the network edge by the recording loopback server of
-`road_map_fakes.py`, so the real adapter runs against real HTTP and the scenarios read what left the house, down to
-the request the successful lookup sent and the log the planner wrote. No scenario reaches the public service, and
-none reaches a real road map: the offline road map behind the counting spy says which towns no road comes near
-(`points: legal_m`, slice 06b).
+The towns come from the road map loaded on the planner: the scenarios write the towns of the fixture map into the
+town list of its tileset folder, where the map update writes it, and the planner reads them from there. One loopback
+server that records everything it is asked stays in the universe with no one to ask it, so a scenario can read that
+nothing left the house. No scenario reaches a real road map either: the offline road map behind the counting spy says
+which towns no road comes near (`points: legal_m`, slice 06b).
 """
 
 from __future__ import annotations
@@ -21,6 +20,8 @@ from __future__ import annotations
 import dataclasses
 import math
 import re
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import yaml
@@ -40,11 +41,13 @@ from tests.acceptance.overland_route_planner_mvp.steps.retrace_steps import (
     point_of,
 )
 from tests.acceptance.overland_route_planner_mvp.steps.road_map_fakes import (
+    EIGHT,
+    TOWN_LIST,
     RecordingServer,
-    TownsAnswer,
-)
-from tests.acceptance.overland_route_planner_mvp.steps.road_map_fakes import (
-    towns_service as towns_service_at,
+    build_volume,
+    service_outside_the_house,
+    town_line,
+    write_town_list,
 )
 from tests.acceptance.overland_route_planner_mvp.steps.stints_steps import (
     BRIANCON,
@@ -85,26 +88,75 @@ FIVE_TOWNS = (
     ("Chambery", 26.0),
 )
 NO_ROAD_COMES_NEAR = ("Susa", "Modane")  # the two the road map cannot reach in the scenarios that say so
+# Three towns of the map around one stop, the last of them past the 30 km the planner looks within.
+TOWNS_OF_THE_MAP = (("Susa", 8.0), ("Bardonecchia", 12.0), ("Grenoble", 42.0))
+TOO_LONG_A_NAME = "Borgata " + "a" * 60  # past the 60 characters a name is kept within
+LINES_THAT_READ_AS_NO_TOWN = (
+    "this line is not a town at all",
+    '{"type": "Feature", "properties": {"place": "town"}, "geometry": {"type": "Point", "coordinates": [7.0, 45.2]}}',
+    '{"type": "Feature", "properties": {"name": "' + TOO_LONG_A_NAME + '", "place": "town"},'
+    ' "geometry": {"type": "Point", "coordinates": [6.935, 45.3]}}',
+)
+NOT_READY = "The town list is not ready yet. It is made with the next road map update."
 
 
-# ============================================================================================ the towns service
-def towns_service(world: PlannerWorld) -> RecordingServer:
-    """The towns service of the scenario: the retained recording fake, started once and kept in the world."""
-    service = world.scratch.get("towns_service")
+# ===================================================================== the road map the towns are read from
+THE_MAP = "20261127"  # the folder of the map loaded on the planner of these scenarios, named after its map data
+BUILT_AT = datetime(2026, 11, 27, 12, tzinfo=UTC)
+
+
+def outside_the_house(world: PlannerWorld) -> RecordingServer:
+    """The one service outside the house of these scenarios: it records every request and answers nobody.
+
+    It is given to the planner as the address of a town service, so that a lookup that still went outside the house
+    would be seen here instead of reaching anything real.
+    """
+    service = world.scratch.get("outside_the_house")
     if service is None:
-        world.scratch["towns_answer"] = TownsAnswer()
-        service = towns_service_at(world.scratch["towns_answer"])
-        world.scratch["towns_service"] = service
+        service = service_outside_the_house()
+        world.scratch["outside_the_house"] = service
     assert isinstance(service, RecordingServer)
     return service
 
 
-def towns_answer(world: PlannerWorld) -> TownsAnswer:
-    """What that service answers; a scenario changes it before Marco asks."""
-    towns_service(world)
-    answer = world.scratch["towns_answer"]
-    assert isinstance(answer, TownsAnswer)
-    return answer
+def the_road_map_folder(world: PlannerWorld) -> Path:
+    """The tileset folder of the map loaded on the planner, with the regions of the fixture catalogue."""
+    root = world.tmp_path / "road-map-volume"
+    folder = root / "tilesets" / THE_MAP
+    if not (folder / "road-map.json").is_file():
+        build_volume(root, {THE_MAP: (list(EIGHT), BUILT_AT)})
+    return folder
+
+
+def towns_of_the_road_map(world: PlannerWorld) -> list[tuple[str, tuple[float, float]]]:
+    """The towns the scenario wrote into the town list of that map, with the points it named them at."""
+    return [(str(name), (float(lat), float(lon))) for name, lat, lon in world.scratch.get("towns_written", ())]
+
+
+def write_the_towns(
+    world: PlannerWorld,
+    towns: tuple[tuple[str, float, float], ...],
+    *,
+    extra_lines: tuple[str, ...] = (),
+) -> None:
+    """The map update has written these towns into the town list of the map; `extra_lines` go in as they are."""
+    folder = the_road_map_folder(world)
+    write_town_list(folder, [*(town_line(name, lat, lon) for name, lat, lon in towns), *extra_lines])
+    world.scratch["towns_written"] = towns
+
+
+def the_map_has_no_town_list(world: PlannerWorld) -> None:
+    """A map built before the towns came from the road map: its folder holds no town list at all."""
+    (the_road_map_folder(world) / TOWN_LIST).unlink(missing_ok=True)
+    world.scratch["towns_written"] = ()
+
+
+def the_town_list_cannot_be_read(world: PlannerWorld) -> None:
+    """A town list that cannot be read at all: what stands in its place is not a file the planner can open."""
+    path = the_road_map_folder(world) / TOWN_LIST
+    path.unlink(missing_ok=True)
+    path.mkdir()
+    world.scratch["towns_written"] = ()
 
 
 # ============================================================================================== what Marco does
@@ -127,14 +179,34 @@ def stop_point(world: PlannerWorld, stop: str) -> tuple[float, float]:
 
 
 def known_towns(world: PlannerWorld, stop: str, *, no_road_near: tuple[str, ...] = ()) -> None:
-    """The service knows the five towns around `stop`; `no_road_near` names those the road map cannot reach."""
+    """His road map holds the five towns around `stop`; `no_road_near` names those the road map cannot reach."""
+    towns_near(world, stop, FIVE_TOWNS, no_road_near=no_road_near)
+
+
+def towns_near(
+    world: PlannerWorld,
+    stop: str,
+    towns: tuple[tuple[str, float], ...],
+    *,
+    no_road_near: tuple[str, ...] = (),
+    extra_lines: tuple[str, ...] = (),
+    town_list: str = "written",
+) -> None:
+    """The towns of his road map around `stop`, each named with how far north of it the map holds it.
+
+    `town_list` is the state of the file those towns are written into: `written`, `missing` (a map built before the
+    towns came from the road map) or `unreadable` (a file the planner cannot open at all).
+    """
     origin = stop_point(world, stop)
-    answer = towns_answer(world)
-    answer.mode = "healthy"
-    answer.towns = tuple((name, *north_of(origin, km)) for name, km in FIVE_TOWNS)
     world.scratch["towns_origin"] = origin
-    no_road_comes_near(world, tuple(north_of(origin, km) for name, km in FIVE_TOWNS if name in no_road_near))
-    use_towns_service(world, switched_on=True)
+    if town_list == "missing":
+        the_map_has_no_town_list(world)
+    elif town_list == "unreadable":
+        the_town_list_cannot_be_read(world)
+    else:
+        write_the_towns(world, tuple((name, *north_of(origin, km)) for name, km in towns), extra_lines=extra_lines)
+    no_road_comes_near(world, tuple(north_of(origin, km) for name, km in towns if name in no_road_near))
+    use_the_road_map(world, switched_on=True)
 
 
 def no_road_comes_near(world: PlannerWorld, points: tuple[tuple[float, float], ...]) -> None:
@@ -156,13 +228,18 @@ def no_road_comes_near(world: PlannerWorld, points: tuple[tuple[float, float], .
     world.environ["MOCK_PLAN"] = str(written)
 
 
-def use_towns_service(world: PlannerWorld, *, switched_on: bool) -> None:
-    """The planner reads its settings when it starts, so a running planner is restarted on them."""
-    service = towns_service(world)
+def use_the_road_map(world: PlannerWorld, *, switched_on: bool) -> None:
+    """The planner reads its settings and the towns of its map when it starts, so it is restarted on them.
+
+    The address of a town service is still handed in, pointing at the one server outside the house that records
+    everything: a lookup that left the house would be recorded there instead of reaching anything real.
+    """
     settings = {
         "NEARBY_TOWNS": "on" if switched_on else "off",
-        "NEARBY_TOWNS_URL": f"{service.url}/api/interpreter",
+        "NEARBY_TOWNS_URL": f"{outside_the_house(world).url}/api/interpreter",
         "NEARBY_TOWNS_RADIUS_KM": "30",
+        "ROAD_MAP_DIR": str(the_road_map_folder(world).parent),
+        "ROAD_MAP_SERVED_TILESET": THE_MAP,
     }
     planner = world.planner
     assert isinstance(planner, InProcessPlanner), "the scenario needs the in-process planner"
@@ -172,20 +249,20 @@ def use_towns_service(world: PlannerWorld, *, switched_on: bool) -> None:
     planner.restart()
     health = world.marco().health()
     assert health.status_code == 200, (
-        f"the planner did not start with the towns settings: {health.status_code} {health.text[:300]}"
+        f"the planner did not start with its road map: {health.status_code} {health.text[:300]}"
     )
 
 
 def ask_for_the_towns(world: PlannerWorld, cut_at: int, *, record_the_trip: bool = True) -> None:
     """Marco answers yes to the question at a cut: the web app asks the planner for the towns of that cut.
 
-    The requests the towns service sees and the log the planner writes are both counted from here, so that a step
-    reads what left the house for this one lookup and nothing of what went before it.
+    What left the house and the log the planner writes are both counted from here, so that a step reads what this
+    one lookup did and nothing of what went before it.
     """
     run_id = str(the_route(world)["id"])
     if record_the_trip:
         world.before = stints_state(world)
-    world.scratch["asked_before"] = len(towns_service(world).seen)
+    world.scratch["asked_before"] = len(outside_the_house(world).seen)
     _drain_the_log(world)
     world.note(world.marco().call("GET", f"/api/plan-runs/{run_id}/cuts/{cut_at}/towns"))
     world.scratch["log_of_the_lookup"] = _read_the_log(world)
@@ -210,24 +287,13 @@ def _read_the_log(world: PlannerWorld) -> str:
 
 
 def what_left_the_house(world: PlannerWorld) -> list[str]:
-    """Every request the towns service saw for the lookup Marco just asked for, as text."""
-    seen = towns_service(world).seen[int(world.scratch.get("asked_before", 0)) :]
+    """Every request that reached outside the house for the lookup Marco just asked for, as text."""
+    seen = outside_the_house(world).seen[int(world.scratch.get("asked_before", 0)) :]
     return [f"{one.method} {one.path}?{one.query} {one.body}" for one in seen]
 
 
 def numbers_in(text: str) -> list[float]:
     return [float(found) for found in re.findall(r"-?\d+(?:\.\d+)?", text)]
-
-
-def trip_points(world: PlannerWorld) -> list[tuple[str, tuple[float, float]]]:
-    """Every point of the trip Marco entered, with the name of the place or trail it belongs to."""
-    points: list[tuple[str, tuple[float, float]]] = []
-    for item in world.items():
-        for corner in ("location", "entry", "exit"):
-            where = item.get(corner)
-            if isinstance(where, dict):
-                points.append((str(item["name"]), (float(where["lat"]), float(where["lon"]))))
-    return points
 
 
 def cut_after(world: PlannerWorld, stop: str) -> int:
@@ -280,30 +346,37 @@ def given_five_towns_none_reachable(world: PlannerWorld, stop: str) -> None:
 
 @given(parsers.re(r'no town lies near "(?P<stop>[^"]+)"'))
 def given_no_town_lies_near(world: PlannerWorld, stop: str) -> None:
+    towns_near(world, stop, ())
+
+
+@given(parsers.re(r'his road map holds three towns near "(?P<stop>[^"]+)", one of them farther away than 30 km'))
+def given_three_towns_one_too_far(world: PlannerWorld, stop: str) -> None:
+    towns_near(world, stop, TOWNS_OF_THE_MAP)
+
+
+@given(parsers.re(r'the only towns his road map holds lie near "(?P<stop>[^"]+)"'))
+def given_the_only_towns_lie_near(world: PlannerWorld, stop: str) -> None:
     known_towns(world, stop)
-    towns_answer(world).towns = ()
 
 
-@given("the towns service does not answer at all")
-def given_the_service_does_not_answer(world: PlannerWorld) -> None:
-    known_towns(world, "Lago del Moncenisio")
-    towns_service(world).stop()
+@given(parsers.re(r'his road map holds one town near "(?P<stop>[^"]+)" and three lines that read as no town'))
+def given_one_town_and_unreadable_lines(world: PlannerWorld, stop: str) -> None:
+    towns_near(world, stop, TOWNS_OF_THE_MAP[:1], extra_lines=LINES_THAT_READ_AS_NO_TOWN)
 
 
-@given("the towns service answers something that is not towns")
-def given_the_service_answers_nonsense(world: PlannerWorld) -> None:
-    known_towns(world, "Lago del Moncenisio")
-    towns_answer(world).mode = "nonsense"
+@given("his road map holds no town list yet")
+def given_the_map_has_no_town_list(world: PlannerWorld) -> None:
+    towns_near(world, MONCENISIO, (), town_list="missing")
 
 
-@given("the towns service is busy and has already turned Marco away")
-def given_the_service_is_busy(world: PlannerWorld) -> None:
-    known_towns(world, "Lago del Moncenisio")
-    towns_answer(world).mode = "busy"
-    ask_for_the_towns(world, cut_after(world, "Lago del Moncenisio"), record_the_trip=False)
-    assert world.response is not None and world.response.status_code == 503, (
-        f"the busy service was not reported as unavailable: {world.response}"
-    )
+@given("the town list of his road map cannot be read")
+def given_the_town_list_cannot_be_read(world: PlannerWorld) -> None:
+    towns_near(world, MONCENISIO, (), town_list="unreadable")
+
+
+@given("the town list of his road map holds nothing that reads as a town")
+def given_the_town_list_reads_as_no_town(world: PlannerWorld) -> None:
+    towns_near(world, MONCENISIO, (), extra_lines=LINES_THAT_READ_AS_NO_TOWN)
 
 
 # ----------------------------------------------------------------------------------------------------- When
@@ -380,58 +453,45 @@ def then_marco_is_turned_away(world: PlannerWorld) -> None:
     )
 
 
-@then("nothing was asked of the towns service")
-def then_nothing_was_asked(world: PlannerWorld) -> None:
-    seen = towns_service(world).seen
-    assert seen == [], (
-        f"WHAT: the towns service was asked {len(seen)} times: {seen}. WHY: only a cut Marco can be asked about "
-        "sends anything out of the house, and only the point of its last stop and the radius. HOW: refuse the row "
-        "before the service is asked."
+@then("the planner says the town list is not ready yet")
+def then_the_planner_says_not_ready(world: PlannerWorld) -> None:
+    response = world.response
+    assert response is not None, "Marco asked for nothing"
+    assert response.status_code == 503, (
+        f"WHAT: the planner answered {response.status_code} ({response.text[:300]}). WHY: a road map that holds no "
+        "town list yet is its own answer, in plain words, and not the sentence of a lookup that went wrong. "
+        "HOW: answer that the town list is not ready yet."
+    )
+    body = response.json()
+    assert isinstance(body, dict) and body.get("code") == "towns_not_ready", (
+        f"WHAT: the refusal reads {body}. WHY: a map with no town list is told apart from a town list that cannot "
+        "be read, so Marco knows a map update will give him the towns. HOW: answer that outcome by its own name."
+    )
+    assert body.get("message") == NOT_READY, (
+        f"WHAT: Marco reads {body.get('message')!r}. WHY: the words tell him what is missing and what makes it: "
+        f"{NOT_READY!r}. HOW: answer that sentence."
     )
 
 
-@then("the towns service was asked only the first time")
-def then_the_service_was_asked_once(world: PlannerWorld) -> None:
+@then("nothing was asked of the towns service")  # the wording the switch screen's own scenarios still read
+@then("nothing left the house")
+def then_nothing_left_the_house(world: PlannerWorld) -> None:
     sent = what_left_the_house(world)
     assert sent == [], (
-        f"WHAT: the towns service was asked again after it answered busy: {sent}. WHY: a busy service is left alone "
-        "for the next minute, as its usage policy asks. HOW: refuse the next ask without a call."
+        f"WHAT: {len(sent)} requests reached outside the house for that cut: {sent}. WHY: the towns come from the "
+        "map loaded on the planner, so no point of the trip and no question about it ever leaves the house. "
+        "HOW: read the towns of the map and ask nothing outside."
     )
 
 
-@then("only the point of that stop and the radius left the house")
-def then_only_the_point_and_the_radius_left(world: PlannerWorld) -> None:
-    sent = what_left_the_house(world)
-    assert len(sent) == 1, (
-        f"WHAT: the towns service was asked {len(sent)} times for one lookup: {sent}. WHY: one question about one "
-        "stop is one request. HOW: ask the service once."
+@then("nothing at all was asked outside the house")
+def then_nothing_at_all_was_asked(world: PlannerWorld) -> None:
+    seen = outside_the_house(world).seen
+    assert seen == [], (
+        f"WHAT: {len(seen)} requests reached outside the house while Marco planned and cut his route: {seen}. "
+        "WHY: the planner keeps no town service outside the house to ask, whatever the owner does with his trip. "
+        "HOW: read the towns of the map alone."
     )
-    request = sent[0]
-    stop = world.scratch["towns_origin"]
-    told = numbers_in(request)
-    assert any(abs(number - stop[0]) < 0.001 for number in told) and any(
-        abs(number - stop[1]) < 0.001 for number in told
-    ), (
-        f"WHAT: the request {request!r} does not carry the point of the stop {stop}. WHY: the planner asks the "
-        "service for the settlements around that one point. HOW: send that point and the radius."
-    )
-    for name, point in trip_points(world):
-        for axis, where in zip(("north", "east"), point, strict=True):
-            leaked = abs(where - stop[0 if axis == "north" else 1]) >= 0.001 and any(
-                abs(number - where) < 0.001 for number in told
-            )
-            assert not leaked, (
-                f"WHAT: the request {request!r} carries the {axis} of {name!r}. WHY: only the point of the stint's "
-                "last stop and the radius leave the house, no other coordinate. HOW: send that one point."
-            )
-    assert world.project_name is not None
-    told_names = [world.project_name, *{name for name, _ in trip_points(world)}]
-    told_ids = [str(item["id"]) for item in world.items()]
-    for secret in (*told_names, *told_ids):
-        assert secret.casefold() not in request.casefold(), (
-            f"WHAT: the request {request!r} carries {secret!r}. WHY: no trip name, no place name and no item id "
-            "leaves the house for a town lookup. HOW: send the point and the radius alone."
-        )
 
 
 @then("the planner wrote no line holding that point")
@@ -483,9 +543,8 @@ def arrival_of(item: dict[str, Any]) -> tuple[float, float]:
 
 
 def known_town_points(world: PlannerWorld) -> list[tuple[str, tuple[float, float]]]:
-    """The five towns the service knows around the stop of the scenario, with the points it names them at."""
-    answer = towns_answer(world)
-    return [(str(name), (float(lat), float(lon))) for name, lat, lon in answer.towns]
+    """The towns his road map holds around the stop of the scenario, with the points it holds them at."""
+    return towns_of_the_road_map(world)
 
 
 def roads_of_the_towns(world: PlannerWorld, *, into_km: float | None, onward_km: float) -> None:

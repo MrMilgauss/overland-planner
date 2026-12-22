@@ -1,9 +1,9 @@
 """pytest-bdd binding: the town Marco picks ends his stint, read back at the planner's own HTTP API.
 
-The scenarios drive the real app from the composition root in-process (`@driving_port`), with the towns service
-faked at the network edge by the recording loopback server of the first slice and the offline road map behind the
-counting spy answering the two roads the pick needs. Nothing here reaches the public towns service or a real road
-map, and the figures the stint grows by are the roads the scenario's own road map holds.
+The scenarios drive the real app from the composition root in-process (`@driving_port`), with the towns of the
+offer read from the town list of the fixture map, as the first slice writes it, and the offline road map behind the
+counting spy answering the two roads the pick needs. Nothing here reaches a real road map, and the figures the stint
+grows by are the roads the scenario's own road map holds.
 
 Every scenario plans the owner's route first, so each spawns the OR-Tools child (`solver_child`) and pre-push
 leaves it to CI, as the stints and the offer scenarios do. What the dialog shows while Marco picks (the figures

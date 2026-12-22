@@ -1,10 +1,10 @@
 """pytest-bdd binding: the night goes away with the cut it was added for, read back at the planner's own HTTP API.
 
-The scenarios drive the real app from the composition root in-process (`@driving_port`), with the towns service faked
-at the network edge by the recording loopback server of the first slice and the offline road map behind the counting
-spy answering the roads the pick needs. Joining two stints back together is one save of the stints the dialog holds
-(`PUT /api/plan-runs/{plan_run_id}/stints`), so what is read back here is the route, the places, the stint files and
-the history of the trip after that save.
+The scenarios drive the real app from the composition root in-process (`@driving_port`), with the towns of the offer
+read from the town list of the fixture map, as the first slice writes it, and the offline road map behind the
+counting spy answering the roads the pick needs. Joining two stints back together is one save of the stints the
+dialog holds (`PUT /api/plan-runs/{plan_run_id}/stints`), so what is read back here is the route, the places, the
+stint files and the history of the trip after that save.
 
 Every scenario plans the owner's route first, so each spawns the OR-Tools child (`solver_child`) and pre-push leaves
 it to CI, as the stints, the offer and the pick scenarios do. What the dialog says while Marco joins a stint back

@@ -1,13 +1,14 @@
 """Test-side doubles and fixture builders of slice 12c (US-27 to US-30). Complete, not scaffolds.
 
-- `RecordingServer`: a local HTTP server that records every request (path, query, headers, monotonic arrival time). Two
-  uses: the region service (Geofabrik: the index, `.poly` outlines, one HEAD per region for its size) and the place
-  search
-  service (Nominatim `/search`), and the towns service (Overpass, asked with its query in a POST body, hence the
-  recorded `body`). They are external, non-deterministic ports (policy row "Region catalogue and place
-  search"), so they are faked at the network edge: the real adapters run against real HTTP on a loopback port.
-- `build_volume`: a tileset folder as the refresh leaves it (`tilesets/<name>/` with `road-map.json`, `outlines/*.poly`
-  and, for the real reader, a `valhalla_tiles.tar` whose modification time is the map date).
+- `RecordingServer`: a local HTTP server that records every request (path, query, headers, monotonic arrival time,
+  and what a POST carried). Two uses: the region service (Geofabrik: the index, `.poly` outlines, one HEAD per region
+  for its size) and the place search service (Nominatim `/search`). They are external, non-deterministic ports
+  (policy row "Region catalogue and place search"), so they are faked at the network edge: the real adapters run
+  against real HTTP on a loopback port. `service_outside_the_house` is the third use and the opposite one: a server
+  nobody may ask, kept so that a scenario can read that nothing left the house.
+- `build_volume`: a tileset folder as the refresh leaves it (`tilesets/<name>/` with `road-map.json`, `outlines/*.poly`,
+  the town list of that map and, for the real reader, a `valhalla_tiles.tar` whose modification time is the map date).
+- `town_line` / `write_town_list`: the towns of one map, as the map update writes them into its tileset folder.
 - `gpx_of`: a minimal GPX file through named points.
 
 Region sizes are the fixture's (decimal GB), chosen so that today's eight regions add up to 6.4 GB (D297's measure).
@@ -20,7 +21,7 @@ import json
 import os
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -98,7 +99,7 @@ class Seen:
     query: dict[str, list[str]]
     headers: dict[str, str]
     at: float
-    body: str = ""  # what a POST carried, for a service that is asked with a query in its body (Overpass)
+    body: str = ""  # what a POST carried, for a service that is asked with a query in its body
 
 
 Responder = Callable[[Seen], tuple[int, dict[str, str], bytes]]
@@ -242,36 +243,37 @@ def place_search_service(mode: str = "healthy") -> RecordingServer:
     return RecordingServer(respond).start()
 
 
-# -------------------------------------------------------------------------------------------- the towns service
-@dataclass
-class TownsAnswer:
-    """What the towns service answers when it is asked for the settlements around a point.
+# ------------------------------------------------------------------------------- what lies outside the house
+def service_outside_the_house() -> RecordingServer:
+    """A loopback server that records what it is asked and answers nobody; a scenario reads that it saw nothing."""
 
-    `mode`: healthy, busy (429), down (503), nonsense (200 with a body that does not read as towns). `towns` are
-    the settlements it names, each with its name and its point; a scenario sets them before it asks.
-    """
-
-    mode: str = "healthy"
-    towns: tuple[tuple[str, float, float], ...] = ()
-
-
-def towns_service(answer: TownsAnswer) -> RecordingServer:
-    """The public towns service (Overpass) as the planner meets it; the scenario keeps `answer` and changes it."""
-
-    def respond(seen: Seen) -> tuple[int, dict[str, str], bytes]:
-        if answer.mode == "busy":
-            return 429, {}, b"slow down"
-        if answer.mode == "down":
-            return 503, {}, b"overloaded"
-        if answer.mode == "nonsense":
-            return 200, {"Content-Type": "application/json"}, b"<html>not json</html>"
-        elements = [
-            {"type": "node", "id": at, "lat": lat, "lon": lon, "tags": {"name": name, "place": "town"}}
-            for at, (name, lat, lon) in enumerate(answer.towns, start=1)
-        ]
-        return 200, {"Content-Type": "application/json"}, json.dumps({"elements": elements}).encode()
+    def respond(_seen: Seen) -> tuple[int, dict[str, str], bytes]:
+        return 404, {}, b"nothing outside the house answers"
 
     return RecordingServer(respond).start()
+
+
+# ------------------------------------------------------------------------------------- the towns of a map
+TOWN_LIST = "towns.geojsonseq"
+
+
+def town_line(name: str, lat: float, lon: float, *, kind: str = "town") -> str:
+    """One town of a map, as one line of its town list: longitude first, as GeoJSON counts a point."""
+    return json.dumps(
+        {
+            "type": "Feature",
+            "properties": {"name": name, "place": kind},
+            "geometry": {"type": "Point", "coordinates": [lon, lat]},
+        }
+    )
+
+
+def write_town_list(folder: Path, lines: Iterable[str]) -> Path:
+    """The town list of the map in `folder`, as the map update leaves it: one feature a line, newline ended."""
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / TOWN_LIST
+    path.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
+    return path
 
 
 # ------------------------------------------------------------------------------------------------ fixture volumes
@@ -299,8 +301,13 @@ def build_volume(
     tilesets: dict[str, tuple[list[str], datetime]],
     *,
     with_tar: bool = False,
+    towns: dict[str, Iterable[str]] | None = None,
 ) -> Path:
-    """`root/tilesets/<name>/road-map.json` + `outlines/` for each tileset; the map date is the tar's (or record's) mtime."""  # noqa: E501
+    """`root/tilesets/<name>/road-map.json` + `outlines/` per tileset; the map date is the tar's (or record's) mtime.
+
+    `towns` names, per tileset, the towns of that map: the lines of its town list, as the map update writes them.
+    A tileset `towns` does not name is a map with no town list.
+    """
     base = root / "tilesets"
     base.mkdir(parents=True, exist_ok=True)
     for name, (keys, built_at) in tilesets.items():
@@ -308,6 +315,8 @@ def build_volume(
         (folder / "outlines").mkdir(parents=True, exist_ok=True)
         record = folder / "road-map.json"
         record.write_text(json.dumps(record_of(keys, name)), encoding="utf-8")
+        if towns is not None and name in towns:
+            write_town_list(folder, towns[name])
         for key in keys:
             source = poly_file_of(feature_by_key(key))
             (folder / "outlines" / source.name).write_bytes(source.read_bytes())

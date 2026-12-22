@@ -1,46 +1,23 @@
-"""pytest-bdd binding: the towns offered where Marco cut his route, checked at the planner's own HTTP API.
+"""pytest-bdd binding: the shape of the offer at a cut, checked at the planner's own HTTP API.
 
-The scenarios drive the real app from the composition root in-process (`@driving_port`), with the towns service
-faked at the network edge by a loopback server that records every request, and the offline road map behind the
-counting spy saying which towns no road comes near. Nothing here reaches the public towns service or a real road
-map.
+The scenarios drive the real app from the composition root in-process (`@driving_port`). The towns are the ones the
+scenario writes into the town list of the fixture map's tileset folder, where a map update writes it, and the offline
+road map behind the counting spy says which towns no road comes near. Nothing here reaches a real road map, and the
+one server outside the house records what it is asked so that a scenario can read it was asked nothing.
 
 Every scenario plans the owner's route first, so each spawns the OR-Tools child (`solver_child`) and pre-push
 leaves it to CI, as the stints scenarios do. The question itself ("Add the closest town?", answered yes or no),
 the list Marco then reads and the stint that gets no question at all are what the dialog shows: they are checked
-in web/src/lib/StintsDialog.test.ts. The cap and the order over every answer the service can give are checked in
-tests/property/test_town_suggestions.py.
+in web/src/lib/StintsDialog.test.ts. The cap and the order over every list of settlements are checked in
+tests/property/test_town_suggestions.py; where the towns come from, and what each state of the town list answers,
+are checked in tests/acceptance/overland_route_planner_mvp/slice-local-towns-from-the-map.feature.
 """
 
-import math
-from collections.abc import Iterator
-
 import pytest
-from hypothesis import HealthCheck, assume, example, settings
-from hypothesis import given as for_any
-from hypothesis import strategies as st
 from pytest_bdd import scenario
 
 from tests.acceptance.overland_route_planner_mvp.steps.closest_town_steps import *  # noqa: F403
-from tests.acceptance.overland_route_planner_mvp.steps.closest_town_steps import (
-    RADIUS_KM,
-    ask_for_the_towns,
-    cut_after,
-    known_towns,
-    offered,
-    point_at,
-    stop_point,
-    towns_answer,
-)
-from tests.acceptance.overland_route_planner_mvp.steps.stints_steps import (
-    MONCENISIO,
-    STINTS_UNIVERSE,
-    plan_the_owners_trip,
-)
 from tests.acceptance.overland_route_planner_mvp.steps.world import PlannerWorld
-from tests.common.fakes import FakeClock, FakeMountTable
-from tests.common.state_delta import assert_state_delta
-from tests.common.workspace import workspace_data_dir
 
 FEATURE = "slice-closest-town-suggest.feature"
 
@@ -83,106 +60,6 @@ def test_no_town_is_offered_at_the_start_of_the_trip() -> None:
     """L7: the Start is never asked about, and nothing leaves the house for it."""
 
 
-@scenario(FEATURE, "The planner finds no town near the last stop of the stint Marco cut")
-def test_the_planner_finds_no_town_near_the_last_stop_of_the_stint() -> None:
-    """L8: no settlement near the stop is an empty offer, told apart from a service that cannot answer."""
-
-
 @scenario(FEATURE, "The towns lookup is switched off")
 def test_the_towns_lookup_is_switched_off() -> None:
-    """L8: the switch alone turns the lookup off, and nothing is asked of the service."""
-
-
-@scenario(FEATURE, "The towns service does not answer")
-def test_the_towns_service_does_not_answer() -> None:
-    """L8: a service nobody answers at cannot look towns up now; the stint stays as it was cut."""
-
-
-@scenario(FEATURE, "The towns service answers something that is not towns")
-def test_the_towns_service_answers_something_that_is_not_towns() -> None:
-    """L8: an answer that does not read as towns is the same plain sentence, never an invented town."""
-
-
-@scenario(FEATURE, "Marco asks again after the towns service turned him away as busy")
-def test_marco_asks_again_after_the_towns_service_turned_him_away_as_busy() -> None:
-    """L8: a busy answer backs off, so the next ask is refused without a second call."""
-
-
-# ---------------------------------------------------------------------------------------------------------------
-# L5: offering towns at a cut changes no stop, no stint, no place, no revision and no plan. The route is planned
-# once for every case (the real optimizer costs about a second a plan), and what the towns service answers is
-# generated: any number of settlements it knows around the stop, none at all, or a service that cannot answer.
-@pytest.fixture(scope="module")
-def route_cut_once() -> Iterator[PlannerWorld]:
-    """The owner's route, planned once for every generated answer; its own planner, kept for the whole module."""
-    with workspace_data_dir("closest-town-offer") as data_dir:
-        world = PlannerWorld(
-            tmp_path=data_dir / "scratch",
-            data_dir=data_dir,
-            environ={
-                "DATA_DIR": str(data_dir),
-                "ROUTING_PROVIDER": "mock",
-                "LOG_LEVEL": "WARNING",
-                "SOLVER_BUDGET": "500",
-            },
-            clock=FakeClock(),
-            mount_table=FakeMountTable(),
-        )
-        world.tmp_path.mkdir(parents=True, exist_ok=True)
-        try:
-            plan_the_owners_trip(world)
-            known_towns(world, MONCENISIO)
-            yield world
-        finally:
-            service = world.scratch.get("towns_service")
-            if service is not None:
-                service.stop()
-            world.shutdown()
-
-
-answers = st.one_of(
-    st.just("unavailable"),
-    st.lists(
-        st.tuples(
-            st.text(alphabet="abcdefghijklmnopqrstuvwxyz ", min_size=1, max_size=20),
-            st.floats(min_value=0.0, max_value=RADIUS_KM, allow_nan=False),
-            st.floats(min_value=0.0, max_value=360.0, allow_nan=False),
-        ),
-        max_size=10,
-    ),
-)
-
-
-@settings(max_examples=50, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture])
-@for_any(answer=answers)
-@example(answer=[])
-@example(answer="unavailable")
-def test_offering_towns_at_a_cut_leaves_the_trip_exactly_as_it_was(
-    route_cut_once: PlannerWorld, answer: object
-) -> None:
-    """L5: whatever the towns service answers, the whole public reading of the trip is the same afterwards."""
-    world = route_cut_once
-    origin = stop_point(world, MONCENISIO)
-    service = towns_answer(world)
-    if answer == "unavailable":
-        service.mode, service.towns = "down", ()
-    else:
-        named = list(answer)  # type: ignore[arg-type]
-        assume(len({name for name, _, _ in named}) == len(named))
-        service.mode = "healthy"
-        service.towns = tuple(
-            (name, *point_at(origin, km * math.cos(math.radians(bearing)), km * math.sin(math.radians(bearing))))
-            for name, km, bearing in named
-        )
-
-    ask_for_the_towns(world, cut_after(world, MONCENISIO))
-
-    answered = world.response
-    assert answered is not None and answered.status_code in (200, 503), (
-        f"WHAT: the cut was answered {answered.status_code if answered else 'not at all'} "
-        f"({answered.text[:200] if answered else ''}). WHY: a cut Marco made is answered, with its towns or with "
-        "the sentence that they cannot be looked up now. HOW: answer the offer of that cut."
-    )
-    if answered.status_code == 200:
-        assert len(offered(world)) <= 3, "never more than three towns are offered at a cut"
-    assert_state_delta(world.before, world.after, STINTS_UNIVERSE, {})
+    """L8: the switch alone turns the lookup off, and nothing is asked anywhere."""

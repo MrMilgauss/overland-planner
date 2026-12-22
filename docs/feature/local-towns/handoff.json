@@ -1,9 +1,131 @@
 {
+"acceptance": {
+"S1": [
+{
+"covers": [
+"P1"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L3/F85"
+],
+"still_passes_if": "F253",
+"test": "test_marco_is_offered_the_towns_his_road_map_holds",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_local_towns_from_the_map.py"
+},
+"expected": "F251",
+"stimulus": "F250",
+"user_result": "F252"
+},
+{
+"covers": [
+"P6"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F257",
+"test": "test_marco_is_offered_the_towns_his_road_map_holds",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_local_towns_from_the_map.py"
+},
+"expected": "F255",
+"stimulus": "F254",
+"user_result": "F256"
+},
+{
+"covers": [
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L3/F84"
+],
+"still_passes_if": "F261",
+"test": "test_no_town_of_his_road_map_lies_near_the_stop",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_local_towns_from_the_map.py"
+},
+"expected": "F259",
+"stimulus": "F258",
+"user_result": "F260"
+},
+{
+"covers": [
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L3/F80",
+"L4/F88"
+],
+"still_passes_if": "F265",
+"test": "test_his_road_map_holds_no_town_list_yet",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_local_towns_from_the_map.py"
+},
+"expected": "F263",
+"stimulus": "F262",
+"user_result": "F264"
+},
+{
+"covers": [
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L3/F82",
+"L4/F89"
+],
+"still_passes_if": "F269",
+"test": "test_the_town_list_of_his_road_map_cannot_be_read",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_local_towns_from_the_map.py"
+},
+"expected": "F267",
+"stimulus": "F266",
+"user_result": "F268"
+},
+{
+"covers": [
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L3/F83"
+],
+"still_passes_if": "F272",
+"test": "test_the_town_list_holds_nothing_that_reads_as_a_town",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_local_towns_from_the_map.py"
+},
+"expected": "F267",
+"stimulus": "F270",
+"user_result": "F271"
+},
+{
+"covers": [
+"P1"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L3/F85"
+],
+"still_passes_if": "F276",
+"test": "test_a_line_that_reads_as_no_town_is_left_out_of_the_offer",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_local_towns_from_the_map.py"
+},
+"expected": "F274",
+"stimulus": "F273",
+"user_result": "F275"
+}
+]
+},
 "counters": {
 "B": 4,
 "C": 2,
 "D": 12,
-"F": 249,
+"F": 276,
 "K": 13,
 "L": 5,
 "P": 6,
@@ -1209,8 +1331,35 @@
 "F248": "Its scenarios keep the behaviour of the switch and lose the step that nothing was asked of a service outside the house; the acceptance designer owns that move with its test module",
 "F249": "Owner (2026-12-22): no EXAMINE (user-view check) for this Request: \"No, the previous UX was acceptable for now. I will give you feedback while using the app once is created\".",
 "F25": "A town list that cannot be made fails the rebuild at the merge step with the code towns, so the previous map keeps serving and nothing is half applied. The planner owns the sentence the owner reads for that code, as it owns every other rebuild failure sentence.",
+"F250": "Marco has planned his route and cut a stint after a stop in a region his road map holds, with nothing outside the house that answers, and asks for the towns at that cut.",
+"F251": "The planner offers the towns his road map holds within 30 km of that stop, the nearest first, each with its name and how far it lies from it; a town the map holds farther away than that is not offered; not one request reaches outside the house, and no line the planner writes holds the point of that stop.",
+"F252": "Marco reads the real towns near his stop and can look for a hotel there, with no internet at all and with nothing about his trip leaving the house.",
+"F253": "the planner reads the towns of a map once and keeps answering them after another map serves, which is observed at the adapter and not at this cut",
+"F254": "Marco plans his route, cuts a stint and asks for the towns at that cut, while the one service outside the house records everything it is asked.",
+"F255": "That server was asked nothing at all, from the start of the planner to the offer Marco reads.",
+"F256": "Marco keeps no address for an outside town service, so a busy service can never stop the offer and no point of his trip can leave the house.",
+"F257": "the planner still carries a setting for a town service it never reads, which the settings of the compose file and of the example environment file are checked for instead",
+"F258": "Marco asks for the towns at a cut whose last stop his road map holds no town within 30 km of, the towns of his map lying near another stop of the trip.",
+"F259": "The planner answers no town at all, nothing reaches outside the house, and his places, stops, stints, revision and plan runs are exactly as they were.",
 "F26": "Failure algebra of the towns adapter: no map matched and no town list of the map that serves are one outcome, the towns are not ready yet; a town list that cannot be read at all, because of an input error, a size past the bound or no readable line in a file that is not empty, is the towns cannot be looked up now and degrades the component; a readable list answers the towns within the radius, an empty answer among them. An unreadable line is dropped, as an unreadable settlement of the old service was.",
+"F260": "Marco is told plainly that no town of his road map is near that stop, and his stints stay exactly as he cut them.",
+"F261": "a planner that answers an empty list at every cut, which the offer of the first scenario of the same oracle refuses",
+"F262": "Marco asks for the towns at a cut while his road map holds no town list yet, as every map built before this change does.",
+"F263": "The planner answers that the town list is not ready yet and that it is made with the next road map update, told apart by its own name from a lookup that went wrong; nothing reaches outside the house, and his trip is exactly as it was.",
+"F264": "Marco reads that the towns are not ready yet and what makes them, and his stints stay exactly as he cut them.",
+"F265": "a planner that answers not ready for a map that does hold a town list, which the offer of the first scenario of the same oracle refuses",
+"F266": "Marco asks for the towns at a cut while the town list of his road map cannot be opened at all.",
+"F267": "The planner answers that it cannot look towns up now, nothing reaches outside the house, and his trip is exactly as it was.",
+"F268": "Marco reads one plain sentence, is offered no town he could mistake for a real one, and his stints stay exactly as he cut them.",
+"F269": "a planner that answers that sentence for every state of the town list, which the not ready scenario of the same oracle refuses",
 "F27": "The words the owner reads are confirmed as the product proposed them: no town near a stop reads No town of your road map is near this stop, and no town list yet reads The town list is not ready yet. It is made with the next road map update.",
+"F270": "Marco asks for the towns at a cut while the town list of his road map holds lines, none of which reads as a town.",
+"F271": "A town list that says nothing readable never becomes an invented town on his route; he reads the plain sentence instead.",
+"F272": "a planner that refuses any list holding a line it cannot read, which the dropped line scenario of the same oracle refuses",
+"F273": "Marco asks for the towns at a cut while the town list of his road map holds one real town beside a line that is no town, a line with no name and a name longer than a name may be.",
+"F274": "Only the real town is offered, with its name and how far it lies, and his trip is exactly as it was.",
+"F275": "A broken line of his road map never reaches his trip as a town, and the towns that read are still offered to him.",
+"F276": "a planner that drops a line for the wrong reason, for example every line past the first, which the offer of two towns in the first scenario refuses",
 "F28": "The rebuild estimate figures stay as the owner approved them. Keeping the place nodes of the merged file is one more read of that file, about two minutes of a rebuild whose rest is already over an hour for the map of today, which is inside the error of the estimate.",
 "F29": "No model checker claim is made for this change. The one temporal property it could need, that the towns answered are the towns of the map that serves, is inherited unchanged from the tileset switch and prune the planner already relies on for road-map.json and the outlines; the town list is one more file of the same directory and the same atomic move. Quint, TLC, Apalache and Agda are all absent on this host, and no new state model is claimed for them.",
 "F3": "When I cut a stint, the towns the planner offers come from the map loaded on my planner; the planner asks no outside service, so nothing about my trip leaves the house and a busy or unreachable internet service never stops the offer.",

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Build the fixture road map of CI job 7 (and of a local run) under the folder given as the one argument.
 
-  <dir>/volume/tilesets/20261127/   road-map.json and outlines/*.poly of the eight regions, map date 27 Nov 2026
+  <dir>/volume/tilesets/20261127/   road-map.json, outlines/*.poly of the eight regions and the town list of that
+                                    map, map date 27 Nov 2026
   <dir>/changes/                    empty, world-writable: the planner (uid 10001) and the specs write notes
   <dir>/road-map-script.yaml        the offline road map's script (MOCK_PLAN, slice 06b D455): the synthetic "Lago Nero"
                                     of tests/e2e/compromise-legs.spec.ts lies 1.2 km from the nearest road, so the real
@@ -19,16 +20,21 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from tests.acceptance.overland_route_planner_mvp.steps.compromise_steps import CompromiseMap
-from tests.acceptance.overland_route_planner_mvp.steps.road_map_fakes import build_volume
+from tests.acceptance.overland_route_planner_mvp.steps.road_map_fakes import build_volume, town_line
 from tests.acceptance.overland_route_planner_mvp.steps.road_map_steps import EIGHT
 
 TILESET = "20261127"
 LAGO_NERO = (44.95, 7.6869)  # compromise-legs.spec.ts and steps/places.py: due south of "Casa Marco, Torino"
 LAGO_NERO_OFF_ROAD_M = 1200
+TOWN_OF_THE_MAP = ("Susa", 45.1372, 7.0472)  # closest-town.spec.ts: the town the map holds near the lake
 
 
 def main(target: Path) -> None:
-    build_volume(target / "volume", {TILESET: (list(EIGHT), datetime(2026, 11, 27, 12, tzinfo=UTC))})
+    build_volume(
+        target / "volume",
+        {TILESET: (list(EIGHT), datetime(2026, 11, 27, 12, tzinfo=UTC))},
+        towns={TILESET: [town_line(*TOWN_OF_THE_MAP)]},
+    )
     changes = target / "changes"
     changes.mkdir(parents=True, exist_ok=True)
     changes.chmod(0o777)

@@ -15,8 +15,6 @@ Feature: A town for the night where Marco cut his route
     Given five towns lie near "Lago del Moncenisio" and the road map reaches none of two of them
     When Marco asks for the towns at the cut after "Lago del Moncenisio"
     Then Marco is offered "Bardonecchia 12 km", then "Lanslebourg 18 km", then "Chambery 26 km"
-    And only the point of that stop and the radius left the house
-    And the planner wrote no line holding that point
     And his trip is exactly as it was before he asked
 
   @driving_port
@@ -45,7 +43,7 @@ Feature: A town for the night where Marco cut his route
     Given five towns lie near "Lago del Moncenisio" and the road map reaches all of them
     When Marco asks for the towns of the stint that ends at the End
     Then Marco is turned away and no town is offered
-    And nothing was asked of the towns service
+    And nothing left the house
     And his trip is exactly as it was before he asked
 
   @driving_port
@@ -53,14 +51,7 @@ Feature: A town for the night where Marco cut his route
     Given five towns lie near "Lago del Moncenisio" and the road map reaches all of them
     When Marco asks for the towns at the Start
     Then Marco is turned away and no town is offered
-    And nothing was asked of the towns service
-    And his trip is exactly as it was before he asked
-
-  @driving_port
-  Scenario: The planner finds no town near the last stop of the stint Marco cut
-    Given no town lies near "Lago del Moncenisio"
-    When Marco asks for the towns at the cut after "Lago del Moncenisio"
-    Then Marco is offered no town at all
+    And nothing left the house
     And his trip is exactly as it was before he asked
 
   @driving_port
@@ -69,27 +60,5 @@ Feature: A town for the night where Marco cut his route
     And Marco has switched the planner's town lookup off on the Road map screen
     When Marco asks for the towns at the cut after "Lago del Moncenisio"
     Then the planner answers that the town lookup is switched off
-    And nothing was asked of the towns service
-    And his trip is exactly as it was before he asked
-
-  @driving_port
-  Scenario: The towns service does not answer
-    Given the towns service does not answer at all
-    When Marco asks for the towns at the cut after "Lago del Moncenisio"
-    Then the planner says it cannot look towns up now
-    And his trip is exactly as it was before he asked
-
-  @driving_port
-  Scenario: The towns service answers something that is not towns
-    Given the towns service answers something that is not towns
-    When Marco asks for the towns at the cut after "Lago del Moncenisio"
-    Then the planner says it cannot look towns up now
-    And his trip is exactly as it was before he asked
-
-  @driving_port
-  Scenario: Marco asks again after the towns service turned him away as busy
-    Given the towns service is busy and has already turned Marco away
-    When Marco asks for the towns at the cut after "Lago del Moncenisio" again
-    Then the planner says it cannot look towns up now
-    And the towns service was asked only the first time
+    And nothing left the house
     And his trip is exactly as it was before he asked
