@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from tests.deploy.conftest import REFRESH_DATE, TILES_FILES, FakePi
-from tests.deploy.test_tiles_refresh_script import SERVED, serving  # noqa: F401 - the fixture
+from tests.deploy.test_tiles_refresh_script import KEPT, OLDER, SERVED, serving  # noqa: F401 - the fixture
 
 GB = 1_000_000_000
 HOST = "https://download.example.invalid"
@@ -564,3 +564,94 @@ def test_the_measured_download_speed_and_the_kept_regions_are_noted_for_the_plan
     speed = int(written[0].removeprefix("speed_bytes_per_second="))
     assert 2 * GB // 6 <= speed <= 2 * GB  # 2 GB over the download's whole seconds (at least one)
     assert written[1:] == ["kept=italy"]
+
+
+# ------------------------------------------------- the towns of the map travel with it (D5, D6, D7; law L5)
+TOWN_LIST = "towns.geojsonseq"  # the town list of a map, inside its tileset folder
+
+
+def town_lists_in(pi: FakePi) -> list[str]:
+    """The maps of the volume whose folder holds a town list."""
+    return sorted(p.parent.name for p in (pi.volume / "tilesets").glob(f"*/{TOWN_LIST}"))
+
+
+def test_the_towns_of_the_new_map_travel_into_it_under_the_integrity_check(serving: FakePi) -> None:  # noqa: F811
+    """L5/F93: the rebuild writes the towns of the merged map and the promote moves them in with the other files."""
+    env = regions_file(serving, [("portugal", GB)])
+
+    result = serving.tiles_refresh(env=env)
+
+    assert result.returncode == 0, result.stderr[-400:]
+    folder = new_map(serving)
+    listed = folder / TOWN_LIST
+    written = listed.read_text(encoding="utf-8").splitlines() if listed.is_file() else []
+    assert written and all(line.startswith('{"type":"Feature"') for line in written), (
+        f"WHAT: the new map's town list reads {written[:2]}. WHY: the towns Marco is offered are read from this "
+        "file of the map that serves, one settlement per line. HOW: keep the place nodes of the merged map and "
+        "write them into the build folder as one GeoJSON feature per line."
+    )
+    sums = sum_lines(folder)
+    assert TOWN_LIST in sums, (
+        f"WHAT: the integrity file of the new map covers {sorted(sums)}, not its town list. WHY: every file of a "
+        "map is covered by its checksums, so a damaged town list is found. HOW: hash the town list in the promote "
+        "with the other files of the tileset."
+    )
+    assert hashlib.sha256(listed.read_bytes()).hexdigest() == sums[TOWN_LIST]
+    assert not (serving.volume / "build").exists() or not list((serving.volume / "build").glob(TOWN_LIST)), (
+        "the town list was copied instead of moved: a build folder still holds one"
+    )
+
+
+def test_a_rebuild_that_failed_leaves_the_towns_of_no_map_behind(serving: FakePi) -> None:  # noqa: F811
+    """L5/F94: a run that stopped before the switch leaves no town list in any tileset, new or old."""
+    env = regions_file(serving, [("portugal", GB)])
+    serving.rule("docker", "valhalla-build", exit=1)
+
+    result = serving.tiles_refresh(env=env)
+
+    assert result.returncode == 1
+    assert town_lists_in(serving) == [], (
+        f"WHAT: after a failed rebuild the maps {town_lists_in(serving)} hold a town list. WHY: nothing of a rebuild "
+        "that did not finish reaches a map Marco's planner reads, so he is never offered the towns of a map that "
+        "never served. HOW: write the town list into the build folder and move it only in the promote."
+    )
+
+
+def test_the_towns_of_a_map_go_when_that_map_goes(serving: FakePi) -> None:  # noqa: F811
+    """L5/F95: the prune deletes a map's town list with the map it belongs to, and never another map's."""
+    for name in (KEPT, OLDER):
+        (serving.volume / "tilesets" / name / TOWN_LIST).write_text(
+            '{"type":"Feature","properties":{"name":"Old Town","place":"town"},'
+            '"geometry":{"type":"Point","coordinates":[7.0,45.2]}}\n',
+            encoding="utf-8",
+        )
+    env = regions_file(serving, [("portugal", GB)])
+
+    result = serving.tiles_refresh(env=env)
+
+    assert result.returncode == 0, result.stderr[-400:]
+    maps_left = sorted(p.name for p in (serving.volume / "tilesets").iterdir())
+    assert REFRESH_DATE in town_lists_in(serving) and set(town_lists_in(serving)) <= set(maps_left), (
+        f"WHAT: the maps holding a town list are {town_lists_in(serving)} while the maps kept are {maps_left}. "
+        "WHY: the towns of a map arrive and leave with that map, so no town list of a deleted map stays behind and "
+        "the new map has its own. HOW: keep the town list inside the tileset folder of its own map."
+    )
+
+
+def test_a_rebuild_that_cannot_make_the_towns_stops_and_names_the_towns(serving: FakePi) -> None:  # noqa: F811
+    """D7: the towns of the new map could not be made, so the rebuild stops and the map that serves keeps serving."""
+    serving.rule("docker", "valhalla-fetch", "merge", write={"build/alps.osm.pbf": "merged\n"}, times=1)
+    env = regions_file(serving, [("portugal", GB)]) | {"ROAD_MAP_PROGRESS": "on"}
+    serving_before = sorted(p.name for p in (serving.volume / "tilesets").iterdir())
+
+    result = serving.tiles_refresh(env=env)
+
+    assert result.returncode == 1, result.stderr[-300:]
+    assert facts_of_failure(serving)["code"] == "towns", (
+        f"WHAT: the rebuild reported {facts_of_failure(serving)} when the towns of the new map could not be made. "
+        "WHY: the owner reads what stopped his rebuild, and a missing town list is not the same as a merge that "
+        "failed. HOW: stop at the merge step with the code towns when no town list was made."
+    )
+    assert sorted(p.name for p in (serving.volume / "tilesets").iterdir()) == serving_before, (
+        "the map that serves must keep serving: nothing of the new map is left half applied"
+    )

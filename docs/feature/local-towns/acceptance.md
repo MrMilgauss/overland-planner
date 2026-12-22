@@ -424,6 +424,251 @@ the same dialog reads the other refusal, that the towns cannot be looked up now,
 ###### Obligations
 
 
+### S2
+
+##### Covers
+
+P2
+
+```text
+Marco's planner serves the map he had, which holds one town near the stop he cut after; the rebuild of his change has made the new map, holding a town of the region he added and none of the region he removed; the new map begins to serve, and he asks for the towns at that cut.
+```
+
+```text
+He is offered the town of the region he added, with how far it lies, and the town of the region he removed is not offered any more.
+```
+
+```text
+The towns Marco is offered are the towns of the regions he has now: what he added brings its towns, what he removed takes its towns away.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_local\_towns\_map\_change\.py
+
+test\_the\_towns\_of\_the\_region\_he\_added\_are\_offered\_once\_the\_new\_map\_serves
+
+```text
+the switch itself is the planner beginning to serve the new map, as the rebuild leaves it; that the rebuild writes that map is the deploy check
+```
+
+###### Obligations
+
+
+##### Covers
+
+P2
+
+```text
+The rebuild of his change has already made the new map in the volume, but it does not serve yet, and Marco asks for the towns at the cut after his stop.
+```
+
+```text
+He is offered the town of the map that serves, and no town of the map that is still being built.
+```
+
+```text
+While a map update runs, Marco keeps the towns of the map he has, and never reads the towns of a map his planner does not serve yet.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_local\_towns\_map\_change\.py
+
+test\_the\_map\_he\_has\_keeps\_answering\_while\_the\_update\_runs
+
+None.
+
+###### Obligations
+
+
+##### Covers
+
+P4
+
+```text
+His planner serves a map made before the towns came from the road map, the rebuild of his change has made the new map with the towns of his regions, and that map begins to serve; he asks for the towns at the cut after his stop.
+```
+
+```text
+The cut is offered the towns of the new map, where the map before it had none to give.
+```
+
+```text
+A map update is what gives Marco his towns: once it has run, the same cut that had none offers them.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_local\_towns\_map\_change\.py
+
+test\_the\_towns\_of\_his\_regions\_arrive\_with\_the\_next\_map\_update
+
+```text
+the plain words of a map with no town list are pinned where they are answered, in the oracle of the first slice
+```
+
+###### Obligations
+
+
+##### Covers
+
+P2
+
+```text
+A map update runs to its end on the Pi, with the regions the owner asked for.
+```
+
+```text
+The new map's folder holds the towns of that map, one settlement per line, and its integrity file covers them with the right checksum; no build folder keeps a copy.
+```
+
+```text
+The towns of the map Marco's planner serves arrive with that map and are protected against damage like every other file of it.
+```
+
+##### Disposition
+
+Tested
+
+tests\/deploy\/test\_tiles\_refresh\_regions\.py
+
+test\_the\_towns\_of\_the\_new\_map\_travel\_into\_it\_under\_the\_integrity\_check
+
+```text
+the settlements themselves come from the stand-in of the merge container, because the tool that keeps them lives in that container and not on this host
+```
+
+###### Obligations
+
+
+##### Covers
+
+P2
+
+```text
+A map update stops before the new map starts serving, because the map could not be built.
+```
+
+```text
+No map of the planner holds a town list: nothing of the unfinished update reached a map.
+```
+
+```text
+A map update that did not finish never changes the towns Marco is offered.
+```
+
+##### Disposition
+
+Tested
+
+tests\/deploy\/test\_tiles\_refresh\_regions\.py
+
+test\_a\_rebuild\_that\_failed\_leaves\_the\_towns\_of\_no\_map\_behind
+
+None.
+
+###### Obligations
+
+
+##### Covers
+
+P2
+
+```text
+Two older maps on the planner hold their own town lists, and a map update runs to its end, after which the planner keeps only the new map and the one before it.
+```
+
+```text
+Every town list left belongs to a map that is still there, and the new map has its own.
+```
+
+```text
+The towns of a map leave with that map, so Marco is never offered the towns of a map his planner no longer has.
+```
+
+##### Disposition
+
+Tested
+
+tests\/deploy\/test\_tiles\_refresh\_regions\.py
+
+test\_the\_towns\_of\_a\_map\_go\_when\_that\_map\_goes
+
+None.
+
+###### Obligations
+
+
+##### Covers
+
+P4
+
+```text
+A map update merges the regions but cannot make the towns of the new map, and the owner later reads what happened on the Road map screen.
+```
+
+```text
+The update stops before anything is switched, the map that serves keeps serving, and the owner reads in plain words that the towns could not be made, told apart from a merge that failed and naming no file and no code.
+```
+
+```text
+When his planner cannot make the towns of a new map, Marco keeps the map he has and reads why, instead of getting a map whose towns are missing.
+```
+
+##### Disposition
+
+Tested
+
+tests\/deploy\/test\_tiles\_refresh\_regions\.py
+
+test\_a\_rebuild\_that\_cannot\_make\_the\_towns\_stops\_and\_names\_the\_towns
+
+```text
+the exact words of that sentence are the planner's own, within the law every rebuild sentence keeps; the words are read back in tests/unit/application/roadmap/test_messages.py
+```
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P2
+
+```text
+A map update writes the towns of the new map on the Pi, and the planner that serves that map is asked for the towns around one of them.
+```
+
+```text
+The planner answers exactly the towns the update wrote, each with the name and the point of its line, and a map of the same planner without a town list is not read as that map's.
+```
+
+```text
+The towns Marco reads are the towns his own map update wrote, at the places it put them.
+```
+
+##### Disposition
+
+Tested
+
+tests\/contract\/nearby\_towns\/test\_town\_list\_file\.py
+
+test\_the\_towns\_the\_map\_update\_wrote\_are\_the\_towns\_the\_planner\_offers
+
+```text
+the place nodes come from the stand-in of the merge container; what the check proves is where the file lands and that the planner reads back the towns those lines name
+```
+
+###### Obligations
+
+
 ## Expectations
 
 ### Rows

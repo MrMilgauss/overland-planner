@@ -28,9 +28,9 @@ def failed(code: str | None, **kwargs: int | None) -> str:
 
 
 def test_every_failure_code_is_told_in_plain_words_with_the_previous_map_and_the_kept_change() -> None:
-    assert len(FAILURE_CODES) == 15
+    assert len(FAILURE_CODES) == 16
     sentences = {code: failed(code, free_gb=18, need_gb=25, have_gb=9) for code in FAILURE_CODES}
-    assert len(set(sentences.values())) == 15
+    assert len(set(sentences.values())) == 16
     for code, sentence in sentences.items():
         assert not FORBIDDEN.search(sentence), sentence
         assert sentence.startswith("The rebuild didn't finish")
@@ -63,6 +63,17 @@ def test_a_planned_change_the_pi_could_not_read_says_so_and_asks_to_plan_it_agai
 
 def test_a_region_whose_border_file_was_missing_asks_to_edit_the_changes() -> None:
     assert 'press "Edit changes" and change the regions' in failed("region_missing")
+
+
+def test_a_rebuild_that_could_not_make_the_towns_of_the_new_map_says_so_in_the_owner_s_words() -> None:
+    """The towns of a map are made by its rebuild, so a rebuild that could not make them tells the owner that."""
+    sentence = failed("towns")
+    assert "town" in sentence.lower(), (
+        f"WHAT: the sentence for a rebuild that could not make the towns reads {sentence!r}. WHY: the owner reads "
+        "what stopped his rebuild in his own words, and this one stopped over the towns of the new map. "
+        "HOW: give that code its own row of the sentence table."
+    )
+    assert sentence != failed("merge"), "the towns are their own reason, told apart from a merge that failed"
 
 
 def test_a_rebuild_that_ran_out_of_memory_says_so() -> None:

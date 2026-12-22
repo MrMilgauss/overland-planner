@@ -235,6 +235,138 @@
 "stimulus": "F318",
 "user_result": "F320"
 }
+],
+"S2": [
+{
+"covers": [
+"P2"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L3/F85"
+],
+"still_passes_if": "F332",
+"test": "test_the_towns_of_the_region_he_added_are_offered_once_the_new_map_serves",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_local_towns_map_change.py"
+},
+"expected": "F330",
+"stimulus": "F329",
+"user_result": "F331"
+},
+{
+"covers": [
+"P2"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L3/F85"
+],
+"test": "test_the_map_he_has_keeps_answering_while_the_update_runs",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_local_towns_map_change.py"
+},
+"expected": "F334",
+"stimulus": "F333",
+"user_result": "F335"
+},
+{
+"covers": [
+"P4"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L3/F80"
+],
+"still_passes_if": "F339",
+"test": "test_the_towns_of_his_regions_arrive_with_the_next_map_update",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_local_towns_map_change.py"
+},
+"expected": "F337",
+"stimulus": "F336",
+"user_result": "F338"
+},
+{
+"covers": [
+"P2"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L5/F93"
+],
+"still_passes_if": "F343",
+"test": "test_the_towns_of_the_new_map_travel_into_it_under_the_integrity_check",
+"test_path": "tests/deploy/test_tiles_refresh_regions.py"
+},
+"expected": "F341",
+"stimulus": "F340",
+"user_result": "F342"
+},
+{
+"covers": [
+"P2"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L5/F94"
+],
+"test": "test_a_rebuild_that_failed_leaves_the_towns_of_no_map_behind",
+"test_path": "tests/deploy/test_tiles_refresh_regions.py"
+},
+"expected": "F345",
+"stimulus": "F344",
+"user_result": "F346"
+},
+{
+"covers": [
+"P2"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L5/F95"
+],
+"test": "test_the_towns_of_a_map_go_when_that_map_goes",
+"test_path": "tests/deploy/test_tiles_refresh_regions.py"
+},
+"expected": "F348",
+"stimulus": "F347",
+"user_result": "F349"
+},
+{
+"covers": [
+"P4"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F353",
+"test": "test_a_rebuild_that_cannot_make_the_towns_stops_and_names_the_towns",
+"test_path": "tests/deploy/test_tiles_refresh_regions.py"
+},
+"expected": "F351",
+"stimulus": "F350",
+"user_result": "F352"
+},
+{
+"covers": [
+"P2"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"T3"
+],
+"still_passes_if": "F357",
+"test": "test_the_towns_the_map_update_wrote_are_the_towns_the_planner_offers",
+"test_path": "tests/contract/nearby_towns/test_town_list_file.py"
+},
+"expected": "F355",
+"stimulus": "F354",
+"user_result": "F356"
+}
 ]
 },
 "counters": {
@@ -242,7 +374,7 @@
 "C": 2,
 "D": 12,
 "E": 9,
-"F": 328,
+"F": 358,
 "K": 14,
 "L": 5,
 "P": 6,
@@ -1199,6 +1331,12 @@
 "kind": "first tileset seed",
 "locator": "deploy/scripts/tiles-seed.sh",
 "reason": "F205"
+},
+{
+"decision": "Changed",
+"kind": "rebuild shims of the offline harness",
+"locator": "tests/deploy/shims/_shim.py",
+"reason": "F358"
 }
 ],
 "not_applicable": [
@@ -1233,7 +1371,9 @@
 "tests/acceptance/overland_route_planner_mvp/steps/road_map_workflow_steps.py",
 "tests/acceptance/overland_route_planner_mvp/steps/road_map_fakes.py",
 "tests/contract/nearby_towns/test_town_list_file.py",
-"tests/deploy/test_tiles_refresh_regions.py"
+"tests/deploy/test_tiles_refresh_regions.py",
+"tests/unit/application/roadmap/test_messages.py",
+"tests/deploy/shims/_shim.py"
 ],
 "targets": [
 {
@@ -1648,9 +1788,39 @@
 "F326": "The towns Marco reads at a cut are the real towns his map holds near that stop: none nearer left out, none farther invented, and the town at the very edge of the circle still offered.",
 "F327": "the generated cases leave out a town within one metre of the radius, because which side of that hairline a float lands on is not the law; the radius itself is pinned on its own, with the radius taken from the town's own distance so that the equality is exact",
 "F328": "The refusals move to their own file and one more refusal joins them, so this file needs unit cases for the not ready and the switched off refusals and for the branches of the service that no case reaches; the acceptance designer owns it as a support of this slice, the crafter writes no test",
+"F329": "Marco's planner serves the map he had, which holds one town near the stop he cut after; the rebuild of his change has made the new map, holding a town of the region he added and none of the region he removed; the new map begins to serve, and he asks for the towns at that cut.",
 "F33": "Deviation, narrower than the old lookup: only a settlement that the map holds as a node is read. The old query also took the centre of a settlement mapped as an area, so a settlement that exists only as an area is no longer offered. The reason is that the tool of the map update writes points, and a centre of an area would need a second tool in the container.",
+"F330": "He is offered the town of the region he added, with how far it lies, and the town of the region he removed is not offered any more.",
+"F331": "The towns Marco is offered are the towns of the regions he has now: what he added brings its towns, what he removed takes its towns away.",
+"F332": "the switch itself is the planner beginning to serve the new map, as the rebuild leaves it; that the rebuild writes that map is the deploy check",
+"F333": "The rebuild of his change has already made the new map in the volume, but it does not serve yet, and Marco asks for the towns at the cut after his stop.",
+"F334": "He is offered the town of the map that serves, and no town of the map that is still being built.",
+"F335": "While a map update runs, Marco keeps the towns of the map he has, and never reads the towns of a map his planner does not serve yet.",
+"F336": "His planner serves a map made before the towns came from the road map, the rebuild of his change has made the new map with the towns of his regions, and that map begins to serve; he asks for the towns at the cut after his stop.",
+"F337": "The cut is offered the towns of the new map, where the map before it had none to give.",
+"F338": "A map update is what gives Marco his towns: once it has run, the same cut that had none offers them.",
+"F339": "the plain words of a map with no town list are pinned where they are answered, in the oracle of the first slice",
 "F34": "The authority sets no bound on how many towns a map holds. The design bounds the town list file at 128 MB and one line at 4096 bytes; a file past a bound reads as unreadable, never as no town near the stop. For the four regions loaded today the file is expected in the tens of MB.",
+"F340": "A map update runs to its end on the Pi, with the regions the owner asked for.",
+"F341": "The new map's folder holds the towns of that map, one settlement per line, and its integrity file covers them with the right checksum; no build folder keeps a copy.",
+"F342": "The towns of the map Marco's planner serves arrive with that map and are protected against damage like every other file of it.",
+"F343": "the settlements themselves come from the stand-in of the merge container, because the tool that keeps them lives in that container and not on this host",
+"F344": "A map update stops before the new map starts serving, because the map could not be built.",
+"F345": "No map of the planner holds a town list: nothing of the unfinished update reached a map.",
+"F346": "A map update that did not finish never changes the towns Marco is offered.",
+"F347": "Two older maps on the planner hold their own town lists, and a map update runs to its end, after which the planner keeps only the new map and the one before it.",
+"F348": "Every town list left belongs to a map that is still there, and the new map has its own.",
+"F349": "The towns of a map leave with that map, so Marco is never offered the towns of a map his planner no longer has.",
 "F35": "The planner keeps the towns of one map in memory, the map that serves, and lets them go when another map serves. About 25 MB is expected for the regions of today, on a Pi with about 11 GB free.",
+"F350": "A map update merges the regions but cannot make the towns of the new map, and the owner later reads what happened on the Road map screen.",
+"F351": "The update stops before anything is switched, the map that serves keeps serving, and the owner reads in plain words that the towns could not be made, told apart from a merge that failed and naming no file and no code.",
+"F352": "When his planner cannot make the towns of a new map, Marco keeps the map he has and reads why, instead of getting a map whose towns are missing.",
+"F353": "the exact words of that sentence are the planner's own, within the law every rebuild sentence keeps; the words are read back in tests/unit/application/roadmap/test_messages.py",
+"F354": "A map update writes the towns of the new map on the Pi, and the planner that serves that map is asked for the towns around one of them.",
+"F355": "The planner answers exactly the towns the update wrote, each with the name and the point of its line, and a map of the same planner without a town list is not read as that map's.",
+"F356": "The towns Marco reads are the towns his own map update wrote, at the places it put them.",
+"F357": "the place nodes come from the stand-in of the merge container; what the check proves is where the file lands and that the planner reads back the towns those lines name",
+"F358": "The stand-in for the merge container must leave a town list behind, so that the offline harness can observe the file travelling into the new tileset; the acceptance designer owns it as a support of this slice",
 "F36": "Nothing of the public town service stays: the address setting NEARBY_TOWNS_URL leaves the settings, the example environment file and the list of settings the diagnostics page shows, and the adapter that spoke to it is deleted with its recorded answers.",
 "F37": "On the Pi every cut answers that the towns are not ready until the first map update that writes a town list. The kept downloads of D578 and the record of the regions are untouched by this change.",
 "F38": "One shared contract is touched and it is recorded as a contract test, the town list file of a tileset, written by the rebuild and read by the planner. The other files of a tileset, the record of the regions, the outlines and the date of the map data, keep their producer and their consumer unchanged; the HTTP towns route gains a code its only consumer, the stint dialog, already shows from the envelope of the planner.",

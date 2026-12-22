@@ -42,6 +42,13 @@ HOME = Path(os.environ["SHIM_HOME"])
 HEALTHZ_OK = '{"status":"ok"}'
 VALHALLA_STATUS_OK = '{"version":"3.9.1","tileset_last_modified":1793560782,"available_actions":["status","route"]}'
 BUILD_TIME = 1700000000  # modification time the scripted tile build gives valhalla_tiles.tar
+# What the merge container leaves beside the merged map: the settlements it holds, as the map update writes them.
+TOWNS_OF_THE_MERGED_MAP = (
+    '{"type":"Feature","properties":{"name":"Evora","place":"city"},'
+    '"geometry":{"type":"Point","coordinates":[-7.9083,38.5714]}}\n'
+    '{"type":"Feature","properties":{"name":"Estremoz","place":"town"},'
+    '"geometry":{"type":"Point","coordinates":[-7.5861,38.8428]}}\n'
+)
 HELPER_MOUNTS = ("/seed", "/vol", "/target")
 MATCHED: dict[str, Any] | None = (
     None  # the scripted rule of this call (a `passthrough` rule can still shape the default)
@@ -277,6 +284,8 @@ def _compose_run(argv: list[str]) -> None:
         # the extracts the merge was given (src/*.osm.pbf), kept for the tests beside calls.jsonl
         (HOME / "merged.json").write_text(json.dumps(sorted(p.name for p in (build / "src").glob("*.osm.pbf"))))
         (build / "alps.osm.pbf").write_text("merged\n")
+        # the same container keeps the place nodes of the merged map: one GeoJSON feature per line, in the build folder
+        (build / "towns.geojsonseq").write_text(TOWNS_OF_THE_MERGED_MAP)
     elif "valhalla-build" in argv and "--entrypoint" not in argv:
         others = [p for p in build.rglob("*.pbf") if p != build / "alps.osm.pbf"]
         if not (build / "alps.osm.pbf").is_file() or others:

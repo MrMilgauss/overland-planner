@@ -1732,6 +1732,10 @@ tests\/contract\/nearby\_towns\/test\_town\_list\_file\.py
 
 tests\/deploy\/test\_tiles\_refresh\_regions\.py
 
+tests\/unit\/application\/roadmap\/test\_messages\.py
+
+tests\/deploy\/shims\/\_shim\.py
+
 None.
 
 None.
@@ -1842,6 +1846,16 @@ UnchangedCompatible
 
 ```text
 A seeded map has no town list, which is the not ready state the owner reads until the first rebuild
+```
+
+rebuild shims of the offline harness
+
+tests\/deploy\/shims\/\_shim\.py
+
+Changed
+
+```text
+The stand-in for the merge container must leave a town list behind, so that the offline harness can observe the file travelling into the new tileset; the acceptance designer owns it as a support of this slice
 ```
 
 ##### Agreement

@@ -37,11 +37,22 @@ import json
 import re
 import time
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
+import yaml
 from pytest_bdd import given, parsers, then, when
 
-from tests.acceptance.overland_route_planner_mvp.steps.road_map_fakes import EIGHT, GB
+from overland_planner.adapters.routing.mock_routing_provider import MockRoutingProvider, read_road_map
+from tests.acceptance.overland_route_planner_mvp.steps.closest_town_steps import (
+    north_of,
+    offered,
+    reads_as,
+    stop_point,
+    the_road_map_folder,
+    towns_near,
+)
+from tests.acceptance.overland_route_planner_mvp.steps.road_map_fakes import EIGHT, GB, build_volume, town_line
 from tests.acceptance.overland_route_planner_mvp.steps.road_map_script_steps import (
     NEW_MAP,
     PI,
@@ -77,7 +88,9 @@ from tests.acceptance.overland_route_planner_mvp.steps.road_map_steps import (
     state,
     when_at,
 )
+from tests.acceptance.overland_route_planner_mvp.steps.stints_steps import MONCENISIO
 from tests.acceptance.overland_route_planner_mvp.steps.world import PlannerWorld
+from tests.common.routing_fakes import CountingRoutingProvider
 from tests.common.state_delta import assert_state_delta, set_to, unchanged
 
 FRENCH_FOUR = ["Languedoc-Roussillon", "Midi-Pyrenees", "Provence Alpes-Cote-d'Azur", "Rhone-Alpes"]
@@ -667,3 +680,99 @@ def then_the_pi_keeps_the_downloads(world: PlannerWorld, count: str) -> None:
     assert kept_on_the_pi(world) == keys
     note = (queue_dir(pi_of(world)) / "downloads.txt").read_text().splitlines()
     assert sorted(line.removeprefix("kept=") for line in note if line.startswith("kept=")) == keys, note
+
+
+# ========================================= the towns of the map a change brings (slice S2; D5, D6; P2, P4)
+NEXT_MAP = "20261204"  # the map the rebuild of the owner's change makes, named after its map data
+BUILT_LATER = datetime(2026, 12, 4, 12, tzinfo=UTC)
+A_ROAD_COMES_NEAR_M = 50  # how far a road of the new map lies from the towns of the regions it holds
+TOWN_OF_THE_REGION_ADDED = ("Modane", 10.0)  # a town of the region the owner added, this far north of the stop
+TOWN_OF_THE_REGION_REMOVED = ("Susa", 8.0)  # a town of the region he removed, held by the map he had
+
+
+def the_volume_root(world: PlannerWorld) -> Path:
+    """The road-map volume of these scenarios: the folder the tilesets of every map lie in."""
+    return the_road_map_folder(world).parent.parent
+
+
+def the_towns_of_the_new_map(world: PlannerWorld) -> list[tuple[str, tuple[float, float]]]:
+    written = world.scratch.get("towns_of_the_new_map", ())
+    return [(str(name), (float(lat), float(lon))) for name, lat, lon in written]
+
+
+def a_rebuild_has_made_the_new_map(world: PlannerWorld, stop: str, towns: tuple[tuple[str, float], ...]) -> None:
+    """The rebuild of the owner's change has written the new map into the volume, with the towns it now holds."""
+    origin = stop_point(world, stop)
+    named = tuple((name, *north_of(origin, km)) for name, km in towns)
+    build_volume(
+        the_volume_root(world),
+        {NEXT_MAP: (list(EIGHT), BUILT_LATER)},
+        towns={NEXT_MAP: [town_line(name, lat, lon) for name, lat, lon in named]},
+    )
+    world.scratch["towns_of_the_new_map"] = named
+
+
+def the_map_that_serves_is(world: PlannerWorld, name: str) -> None:
+    """The switch at the end of a rebuild: from now on the planner serves that map, with nothing restarted.
+
+    A new map is a new road map: its own roads come near the towns of the regions it holds, which is what tells it
+    apart from the map served before it.
+    """
+    document = yaml.safe_load((world.tmp_path / "towns-road-map.yaml").read_text(encoding="utf-8"))
+    near = [
+        {"at": [lat, lon], "legal_m": A_ROAD_COMES_NEAR_M, "permissive_m": A_ROAD_COMES_NEAR_M}
+        for _, (lat, lon) in the_towns_of_the_new_map(world)
+    ]
+    document["points"] = [*document.get("points", []), *near]
+    written = world.tmp_path / f"road-map-of-{name}.yaml"
+    written.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    spy = world.routing_provider
+    assert isinstance(spy, CountingRoutingProvider), "the scenario needs the counting road map of the stints steps"
+    spy.rebuild(MockRoutingProvider(script=read_road_map(written), served_tileset=name))
+
+
+@given(parsers.re(r'the map he had holds "(?P<town>[^"]+)" near "(?P<stop>[^"]+)"'))
+def given_the_map_he_had_holds(world: PlannerWorld, town: str, stop: str) -> None:
+    towns_near(world, stop, ((town, TOWN_OF_THE_REGION_REMOVED[1]),))
+
+
+@given("his planner serves a map made before the towns came from the road map")
+def given_a_map_made_before_the_towns(world: PlannerWorld) -> None:
+    towns_near(world, MONCENISIO, (), town_list="missing")
+
+
+@given(parsers.re(r'the rebuild of his change has made the new map, which holds "(?P<town>[^"]+)" near that stop'))
+def given_the_rebuild_has_made_the_new_map(world: PlannerWorld, town: str) -> None:
+    a_rebuild_has_made_the_new_map(world, MONCENISIO, ((town, TOWN_OF_THE_REGION_ADDED[1]),))
+
+
+@given("the new map serves")
+def given_the_new_map_serves(world: PlannerWorld) -> None:
+    the_map_that_serves_is(world, NEXT_MAP)
+
+
+@given("the rebuild of his change is still running, with the new map already made")
+def given_the_rebuild_is_still_running(world: PlannerWorld) -> None:
+    a_rebuild_has_made_the_new_map(world, MONCENISIO, (TOWN_OF_THE_REGION_ADDED,))
+
+
+@then("the town of the region he removed is not offered any more")
+def then_the_removed_region_s_town_is_gone(world: PlannerWorld) -> None:
+    gone = TOWN_OF_THE_REGION_REMOVED[0]
+    offers = [reads_as(town) for town in offered(world)]
+    assert all(not offer.startswith(gone) for offer in offers), (
+        f"WHAT: the offer still reads {offers} after the new map began to serve. WHY: the towns Marco is offered "
+        f"are the towns of the regions he has now, so {gone}, of the region he removed, is no town of his road map "
+        "any more. HOW: answer the towns of the map that serves, and let the towns of the map before it go."
+    )
+
+
+@then("the towns of the map still being built are not offered")
+def then_the_towns_of_the_unserved_map_are_not_offered(world: PlannerWorld) -> None:
+    coming = [name for name, _ in the_towns_of_the_new_map(world)]
+    offers = [reads_as(town) for town in offered(world)]
+    assert all(not offer.startswith(name) for name in coming for offer in offers), (
+        f"WHAT: the offer reads {offers} while the map holding {coming} is still being built. WHY: the towns of a "
+        "map arrive with that map, so a map that does not serve yet offers nothing until it does. HOW: read the "
+        "town list of the map that serves and of no other map of the volume."
+    )

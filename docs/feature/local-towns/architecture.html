@@ -1661,6 +1661,10 @@ uv run pytest -q tests/contract/nearby_towns/test_town_list_file.py
 
 <p>tests/deploy/test_tiles_refresh_regions.py</p>
 
+<p>tests/unit/application/roadmap/test_messages.py</p>
+
+<p>tests/deploy/shims/_shim.py</p>
+
 <p>None.</p>
 
 <p>None.</p>
@@ -1761,6 +1765,15 @@ uv run pytest -q tests/contract/nearby_towns/test_town_list_file.py
 <p>UnchangedCompatible</p>
 
 <pre><code>A seeded map has no town list, which is the not ready state the owner reads until the first rebuild
+</code></pre>
+
+<p>rebuild shims of the offline harness</p>
+
+<p>tests/deploy/shims/_shim.py</p>
+
+<p>Changed</p>
+
+<pre><code>The stand-in for the merge container must leave a town list behind, so that the offline harness can observe the file travelling into the new tileset; the acceptance designer owns it as a support of this slice
 </code></pre>
 
 <h5>Agreement</h5>
