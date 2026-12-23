@@ -1,9 +1,11 @@
 """pytest-bdd binding: the town lookup switch Marco sets in the app, checked at the planner's own HTTP API.
 
-The scenarios drive the real app from the composition root in-process (`@driving_port`), with the towns service faked
-at the network edge by the recording loopback server of the first slice, so what left the house is read request by
-request, and the offline road map behind the counting spy saying which towns a road reaches. The home server is set
-up with the lookup on, as a fresh install is, and Marco's own choice is what the scenarios set and read back.
+The scenarios drive the real app from the composition root in-process (`@driving_port`), with the towns read from the
+town list of the road map loaded on this planner, written into the tileset volume of the scenario, and the offline
+road map behind the counting spy saying which towns a road reaches. Nothing outside the house is involved either
+way, so the switch is about work the planner does on its own map: with the lookup off it reads no town at all. The
+home server is set up with the lookup on, as a fresh install is, and Marco's own choice is what the scenarios set
+and read back.
 
 Every scenario plans the owner's route first, so each spawns the OR-Tools child (`solver_child`) and pre-push leaves
 it to CI, as the offer, the pick, the join-back and the replan scenarios do. What a cut shows while the lookup is off
@@ -29,20 +31,19 @@ pytestmark = [pytest.mark.solver_child, pytest.mark.driving_port]
 
 @scenario(FEATURE, "Marco switches the planner's town lookup off in the app")
 def test_marco_switches_the_town_lookup_off_in_the_app() -> None:
-    """The switch is Marco's own and it is in the app: he sets it and the screen reads back what was kept, with
-    nothing asked of the towns service for setting it."""
+    """The switch is Marco's own and it is in the app: he sets it and the screen reads back what was kept."""
 
 
 @scenario(FEATURE, "A cut asks nothing about towns while the lookup is off")
 def test_a_cut_asks_nothing_about_towns_while_the_lookup_is_off() -> None:
-    """L13: the cut gets the off outcome and nothing about that stop leaves the house, although the home server was
-    installed with the lookup on and the planner has not started again since Marco switched it off."""
+    """L13: the cut gets the off outcome and his trip is untouched, although the home server was installed with the
+    lookup on and the planner has not started again since Marco switched it off."""
 
 
 @scenario(FEATURE, "The lookup Marco switched off is still off after the planner restarts")
 def test_the_lookup_is_still_off_after_the_planner_restarts() -> None:
-    """L14: the choice Marco made is the choice the planner reads back after a restart, and the start-up of the
-    planner that read it asked the towns service nothing."""
+    """L14: the choice Marco made is the choice the planner reads back after a restart, whatever the home server was
+    installed with."""
 
 
 @scenario(FEATURE, "Marco switches the lookup back on and his next cut is offered towns again")

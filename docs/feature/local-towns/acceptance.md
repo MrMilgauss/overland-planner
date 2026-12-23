@@ -791,6 +791,97 @@ the rollback itself is the pointer going back to that map, which its own script 
 ###### Obligations
 
 
+### S3
+
+##### Covers
+
+P5
+
+```text
+Marco switches the planner's town lookup off on the Road map screen, asks for the towns at the cut after "Lago del Moncenisio", restarts the planner, then switches the lookup back on and asks again.
+```
+
+```text
+With the lookup off the planner answers that the town lookup is switched off and his trip is exactly as it was; the screen reads the lookup off, and still off after a restart; with it back on the cut is offered "Susa 8 km", then "Bardonecchia 12 km", then "Lanslebourg 18 km" and the screen reads the lookup on.
+```
+
+```text
+The switch stays Marco's own: off means no cut asks about towns at all, on means he is offered the towns of the road map loaded on this planner, and his choice survives a restart.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/slice\-closest\-town\-switch\.feature
+
+uv run pytest \-q tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_closest\_town\_switch\.py
+
+```text
+the words under the switch still named a service outside the house: this row reads the behaviour of the switch, not the words of the box.
+```
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P5
+
+```text
+Marco opens the Road map screen and reads the box about the towns the planner may look up.
+```
+
+```text
+The box says that the towns come from the road map loaded on this planner and names no service outside the house.
+```
+
+```text
+Marco reads where his towns come from before he decides whether the lookup may run.
+```
+
+##### Disposition
+
+NotTested
+
+```text
+The design of this slice records that the new words are verified by review alone, because the owner asked for no user view check on this Request and no test pins the wording; the acceptance oracle pins no prose on a screen. The scenarios of this slice keep the behaviour of the switch and lost the step that nothing was asked of a service outside the house, as the design's Impact row says, because no such service is left to ask: the lookup reads the town list of the map on this planner, and that nothing leaves the house is already observed by the from-the-map oracle of S1.
+```
+
+design
+
+##### Covers
+
+P5
+
+```text
+The repository's own import contracts are read over every module of the planner, the new town list adapter and the switch of its lookup included.
+```
+
+```text
+Every contract holds: bootstrap over adapters over application over domain, the application reaches the platform settings only through its facade, no framework or client reaches the domain, and the fifteen named contracts are all configured.
+```
+
+```text
+The planner keeps the shape that lets the owner's home server be changed one part at a time, so a new way of finding towns cannot quietly tie the screens to the map files.
+```
+
+##### Disposition
+
+Tested
+
+tests\/ci\/test\_repo\_hygiene\.py
+
+uv run pytest \-q tests\/ci\/test\_repo\_hygiene\.py\:\:test\_import\_contracts\_hold
+
+```text
+a new module were added with no import at all: the law reads the direction of the imports that exist, not that a module has any.
+```
+
+###### Obligations
+
+
 ## Expectations
 
 ### Rows

@@ -468,7 +468,6 @@ def then_the_planner_says_not_ready(world: PlannerWorld) -> None:
     )
 
 
-@then("nothing was asked of the towns service")  # the wording the switch screen's own scenarios still read
 @then("nothing left the house")
 def then_nothing_left_the_house(world: PlannerWorld) -> None:
     sent = what_left_the_house(world)

@@ -432,6 +432,52 @@
 "stimulus": "F372",
 "user_result": "F374"
 }
+],
+"S3": [
+{
+"covers": [
+"P5"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F380",
+"test": "uv run pytest -q tests/acceptance/overland_route_planner_mvp/test_slice_closest_town_switch.py",
+"test_path": "tests/acceptance/overland_route_planner_mvp/slice-closest-town-switch.feature"
+},
+"expected": "F378",
+"stimulus": "F377",
+"user_result": "F379"
+},
+{
+"covers": [
+"P5"
+],
+"disposition": {
+"kind": "NotTested",
+"owner": "design",
+"reason": "F384"
+},
+"expected": "F382",
+"stimulus": "F381",
+"user_result": "F383"
+},
+{
+"covers": [
+"P5"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"T1"
+],
+"still_passes_if": "F388",
+"test": "uv run pytest -q tests/ci/test_repo_hygiene.py::test_import_contracts_hold",
+"test_path": "tests/ci/test_repo_hygiene.py"
+},
+"expected": "F386",
+"stimulus": "F385",
+"user_result": "F387"
+}
 ]
 },
 "counters": {
@@ -439,7 +485,7 @@
 "C": 2,
 "D": 12,
 "E": 9,
-"F": 376,
+"F": 388,
 "K": 14,
 "L": 5,
 "P": 6,
@@ -1901,7 +1947,19 @@
 "F374": "After a rollback Marco is offered the towns of the map he is back on, as if the update had never run.",
 "F375": "the rollback itself is the pointer going back to that map, which its own script owns; what is read here is which towns answer then",
 "F376": "Marco reads that his towns are still to be made and that a road map update makes them, instead of reading that something went wrong.",
+"F377": "Marco switches the planner's town lookup off on the Road map screen, asks for the towns at the cut after \"Lago del Moncenisio\", restarts the planner, then switches the lookup back on and asks again.",
+"F378": "With the lookup off the planner answers that the town lookup is switched off and his trip is exactly as it was; the screen reads the lookup off, and still off after a restart; with it back on the cut is offered \"Susa 8 km\", then \"Bardonecchia 12 km\", then \"Lanslebourg 18 km\" and the screen reads the lookup on.",
+"F379": "The switch stays Marco's own: off means no cut asks about towns at all, on means he is offered the towns of the road map loaded on this planner, and his choice survives a restart.",
 "F38": "One shared contract is touched and it is recorded as a contract test, the town list file of a tileset, written by the rebuild and read by the planner. The other files of a tileset, the record of the regions, the outlines and the date of the map data, keep their producer and their consumer unchanged; the HTTP towns route gains a code its only consumer, the stint dialog, already shows from the envelope of the planner.",
+"F380": "the words under the switch still named a service outside the house: this row reads the behaviour of the switch, not the words of the box.",
+"F381": "Marco opens the Road map screen and reads the box about the towns the planner may look up.",
+"F382": "The box says that the towns come from the road map loaded on this planner and names no service outside the house.",
+"F383": "Marco reads where his towns come from before he decides whether the lookup may run.",
+"F384": "The design of this slice records that the new words are verified by review alone, because the owner asked for no user view check on this Request and no test pins the wording; the acceptance oracle pins no prose on a screen. The scenarios of this slice keep the behaviour of the switch and lost the step that nothing was asked of a service outside the house, as the design's Impact row says, because no such service is left to ask: the lookup reads the town list of the map on this planner, and that nothing leaves the house is already observed by the from-the-map oracle of S1.",
+"F385": "The repository's own import contracts are read over every module of the planner, the new town list adapter and the switch of its lookup included.",
+"F386": "Every contract holds: bootstrap over adapters over application over domain, the application reaches the platform settings only through its facade, no framework or client reaches the domain, and the fifteen named contracts are all configured.",
+"F387": "The planner keeps the shape that lets the owner's home server be changed one part at a time, so a new way of finding towns cannot quietly tie the screens to the map files.",
+"F388": "a new module were added with no import at all: the law reads the direction of the imports that exist, not that a module has any.",
 "F39": "HTTP GET /api/plan-runs/{plan_run_id}/cuts/{cut_at}/towns of the planner API, which the stint dialog of the web page calls when Marco answers yes at a cut; the Road map screen for the switch and for the rebuild result",
 "F4": "After I change the road map on the Road map screen and the new map serves, the offered towns are the towns of the regions now loaded: a region I added brings its towns, a region I removed takes its towns away.",
 "F40": "NearbyTowns: the settlements within the radius of one point, now the towns of the map that serves",
