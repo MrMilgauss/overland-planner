@@ -1,0 +1,5 @@
+# Pi probe of the real town export (2026-12-23), image debian:bookworm-slim@sha256:734a72b3..., osmium-tool 1.15.0, extracts in overland_valhalla-data:/vol/extracts (read-only)
+1. `osmium export ... -f geojsonseq,print_record_separator=false p.pbf` -> refused: "Set output format with --output-format or -f to 'geojson', 'geojsonseq', 'pg', 'spaten', or 'text'." (the form in tiles-refresh.sh at a4ceb21 fails on the real tool)
+2. `osmium export ... -f geojsonseq -x print_record_separator=false p.pbf` -> works. switzerland: 3689 lines, 1538134 bytes, max line 3483; france: 38521 lines, 11691314 bytes, max line 4493, 1 line over 4096 bytes (K4 line bound -> whole list refused in France).
+3. with `-c cfg.json`, cfg = {"attributes":{},"include_tags":["name","place"]}: france 38521 lines, 5323555 bytes, max line 171, 1 line without name; italy 15897 lines, 2192698 bytes, max line 192, 2 without name. Line: {"type":"Feature","geometry":{"type":"Point","coordinates":[16.4850001,39.7452844]},"properties":{"name":"Marina di Sibari","place":"village"}}
+tags-filter + export of switzerland: 6 s.

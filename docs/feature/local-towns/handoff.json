@@ -485,7 +485,7 @@
 "C": 2,
 "D": 12,
 "E": 9,
-"F": 395,
+"F": 399,
 "K": 14,
 "L": 5,
 "P": 6,
@@ -657,14 +657,14 @@
 "slices": [
 "S1"
 ],
-"text": "F34"
+"text": "F396"
 },
 {
 "id": "K5",
 "slices": [
 "S1"
 ],
-"text": "F35"
+"text": "F397"
 },
 {
 "id": "K6",
@@ -863,7 +863,8 @@
 },
 {
 "evidence": [
-"tests/property/test_town_index.py"
+"tests/property/test_town_index.py",
+"docs/feature/local-towns/evidence/pi-osmium-probe.md"
 ],
 "id": "L2",
 "kind": "RoundTrip",
@@ -1415,7 +1416,7 @@
 ],
 "decisions": [
 "F389",
-"F395"
+"F398"
 ],
 "impact": [
 {
@@ -1458,20 +1459,20 @@
 "reuse": [
 {
 "decision": "Extend",
-"locator": "deploy/scripts/tiles-refresh.sh:614",
+"locator": "deploy/scripts/tiles-refresh.sh:639",
 "reason": "F199",
 "symbol": "promote"
 },
 {
 "decision": "Extend",
-"locator": "deploy/scripts/tiles-refresh.sh:552",
+"locator": "deploy/scripts/tiles-refresh.sh:561",
 "reason": "F200",
-"symbol": "merge"
+"symbol": "osmium"
 },
 {
 "decision": "Extend",
-"locator": "src/overland_planner/application/roadmap/messages.py:35",
-"reason": "F201",
+"locator": "src/overland_planner/application/roadmap/messages.py:36",
+"reason": "F399",
 "symbol": "failure_message"
 }
 ]
@@ -1757,7 +1758,6 @@
 "F2": "At a stint cut the planner offers the closest towns from the map loaded on the Pi, with no outside service, so the offer works whenever the planner runs",
 "F20": "Owners: TownIndex owns the towns of one map and which of them lie within the radius of a point; TilesetNearbyTowns owns finding the map that serves, reading its town list once per map, the name rule and the translation of every failure into a port outcome; the refusal types a cut answers with keep their owner in the application layer. The only per-process state added is the towns of the one map that serves.",
 "F200": "The container of the merge step already installs the tool that reads the map files and already holds the merged file, so keeping the place nodes needs no new container, no new step and no network.",
-"F201": "The planner owns every sentence the owner reads for a rebuild code; the new code is one row of that one table",
 "F202": "The offline rebuild harness gains the town list: it is written, it travels into the new tileset under the integrity file, it is absent after a failed run, and a rebuild that cannot make it fails with the code towns",
 "F203": "One more code to read back as the sentence the owner sees",
 "F204": "It switches the pointer to a tileset directory, and the town list travels inside that directory, so the rollback brings the towns of the map it brings back with no change",
@@ -1902,7 +1902,6 @@
 "F337": "The cut is offered the towns of the new map, where the map before it had none to give.",
 "F338": "A map update is what gives Marco his towns: once it has run, the same cut that had none offers them.",
 "F339": "the plain words of a map with no town list are pinned where they are answered, in the oracle of the first slice",
-"F34": "The authority sets no bound on how many towns a map holds. The design bounds the town list file at 128 MB and one line at 4096 bytes; a file past a bound reads as unreadable, never as no town near the stop. For the four regions loaded today the file is expected in the tens of MB.",
 "F340": "A map update runs to its end on the Pi, with the regions the owner asked for.",
 "F341": "The new map's folder holds the towns of that map, one settlement per line, and its integrity file covers them with the right checksum; no build folder keeps a copy.",
 "F342": "The towns of the map Marco's planner serves arrive with that map and are protected against damage like every other file of it.",
@@ -1910,7 +1909,6 @@
 "F347": "Two older maps on the planner hold their own town lists, and a map update runs to its end, after which the planner keeps only the new map and the one before it.",
 "F348": "Every town list left belongs to a map that is still there, and the new map has its own.",
 "F349": "The towns of a map leave with that map, so Marco is never offered the towns of a map his planner no longer has.",
-"F35": "The planner keeps the towns of one map in memory, the map that serves, and lets them go when another map serves. About 25 MB is expected for the regions of today, on a Pi with about 11 GB free.",
 "F350": "A map update merges the regions but cannot make the towns of the new map, and the owner later reads what happened on the Road map screen.",
 "F351": "The update stops before anything is switched, the map that serves keeps serving, and the owner reads in plain words that the towns could not be made, told apart from a merge that failed and naming no file and no code.",
 "F352": "When his planner cannot make the towns of a new map, Marco keeps the map he has and reads why, instead of getting a map whose towns are missing.",
@@ -1960,7 +1958,10 @@
 "F392": "A later version of the container image could refuse the form; the rebuild then fails loudly instead of serving a map without towns",
 "F393": "Negated assumption: the planner has memory to spare for the towns of one map. The list is far larger than measured.",
 "F394": "The measured list of the largest region is 5.3 MB, so the bound of 128 MB has wide headroom; a map of very many regions is the only case left",
-"F395": "The export form, measured in the pinned container: osmium export writes the town list with the sequence format and the record separator switched off by the key and value form that the tool accepts, and with a configuration that keeps only the name and the kind of a settlement. The tag filter is not a nicety: without it one line of France is 4493 bytes and breaks the line bound of the town list, while with it the longest line of France is 171 bytes.",
+"F396": "The authority sets no bound on how many towns a map holds. The design bounds the town list file at 128 MB and one line at 4096 bytes; a file past a bound reads as unreadable, never as no town near the stop. Measured on the Pi: the largest region, France, gives 5.3 MB and a longest line of 171 bytes, so both bounds have wide headroom.",
+"F397": "The planner keeps the towns of one map in memory, the map that serves, and lets them go when another map serves. Measured on the Pi, the regions loaded today give a few MB of town list, France the largest at 5.3 MB for 38521 towns, on a Pi with about 11 GB free.",
+"F398": "The export form, measured in the pinned container with osmium-tool 1.15.0 and retained at docs/feature/local-towns/evidence/pi-osmium-probe.md: osmium export writes the town list with the sequence format and the record separator switched off by the key and value form the tool accepts, the comma form being refused, and with a configuration that keeps only the name and the kind of a settlement. The tag filter is not a nicety: without it one line of France is 4493 bytes and breaks the line bound of the town list, while with it the longest line of France is 171 bytes. The offline harness cannot refuse a wrong form, because its stand-in container accepts any argument, so this retained probe is the evidence for the form and the first rebuild on the Pi is where a wrong one fails loudly.",
+"F399": "The planner owns every sentence the owner reads for a rebuild code; the new code is one row of that one table.",
 "F4": "After I change the road map on the Road map screen and the new map serves, the offered towns are the towns of the regions now loaded: a region I added brings its towns, a region I removed takes its towns away.",
 "F40": "NearbyTowns: the settlements within the radius of one point, now the towns of the map that serves",
 "F41": "TilesetStore and ServedMap: which tileset directory the engine serves and what it holds",

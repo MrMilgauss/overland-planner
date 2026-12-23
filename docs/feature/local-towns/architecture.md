@@ -118,14 +118,14 @@ Governed slices: S1, S2
 #### K4
 
 ```text
-The authority sets no bound on how many towns a map holds. The design bounds the town list file at 128 MB and one line at 4096 bytes; a file past a bound reads as unreadable, never as no town near the stop. For the four regions loaded today the file is expected in the tens of MB.
+The authority sets no bound on how many towns a map holds. The design bounds the town list file at 128 MB and one line at 4096 bytes; a file past a bound reads as unreadable, never as no town near the stop. Measured on the Pi: the largest region, France, gives 5.3 MB and a longest line of 171 bytes, so both bounds have wide headroom.
 ```
 Governed slices: S1
 
 #### K5
 
 ```text
-The planner keeps the towns of one map in memory, the map that serves, and lets them go when another map serves. About 25 MB is expected for the regions of today, on a Pi with about 11 GB free.
+The planner keeps the towns of one map in memory, the map that serves, and lets them go when another map serves. Measured on the Pi, the regions loaded today give a few MB of town list, France the largest at 5.3 MB for 38521 towns, on a Pi with about 11 GB free.
 ```
 Governed slices: S1
 
@@ -470,6 +470,8 @@ A name that comes back changed or cut, or a point that moves by more than one me
 ##### Evidence
 
 tests\/property\/test\_town\_index\.py
+
+docs\/feature\/local\-towns\/evidence\/pi\-osmium\-probe\.md
 
 #### L3
 
@@ -1765,7 +1767,7 @@ The town list is written only by a rebuild that carries the list of regions, whi
 ```
 
 ```text
-The export form, measured in the pinned container: osmium export writes the town list with the sequence format and the record separator switched off by the key and value form that the tool accepts, and with a configuration that keeps only the name and the kind of a settlement. The tag filter is not a nicety: without it one line of France is 4493 bytes and breaks the line bound of the town list, while with it the longest line of France is 171 bytes.
+The export form, measured in the pinned container with osmium-tool 1.15.0 and retained at docs/feature/local-towns/evidence/pi-osmium-probe.md: osmium export writes the town list with the sequence format and the record separator switched off by the key and value form the tool accepts, the comma form being refused, and with a configuration that keeps only the name and the kind of a settlement. The tag filter is not a nicety: without it one line of France is 4493 bytes and breaks the line bound of the town list, while with it the longest line of France is 171 bytes. The offline harness cannot refuse a wrong form, because its stand-in container accepts any argument, so this retained probe is the evidence for the form and the first rebuild on the Pi is where a wrong one fails loudly.
 ```
 
 ##### Constraints
@@ -1776,7 +1778,7 @@ None.
 
 promote
 
-deploy\/scripts\/tiles\-refresh\.sh\:614
+deploy\/scripts\/tiles\-refresh\.sh\:639
 
 Extend
 
@@ -1784,9 +1786,9 @@ Extend
 The promote already moves the record of the regions, the date of the map data and the outlines into the new tileset and hashes them; the town list is one more file of the same move, so the switch stays one atomic move.
 ```
 
-merge
+osmium
 
-deploy\/scripts\/tiles\-refresh\.sh\:552
+deploy\/scripts\/tiles\-refresh\.sh\:561
 
 Extend
 
@@ -1796,12 +1798,12 @@ The container of the merge step already installs the tool that reads the map fil
 
 failure\_message
 
-src\/overland\_planner\/application\/roadmap\/messages\.py\:35
+src\/overland\_planner\/application\/roadmap\/messages\.py\:36
 
 Extend
 
 ```text
-The planner owns every sentence the owner reads for a rebuild code; the new code is one row of that one table
+The planner owns every sentence the owner reads for a rebuild code; the new code is one row of that one table.
 ```
 
 ##### Impact
