@@ -568,6 +568,38 @@ describe('StintsDialog', () => {
     expect(props.onstints).toHaveBeenCalledWith(PICKED);
   });
 
+  // The examination of 2026-12-23 read the offer list as an empty tick beside words that do nothing: X10 failed because
+  // the name sat outside the button. Each line is one button now, the words inside it.
+  it('makes the words of each town offered the button itself, so pressing the name adds that town', async () => {
+    const fetch = stubPlanner({
+      [OFFER]: { status: 200, body: [POTES] },
+      [PICK]: { status: 200, body: { stints: PICKED, run: { stops: WITH_POTES, stints: PICKED } } },
+    });
+    show();
+    await open();
+    await cutBefore(3);
+    await fireEvent.click(asked(1));
+    const towns = await within(dialog()).findByRole('list', { name: TOWNS_OF_STINT_ONE });
+
+    await fireEvent.click(within(towns).getByText('Potes - 12 km'));
+
+    expect(
+      within(towns).getByRole('button', { name: 'Add Potes to stint 1' }),
+      'the name and the distance are the text of the button that adds the town',
+    ).toHaveTextContent('Potes - 12 km');
+    expect(
+      within(towns)
+        .getAllByRole('listitem')
+        .map((line) => within(line).getAllByRole('button').length),
+      'and the line holds that one button, nothing beside it',
+    ).toEqual([1]);
+    await waitFor(() => expect(cards()).toHaveLength(6));
+    expect(
+      fetch.mock.calls.map(([url]) => url),
+      'pressing the words sent the pick',
+    ).toContain('/api/plan-runs/r1/cuts/3/town');
+  });
+
   it('holds the road into the town in the figures of the stint it ends, and the next stint starts there', async () => {
     stubPlanner({
       [OFFER]: { status: 200, body: [POTES] },

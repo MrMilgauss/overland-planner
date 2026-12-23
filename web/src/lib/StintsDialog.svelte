@@ -386,7 +386,6 @@
                   <ol aria-label={`Towns near the end of stint ${ending}`}>
                     {#each towns as one (one.name)}
                       <li>
-                        {one.name} - {Math.round(one.distance_km)} km
                         <button
                           type="button"
                           class="pick"
@@ -395,6 +394,7 @@
                           onclick={() => addTown(cutRow, one)}
                         >
                           <TripIcons name="yes" />
+                          <span>{one.name} - {Math.round(one.distance_km)} km</span>
                         </button>
                       </li>
                     {/each}
@@ -458,16 +458,16 @@
   .opener {
     justify-self: start;
   }
-  /* "Add this town": the name is the button's own, so the row still reads "{town} - {km} km" and nothing wraps. */
+  /* "Add this town": the whole line is the button, the name and the distance inside it, so the words Marco reads are
+     the words he presses, and the line keeps the target height every other control of the box keeps. */
   .pick {
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    justify-content: center;
-    width: 2rem;
-    height: 2rem;
-    min-width: 0;
-    min-height: 0;
-    padding: 0;
+    justify-content: flex-start;
+    gap: var(--space-2);
+    width: 100%;
+    min-height: var(--target-min);
+    text-align: left;
   }
   .rows,
   .rows ol {
