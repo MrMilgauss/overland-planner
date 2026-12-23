@@ -1,9 +1,9 @@
 """The one answer of a town lookup that is switched off (D21, K7).
 
-Its own file so that the adapter deciding on or off per call can answer with it without importing the outbound
-Overpass adapter. It is the only owner of what off looks like: nothing is asked of the towns service, the refusal
-names the switch rather than a service that cannot answer, and the start-up of the planner is well, because a lookup
-that is off is the owner's own choice and no fault of the planner.
+Its own file so that the adapter deciding on or off per call can answer with it without reading the town list of the
+map that serves. It is the only owner of what off looks like: the town list is never read, the refusal names the
+switch rather than a map whose towns cannot be read, and the start-up of the planner is well, because a lookup that is
+off is the owner's own choice and no fault of the planner.
 """
 
 from __future__ import annotations

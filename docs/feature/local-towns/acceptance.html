@@ -162,10 +162,10 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>P1</p>
 
-<pre><code>Marco has planned his route and cut a stint after a stop in a region his road map holds, with nothing outside the house that answers, and asks for the towns at that cut.
+<pre><code>Marco has planned his route and cut a stint after a stop in a region his road map holds, with no service of any kind outside the house to ask, and asks for the towns at that cut.
 </code></pre>
 
-<pre><code>The planner offers the towns his road map holds within 30 km of that stop, the nearest first, each with its name and how far it lies from it; a town the map holds farther away than that is not offered; not one request reaches outside the house, and no line the planner writes holds the point of that stop.
+<pre><code>The planner offers the towns his road map holds within 30 km of that stop, the nearest first, each with its name and how far it lies from it; a town the map holds farther away than that is not offered; the planner&#x27;s own process opens not one connection while it answers, and no line the planner writes holds the point of that stop.
 </code></pre>
 
 <pre><code>Marco reads the real towns near his stop and can look for a hotel there, with no internet at all and with nothing about his trip leaving the house.
@@ -189,10 +189,10 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>P6</p>
 
-<pre><code>Marco plans his route, cuts a stint and asks for the towns at that cut, while the one service outside the house records everything it is asked.
+<pre><code>Marco plans his route, cuts a stint and asks for the towns at that cut, while every address the planner&#x27;s own process tries to open a connection to is written down, answered or refused.
 </code></pre>
 
-<pre><code>That server was asked nothing at all, from the start of the planner to the offer Marco reads.
+<pre><code>Not one connection was opened, from the start of the planner to the offer Marco reads.
 </code></pre>
 
 <pre><code>Marco keeps no address for an outside town service, so a busy service can never stop the offer and no point of his trip can leave the house.
@@ -206,7 +206,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>test_marco_is_offered_the_towns_his_road_map_holds</p>
 
-<pre><code>the planner still carries a setting for a town service it never reads, which the settings of the compose file and of the example environment file are checked for instead
+<pre><code>the OR-Tools child, a process of its own, reached outside the house: this step watches the process that reads the towns and answers the cut, and the child is handed the route alone and never a town
 </code></pre>
 
 <h6>Obligations</h6>

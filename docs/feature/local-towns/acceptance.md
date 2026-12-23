@@ -9,11 +9,11 @@
 P1
 
 ```text
-Marco has planned his route and cut a stint after a stop in a region his road map holds, with nothing outside the house that answers, and asks for the towns at that cut.
+Marco has planned his route and cut a stint after a stop in a region his road map holds, with no service of any kind outside the house to ask, and asks for the towns at that cut.
 ```
 
 ```text
-The planner offers the towns his road map holds within 30 km of that stop, the nearest first, each with its name and how far it lies from it; a town the map holds farther away than that is not offered; not one request reaches outside the house, and no line the planner writes holds the point of that stop.
+The planner offers the towns his road map holds within 30 km of that stop, the nearest first, each with its name and how far it lies from it; a town the map holds farther away than that is not offered; the planner's own process opens not one connection while it answers, and no line the planner writes holds the point of that stop.
 ```
 
 ```text
@@ -40,11 +40,11 @@ the planner reads the towns of a map once and keeps answering them after another
 P6
 
 ```text
-Marco plans his route, cuts a stint and asks for the towns at that cut, while the one service outside the house records everything it is asked.
+Marco plans his route, cuts a stint and asks for the towns at that cut, while every address the planner's own process tries to open a connection to is written down, answered or refused.
 ```
 
 ```text
-That server was asked nothing at all, from the start of the planner to the offer Marco reads.
+Not one connection was opened, from the start of the planner to the offer Marco reads.
 ```
 
 ```text
@@ -60,7 +60,7 @@ tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_local\_towns\_fro
 test\_marco\_is\_offered\_the\_towns\_his\_road\_map\_holds
 
 ```text
-the planner still carries a setting for a town service it never reads, which the settings of the compose file and of the example environment file are checked for instead
+the OR-Tools child, a process of its own, reached outside the house: this step watches the process that reads the towns and answers the cut, and the child is handed the route alone and never a town
 ```
 
 ###### Obligations

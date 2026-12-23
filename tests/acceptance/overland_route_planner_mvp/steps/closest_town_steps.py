@@ -9,10 +9,12 @@ flag of every route, his plan runs and the stints of every route):
                       not a cut Marco can be asked about (the Start, or the stint that ends at the End)
 
 The towns come from the road map loaded on the planner: the scenarios write the towns of the fixture map into the
-town list of its tileset folder, where the map update writes it, and the planner reads them from there. One loopback
-server that records everything it is asked stays in the universe with no one to ask it, so a scenario can read that
-nothing left the house. No scenario reaches a real road map either: the offline road map behind the counting spy says
-which towns no road comes near (`points: legal_m`, slice 06b).
+town list of its tileset folder, where the map update writes it, and the planner reads them from there. The planner
+runs in this very process, so every address it tries to open a connection to while a scenario runs is written down
+(`every_connection_the_planner_tried`), and that list is what the steps about the house read: a lookup that went
+outside would have to open a connection from here. The OR-Tools child is a process of its own and is not watched; it
+is handed the route alone and never a town. No scenario reaches a real road map either: the offline road map behind
+the counting spy says which towns no road comes near (`points: legal_m`, slice 06b).
 """
 
 from __future__ import annotations
@@ -20,10 +22,13 @@ from __future__ import annotations
 import dataclasses
 import math
 import re
+import socket
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 from pytest_bdd import given, parsers, then, when
 
@@ -43,9 +48,7 @@ from tests.acceptance.overland_route_planner_mvp.steps.retrace_steps import (
 from tests.acceptance.overland_route_planner_mvp.steps.road_map_fakes import (
     EIGHT,
     TOWN_LIST,
-    RecordingServer,
     build_volume,
-    service_outside_the_house,
     town_line,
     write_town_list,
 )
@@ -105,18 +108,43 @@ THE_MAP = "20261127"  # the folder of the map loaded on the planner of these sce
 BUILT_AT = datetime(2026, 11, 27, 12, tzinfo=UTC)
 
 
-def outside_the_house(world: PlannerWorld) -> RecordingServer:
-    """The one service outside the house of these scenarios: it records every request and answers nobody.
+@pytest.fixture(autouse=True)
+def every_connection_the_planner_tried(world: PlannerWorld) -> Iterator[list[str]]:
+    """Writes down every address this process tries to open a connection to while the scenario runs.
 
-    It is given to the planner as the address of a town service, so that a lookup that still went outside the house
-    would be seen here instead of reaching anything real.
+    The planner of these scenarios runs in this very process, so a lookup that went outside the house would have to
+    open a connection from here: a real one, to a town service or to anything else, is written down whether it is
+    answered, refused or never reached. That list is the whole observation of the steps about the house, and the
+    steps fail on the first address in it. The OR-Tools child is a process of its own and is not watched; it is
+    handed the route alone and never a town.
     """
-    service = world.scratch.get("outside_the_house")
-    if service is None:
-        service = service_outside_the_house()
-        world.scratch["outside_the_house"] = service
-    assert isinstance(service, RecordingServer)
-    return service
+    tried: list[str] = []
+    real_connect = socket.socket.connect
+    real_connect_ex = socket.socket.connect_ex
+
+    def connect(self: socket.socket, address: Any) -> Any:
+        tried.append(str(address))
+        return real_connect(self, address)
+
+    def connect_ex(self: socket.socket, address: Any) -> Any:
+        tried.append(str(address))
+        return real_connect_ex(self, address)
+
+    socket.socket.connect = connect  # type: ignore[assignment,method-assign]
+    socket.socket.connect_ex = connect_ex  # type: ignore[assignment,method-assign]
+    world.scratch["connections_tried"] = tried
+    try:
+        yield tried
+    finally:
+        socket.socket.connect = real_connect  # type: ignore[method-assign]
+        socket.socket.connect_ex = real_connect_ex  # type: ignore[method-assign]
+
+
+def outside_the_house(world: PlannerWorld) -> list[str]:
+    """Every address the planner's process has tried to reach since the scenario began."""
+    tried = world.scratch.get("connections_tried")
+    assert isinstance(tried, list), "the scenario does not write down the connections of the planner"
+    return tried
 
 
 def the_road_map_folder(world: PlannerWorld) -> Path:
@@ -231,12 +259,11 @@ def no_road_comes_near(world: PlannerWorld, points: tuple[tuple[float, float], .
 def use_the_road_map(world: PlannerWorld, *, switched_on: bool) -> None:
     """The planner reads its settings and the towns of its map when it starts, so it is restarted on them.
 
-    The address of a town service is still handed in, pointing at the one server outside the house that records
-    everything: a lookup that left the house would be recorded there instead of reaching anything real.
+    No address of a town service is handed in: the planner has none to ask, and the steps about the house read the
+    connections of its own process instead.
     """
     settings = {
         "NEARBY_TOWNS": "on" if switched_on else "off",
-        "NEARBY_TOWNS_URL": f"{outside_the_house(world).url}/api/interpreter",
         "NEARBY_TOWNS_RADIUS_KM": "30",
         "ROAD_MAP_DIR": str(the_road_map_folder(world).parent),
         "ROAD_MAP_SERVED_TILESET": THE_MAP,
@@ -262,7 +289,7 @@ def ask_for_the_towns(world: PlannerWorld, cut_at: int, *, record_the_trip: bool
     run_id = str(the_route(world)["id"])
     if record_the_trip:
         world.before = stints_state(world)
-    world.scratch["asked_before"] = len(outside_the_house(world).seen)
+    world.scratch["asked_before"] = len(outside_the_house(world))
     _drain_the_log(world)
     world.note(world.marco().call("GET", f"/api/plan-runs/{run_id}/cuts/{cut_at}/towns"))
     world.scratch["log_of_the_lookup"] = _read_the_log(world)
@@ -287,9 +314,8 @@ def _read_the_log(world: PlannerWorld) -> str:
 
 
 def what_left_the_house(world: PlannerWorld) -> list[str]:
-    """Every request that reached outside the house for the lookup Marco just asked for, as text."""
-    seen = outside_the_house(world).seen[int(world.scratch.get("asked_before", 0)) :]
-    return [f"{one.method} {one.path}?{one.query} {one.body}" for one in seen]
+    """Every address the planner tried to reach for the lookup Marco just asked for."""
+    return outside_the_house(world)[int(world.scratch.get("asked_before", 0)) :]
 
 
 def numbers_in(text: str) -> list[float]:
@@ -472,18 +498,18 @@ def then_the_planner_says_not_ready(world: PlannerWorld) -> None:
 def then_nothing_left_the_house(world: PlannerWorld) -> None:
     sent = what_left_the_house(world)
     assert sent == [], (
-        f"WHAT: {len(sent)} requests reached outside the house for that cut: {sent}. WHY: the towns come from the "
-        "map loaded on the planner, so no point of the trip and no question about it ever leaves the house. "
-        "HOW: read the towns of the map and ask nothing outside."
+        f"WHAT: the planner opened {len(sent)} connections for that cut: {sent}. WHY: the towns come from the map "
+        "loaded on the planner, so no point of the trip and no question about it ever leaves the house. "
+        "HOW: read the towns of the map and reach for nothing outside."
     )
 
 
 @then("nothing at all was asked outside the house")
 def then_nothing_at_all_was_asked(world: PlannerWorld) -> None:
-    seen = outside_the_house(world).seen
-    assert seen == [], (
-        f"WHAT: {len(seen)} requests reached outside the house while Marco planned and cut his route: {seen}. "
-        "WHY: the planner keeps no town service outside the house to ask, whatever the owner does with his trip. "
+    tried = outside_the_house(world)
+    assert tried == [], (
+        f"WHAT: the planner opened {len(tried)} connections while Marco planned and cut his route: {tried}. "
+        "WHY: the planner keeps no service outside the house to ask, whatever the owner does with his trip. "
         "HOW: read the towns of the map alone."
     )
 

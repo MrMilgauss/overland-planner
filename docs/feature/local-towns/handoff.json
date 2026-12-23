@@ -14,8 +14,8 @@
 "test": "test_marco_is_offered_the_towns_his_road_map_holds",
 "test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_local_towns_from_the_map.py"
 },
-"expected": "F251",
-"stimulus": "F250",
+"expected": "F401",
+"stimulus": "F400",
 "user_result": "F252"
 },
 {
@@ -24,12 +24,12 @@
 ],
 "disposition": {
 "kind": "Tested",
-"still_passes_if": "F257",
+"still_passes_if": "F404",
 "test": "test_marco_is_offered_the_towns_his_road_map_holds",
 "test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_local_towns_from_the_map.py"
 },
-"expected": "F255",
-"stimulus": "F254",
+"expected": "F403",
+"stimulus": "F402",
 "user_result": "F256"
 },
 {
@@ -485,7 +485,7 @@
 "C": 2,
 "D": 12,
 "E": 9,
-"F": 399,
+"F": 404,
 "K": 14,
 "L": 5,
 "P": 6,
@@ -1810,14 +1810,9 @@
 "F248": "Its scenarios keep the behaviour of the switch and lose the step that nothing was asked of a service outside the house; the acceptance designer owns that move with its test module",
 "F249": "Owner (2026-12-22): no EXAMINE (user-view check) for this Request: \"No, the previous UX was acceptable for now. I will give you feedback while using the app once is created\".",
 "F25": "A town list that cannot be made fails the rebuild at the merge step with the code towns, so the previous map keeps serving and nothing is half applied. The planner owns the sentence the owner reads for that code, as it owns every other rebuild failure sentence.",
-"F250": "Marco has planned his route and cut a stint after a stop in a region his road map holds, with nothing outside the house that answers, and asks for the towns at that cut.",
-"F251": "The planner offers the towns his road map holds within 30 km of that stop, the nearest first, each with its name and how far it lies from it; a town the map holds farther away than that is not offered; not one request reaches outside the house, and no line the planner writes holds the point of that stop.",
 "F252": "Marco reads the real towns near his stop and can look for a hotel there, with no internet at all and with nothing about his trip leaving the house.",
 "F253": "the planner reads the towns of a map once and keeps answering them after another map serves, which is observed at the adapter and not at this cut",
-"F254": "Marco plans his route, cuts a stint and asks for the towns at that cut, while the one service outside the house records everything it is asked.",
-"F255": "That server was asked nothing at all, from the start of the planner to the offer Marco reads.",
 "F256": "Marco keeps no address for an outside town service, so a busy service can never stop the offer and no point of his trip can leave the house.",
-"F257": "the planner still carries a setting for a town service it never reads, which the settings of the compose file and of the example environment file are checked for instead",
 "F258": "Marco asks for the towns at a cut whose last stop his road map holds no town within 30 km of, the towns of his map lying near another stop of the trip.",
 "F259": "The planner answers no town at all, nothing reaches outside the house, and his places, stops, stints, revision and plan runs are exactly as they were.",
 "F26": "Failure algebra of the towns adapter: no map matched and no town list of the map that serves are one outcome, the towns are not ready yet; a town list that cannot be read at all, because of an input error, a size past the bound or no readable line in a file that is not empty, is the towns cannot be looked up now and degrades the component; a readable list answers the towns within the radius, an empty answer among them. An unreadable line is dropped, as an unreadable settlement of the old service was.",
@@ -1964,6 +1959,11 @@
 "F399": "The planner owns every sentence the owner reads for a rebuild code; the new code is one row of that one table.",
 "F4": "After I change the road map on the Road map screen and the new map serves, the offered towns are the towns of the regions now loaded: a region I added brings its towns, a region I removed takes its towns away.",
 "F40": "NearbyTowns: the settlements within the radius of one point, now the towns of the map that serves",
+"F400": "Marco has planned his route and cut a stint after a stop in a region his road map holds, with no service of any kind outside the house to ask, and asks for the towns at that cut.",
+"F401": "The planner offers the towns his road map holds within 30 km of that stop, the nearest first, each with its name and how far it lies from it; a town the map holds farther away than that is not offered; the planner's own process opens not one connection while it answers, and no line the planner writes holds the point of that stop.",
+"F402": "Marco plans his route, cuts a stint and asks for the towns at that cut, while every address the planner's own process tries to open a connection to is written down, answered or refused.",
+"F403": "Not one connection was opened, from the start of the planner to the offer Marco reads.",
+"F404": "the OR-Tools child, a process of its own, reached outside the house: this step watches the process that reads the towns and answers the cut, and the child is handed the route alone and never a town",
 "F41": "TilesetStore and ServedMap: which tileset directory the engine serves and what it holds",
 "F42": "RoutingProvider through PointClassifier: whether a road comes near a town",
 "F43": "EventLog: the offered, picked and refused lines of a run",

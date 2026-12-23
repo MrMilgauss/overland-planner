@@ -4,8 +4,7 @@
   and what a POST carried). Two uses: the region service (Geofabrik: the index, `.poly` outlines, one HEAD per region
   for its size) and the place search service (Nominatim `/search`). They are external, non-deterministic ports
   (policy row "Region catalogue and place search"), so they are faked at the network edge: the real adapters run
-  against real HTTP on a loopback port. `service_outside_the_house` is the third use and the opposite one: a server
-  nobody may ask, kept so that a scenario can read that nothing left the house.
+  against real HTTP on a loopback port.
 - `build_volume`: a tileset folder as the refresh leaves it (`tilesets/<name>/` with `road-map.json`, `outlines/*.poly`,
   the town list of that map and, for the real reader, a `valhalla_tiles.tar` whose modification time is the map date).
 - `town_line` / `write_town_list`: the towns of one map, as the map update writes them into its tileset folder.
@@ -239,16 +238,6 @@ def place_search_service(mode: str = "healthy") -> RecordingServer:
             return 200, {"Content-Type": "application/json"}, b"<html>not json</html>"
         words = seen.query.get("q", [""])[0].lower()
         return 200, {"Content-Type": "application/json"}, json.dumps(PLACES.get(words, [])).encode()
-
-    return RecordingServer(respond).start()
-
-
-# ------------------------------------------------------------------------------- what lies outside the house
-def service_outside_the_house() -> RecordingServer:
-    """A loopback server that records what it is asked and answers nobody; a scenario reads that it saw nothing."""
-
-    def respond(_seen: Seen) -> tuple[int, dict[str, str], bytes]:
-        return 404, {}, b"nothing outside the house answers"
 
     return RecordingServer(respond).start()
 

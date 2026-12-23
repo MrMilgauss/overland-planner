@@ -2,9 +2,9 @@
 
 The scenarios drive the real app from the composition root in-process (`@driving_port`). The towns are the ones the
 scenario writes into the town list of the fixture map's tileset folder, where a map update writes it, and the planner
-reads them from there. One loopback server that records everything it is asked stays in the universe with no one to
-ask it, so a scenario reads that nothing left the house; the offline road map behind the counting spy says which
-towns a road comes near.
+reads them from there. The planner runs in this very process and every address it tries to open a connection to is
+written down, so a scenario reads that nothing left the house; the offline road map behind the counting spy says
+which towns a road comes near.
 
 Every scenario plans the owner's route first, so each spawns the OR-Tools child (`solver_child`) and pre-push leaves
 it to CI, as the stints scenarios do. The words the dialog shows Marco when no town of his road map is near a stop

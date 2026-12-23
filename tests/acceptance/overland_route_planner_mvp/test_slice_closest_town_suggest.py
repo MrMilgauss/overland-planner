@@ -2,8 +2,9 @@
 
 The scenarios drive the real app from the composition root in-process (`@driving_port`). The towns are the ones the
 scenario writes into the town list of the fixture map's tileset folder, where a map update writes it, and the offline
-road map behind the counting spy says which towns no road comes near. Nothing here reaches a real road map, and the
-one server outside the house records what it is asked so that a scenario can read it was asked nothing.
+road map behind the counting spy says which towns no road comes near. Nothing here reaches a real road map, and
+every address the planner's own process tries to open a connection to is written down, so that a scenario can read
+it reached for nothing outside the house.
 
 Every scenario plans the owner's route first, so each spawns the OR-Tools child (`solver_child`) and pre-push
 leaves it to CI, as the stints scenarios do. The question itself ("Add the closest town?", answered yes or no),
