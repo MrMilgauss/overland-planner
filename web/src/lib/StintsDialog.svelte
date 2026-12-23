@@ -42,7 +42,7 @@
   } from './api';
 
   // D9: the towns come from the road map loaded on the planner, so the words name that map (K10: no town outside it).
-  const NO_TOWN_NEAR = 'No town of your road map is near this stop.';
+  const NO_TOWN_NEAR = 'No town of your road map is near the end of this stint.';
 
   let {
     runId,

@@ -163,7 +163,7 @@ def test_the_diagnostics_page_reads_the_component_degraded_only_when_the_file_is
 
 # ---------------------------------------------------------------- the towns within the radius (F84, F85)
 def test_a_readable_town_list_with_no_town_near_the_stop_answers_no_town(tmp_path: Path) -> None:
-    """F84: a map that holds towns, none of them near this stop, is an empty answer and never a refusal."""
+    """F84: a map that holds towns, none of them near the stop, is an empty answer and never a refusal."""
     volume = a_road_map(tmp_path, town_list=line_of(*FAR) + "\n")
 
     answered = asked_for_the_towns(the_towns_of_the_map(volume))

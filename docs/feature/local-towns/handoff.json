@@ -485,7 +485,7 @@
 "C": 2,
 "D": 12,
 "E": 9,
-"F": 404,
+"F": 405,
 "K": 14,
 "L": 5,
 "P": 6,
@@ -1725,7 +1725,6 @@
 "F167": "Each tileset carries its own town list, so the rollback answers with the towns of the map it brings back",
 "F168": "Towns of the older map, which are the towns of the map that then serves",
 "F169": "Towns of the map that was rolled back",
-"F17": "Plain-words messages (proposed with all options): no town near -> 'No town of your road map is near this stop.'; not ready -> 'The town list is not ready yet. It is made with the next road map update.' Final wording owned by the design and oracle.",
 "F170": "None; the rollback script needs no change, because the town list sits inside the directory it switches to",
 "F171": "Second set: two rebuilds on the same day, the second while the planner holds the towns of the first in memory.",
 "F172": "The towns kept in memory belong to a named tileset and its file marks; another name or another file makes the planner read again",
@@ -1964,6 +1963,7 @@
 "F402": "Marco plans his route, cuts a stint and asks for the towns at that cut, while every address the planner's own process tries to open a connection to is written down, answered or refused.",
 "F403": "Not one connection was opened, from the start of the planner to the offer Marco reads.",
 "F404": "the OR-Tools child, a process of its own, reached outside the house: this step watches the process that reads the towns and answers the cut, and the child is handed the route alone and never a town",
+"F405": "Plain-words messages (proposed with all options): no town near -> 'No town of your road map is near the end of this stint.' (changed 2026-12-23 from '... near this stop.': the web source forbids the retired words 'this stop', D-stop-time split); not ready -> 'The town list is not ready yet. It is made with the next road map update.' Final wording owned by the design and oracle.",
 "F41": "TilesetStore and ServedMap: which tileset directory the engine serves and what it holds",
 "F42": "RoutingProvider through PointClassifier: whether a road comes near a town",
 "F43": "EventLog: the offered, picked and refused lines of a run",
@@ -2059,7 +2059,7 @@
 "status": {
 "kind": "Proposed"
 },
-"text": "F17"
+"text": "F405"
 },
 {
 "status": {

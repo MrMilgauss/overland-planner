@@ -139,7 +139,7 @@ Confirmed
 
 
 ```text
-Plain-words messages (proposed with all options): no town near -> 'No town of your road map is near this stop.'; not ready -> 'The town list is not ready yet. It is made with the next road map update.' Final wording owned by the design and oracle.
+Plain-words messages (proposed with all options): no town near -> 'No town of your road map is near the end of this stint.' (changed 2026-12-23 from '... near this stop.': the web source forbids the retired words 'this stop', D-stop-time split); not ready -> 'The town list is not ready yet. It is made with the next road map update.' Final wording owned by the design and oracle.
 ```
 
 #### Status
