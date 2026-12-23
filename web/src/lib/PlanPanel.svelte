@@ -456,6 +456,7 @@
   {#if readyRun}
     <StintsDialog
       runId={readyRun.id}
+      {projectId}
       stops={readyRun.stops}
       stints={stintsOf(readyRun)}
       {townLookup}

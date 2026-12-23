@@ -233,6 +233,27 @@ async function startStintBefore(dialog: Locator, row: number): Promise<void> {
   await chosen!.click();
 }
 
+/** The cut line keeps "join back" with its ✕ on the line of "New stint starts here", at any width the owner reads it
+ * at (his feedback of 2026-12-23: the words fell apart on the phone). One line box: the line is no taller than the
+ * control it holds. */
+async function joinBackReadsOnOneLine(dialog: Locator): Promise<void> {
+  const join = dialog.getByRole("button", { name: "Join back stint 2" });
+  await expect(join).toBeVisible();
+  expect(
+    await join.textContent(),
+    "the words belong to the control, so nothing can split them",
+  ).toContain("join back");
+  const line = (await dialog
+    .getByText(/New stint starts here/)
+    .first()
+    .boundingBox())!;
+  const control = (await join.boundingBox())!;
+  expect(
+    line.height,
+    "the cut line holds the control on one line, at this width",
+  ).toBeLessThanOrEqual(control.height + 4);
+}
+
 async function saveAndClose(page: Page, dialog: Locator): Promise<void> {
   await dialog.getByRole("button", { name: "Save stints" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -519,6 +540,11 @@ test("The dialog offers no new stint right after the Start", async ({
   await expect(
     dialog.getByRole("button", { name: "Join back stint 2" }),
   ).toBeVisible();
+  // And the cut line reads "New stint starts here" with that control on one line, at 390 px and at laptop width
+  await joinBackReadsOnOneLine(dialog);
+  await page.setViewportSize(AT_LAPTOP);
+  await joinBackReadsOnOneLine(dialog);
+  await page.setViewportSize(AT_PHONE);
   const controls = dialog.locator("button, input");
   expect(await controls.count()).toBeGreaterThan(5);
   const short: string[] = [];

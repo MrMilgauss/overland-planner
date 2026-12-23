@@ -1161,7 +1161,7 @@ describe('Workspace page: the places of a trip the planner added a town to', () 
     await fireEvent.click(await screen.findByRole('button', { name: 'Edit stints' }));
     const dialog = screen.getByRole('dialog', { name: 'Split into stints' });
     await fireEvent.click(
-      within(dialog).getByRole('button', { name: 'Add the closest town to stint 1' }),
+      within(dialog).getByRole('button', { name: 'Add a nearby town to stint 1' }),
     );
     await within(dialog).findByRole('list', { name: 'Towns near the end of stint 1' });
 
@@ -1312,7 +1312,7 @@ describe('Workspace page: the town lookup the owner switched off', () => {
 
     const dialog = screen.getByRole('dialog', { name: 'Split into stints' });
     expect(
-      within(dialog).queryAllByRole('button', { name: /closest town/ }),
+      within(dialog).queryAllByRole('button', { name: /nearby town/ }),
       'the page read the owner\u2019s switch and handed it to the cut',
     ).toHaveLength(0);
     expect(

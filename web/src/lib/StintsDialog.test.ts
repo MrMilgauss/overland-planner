@@ -4,10 +4,12 @@
 // stints sends one PUT with the version the dialog opened with; a refusal stays in the dialog (role="alert"), and on
 // stints_changed the run is read again and the dialog shows the stints stored; on stints_not_latest the page is asked
 // to read its runs again (PlanPanel.test.ts shows the newest route then). The fetch stub is the planner's API.
-// Every cut also asks "Add the closest town?" for the stint that ends there, never for the stint that ends at the End
-// Marco chose and never for the Start: a yes reads the towns of that cut from the planner and lists at most three of
-// them with their distance; a no, a closed list, an empty answer and a planner that cannot look towns up now all leave
-// the stops and the cuts exactly as Marco made them.
+// Each stint that ends at a cut asks "Add a nearby town?" at its own end, under its last stop and above the line of
+// the stint that follows, never the stint that ends at the End Marco chose and never the Start: a yes reads the towns
+// of that cut from the planner and lists at most three of them with their distance; a no leaves the small link
+// "Add a nearby town" at the end of that stint; a closed list, an empty answer and a planner that cannot look towns up
+// now all leave the stops and the cuts exactly as Marco made them. A stint that already ends in a town the planner
+// added asks nothing, and that town's row carries the two buttons that pick another town or take this one out.
 // bypass: no Hypothesis in the web stack (EXEMPT FROM PARADIGM, step 03-10); the stint arithmetic is property-tested in
 // stintLayout.test.ts; one example per behaviour here.
 import '@testing-library/jest-dom/vitest';
@@ -64,6 +66,7 @@ function stubPlanner(replies: Record<string, Reply>): ReturnType<typeof vi.fn> {
 function show(props: Record<string, unknown> = {}) {
   const all = {
     runId: 'r1',
+    projectId: 'p1',
     stops: STOPS,
     stints: NONE,
     onstints: vi.fn(),
@@ -94,11 +97,21 @@ async function cutBefore(row: number): Promise<void> {
   await fireEvent.click(before[before.length - 1]);
 }
 
-/** The question at a cut, and the towns the planner then offers for the stint that ends there. */
-const TOWN_QUESTION = 'Add the closest town?';
+/** The question at the end of a stint, and the towns the planner then offers for it. */
+const TOWN_QUESTION = 'Add a nearby town?';
 const TOWNS_OF_STINT_ONE = 'Towns near the end of stint 1';
+/** "Yes", and the small link a no leaves behind: both ask the planner for the towns of that stint's cut. */
 const asked = (stint: number): HTMLElement =>
-  within(dialog()).getByRole('button', { name: `Add the closest town to stint ${stint}` });
+  within(dialog()).getByRole('button', { name: `Add a nearby town to stint ${stint}` });
+const askedOrNone = (stint: number): HTMLElement | null =>
+  within(dialog()).queryByRole('button', { name: `Add a nearby town to stint ${stint}` });
+const toolOrNone = (name: string): HTMLElement | null =>
+  within(dialog()).queryByRole('button', { name });
+/** The planner answers a town picked or deleted with the run and the stints it now holds. */
+const townReply = (stops: PlanStop[], stints: RunStints) => ({
+  status: 200,
+  body: { stints, run: { id: 'r1', stops, stints } },
+});
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -120,6 +133,19 @@ describe('StintsDialog', () => {
     await fireEvent.click(within(dialog()).getByRole('button', { name: 'Join back stint 2' }));
     expect(within(dialog()).queryByText(/New stint starts here/)).toBeNull();
     expect(cuts()).toHaveLength(3);
+  });
+
+  it('keeps the ✕ and the words "join back" in one control, so the line cannot split them', async () => {
+    stubPlanner({});
+    show();
+    await open();
+
+    await cutBefore(3);
+
+    expect(
+      within(dialog()).getByRole('button', { name: 'Join back stint 2' }),
+      'the owner presses the words as well as the mark, and they travel together',
+    ).toHaveTextContent('✕ join back');
   });
 
   it('bands the stints alternately once the route is cut, the cut line opening the new band (D448)', async () => {
@@ -322,7 +348,7 @@ describe('StintsDialog', () => {
     ).toEqual(['PUT /api/plan-runs/r1/stints', 'GET /api/plan-runs/r1']);
   });
 
-  it('asks about the closest town at every cut, never for the last stint and never for the Start', async () => {
+  it('asks each stint that ends at a cut at its own end, under its last stop and above the next stint', async () => {
     stubPlanner({});
     show();
     await open();
@@ -334,11 +360,27 @@ describe('StintsDialog', () => {
     await cutBefore(2);
     await cutBefore(4);
 
-    expect(within(dialog()).getAllByText(TOWN_QUESTION)).toHaveLength(2);
+    const questions = within(dialog()).getAllByText(TOWN_QUESTION);
+    const lines = within(dialog()).getAllByText(/New stint starts here/);
+    expect(
+      questions,
+      'one question for each of the two cuts, and none for the last stint',
+    ).toHaveLength(lines.length);
+    for (const [at, question] of questions.entries()) {
+      const last = cards()[[1, 3][at]];
+      expect(
+        last.compareDocumentPosition(question),
+        'the question comes after the last stop of the stint it belongs to',
+      ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(
+        question.compareDocumentPosition(lines[at]),
+        'and before the line that starts the stint after it, not on that line',
+      ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    }
     expect(asked(1)).toBeInTheDocument();
     expect(asked(2)).toBeInTheDocument();
     expect(
-      within(dialog()).queryByRole('button', { name: 'Add the closest town to stint 3' }),
+      askedOrNone(3),
       'the stint that ends at the End Marco chose gets no question',
     ).toBeNull();
   });
@@ -372,7 +414,7 @@ describe('StintsDialog', () => {
     expect(props.onstints).not.toHaveBeenCalled();
   });
 
-  it('asks nothing and keeps the stints as they are when Marco answers no', async () => {
+  it('leaves the small link at the end of the stint when Marco answers no, and keeps the stints as they are', async () => {
     const fetch = stubPlanner({});
     const props = show();
     await open();
@@ -381,10 +423,40 @@ describe('StintsDialog', () => {
     await fireEvent.click(within(dialog()).getByRole('button', { name: 'No town for stint 1' }));
 
     expect(fetch).not.toHaveBeenCalled();
+    expect(within(dialog()).queryByText(TOWN_QUESTION), 'the question is gone').toBeNull();
+    expect(asked(1), 'and the way back to it stays at the end of that stint').toHaveTextContent(
+      'Add a nearby town',
+    );
+    expect(
+      cards()[2].compareDocumentPosition(asked(1)),
+      'the link sits under the last stop of the stint it belongs to',
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(within(dialog()).queryByRole('list', { name: TOWNS_OF_STINT_ONE })).toBeNull();
     expect(within(dialog()).getAllByText(/New stint starts here/)).toHaveLength(1);
     expect(cards()).toHaveLength(5);
     expect(props.onstints).not.toHaveBeenCalled();
+  });
+
+  it('asks the planner for the towns of that stint when Marco presses the link after a no', async () => {
+    stubPlanner({
+      'GET /api/plan-runs/r1/cuts/3/towns': {
+        status: 200,
+        body: [{ name: 'Potes', lat: 43.15, lon: -4.62, distance_km: 12 }],
+      },
+    });
+    show();
+    await open();
+    await cutBefore(3);
+    await fireEvent.click(within(dialog()).getByRole('button', { name: 'No town for stint 1' }));
+
+    await fireEvent.click(asked(1));
+
+    const towns = await within(dialog()).findByRole('list', { name: TOWNS_OF_STINT_ONE });
+    expect(
+      within(towns)
+        .getAllByRole('listitem')
+        .map((row) => row.textContent?.trim()),
+    ).toEqual(['Potes - 12 km']);
   });
 
   it('closes the list of towns again and leaves the stints exactly as they were cut', async () => {
@@ -538,6 +610,215 @@ describe('StintsDialog', () => {
     ).toBe(2);
   });
 
+  // A stint that already ends in a town the planner added asks nothing more: the owner reads the town, and the two
+  // buttons of its row are what he changes it with (owner's feedback 2026-12-23).
+  const ESPINAMA = { name: 'Espinama', lat: 43.11, lon: -4.76, distance_km: 18.4 };
+  /** The same stint ending in Espinama instead of Potes, the planner's answer to a pick at the same cut. */
+  const WITH_ESPINAMA: PlanStop[] = WITH_POTES.map((row, at) =>
+    at === 3 ? ({ ...row, name: 'Espinama' } as PlanStop) : row,
+  );
+  /** The stints of that run once the town is gone: the cut stays, one row lower, where Marco made it. */
+  const WITHOUT_THE_TOWN: RunStints = {
+    version: 1,
+    items: [
+      { starts_at: 0, name: null },
+      { starts_at: 3, name: null },
+    ],
+  };
+  const THE_PLACE = {
+    status: 200,
+    body: [
+      { id: 't1', name: 'Potes', type: 'poi', added_by_planner: true },
+      { id: 'p9', name: 'Briancon', type: 'poi' },
+    ],
+  };
+  const PLACES = 'GET /api/projects/p1/items';
+  const BIN = 'DELETE /api/plan-runs/r1/towns/t1';
+  const SWAP = 'GET /api/plan-runs/r1/cuts/4/towns';
+  const PICK_AGAIN = 'POST /api/plan-runs/r1/cuts/4/town';
+
+  it('asks nothing for a stint that already ends in a town the planner added', async () => {
+    stubPlanner({});
+    show({ stops: WITH_POTES, stints: PICKED });
+    await open('Edit stints');
+
+    expect(within(dialog()).queryByText(TOWN_QUESTION), 'no question for stint 1').toBeNull();
+    expect(askedOrNone(1), 'and no link to ask again for it either').toBeNull();
+    expect(
+      within(dialog()).getByRole('button', { name: 'Remove Potes from stint 1' }),
+      'the town itself carries the way out',
+    ).toBeInTheDocument();
+  });
+
+  it('asks nothing more for the stint once Marco picked a town for it in the same box', async () => {
+    stubPlanner({
+      [OFFER]: { status: 200, body: [POTES] },
+      [PICK]: { status: 200, body: { stints: PICKED, run: { stops: WITH_POTES, stints: PICKED } } },
+    });
+    show();
+    await open();
+    await cutBefore(3);
+    await fireEvent.click(asked(1));
+    await within(dialog()).findByRole('list', { name: TOWNS_OF_STINT_ONE });
+
+    await fireEvent.click(within(dialog()).getByRole('button', { name: 'Add Potes to stint 1' }));
+
+    await waitFor(() => expect(cards()).toHaveLength(6));
+    expect(within(dialog()).queryByText(TOWN_QUESTION)).toBeNull();
+    expect(askedOrNone(1)).toBeNull();
+  });
+
+  it('takes the town out again, keeps the cut Marco made and asks that stint once more', async () => {
+    const fetch = stubPlanner({
+      [PLACES]: THE_PLACE,
+      [BIN]: townReply(STOPS, WITHOUT_THE_TOWN),
+    });
+    const props = show({ stops: WITH_POTES, stints: PICKED });
+    await open('Edit stints');
+
+    await fireEvent.click(
+      within(dialog()).getByRole('button', { name: 'Remove Potes from stint 1' }),
+    );
+
+    await waitFor(() => expect(cards()).toHaveLength(5));
+    expect(
+      cards().map((row) => row.querySelector('.name')?.textContent),
+      'the night the planner added leaves the itinerary, his own stops staying',
+    ).toEqual([
+      'Casa Marco, Torino',
+      'Briancon',
+      'Lago del Moncenisio',
+      'Via del Sale',
+      'Casa Marco, Torino',
+    ]);
+    expect(
+      within(dialog()).getAllByText(/New stint starts here/),
+      'the cut stays the cut he made, so the stint ends at his own stop',
+    ).toHaveLength(1);
+    expect(within(dialog()).getByText(TOWN_QUESTION)).toBeInTheDocument();
+    expect(
+      fetch.mock.calls.map(([url, init]) => `${(init as RequestInit)?.method ?? 'GET'} ${url}`),
+      'the place of the town is read from the trip, and the planner deletes that place with its town',
+    ).toEqual([PLACES, BIN]);
+    expect(props.onstints).toHaveBeenCalledWith(WITHOUT_THE_TOWN);
+  });
+
+  it.each([
+    [
+      'the place of the town is gone from his trip',
+      { status: 200, body: [{ id: 'p9', name: 'Briancon', type: 'poi' }] },
+      'Potes is no longer a place of your trip, so the planner cannot take it out. Close this box and open it again.',
+    ],
+    [
+      'his trip holds two places of that name',
+      {
+        status: 200,
+        body: [
+          { id: 't1', name: 'Potes', type: 'poi', added_by_planner: true },
+          { id: 't2', name: 'Potes', type: 'poi', added_by_planner: true },
+        ],
+      },
+      'Your trip holds 2 places named Potes, so the planner cannot tell which night to take out. Remove the one you mean in the list of your trip.',
+    ],
+  ])('says in plain words that %s, and takes no night out', async (_, places, sentence) => {
+    const fetch = stubPlanner({ [PLACES]: places as Reply });
+    const props = show({ stops: WITH_POTES, stints: PICKED });
+    await open('Edit stints');
+
+    await fireEvent.click(
+      within(dialog()).getByRole('button', { name: 'Remove Potes from stint 1' }),
+    );
+
+    expect(await within(dialog()).findByRole('alert')).toHaveTextContent(sentence);
+    expect(cards(), 'the town is still the last stop of his first stint').toHaveLength(6);
+    expect(
+      fetch.mock.calls.map(([url, init]) => `${(init as RequestInit)?.method ?? 'GET'} ${url}`),
+      'nothing is deleted while the planner cannot tell which place the row is',
+    ).toEqual([PLACES]);
+    expect(props.onstints).not.toHaveBeenCalled();
+  });
+
+  it('offers the other towns of that cut when Marco picks another one, and puts the new town in place of the old', async () => {
+    const fetch = stubPlanner({
+      [SWAP]: { status: 200, body: [{ ...POTES, distance_km: 0 }, ESPINAMA] },
+      [PICK_AGAIN]: townReply(WITH_ESPINAMA, PICKED),
+    });
+    show({ stops: WITH_POTES, stints: PICKED });
+    await open('Edit stints');
+
+    await fireEvent.click(
+      within(dialog()).getByRole('button', { name: 'Pick another town for stint 1' }),
+    );
+
+    const towns = await within(dialog()).findByRole('list', { name: TOWNS_OF_STINT_ONE });
+    expect(
+      within(towns)
+        .getAllByRole('listitem')
+        .map((row) => row.textContent?.trim()),
+      'the town the stint already ends in is not offered again',
+    ).toEqual(['Espinama - 18 km']);
+
+    await fireEvent.click(
+      within(dialog()).getByRole('button', { name: 'Add Espinama to stint 1' }),
+    );
+
+    await waitFor(() =>
+      expect(cards().map((row) => row.querySelector('.name')?.textContent)).toEqual([
+        'Casa Marco, Torino',
+        'Briancon',
+        'Lago del Moncenisio',
+        'Espinama',
+        'Via del Sale',
+        'Casa Marco, Torino',
+      ]),
+    );
+    const [sent] = fetch.mock.calls.filter(([url]) => url === '/api/plan-runs/r1/cuts/4/town');
+    expect(JSON.parse(String((sent[1] as RequestInit).body))).toEqual({
+      expected_version: 1,
+      items: [
+        { starts_at: 0, name: null },
+        { starts_at: 4, name: null },
+      ],
+      town: { name: 'Espinama', lat: 43.11, lon: -4.76 },
+    });
+  });
+
+  it('leaves the town where it is when Marco closes the towns again', async () => {
+    stubPlanner({ [SWAP]: { status: 200, body: [{ ...POTES, distance_km: 0 }, ESPINAMA] } });
+    const props = show({ stops: WITH_POTES, stints: PICKED });
+    await open('Edit stints');
+    await fireEvent.click(
+      within(dialog()).getByRole('button', { name: 'Pick another town for stint 1' }),
+    );
+    await within(dialog()).findByRole('list', { name: TOWNS_OF_STINT_ONE });
+
+    await fireEvent.click(
+      within(dialog()).getByRole('button', { name: 'Close the towns of stint 1' }),
+    );
+
+    expect(within(dialog()).queryByRole('list', { name: TOWNS_OF_STINT_ONE })).toBeNull();
+    expect(cards().map((row) => row.querySelector('.name')?.textContent)).toContain('Potes');
+    expect(cards()).toHaveLength(6);
+    expect(props.onstints).not.toHaveBeenCalled();
+  });
+
+  it('says in plain words when no other town of the road map is near the end of that stint', async () => {
+    stubPlanner({ [SWAP]: { status: 200, body: [{ ...POTES, distance_km: 0 }] } });
+    show({ stops: WITH_POTES, stints: PICKED });
+    await open('Edit stints');
+
+    await fireEvent.click(
+      within(dialog()).getByRole('button', { name: 'Pick another town for stint 1' }),
+    );
+
+    expect(
+      await within(dialog()).findByText(
+        'No other town of your road map is near the end of this stint.',
+      ),
+    ).toBeInTheDocument();
+    expect(cards()).toHaveLength(6);
+  });
+
   it('says in plain words that the road to the town cannot be worked out, and adds no stop', async () => {
     const sentence = 'The road to the town cannot be worked out now.';
     const fetch = stubPlanner({
@@ -633,7 +914,7 @@ describe('StintsDialog with the town lookup switched off', () => {
 
     expect(within(dialog()).queryByText(TOWN_QUESTION)).toBeNull();
     expect(
-      within(dialog()).queryByRole('button', { name: /closest town/ }),
+      within(dialog()).queryByRole('button', { name: /nearby town/ }),
       'no question at the cut while the lookup is off',
     ).toBeNull();
     expect(dialog().textContent ?? '').not.toMatch(/town/i);
@@ -641,5 +922,39 @@ describe('StintsDialog with the town lookup switched off', () => {
       fetch.mock.calls.map(([url]) => url),
       'nothing about the stop he cut after leaves the house while the lookup is off',
     ).toEqual([]);
+  });
+
+  it('still lets Marco take a town he had added out, and offers him no other one', async () => {
+    stubPlanner({});
+    show({
+      townLookup: false,
+      stops: [
+        stop('Casa Marco, Torino', null, 0),
+        stop('Briancon', 3 * H, 3 * H),
+        stop('Lago del Moncenisio', 1 * H, 4 * H),
+        { ...stop('Potes', 20 * 60, 4 * H + 20 * 60), added_by_planner: true } as PlanStop,
+        stop('Via del Sale', 2 * H, 6 * H + 20 * 60),
+        stop('Casa Marco, Torino', 2 * H, 8 * H + 20 * 60),
+      ],
+      stints: {
+        version: 1,
+        items: [
+          { starts_at: 0, name: null },
+          { starts_at: 4, name: null },
+        ],
+      },
+    });
+    await open('Edit stints');
+
+    expect(within(dialog()).queryByText(TOWN_QUESTION)).toBeNull();
+    expect(askedOrNone(1), 'no link while the lookup is off').toBeNull();
+    expect(
+      toolOrNone('Pick another town for stint 1'),
+      'and no other town to pick, because the planner may not look any up',
+    ).toBeNull();
+    expect(
+      within(dialog()).getByRole('button', { name: 'Remove Potes from stint 1' }),
+      'the night he already has is still his to give up',
+    ).toBeInTheDocument();
   });
 });

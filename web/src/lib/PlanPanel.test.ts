@@ -2193,7 +2193,7 @@ describe('PlanPanel: the town lookup the owner set', () => {
     [false, 0],
     [true, 1],
   ])(
-    'asks about the closest town at a cut only while the lookup is on (%s)',
+    'asks for a nearby town at the end of a stint only while the lookup is on (%s)',
     async (on, questions) => {
       stubPlanner({
         [`GET ${RUNS}`]: listed(['r1', 1, 'ready']),
@@ -2206,7 +2206,7 @@ describe('PlanPanel: the town lookup the owner set', () => {
 
       const dialog = screen.getByRole('dialog', { name: 'Split into stints' });
       expect(
-        within(dialog).queryAllByRole('button', { name: /closest town/ }),
+        within(dialog).queryAllByRole('button', { name: /nearby town/ }),
         'the panel hands the owner\u2019s switch to the cut instead of asking about towns whatever he chose',
       ).toHaveLength(questions);
     },

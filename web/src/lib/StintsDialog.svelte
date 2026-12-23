@@ -9,12 +9,19 @@
   // answer (`onstints`); a refusal's sentence stays in the dialog. On stints_changed the run is read again: the dialog
   // then shows the stints stored, and the page has them too. On stints_not_latest the page reads its runs again
   // (`onnewer`), so Your route is the newest route, and the dialog then shows that route's stints (D438).
-  // While Marco has the town lookup switched off (`townLookup` false, the switch of the Road map screen) a cut says
-  // nothing about towns at all, no question and no message; the question comes back as soon as the lookup is on.
-  // Every cut also asks "Add the closest town?" for the stint that ends there (D25, K6): never for the stint that ends
-  // at the End Marco chose and never for the Start, because those rows are not cuts. A yes reads the towns of that cut
-  // from the planner and lists at most three of them with their distance; a no, a closed list, an empty answer and a
-  // planner that cannot look towns up now all leave the stops and the cuts exactly as Marco made them.
+  // While Marco has the town lookup switched off (`townLookup` false, the switch of the Road map screen) a stint says
+  // nothing about towns at all, no question and no link; the question comes back as soon as the lookup is on.
+  // Each stint that ends at a cut asks "Add a nearby town?" at its own end, under its last stop and above the line of
+  // the stint that follows (owner's feedback 2026-12-23): never the stint that ends at the End Marco chose and never
+  // the Start, because those rows are not cuts. A yes reads the towns of that cut from the planner and lists at most
+  // three of them with their distance; a no leaves the small link "Add a nearby town" at the end of that stint, which
+  // asks again; a closed list, an empty answer and a planner that cannot look towns up now all leave the stops and
+  // the cuts exactly as Marco made them. A stint that already ends in a town the planner added asks nothing at all.
+  // That town's row carries its own two buttons (owner's choice 2026-12-23): one picks another town for the stint,
+  // the towns of the cut with the town already there left out, and one takes the town out again. Taking it out is the
+  // planner's own delete of the town (D41): the town and its place go, the cut stays the cut Marco made, so the stint
+  // ends at his own stop again and the question comes back. The planner names a town's place by its id, which only
+  // the trip's list of places holds, so the dialog reads that list and `TownPlaces` says which place this row is.
   // "Add {town} to stint {n}" picks one (D37): the stints the dialog holds and the version it opened with go with the
   // pick, so the split and the town are saved together, and the route the planner answers becomes what the dialog
   // shows, the town the last row of its stint with the road into it in that stint's total. No new stint may start at
@@ -29,7 +36,9 @@
   import { StintLayout, WHOLE_ROUTE, bandOf, stintsOf, type StintGroup } from './stintLayout';
   import { minutesText } from './duration';
   import {
+    deleteTownOfRun,
     failureText,
+    listItems,
     pickTown,
     PlannerError,
     readPlanRun,
@@ -40,12 +49,18 @@
     type RunStints,
     type Town,
   } from './api';
+  import { TownPlaces } from './townPlaces';
 
   // D9: the towns come from the road map loaded on the planner, so the words name that map (K10: no town outside it).
   const NO_TOWN_NEAR = 'No town of your road map is near the end of this stint.';
+  /** The same answer while the stint already ends in a town: the one it holds is never offered again. */
+  const NO_OTHER_TOWN_NEAR = 'No other town of your road map is near the end of this stint.';
+  const QUESTION = 'Add a nearby town?';
+  const LINK = 'Add a nearby town';
 
   let {
     runId,
+    projectId,
     stops,
     stints,
     townLookup = true,
@@ -54,6 +69,8 @@
     onnewer,
   }: {
     runId: string;
+    /** The trip the run belongs to: its list of places names the place a town the planner added became (D41). */
+    projectId: string;
     stops: PlanStop[];
     /** The run's stints as the page last read them. */
     stints: RunStints;
@@ -140,6 +157,11 @@
   function dropRow(row: number): void {
     lostNight = true;
     shown = rows.filter((_, at) => at !== row);
+    readOneLower(row);
+  }
+
+  /** A row is gone: every cut and every offer after it reads one row lower than it did. */
+  function readOneLower(row: number): void {
     draft = draft.map((cut) =>
       cut.starts_at > row ? { ...cut, starts_at: cut.starts_at - 1 } : cut,
     );
@@ -184,6 +206,33 @@
       busy = false;
     }
   }
+
+  /** Marco takes a town the planner added out again (D41, D42): the planner deletes the town and its place, the cut
+   * stays the cut he made, so the stint ends at his own stop again and the question comes back for it. The place is
+   * named by the trip's own list of places, which is where a town the planner added carries its id. */
+  async function removeTown(row: number): Promise<void> {
+    if (busy) return;
+    busy = true;
+    problem = '';
+    try {
+      const places = new TownPlaces(await listItems(projectId));
+      const answer = await deleteTownOfRun(runId, places.idOf(rows[row].name));
+      shown = answer.run.stops;
+      version = answer.stints.version;
+      readOneLower(row);
+      closeTowns(row);
+      onstints(answer.stints);
+      onrun?.(answer.run);
+    } catch (error) {
+      problem = failureText(error);
+    } finally {
+      busy = false;
+    }
+  }
+
+  /** The towns Marco may pick at that cut: the one his stint already ends in is never offered again. */
+  const offered = (offer: Offer, town: PlanStop | null): Town[] =>
+    town === null ? offer.towns : offer.towns.filter(({ name }) => name !== town.name);
 
   /** The stints the dialog holds, as the planner takes them. */
   const cuts = (): { starts_at: number; name: string | null }[] =>
@@ -251,9 +300,7 @@
       {#each layout.groups as group, index (index)}
         <li class="band" data-band={bandOf(index, layout.groups.length)}>
           {#if index > 0}
-            {@const cutRow = group.first}
-            {@const ending = index}
-            {@const night = townOf(cutRow)}
+            {@const night = townOf(group.first)}
             <p class="cut">
               New stint starts here ·
               <button
@@ -262,63 +309,10 @@
                 aria-label={`Join back stint ${group.number}`}
                 onclick={() => joinBack(index)}
               >
-                ✕
+                ✕ join back
               </button>
-              join back{night === null ? '' : `, and ${night.name} goes with it`}
+              {#if night !== null}<span class="with">and {night.name} goes with it</span>{/if}
             </p>
-            {#if townLookup && answers[cutRow] === undefined}
-              <div class="town-question">
-                <p>Add the closest town?</p>
-                <button
-                  type="button"
-                  aria-label={`Add the closest town to stint ${ending}`}
-                  disabled={asking !== null}
-                  onclick={() => askTowns(cutRow)}
-                >
-                  Yes
-                </button>
-                <button
-                  type="button"
-                  aria-label={`No town for stint ${ending}`}
-                  onclick={() => noTown(cutRow)}
-                >
-                  No
-                </button>
-              </div>
-            {:else if townLookup && answers[cutRow] !== 'none'}
-              {@const offer = answers[cutRow] as Offer}
-              <div class="towns">
-                {#if offer.problem}
-                  <p>{offer.problem}</p>
-                {:else if offer.towns.length === 0}
-                  <p>{NO_TOWN_NEAR}</p>
-                {:else}
-                  <ol aria-label={`Towns near the end of stint ${ending}`}>
-                    {#each offer.towns as town (town.name)}
-                      <li>
-                        {town.name} - {Math.round(town.distance_km)} km
-                        <button
-                          type="button"
-                          class="pick"
-                          aria-label={`Add ${town.name} to stint ${ending}`}
-                          disabled={busy}
-                          onclick={() => addTown(cutRow, town)}
-                        >
-                          <TripIcons name="yes" />
-                        </button>
-                      </li>
-                    {/each}
-                  </ol>
-                {/if}
-                <button
-                  type="button"
-                  aria-label={`Close the towns of stint ${ending}`}
-                  onclick={() => closeTowns(cutRow)}
-                >
-                  Close
-                </button>
-              </div>
-            {/if}
           {/if}
           <div class="stint">
             <input
@@ -348,10 +342,105 @@
                     disc={discText(row, rows.length)}
                     figures={layout.figures(row)}
                   />
+                  {#if rows[row]?.added_by_planner}
+                    <span class="tools">
+                      {#if townLookup}
+                        <button
+                          type="button"
+                          class="tool"
+                          aria-label={`Pick another town for stint ${group.number}`}
+                          disabled={busy || asking !== null}
+                          onclick={() => askTowns(row + 1)}
+                        >
+                          <TripIcons name="place" />
+                        </button>
+                      {/if}
+                      <button
+                        type="button"
+                        class="tool"
+                        aria-label={`Remove ${rows[row].name} from stint ${group.number}`}
+                        disabled={busy}
+                        onclick={() => removeTown(row)}
+                      >
+                        <TripIcons name="bin" />
+                      </button>
+                    </span>
+                  {/if}
                 </div>
               </li>
             {/each}
           </ol>
+          {#if index + 1 < layout.groups.length}
+            {@const cutRow = layout.groups[index + 1].first}
+            {@const ending = group.number}
+            {@const town = townOf(cutRow)}
+            {@const answer = answers[cutRow]}
+            {#if answer !== undefined && answer !== 'none'}
+              {@const towns = offered(answer, town)}
+              <div class="towns">
+                {#if answer.problem}
+                  <p>{answer.problem}</p>
+                {:else if towns.length === 0}
+                  <p>{town === null ? NO_TOWN_NEAR : NO_OTHER_TOWN_NEAR}</p>
+                {:else}
+                  <ol aria-label={`Towns near the end of stint ${ending}`}>
+                    {#each towns as one (one.name)}
+                      <li>
+                        {one.name} - {Math.round(one.distance_km)} km
+                        <button
+                          type="button"
+                          class="pick"
+                          aria-label={`Add ${one.name} to stint ${ending}`}
+                          disabled={busy}
+                          onclick={() => addTown(cutRow, one)}
+                        >
+                          <TripIcons name="yes" />
+                        </button>
+                      </li>
+                    {/each}
+                  </ol>
+                {/if}
+                <button
+                  type="button"
+                  aria-label={`Close the towns of stint ${ending}`}
+                  onclick={() => closeTowns(cutRow)}
+                >
+                  Close
+                </button>
+              </div>
+            {:else if townLookup && town === null}
+              {#if answer === 'none'}
+                <button
+                  type="button"
+                  class="link"
+                  aria-label={`${LINK} to stint ${ending}`}
+                  disabled={asking !== null}
+                  onclick={() => askTowns(cutRow)}
+                >
+                  {LINK}
+                </button>
+              {:else}
+                <div class="town-question">
+                  <p>{QUESTION}</p>
+                  <button
+                    type="button"
+                    aria-label={`${LINK} to stint ${ending}`}
+                    disabled={asking !== null}
+                    onclick={() => askTowns(cutRow)}
+                  >
+                    Yes
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`No town for stint ${ending}`}
+                    onclick={() => noTown(cutRow)}
+                  >
+                    No
+                  </button>
+                </div>
+              {/if}
+            {/if}
+          {/if}
         </li>
       {/each}
     </ol>
@@ -406,10 +495,31 @@
   .band[data-band='b'] {
     background: var(--color-band-b);
   }
-  /* A flat row with a subtle divider, as the itinerary's and the trip's rows. */
+  /* A flat row with a subtle divider, as the itinerary's and the trip's rows; the row of a town the planner added
+     keeps its two buttons on its right, the stop itself taking the rest of the width. */
   .row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
     padding: var(--space-1) var(--space-2);
     border-bottom: 1px solid var(--color-band-divider);
+  }
+  .row > :global(.stop-row) {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .tools {
+    display: flex;
+    flex: none;
+    gap: var(--space-1);
+  }
+  .tool {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--target-min);
+    min-width: 0;
+    padding: 0;
   }
   .band li:last-child .row {
     border-bottom: 0;
@@ -436,10 +546,17 @@
     margin: 0;
     color: var(--color-text-muted);
   }
-  .join {
-    padding: 0 var(--space-2);
+  /* The ✕ and the words it belongs to are one control, so the line never splits them (owner's feedback 2026-12-23);
+     the night that goes with the cut is its own piece, which moves whole when the line is too narrow. */
+  .with {
+    white-space: nowrap;
   }
-  /* The question at a cut and the towns it answers, on the cut line of the stint that ends there. */
+  .join {
+    flex: none;
+    padding: 0 var(--space-2);
+    white-space: nowrap;
+  }
+  /* The question at the end of a stint, and the towns it answers, under the last stop of that stint. */
   .town-question,
   .towns {
     display: flex;
@@ -450,6 +567,18 @@
   }
   .towns ol {
     gap: 0;
+  }
+  /* The small link a no leaves at the end of the stint: words, not a button face, and still a 44 px target. */
+  .link {
+    justify-self: start;
+    min-width: 0;
+    padding: 0 var(--space-1);
+    border: 0;
+    background: none;
+    color: var(--color-accent);
+    font-size: var(--text-sm);
+    text-align: left;
+    text-decoration: underline;
   }
   .add-cut {
     justify-self: start;

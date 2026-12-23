@@ -82,12 +82,12 @@ test("Marco ends his first stint in the town he picked for the night", async ({
   await page.goto(`/#/projects/${trip.id}`);
   await expect(steps(page)).toHaveCount(PLACES.length + 1);
 
-  // When Marco cuts his route after Briancon, asks for the closest town and picks it
+  // When Marco cuts his route after Briancon, asks at the end of that stint for a nearby town and picks it
   await page.getByRole("button", { name: "Split into stints" }).click();
   const dialog = page.getByRole("dialog", { name: "Split into stints" });
   await cutAbove(page, dialog, 3);
   await dialog
-    .getByRole("button", { name: "Add the closest town to stint 1" })
+    .getByRole("button", { name: "Add a nearby town to stint 1" })
     .click();
   await expect(
     dialog.getByRole("list", { name: "Towns near the end of stint 1" }),
