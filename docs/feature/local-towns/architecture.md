@@ -735,18 +735,10 @@ A request leaving the house for a town: no address, no client and no setting for
 
 architect
 
-Unknown
+Admitted
 
 ```text
-How many settlements the four loaded regions hold as nodes, so how large the town list and the memory it needs really are; measured on the first rebuild of the Pi
-```
-
-owner
-
-Unknown
-
-```text
-Whether the tool of the map update accepts the flags the script passes in the pinned container; the first rebuild on the Pi settles it, and a failure keeps the previous map serving
+Measured on the Pi on 23 December 2026, in the pinned merge container with osmium-tool 1.15.0 and the tags kept to the name and the kind: France gives 38521 towns in 5.3 MB with a longest line of 171 bytes, Italy 15897 towns with a longest line of 192 bytes, and the export of Switzerland takes six seconds. So the list of a region is megabytes, not hundreds of them, and every line is far inside the line bound.
 ```
 
 crafter
@@ -934,7 +926,7 @@ owner
 Stressor
 
 ```text
-Negated assumption: the tool of the map update accepts the flags the script passes in the pinned container.
+Negated assumption: the tool of the map update accepts the flags the script passes in the pinned container. Measured once on the Pi with osmium-tool 1.15.0, so the remaining case is a later image of that container changing the form the tool accepts.
 ```
 
 ```text
@@ -950,7 +942,7 @@ A new map that serves with no town list or with a silently empty one
 ```
 
 ```text
-The owner cannot change regions until the flags are right; the first rebuild on the Pi settles it
+A later version of the container image could refuse the form; the rebuild then fails loudly instead of serving a map without towns
 ```
 
 crafter
@@ -960,7 +952,7 @@ crafter
 Stressor
 
 ```text
-Negated assumption: the planner has memory to spare for the towns of one map. The list is far larger than expected.
+Negated assumption: the planner has memory to spare for the towns of one map. The list is far larger than measured.
 ```
 
 ```text
@@ -976,7 +968,7 @@ A planner that stops serving because it read a town list
 ```
 
 ```text
-The bound is a guess until the first rebuild measures the real file
+The measured list of the largest region is 5.3 MB, so the bound of 128 MB has wide headroom; a map of very many regions is the only case left
 ```
 
 architect
@@ -1770,6 +1762,10 @@ None.
 
 ```text
 The town list is written only by a rebuild that carries the list of regions, which is every rebuild the owner starts from the Road map screen, the only way he changes maps. This is not a new exception: the record of the regions and the outlines already travel with that same list, so the town list follows the rule its neighbours in the tileset already follow, and no second gate is invented. A map built by the old fixed set of regions, by hand on the Pi, carries no record either and the planner already reports it as an unknown map; it carries no town list, so a cut on it reads that the town list is not ready yet and that it is made with the next road map update, which is exactly what the owner should do.
+```
+
+```text
+The export form, measured in the pinned container: osmium export writes the town list with the sequence format and the record separator switched off by the key and value form that the tool accepts, and with a configuration that keeps only the name and the kind of a settlement. The tag filter is not a nicety: without it one line of France is 4493 bytes and breaks the line bound of the town list, while with it the longest line of France is 171 bytes.
 ```
 
 ##### Constraints

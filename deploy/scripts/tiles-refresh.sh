@@ -552,13 +552,18 @@ watch_beside valhalla-fetch "$STOP_POLL"
 # shellcheck disable=SC2016 # the script is expanded by the container's sh
 # The same container keeps the place nodes of the merged map as the town list of the new map (D5, D6): the tool that
 # reads the map files is already installed here, the merged file is already here, and no step is added to the rebuild.
-# The intermediate extract stays in the container (/tmp): only the merged file may be below /work when the build runs.
+# The intermediate extract and the export's settings stay in the container (/tmp): only the merged file may be below
+# /work when the build runs. Measured on the Pi (osmium-tool 1.15.0, 2026-12-23): the export takes the name and the
+# kind of settlement alone, because a France line with every tag of a town is 4493 bytes and the planner refuses a line
+# past 4096 (K4); with these two tags the longest line of France or Italy is 192 bytes.
 planner_compose --profile valhalla-build run --rm -T valhalla-fetch sh -c 'set -e
   apt-get update -qq && apt-get install -y -qq --no-install-recommends osmium-tool
   cd /work && osmium merge src/*.osm.pbf -o alps.osm.pbf --overwrite
   if [ "$1" = towns ]; then
+    printf "%s" "{\"attributes\":{},\"include_tags\":[\"name\",\"place\"]}" >/tmp/towns-export.json
     osmium tags-filter --overwrite -o /tmp/places.osm.pbf alps.osm.pbf n/place=city,town,village
-    osmium export --overwrite -o towns.geojsonseq.partial -f geojsonseq,print_record_separator=false /tmp/places.osm.pbf
+    osmium export --overwrite -o towns.geojsonseq.partial -f geojsonseq -x print_record_separator=false \
+      -c /tmp/towns-export.json /tmp/places.osm.pbf
     mv towns.geojsonseq.partial towns.geojsonseq
   fi' merge "${REGIONS_FILE:+towns}" >&2
 merge_status=$?

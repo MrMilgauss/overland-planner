@@ -485,7 +485,7 @@
 "C": 2,
 "D": 12,
 "E": 9,
-"F": 389,
+"F": 395,
 "K": 14,
 "L": 5,
 "P": 6,
@@ -1001,8 +1001,8 @@
 "kind": "Stressor",
 "owner": "crafter",
 "preserved": "F137",
-"residue": "F140",
-"source": "F136"
+"residue": "F392",
+"source": "F391"
 },
 {
 "allowed": "F143",
@@ -1011,8 +1011,8 @@
 "kind": "Stressor",
 "owner": "architect",
 "preserved": "F142",
-"residue": "F145",
-"source": "F141"
+"residue": "F394",
+"source": "F393"
 },
 {
 "allowed": "F148",
@@ -1117,14 +1117,9 @@
 "state": "F118"
 },
 {
-"kind": "Unknown",
-"owner": "owner",
-"state": "F119"
-},
-{
-"kind": "Unknown",
+"kind": "Admitted",
 "owner": "crafter",
-"state": "F120"
+"state": "F390"
 }
 ]
 },
@@ -1419,7 +1414,8 @@
 }
 ],
 "decisions": [
-"F389"
+"F389",
+"F395"
 ],
 "impact": [
 {
@@ -1678,9 +1674,7 @@
 "F116": "A town answered from a map that does not serve, because the town list travels inside the tileset directory and the switch is one atomic move",
 "F117": "A town invented when the file cannot be read: an unreadable list is a refusal, never an empty answer",
 "F118": "A request leaving the house for a town: no address, no client and no setting for a town service is left",
-"F119": "How many settlements the four loaded regions hold as nodes, so how large the town list and the memory it needs really are; measured on the first rebuild of the Pi",
 "F12": "Towns outside the loaded regions; any online fallback; places other than settlements (hotels, campsites).",
-"F120": "Whether the tool of the map update accepts the flags the script passes in the pinned container; the first rebuild on the Pi settles it, and a failure keeps the previous map serving",
 "F121": "The towns offered at a cut come from the map loaded on the Pi",
 "F122": "Every outcome of the town list is named and closed: not ready, cannot be looked up now, and the towns within the radius. An unreadable file and an unreadable line cannot become an invented town, and no outside address is left to ask.",
 "F123": "A town list written by the map update, read by TownIndex.read, answered by TilesetNearbyTowns through the switch wrapper and offered by ClosestTownService, builds a real offer from admitted input with no cycle.",
@@ -1697,17 +1691,13 @@
 "F133": "A settlement that exists only as an area is never offered, as the scope out of towns past the loaded regions is accepted",
 "F134": "An area read as a point at a wrong place, or a town offered with no name",
 "F135": "A town Marco knows is near is not offered; he can enter the place himself, as he always could",
-"F136": "Negated assumption: the tool of the map update accepts the flags the script passes in the pinned container.",
 "F137": "The previous map keeps serving and keeps its own town list; nothing is half applied",
 "F138": "The rebuild fails at the merge step and the owner reads one plain sentence with the code towns",
 "F139": "A new map that serves with no town list or with a silently empty one",
 "F14": "Owner (2026-12-22): keep the on/off switch on the Road map screen; its text changes, no outside service.",
-"F140": "The owner cannot change regions until the flags are right; the first rebuild on the Pi settles it",
-"F141": "Negated assumption: the planner has memory to spare for the towns of one map. The list is far larger than expected.",
 "F142": "A list past the size bound is a refusal, so the planner never reads a file it cannot hold",
 "F143": "Cuts answer that the towns cannot be looked up now while the file is past the bound",
 "F144": "A planner that stops serving because it read a town list",
-"F145": "The bound is a guess until the first rebuild measures the real file",
 "F146": "Negated assumption: the engine answers which map it serves. During a rebuild the engine is stopped.",
 "F147": "The last matched map is kept, and that map is the one still serving, so its towns are the right towns",
 "F148": "While no map was ever matched, a cut answers that the towns are not ready",
@@ -1965,6 +1955,12 @@
 "F388": "a new module were added with no import at all: the law reads the direction of the imports that exist, not that a module has any.",
 "F389": "The town list is written only by a rebuild that carries the list of regions, which is every rebuild the owner starts from the Road map screen, the only way he changes maps. This is not a new exception: the record of the regions and the outlines already travel with that same list, so the town list follows the rule its neighbours in the tileset already follow, and no second gate is invented. A map built by the old fixed set of regions, by hand on the Pi, carries no record either and the planner already reports it as an unknown map; it carries no town list, so a cut on it reads that the town list is not ready yet and that it is made with the next road map update, which is exactly what the owner should do.",
 "F39": "HTTP GET /api/plan-runs/{plan_run_id}/cuts/{cut_at}/towns of the planner API, which the stint dialog of the web page calls when Marco answers yes at a cut; the Road map screen for the switch and for the rebuild result",
+"F390": "Measured on the Pi on 23 December 2026, in the pinned merge container with osmium-tool 1.15.0 and the tags kept to the name and the kind: France gives 38521 towns in 5.3 MB with a longest line of 171 bytes, Italy 15897 towns with a longest line of 192 bytes, and the export of Switzerland takes six seconds. So the list of a region is megabytes, not hundreds of them, and every line is far inside the line bound.",
+"F391": "Negated assumption: the tool of the map update accepts the flags the script passes in the pinned container. Measured once on the Pi with osmium-tool 1.15.0, so the remaining case is a later image of that container changing the form the tool accepts.",
+"F392": "A later version of the container image could refuse the form; the rebuild then fails loudly instead of serving a map without towns",
+"F393": "Negated assumption: the planner has memory to spare for the towns of one map. The list is far larger than measured.",
+"F394": "The measured list of the largest region is 5.3 MB, so the bound of 128 MB has wide headroom; a map of very many regions is the only case left",
+"F395": "The export form, measured in the pinned container: osmium export writes the town list with the sequence format and the record separator switched off by the key and value form that the tool accepts, and with a configuration that keeps only the name and the kind of a settlement. The tag filter is not a nicety: without it one line of France is 4493 bytes and breaks the line bound of the town list, while with it the longest line of France is 171 bytes.",
 "F4": "After I change the road map on the Road map screen and the new map serves, the offered towns are the towns of the regions now loaded: a region I added brings its towns, a region I removed takes its towns away.",
 "F40": "NearbyTowns: the settlements within the radius of one point, now the towns of the map that serves",
 "F41": "TilesetStore and ServedMap: which tileset directory the engine serves and what it holds",
