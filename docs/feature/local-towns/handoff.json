@@ -485,7 +485,7 @@
 "C": 2,
 "D": 12,
 "E": 9,
-"F": 388,
+"F": 389,
 "K": 14,
 "L": 5,
 "P": 6,
@@ -1418,6 +1418,9 @@
 "producer": "deploy/scripts/tiles-refresh.sh"
 }
 ],
+"decisions": [
+"F389"
+],
 "impact": [
 {
 "decision": "Changed",
@@ -1960,6 +1963,7 @@
 "F386": "Every contract holds: bootstrap over adapters over application over domain, the application reaches the platform settings only through its facade, no framework or client reaches the domain, and the fifteen named contracts are all configured.",
 "F387": "The planner keeps the shape that lets the owner's home server be changed one part at a time, so a new way of finding towns cannot quietly tie the screens to the map files.",
 "F388": "a new module were added with no import at all: the law reads the direction of the imports that exist, not that a module has any.",
+"F389": "The town list is written only by a rebuild that carries the list of regions, which is every rebuild the owner starts from the Road map screen, the only way he changes maps. This is not a new exception: the record of the regions and the outlines already travel with that same list, so the town list follows the rule its neighbours in the tileset already follow, and no second gate is invented. A map built by the old fixed set of regions, by hand on the Pi, carries no record either and the planner already reports it as an unknown map; it carries no town list, so a cut on it reads that the town list is not ready yet and that it is made with the next road map update, which is exactly what the owner should do.",
 "F39": "HTTP GET /api/plan-runs/{plan_run_id}/cuts/{cut_at}/towns of the planner API, which the stint dialog of the web page calls when Marco answers yes at a cut; the Road map screen for the switch and for the rebuild result",
 "F4": "After I change the road map on the Road map screen and the new map serves, the offered towns are the towns of the regions now loaded: a region I added brings its towns, a region I removed takes its towns away.",
 "F40": "NearbyTowns: the settlements within the radius of one point, now the towns of the map that serves",

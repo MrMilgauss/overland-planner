@@ -19,6 +19,7 @@ _TABLE: dict[str, tuple[str, str]] = {
     "download": ("a download failed", _LATER),
     "region_missing": ("the border file of a region was not found", 'press "Edit changes" and change the regions'),
     "merge": ("the regions could not be merged", _CHECK),
+    "towns": ("the towns of the new map could not be made", _CHECK),  # D7: made with the merge, told apart from it
     "build": ("the map could not be built", _CHECK),
     "build_oom": ("the Pi ran out of memory building the map", f"free some memory on the Pi and {_AGAIN}"),
     "overrides": ("the road rules could not be applied", _CHECK),

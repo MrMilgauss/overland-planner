@@ -25,6 +25,9 @@
 # .osm.pbf address, .poly address, bytes) the extracts are the file's, saved as src/<n>.osm.pbf by position, each .poly
 # is fetched into /meta/outlines/ (road-map-meta of the volume) first, and the disk needed is max(25 GB, 3.9 x bytes);
 # a held lock exits 75 and logs nothing. Without it the eight EXTRACTS below are the default.
+# The towns of the new map (D5, D6, D7; REGIONS_FILE only): the merge container keeps the place nodes of the merged file
+# as build/towns.geojsonseq (one GeoJSON feature per line), the promote moves it into the new tileset under its
+# SHA256SUMS, and a merge step that left no such file stops the rebuild with the code towns, the old map still serving.
 # Under the helper (ROAD_MAP_PROGRESS=on, D562, D565, D570, D573) the progress note gets each step's start and, while the
 # fetch runs, the list's total and what has arrived in build/src (measured read-only at most every 15 s); the owner's stop
 # (stop.txt of the changes folder naming ROAD_MAP_REQUESTED_AT, the request the helper runs) is looked for before each step, by that download sampler and by a watcher beside the
@@ -547,14 +550,28 @@ if [ "${available_kb:-0}" -lt "$MERGE_MIN_KB" ]; then
 fi
 watch_beside valhalla-fetch "$STOP_POLL"
 # shellcheck disable=SC2016 # the script is expanded by the container's sh
+# The same container keeps the place nodes of the merged map as the town list of the new map (D5, D6): the tool that
+# reads the map files is already installed here, the merged file is already here, and no step is added to the rebuild.
+# The intermediate extract stays in the container (/tmp): only the merged file may be below /work when the build runs.
 planner_compose --profile valhalla-build run --rm -T valhalla-fetch sh -c 'set -e
   apt-get update -qq && apt-get install -y -qq --no-install-recommends osmium-tool
-  cd /work && osmium merge src/*.osm.pbf -o alps.osm.pbf --overwrite' merge >&2
+  cd /work && osmium merge src/*.osm.pbf -o alps.osm.pbf --overwrite
+  if [ "$1" = towns ]; then
+    osmium tags-filter --overwrite -o /tmp/places.osm.pbf alps.osm.pbf n/place=city,town,village
+    osmium export --overwrite -o towns.geojsonseq.partial -f geojsonseq,print_record_separator=false /tmp/places.osm.pbf
+    mv towns.geojsonseq.partial towns.geojsonseq
+  fi' merge "${REGIONS_FILE:+towns}" >&2
 merge_status=$?
 end_watch
 if [ "$merge_status" -ne 0 ]; then
   cancel_if_asked # the watcher stopped the merge
   fail_stage merge "the merge failed"
+fi
+# D7: a new map without its towns never serves; the merge step is where they are made, so it is where it stops.
+if [ -n "${REGIONS_FILE:-}" ]; then
+  # shellcheck disable=SC2016 # the script is expanded by the container's sh
+  volume_sh ro '[ -s /vol/build/towns.geojsonseq ]' towns-made >&2 ||
+    fail_stage merge "the towns of the new map could not be made (no town list beside the merged map)" towns
 fi
 # The scripted image may build from every *.pbf it finds: only the merged file stays. The new downloads wait in
 # extracts/.new (with their borders) to be kept once the new map serves; the kept ones' links go.
@@ -597,6 +614,9 @@ planner_compose --profile valhalla-build run --rm -T -v "$PWD/valhalla/valhalla.
 progress switching
 cancel_if_asked
 PROMOTING=yes
+# the town list of the new map is one more file of the same move and of the same SHA256SUMS (D5, D6; law L5)
+town_list=()
+[ -z "${REGIONS_FILE:-}" ] || town_list=(towns.geojsonseq)
 # shellcheck disable=SC2016 # the script is expanded by the container's sh
 volume_sh rw 'set -e; name=$1; shift; part="/vol/tilesets/.$name.partial"
     [ ! -e "/vol/tilesets/$name" ] || exit 1
@@ -611,7 +631,8 @@ volume_sh rw 'set -e; name=$1; shift; part="/vol/tilesets/.$name.partial"
       for o in "$part"/outlines/*.poly; do set -- "$@" "outlines/${o##*/}"; done
     fi
     (cd "$part" && sha256sum "$@" >SHA256SUMS)
-    mv "$part" "/vol/tilesets/$name"; rm -rf /vol/build' promote "$NEW" "${TILES_FILES[@]}" >&2 ||
+    mv "$part" "/vol/tilesets/$name"; rm -rf /vol/build' promote "$NEW" "${TILES_FILES[@]}" \
+    ${town_list[@]+"${town_list[@]}"} >&2 ||
   fail_stage promote "could not move the built files to tilesets/$NEW"
 backup_routing || fail_stage switch "cannot back up routing.env"
 POINTERS_BACKED_UP=yes

@@ -20,6 +20,7 @@ from tests.deploy.test_tiles_refresh_script import KEPT, OLDER, SERVED, serving 
 
 GB = 1_000_000_000
 HOST = "https://download.example.invalid"
+TOWN_LIST = "towns.geojsonseq"  # the town list of a map, inside its tileset folder (D5, D6, D7; law L5)
 
 
 def outline_name(key: str) -> str:
@@ -184,7 +185,14 @@ def test_the_record_matches_the_list_line_for_line_and_travels_with_its_borders_
     assert (folder / "data-date.txt").read_text().strip().isdigit()  # the date of its oldest region data (D578)
     sums = sum_lines(folder)
     assert sorted(sums) == sorted(
-        [*TILES_FILES, "road-map.json", "data-date.txt", "outlines/italy.poly", "outlines/us-utah.poly"]
+        [
+            *TILES_FILES,
+            "road-map.json",
+            "data-date.txt",
+            TOWN_LIST,  # the towns of the map are covered by its integrity check too (law L5)
+            "outlines/italy.poly",
+            "outlines/us-utah.poly",
+        ]
     )
     assert all(hashlib.sha256((folder / name).read_bytes()).hexdigest() == digest for name, digest in sums.items())
     assert not (serving.volume / "road-map-meta" / "road-map.json").exists()  # it moved, it was not copied
@@ -567,9 +575,6 @@ def test_the_measured_download_speed_and_the_kept_regions_are_noted_for_the_plan
 
 
 # ------------------------------------------------- the towns of the map travel with it (D5, D6, D7; law L5)
-TOWN_LIST = "towns.geojsonseq"  # the town list of a map, inside its tileset folder
-
-
 def town_lists_in(pi: FakePi) -> list[str]:
     """The maps of the volume whose folder holds a town list, a map still being made among them."""
     return sorted(p.parent.name for p in (pi.volume / "tilesets").glob(f"*/{TOWN_LIST}"))

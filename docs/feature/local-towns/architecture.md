@@ -1768,7 +1768,9 @@ None.
 
 ##### Decisions
 
-None.
+```text
+The town list is written only by a rebuild that carries the list of regions, which is every rebuild the owner starts from the Road map screen, the only way he changes maps. This is not a new exception: the record of the regions and the outlines already travel with that same list, so the town list follows the rule its neighbours in the tileset already follow, and no second gate is invented. A map built by the old fixed set of regions, by hand on the Pi, carries no record either and the planner already reports it as an unknown map; it carries no town list, so a cut on it reads that the town list is not ready yet and that it is made with the next road map update, which is exactly what the owner should do.
+```
 
 ##### Constraints
 
