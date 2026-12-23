@@ -26,14 +26,14 @@ import {
 } from "./slices0708";
 
 const CASA = "Casa Marco, Torino";
-// Synthetic places (no owner data), as stints.spec.ts seeds them, and a town the planner offers near the lake.
+// Synthetic places (no owner data), as stints.spec.ts seeds them, and a town the planner offers near the end of stint 1.
 const PLACES: [string, number, number][] = [
   [CASA, 45.0703, 7.6869],
   ["Briancon", 44.8986, 6.6435],
   ["Lago del Moncenisio", 45.2333, 6.9333],
   ["Via del Sale", 44.4, 7.55],
 ];
-const TOWN = { name: "Susa" }; // the town the fixture map holds near the lake, offered by the planner itself
+const TOWN = { name: "Oulx" }; // the fixture map holds it 21 km from Briancon, where stint 1 ends (radius 30 km)
 const PLANNER_ADDED = "added by the planner";
 
 const itinerary = (page: Page): Locator =>
@@ -76,13 +76,13 @@ test("Marco ends his first stint in the town he picked for the night", async ({
   page,
 }, testInfo) => {
   laptopOnly(testInfo);
-  // Given the route of the trip is planned and his road map holds a town near "Lago del Moncenisio"
+  // Given the route of the trip is planned and his road map holds a town near "Briancon"
   const trip = await plannedTrip(page, testInfo);
   await page.setViewportSize(AT_LAPTOP);
   await page.goto(`/#/projects/${trip.id}`);
   await expect(steps(page)).toHaveCount(PLACES.length + 1);
 
-  // When Marco cuts his route after the lake, asks for the closest town and picks it
+  // When Marco cuts his route after Briancon, asks for the closest town and picks it
   await page.getByRole("button", { name: "Split into stints" }).click();
   const dialog = page.getByRole("dialog", { name: "Split into stints" });
   await cutAbove(page, dialog, 3);

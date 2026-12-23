@@ -26,7 +26,11 @@ from tests.acceptance.overland_route_planner_mvp.steps.road_map_steps import EIG
 TILESET = "20261127"
 LAGO_NERO = (44.95, 7.6869)  # compromise-legs.spec.ts and steps/places.py: due south of "Casa Marco, Torino"
 LAGO_NERO_OFF_ROAD_M = 1200
-TOWN_OF_THE_MAP = ("Susa", 45.1372, 7.0472)  # closest-town.spec.ts: the town the map holds near the lake
+TOWN_OF_THE_MAP = (
+    "Oulx",
+    45.0333,
+    6.8333,
+)  # closest-town.spec.ts: 21 km from Briancon, where stint 1 ends (30 km radius)
 
 
 def main(target: Path) -> None:
