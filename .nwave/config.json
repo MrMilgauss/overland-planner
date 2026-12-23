@@ -14,7 +14,8 @@
       ".import_linter_cache/**",
       ".nwave/des/**",
       ".DS_Store",
-      ".nwave/.gitignore"
+      ".nwave/.gitignore",
+      "mutants/**"
     ]
   }
 }
