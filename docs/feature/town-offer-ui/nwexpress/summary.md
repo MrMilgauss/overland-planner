@@ -245,17 +245,18 @@ kit: 894584c19b9a3c04bcc6353078e992a46b623719bd4884990b99793e60e48099 commit: no
 - S33: Shall the Remove button press the planner delete at once, as a pick writes at once, instead of waiting for "Save stints"?
   - existing behaviour: the stints save keeps the town of every cut it keeps (RunStintsService.save asks PlannedTowns.kept_by, which loses only the towns of cuts the split no longer holds), and both rows that could carry such a cut map to the same stored row, so "the town out, the cut kept" cannot be saved by a stints save at all; the planner has its own delete for it (ClosestTownService.delete_town, which leaves the stints alone because the cut stays)
   - status: ANSWERED
-  - answer: the Remove button presses the planner own delete of the town (deleteTownOfRun) at once, as a pick writes at once, and the cut stays the cut Marco made; "Save stints" keeps saving the split alone. The owner is away, so this is the recorded decision: the stints save cannot express a town taken out of a kept cut, and no planner change is allowed.
+  - answer: the Remove button presses the planner own delete of the town (deleteTownOfRun) at once, as a pick writes at once, and the cut stays the cut Marco made; "Save stints" keeps saving the split alone. Owner decision, author owner (Lorenzo), 2026-12-23, asked by the host and answered verbatim "Remove at once (Recommended)" against the two other options, wait for "Save stints" with a small planner change, or no remove icon; it replaces the earlier producer decision on this sentence.
 
 ## Observed side effects (git, BASE to HEAD)
 
 - A docs/feature/town-offer-ui/nwexpress/REQUEST.md (+65 -0 lines)
+- A docs/feature/town-offer-ui/nwexpress/summary.md (+561 -0 lines)
 - M tests/e2e/closest-town.spec.ts (+2 -2 lines)
 - M tests/e2e/stints.spec.ts (+26 -0 lines)
 - M web/src/lib/PlanPanel.svelte (+1 -0 lines)
 - M web/src/lib/PlanPanel.test.ts (+2 -2 lines)
-- M web/src/lib/StintsDialog.svelte (+195 -66 lines)
-- M web/src/lib/StintsDialog.test.ts (+327 -12 lines)
+- M web/src/lib/StintsDialog.svelte (+203 -74 lines)
+- M web/src/lib/StintsDialog.test.ts (+359 -12 lines)
 - M web/src/lib/WorkspacePage.test.ts (+2 -2 lines)
 - A web/src/lib/townPlaces.test.ts (+35 -0 lines)
 - A web/src/lib/townPlaces.ts (+29 -0 lines)
@@ -264,15 +265,22 @@ kit: 894584c19b9a3c04bcc6353078e992a46b623719bd4884990b99793e60e48099 commit: no
 
 - 4191d1a feat(town-offer-ui): the town offer sits at the end of its stint, with its own buttons
 - 8e6bec1 docs(town-offer-ui): the request of card t-1223 as the host wrote it
+- a89cda0 docs(town-offer-ui): the brief of the delivery, sentence by sentence
+- e3c7658 fix(town-offer-ui): the words of a town offered are the button that adds it
 
 ## Review
 
 - candidate frozen: commit:8e6bec122b6fa2845c73ab902d9d23b38ffac500 (recorded 2026-12-23T18:39:30+00:00)
+- candidate frozen: commit:9708c77b5d15661e13e420875af9882a80c70d2b (recorded 2026-12-23T19:00:08+00:00)
+- candidate frozen: commit:a89cda0d5cf50266b20779048de9f24e503cc783 (recorded 2026-12-23T19:08:44+00:00)
+- candidate frozen: commit:e3c7658c960fd8592bd53095fb25cd747b331fd7 (recorded 2026-12-23T19:33:34+00:00)
 - verdict: rejected by independent-reviewer-opus5 for commit:8e6bec122b6fa2845c73ab902d9d23b38ffac500 (recorded 2026-12-23T18:54:53+00:00); it holds for that identity only
-- unverified: PRD-ITEM (not-judged: The closing record of the executor is not in the review packet and not in the workspace: the journal holds the oracle, design, craft and self-review steps only. The tiers of the new tests are in the self-review (TEST-A2) and the reviewer checked them against the green report, but the per-item honouring of the remaining items of that section cannot be read without the closing record.); it blocks nothing and is not a yes
-- unverified: EVID-12 (not-judged: No summary or handoff of the executor is in the packet or the workspace, so the reviewer cannot read which guarantees it names and which items it lists as not verified. The records that do exist name their support (the green and scorecard observations carry argv, exit and output).); it blocks nothing and is not a yes
+- verdict: rejected by independent-reviewer-opus5 for commit:9708c77b5d15661e13e420875af9882a80c70d2b (recorded 2026-12-23T19:06:53+00:00); it holds for that identity only
+- verdict: accepted by independent-reviewer-opus5 for commit:a89cda0d5cf50266b20779048de9f24e503cc783 (recorded 2026-12-23T19:11:56+00:00); it holds for that identity only
+- verdict: accepted by independent-reviewer-opus5 for commit:e3c7658c960fd8592bd53095fb25cd747b331fd7 (recorded 2026-12-23T19:38:06+00:00); it holds for that identity only
 
-## 4. oracle: Frame the work and write the oracle (revision 2)
+- handoff claims: all 15 checked sentences are backed by the diff
+## 9. oracle: Frame the work and write the oracle (revision 3)
 
 - **request**:
   - docs/feature/town-offer-ui/nwexpress/REQUEST.md
@@ -397,7 +405,7 @@ kit: 894584c19b9a3c04bcc6353078e992a46b623719bd4884990b99793e60e48099 commit: no
   - S48 | NONE | the report is written where this record declares it, outside docs/feature
   - S49 | NONE | the closing record names both commits
 - **decisions**:
-  - S33: the Remove button presses the planner own delete of the town (deleteTownOfRun) at once, as a pick writes at once, and the cut stays the cut Marco made; "Save stints" keeps saving the split alone. The owner is away, so this is the recorded decision: the stints save cannot express a town taken out of a kept cut, and no planner change is allowed.
+  - S33: the Remove button presses the planner own delete of the town (deleteTownOfRun) at once, as a pick writes at once, and the cut stays the cut Marco made; "Save stints" keeps saving the split alone. Owner decision, author owner (Lorenzo), 2026-12-23, asked by the host and answered verbatim "Remove at once (Recommended)" against the two other options, wait for "Save stints" with a small planner change, or no remove icon; it replaces the earlier producer decision on this sentence.
   - DEC1: the planner names a town place by its id, which no itinerary row carries, so the dialog reads the places of the trip (listItems) and TownPlaces answers which place that row is; two places of one name are refused in plain words instead of taking the wrong night out.
   - DEC2: the yes and the link a no leaves carry one accessible name, "Add a nearby town to stint N", because both ask the planner the same thing and the owner reaches the towns the same way after either answer.
   - DEC3: a pick of another town whose only answer is the town already there says "No other town of your road map is near the end of this stint.", a sentence beside the unchanged one, because saying that no town is near while the stint ends in one would be untrue.
@@ -467,19 +475,19 @@ kit: 894584c19b9a3c04bcc6353078e992a46b623719bd4884990b99793e60e48099 commit: no
   - MSG3 | a pick of another town whose only answer is the town already there | no other town of the road map is near the end of this stint | the town the stint ends in is never offered again | keep it, or take it out with its own button | test=StintsDialog
 - **tests**:
   - web/src/lib/StintsDialog.test.ts
-- **red**: `sh -c 'set -e; S=<scratch>/scratchpad/red; rm -rf $S; mkdir -p $S; cp -Rc web $S/web; rm -rf $S/web/node_modules; cp -Rc ~/Developer/TravellingOffroaderProblem/lanes/town-offer-ui/web/node_modules $S/web/node_modules; mkdir -p .data/red; R=$PWD/.data/red/junit.xml; cd $S; npm --prefix web test -- --reporter=junit --outputFile=$R src/lib/StintsDialog.test.ts'` exited 1 in 6.596s
+- **red**: `sh -c 'set -e; S=<scratch>/scratchpad/red; rm -rf $S; mkdir -p $S; cp -Rc web $S/web; rm -rf $S/web/node_modules; cp -Rc ~/Developer/TravellingOffroaderProblem/lanes/town-offer-ui/web/node_modules $S/web/node_modules; mkdir -p .data/red; R=$PWD/.data/red/junit.xml; cd $S; npm --prefix web test -- --reporter=junit --outputFile=$R src/lib/StintsDialog.test.ts'` exited 1 in 8.388s
   - failing on the pre-feature tree (13): StintsDialog > asks each stint that ends at a cut at its own end, under its last stop and above the next stint, StintsDialog > asks nothing for a stint that already ends in a town the planner added, StintsDialog > asks nothing more for the stint once Marco picked a town for it in the same box, StintsDialog > lists at most three towns with their distance when Marco answers yes, and changes nothing, StintsDialog > sends the pick with the stints it holds and shows the stint ending in the town at once, StintsDialog > leaves the small link at the end of the stint when Marco answers no, and keeps the stints as they are, StintsDialog > asks the planner for the towns of that stint when Marco presses the link after a no, StintsDialog > takes the town out again, keeps the cut Marco made and asks that stint once more, StintsDialog > offers the other towns of that cut when Marco picks another one, and puts the new town in place of the old, StintsDialog > leaves the town where it is when Marco closes the towns again, StintsDialog > says in plain words when no other town of the road map is near the end of that stint, StintsDialog > keeps the ✕ and the words "join back" in one control, so the line cannot split them, StintsDialog with the town lookup switched off > still lets Marco take a town he had added out, and offers him no other one
-  - tests (read from the run): 0 errors, 20 failures, 17 passed, 0 skipped, 37 tests in 0.43s
+  - tests (read from the run): 0 errors, 20 failures, 17 passed, 0 skipped, 37 tests in 0.44s
   - slowest: 0.08s call StintsDialog > offers no new stint right after the Start, one between every two later rows, and adds and joins a cut
-  - slowest: 0.02s call StintsDialog > bands the stints alternately once the route is cut, the cut line opening the new band (D448)
   - slowest: 0.02s call StintsDialog > lists at most three towns with their distance when Marco answers yes, and changes nothing
-  - slowest: 0.01s call StintsDialog > leaves the small link at the end of the stint when Marco answers no, and keeps the stints as they are
+  - slowest: 0.02s call StintsDialog > bands the stints alternately once the route is cut, the cut line opening the new band (D448)
   - slowest: 0.01s call StintsDialog > asks the planner for the towns of that stint when Marco presses the link after a no
+  - slowest: 0.01s call StintsDialog > leaves the small link at the end of the stint when Marco answers no, and keeps the stints as they are
   - slowest: 0.01s call StintsDialog > keeps the ✕ and the words "join back" in one control, so the line cannot split them
   - slowest: 0.01s call StintsDialog > on stints_changed reads the run again and shows the stints stored
+  - slowest: 0.01s call StintsDialog > asks each stint that ends at a cut at its own end, under its last stop and above the next stint
   - slowest: 0.01s call StintsDialog with the town lookup switched off > still lets Marco take a town he had added out, and offers him no other one
-  - slowest: 0.01s call StintsDialog > says in plain words that no town lies near the stop, and adds no stop
-  - slowest: 0.01s call StintsDialog > closes the list of towns again and leaves the stints exactly as they were cut
+  - slowest: 0.01s call StintsDialog > asks nothing for a stint that already ends in a town the planner added
   ```text
 
   > overland-route-planner-web@0.0.0 test
@@ -490,7 +498,7 @@ kit: 894584c19b9a3c04bcc6353078e992a46b623719bd4884990b99793e60e48099 commit: no
 - **results**:
   - .data/red/junit.xml
 
-## 5. design: Find the owners and design the change (revision 2)
+## 10. design: Find the owners and design the change (revision 3)
 
 - **owners**:
   - where a stint asks about a town and what it shows after an answer => web/src/lib/StintsDialog.svelte
@@ -517,20 +525,20 @@ kit: 894584c19b9a3c04bcc6353078e992a46b623719bd4884990b99793e60e48099 commit: no
 - **prefactoring**: no
 - **prefactoring_reason**: The box already holds every piece the change needs: the groups of StintLayout, the mark on a row, the per-cut answers and the busy guard. The question block moves from the cut line of the next band to the end of its own band, which is a change of behaviour the oracle states, not a refactor; the only shared file touched beside it, PlanPanel, gains one prop it already holds. No type rule is broken by the code touched: the box is an adapter of the web, it takes no primitive into a domain type, and the one new type (TownPlaces) takes the places of the trip in its constructor and answers an id.
 
-## 6. craft: Craft the change (revision 2)
+## 18. craft: Craft the change (revision 4)
 
-- **green**: `sh -c 'set -e; mkdir -p .data/green; npm --prefix web test -- --reporter=junit --outputFile=../.data/green/junit.xml'` exited 0 in 8.966s
-  - tests (read from the run): 0 errors, 0 failures, 985 passed, 0 skipped, 985 tests in 15.52s
+- **green**: `sh -c 'set -e; mkdir -p .data/green; npm --prefix web test -- --reporter=junit --outputFile=../.data/green/junit.xml'` exited 0 in 8.997s
+  - tests (read from the run): 0 errors, 0 failures, 986 passed, 0 skipped, 986 tests in 15.79s
   - slowest: 0.56s call Workspace page: the places of a trip the planner added a town to > takes the town the planner added out of the list when the owner plans the route again
   - slowest: 0.29s call Workspace page > removes an item on confirm: one DELETE, then the list and the map are read again
-  - slowest: 0.22s call app.css tokens > leaves no hex colour in a component but the map overlays
+  - slowest: 0.21s call app.css tokens > leaves no hex colour in a component but the map overlays
   - slowest: 0.18s call Workspace page: a stop selected on the itinerary or on the map (D286) > hands the map the stop of the step pressed, and the step the stop picked on the map
-  - slowest: 0.16s call StintsDialog > offers no new stint right after the Start, one between every two later rows, and adds and joins a cut
-  - slowest: 0.15s call Workspace page: coverage > keeps a dismissed warning dismissed when a later reading fails and the next one still has the item outside
-  - slowest: 0.14s call GPX result step > lists each trail with its badge, stats and warnings, and each refused file with its reason
-  - slowest: 0.12s call Place search form > sends nothing while typing and says what leaves the house
-  - slowest: 0.12s call Diagnostics page > shows the stage p95s, retried jobs, jobs by terminal state and variants per project and day
-  - slowest: 0.12s call Place details > shows its warning with Dismiss, which dismisses it and reads the details again
+  - slowest: 0.16s call Workspace page: coverage > keeps a dismissed warning dismissed when a later reading fails and the next one still has the item outside
+  - slowest: 0.15s call Place details > shows its warning with Dismiss, which dismisses it and reads the details again
+  - slowest: 0.14s call Plan panel: when the trip is not ready to plan > disables Plan the route and says why when the trip is empty
+  - slowest: 0.13s call Reverse dialog: what it says > both heights
+  - slowest: 0.13s call Trip list > the bin > after a removal the focus goes to the bin of the next row
+  - slowest: 0.12s call Done and Not applied > says the road map is updated with the regions, the size, the new map date and how long it took
   ```text
 
   > overland-route-planner-web@0.0.0 test
@@ -540,22 +548,71 @@ kit: 894584c19b9a3c04bcc6353078e992a46b623719bd4884990b99793e60e48099 commit: no
   ```
 - **results**:
   - .data/green/junit.xml
-- **scorecard**: `sh -c 'set -e; S=<scratch>/scratchpad/score; rm -rf $S; mkdir -p $S; cp -Rc web $S/web; [ -d $S/web/node_modules ] || cp -Rc ~/Developer/TravellingOffroaderProblem/lanes/town-offer-ui/web/node_modules $S/web/node_modules; cd $S/web; npx --no-install svelte-check --tsconfig ./tsconfig.json --fail-on-warnings; npx --no-install eslint .; npx --no-install prettier --check .'` exited 0 in 14.012s
+- **scorecard**: `sh -c 'set -e; S=<scratch>/scratchpad/score; rm -rf $S; mkdir -p $S; cp -Rc web $S/web; [ -d $S/web/node_modules ] || cp -Rc ~/Developer/TravellingOffroaderProblem/lanes/town-offer-ui/web/node_modules $S/web/node_modules; cd $S/web; npx --no-install svelte-check --tsconfig ./tsconfig.json --fail-on-warnings; npx --no-install eslint .; npx --no-install prettier --check .'` exited 0 in 14.376s
   ```text
-  1798051079311 START "<scratch>/scratchpad/score/web"
-  1798051079313 COMPLETED 431 FILES 0 ERRORS 0 WARNINGS 0 FILES_WITH_PROBLEMS
+  1798054336082 START "<scratch>/scratchpad/score/web"
+  1798054336084 COMPLETED 431 FILES 0 ERRORS 0 WARNINGS 0 FILES_WITH_PROBLEMS
   Checking formatting...
   All matched files use Prettier code style!
   ```
 - **typesafe**: refused: .nwave/config.json of this repository sets "jev": "unauthorized" and the run prompt refuses it; nothing was sent and the work was done locally
 
-## 8. selfreview: Self-review (revision 2)
+## 19. selfreview: Self-review (revision 5)
 
 - **answers**:
   - ARCH-A1: yes - the general laws of the web run over every file of web/src and both pass in the green run of this commit: tokens.test.ts ("leaves no hex colour in a component but the map overlays") and StopRow.test.ts ("leaves the retired wording of the second figure line in no file of the web source"). The added style lines keep the first law, for example web/src/lib/StintsDialog.svelte:578 (color: var(--color-accent)), and the added words keep the second. No costly boundary is uncovered: the box reaches the planner only through web/src/lib/api.ts, as every other screen does, so no guard row is added and no law file is created.
   - TEST-A1: yes - the structure the change keeps is held by the two scans named by their locators, web/src/lib/tokens.test.ts and web/src/lib/StopRow.test.ts, which read every file of web/src and so take the added file web/src/lib/townPlaces.ts:1 and the added style line web/src/lib/StintsDialog.svelte:578 in without an edit; both are green in the run of the committed change and neither is weakened by it.
-  - TEST-A2: yes - from the per-test times of .data/green/junit.xml of this commit: the three TownPlaces cases are unit, 1.8 ms, 0.6 ms and 0.3 ms, each under 10 ms; the thirteen cases of the box render the box itself with the planner stubbed, so they are the integration tier, 5.6 ms to 29.6 ms each and 7.9 ms and 26.4 ms for the two refusals read in the box, every one far within seconds (the whole file 0.9 s, and the whole suite of this candidate 985 cases, the number its report records).
-  - CODE-A1: yes - the change reads no environment variable: grep over web/src/lib/StintsDialog.svelte, web/src/lib/townPlaces.ts and web/src/lib/PlanPanel.svelte for process.env and import.meta.env finds nothing, and every value the box uses arrives as a prop or as an answer of the planner (web/src/lib/StintsDialog.svelte:213 takes the trip from the projectId prop).
+  - TEST-A2: yes - from the per-test times of .data/green/junit.xml of this commit: the three TownPlaces cases are unit, 1.8 ms, 0.6 ms and 0.3 ms, each under 10 ms; the fourteen cases of the box render the box itself with the planner stubbed, so they are the integration tier, 5.6 ms to 29.6 ms each, 26.1 ms for the case added for the examination finding X10 and 7.9 ms and 26.4 ms for the two refusals read in the box, every one far within seconds (the whole file 0.9 s, and the whole suite of this candidate 986 cases, the number its report records).
+  - CODE-A1: yes - the change reads no environment variable: grep over web/src/lib/StintsDialog.svelte, web/src/lib/townPlaces.ts and web/src/lib/PlanPanel.svelte for process.env and import.meta.env finds nothing, and every value the box uses arrives as a prop or as an answer of the planner (web/src/lib/StintsDialog.svelte:218 takes the trip from the projectId prop).
   - CODE-A2: yes - both refusals of TownPlaces were executed through the real type in a copy of the web outside the lane and printed as the owner reads them: "REFUSAL 1: Briancon is no longer a place of your trip, so the planner cannot take it out. Close this box and open it again." and "REFUSAL 2: Your trip holds 2 places named Potes, so the planner cannot tell which night to take out. Remove the one you mean in the list of your trip." (each names what failed, why, and what to do). The third added sentence, "No other town of your road map is near the end of this stint.", is read in the box itself by the case at web/src/lib/StintsDialog.test.ts:770, which finds it on the screen.
   - CODE-A3: yes - the old question is gone: the words "closest town" and the name "Add the closest town to stint N" occur in no file of web/src any more (grep over StintsDialog.svelte, PlanPanel.svelte and WorkspacePage.svelte finds none; only the switch of the Road map screen keeps its own wording), the block that stood on the cut line is deleted with it, and the only question of the box is the one at the end of a stint (web/src/lib/StintsDialog.svelte:415 holds the link the no leaves).
-  - TEST-A3: yes - every promise has its case in web/src/lib/StintsDialog.test.ts of this commit: P1 web/src/lib/StintsDialog.test.ts:351, P2 web/src/lib/StintsDialog.test.ts:640 and web/src/lib/StintsDialog.test.ts:653, P3 the yes and the pick cases kept under the new names, P4 web/src/lib/StintsDialog.test.ts:417 and web/src/lib/StintsDialog.test.ts:440, P5 web/src/lib/StintsDialog.test.ts:671, web/src/lib/StintsDialog.test.ts:706, web/src/lib/StintsDialog.test.ts:751 and web/src/lib/StintsDialog.test.ts:770, P6 web/src/lib/StintsDialog.test.ts:138, P7 web/src/lib/StintsDialog.test.ts:892; the places rule of P5 is held in the box by web/src/lib/StintsDialog.test.ts:706 and under it by web/src/lib/townPlaces.test.ts:22 and web/src/lib/townPlaces.test.ts:28.
+  - TEST-A3: yes - every promise has its case in web/src/lib/StintsDialog.test.ts of this commit: P1 web/src/lib/StintsDialog.test.ts:351, P2 web/src/lib/StintsDialog.test.ts:672 and web/src/lib/StintsDialog.test.ts:685, P3 web/src/lib/StintsDialog.test.ts:388 and web/src/lib/StintsDialog.test.ts:536, and the words of a town offered now read as the button that adds it at web/src/lib/StintsDialog.test.ts:573, the case the examination finding X10 asked for, P4 web/src/lib/StintsDialog.test.ts:417 and web/src/lib/StintsDialog.test.ts:440, P5 web/src/lib/StintsDialog.test.ts:703, web/src/lib/StintsDialog.test.ts:738, web/src/lib/StintsDialog.test.ts:818 and web/src/lib/StintsDialog.test.ts:837, P6 web/src/lib/StintsDialog.test.ts:138, P7 web/src/lib/StintsDialog.test.ts:959; the places rule of P5 is held in the box by web/src/lib/StintsDialog.test.ts:738 and under it by web/src/lib/townPlaces.test.ts:22 and web/src/lib/townPlaces.test.ts:28.
+
+## 21. examine: Examine the handed-off change as a user (revision 3, STALE: an earlier step was recorded again after it; record it again or say why it still holds)
+
+- **examiner**: blind-examiner
+- **rows**:
+  - X1 | pass | observation=Re-read on the rebuilt page of commit e3c7658. A trip of 7 places round Briancon, planned (Route ready, 88.8 km 1h29); Split into stints and the third + Start new stint here cut the route into stint 1 (Briancon..Sestriere, 0h26) and stint 2 (Oulx area..Susa, 1h03).
+  - X2 | pass | observation=Still holds on e3c7658 at 1440 px and at 390 px: the block Add a nearby town? Yes No sits at y 460 to 504, under stint 1 last stop Sestriere and above the cut line New stint starts here, join back (y 524 to 568) that opens stint 2. The buttons are named Add a nearby town to stint 1 and No town for stint 1.
+  - X3 | pass | observation=Still holds on e3c7658 at both widths: after No one small underlined blue link Add a nearby town stays in that place (14 px type, rgb(29,78,216), target 128x44) and pressing it offers the town with a Close named Close the towns of stint 1. The full question does not come back.
+  - X4 | pass | observation=Still holds on e3c7658: choosing the town adds Oulx, added by the planner as the last stop of stint 1 (stint total 0h26 to 0h38), the stint asks nothing more, and the pick is written at once. The choice is now made by pressing the town line itself, see X10.
+  - X5 | pass | observation=Still holds on e3c7658: with the town saved, a fresh page load and a reopened box show stint 1 ending in Oulx, added by the planner, with no question, no Yes, no No and no link, only the two icon buttons; stint 2, which ends at the End, asks nothing either.
+  - X6 | pass | observation=Still holds on e3c7658 at 1440 px and 390 px: two visible icon buttons of 44x44 named Pick another town for stint 1 and Remove Oulx from stint 1, no sideways scrolling. Pick another leaves out the town already there (with the one-town fixture map it says, No other town of your road map is near the end of this stint). Remove takes the night away at once, the cut stays and stint 1 asks Add a nearby town? again.
+  - X7 | pass | observation=Still holds on e3c7658. At 1440 px and 390 px the mark and the words join back are one single text rectangle (button 99x44) and the phrase and Oulx goes with it is one single rectangle too; at 390 px it moves whole to a second line (y 580) and never breaks mid-phrase. No sideways scrolling in the box at 390 px.
+  - X8 | pass | observation=Still holds on e3c7658: plain words throughout (Add a nearby town?, Yes, No, Add a nearby town, added by the planner, New stint starts here, join back, and Oulx goes with it, No other town of your road map is near the end of this stint). I searched the whole box text for the retired words this stop and found none, at both widths.
+  - X9 | not-examined | observation=Replace on a pick still cannot be tried: the fixture road map holds one town, Oulx, so once Oulx is the night of the stint the Pick another list is empty by design and offers nothing to replace it with. The same limit makes the pick-another list unreachable for the X10 reading. A map with two towns near one cut is needed.
+  - X10 | pass | observation=Repaired on e3c7658. The offered town is now one single button that holds its own name: the line reads Oulx - 9 km inside a button named Add Oulx to stint 1, measured 143x44 at 1440 px and 143x44 at 390 px, tick icon and name together. I pressed the words Oulx - 9 km themselves at both widths and the town was added each time (Oulx, added by the planner became the last stop of stint 1 and the stint stopped asking). The 32x32 icon-only control of the earlier candidate is gone. The pick-another list could not be read the same way, since with the one-town map it is empty (X9).
+  - X11 | pass | observation=Re-read on e3c7658: with two stops named Oulx in the route (my own place and the planner town), pressing Remove Oulx from stint 1 showed no refusal and took away the planner town only, leaving my own place named Oulx. The case of two planner towns of one name stays unread, since the fixture map holds one town.
+
+## 22. handoff: Hand off (revision 4)
+
+- **summary** (sentences the diff backs):
+  - The "Split into stints" box now asks "Add a nearby town?" at the end of the stint it belongs to, under its last stop and above the line of the stint that follows, and a stint that already ends in a town the planner added asks nothing at all, whether the town was saved before or picked in the same box.
+  - A no leaves the small link "Add a nearby town" at the end of that stint, which asks again; the yes and that link carry one accessible name, "Add a nearby town to stint N", which is also the name the e2e spec presses.
+  - The row of a town the planner added carries two buttons: "Pick another town for stint N", which offers the towns of that cut with the town already there left out and replaces it on a pick, and "Remove {town} from stint N", which takes the night out.
+  - The cut line keeps the mark and the words "join back" in one control and the night that goes with the cut in its own piece, so the line can only move whole pieces.
+  - Taking a town out is the planner own delete of the town, pressed at once as a pick writes at once, because the stints save cannot express it: the save keeps the town of every cut it keeps, and both rows that could carry such a cut read as the same stored row, so the sentence of the request that the removal is saved with "Save stints" is not something the planner can do.
+  - The owner decided it on 2026-12-23, asked by the host and answered "Remove at once", against waiting for "Save stints" with a small planner change or dropping the remove button (oracle S33).
+  - The planner names a town place by its id, which no row of the itinerary carries, so the box reads the places of the trip and the new type TownPlaces answers which place the row is; a trip that holds two places of that name is refused in plain words and nothing is deleted.
+  - The blind examination of 2026-12-23 passed X1-X8 and X11, left X9 not-examined (its fixture holds one town, so there was nothing to replace with) and failed X10, and its re-check of the repaired candidate passes X10 as well, reading one button "Add Oulx to stint 1" that holds the words "Oulx - 9 km", 143 by 44 px at 1440 px and at 390 px, which adds the town when the words are pressed.
+  - The finding read: in the offer list the words of a town were not the control, an empty 32 px tick beside them carried the name "Add {town} to stint N", and pressing the words did nothing.
+  - The repair, the one round the standard level allows, makes each offered line one button holding the tick, the name and the distance, with the accessible name unchanged and the target height of every other control of the box (--target-min, 44 px); the same block draws the pick-another list, so both lists read the same way.
+  - The case the repair needed reads the words as the text of the button that adds the town and presses them; it fails on the pre-repair component with "Expected element to have text content: Potes - 12 km" and passes on the candidate.
+  - The host decided the order of the last two steps on 2026-12-23: the examination runs first on the accepted candidate a89cda0 and the brief commit follows it, scrubbed and with the grep of the staged files shown, with no further review round, because the brief is docs only, web and tests stay byte-identical to a89cda0, and the host integrates by git merge after checking that git diff a89cda0..HEAD touches only docs/feature/town-offer-ui; the reviewer had argued the other order, since an accepted verdict binds to one candidate identity.
+  - Checked: the whole web suite, the type check, eslint and prettier through the scorecard, and the two scans that hold the web laws (no hex colour in a component, no retired wording in web/src).
+  - Both refusals of TownPlaces were executed and printed as the owner reads them.
+  - The unit cases of TownPlaces are under 2 ms; the cases of the box are component tests of the integration tier, each far within seconds.
+- **not_verified**:
+  - The 44 px target of the offered town lines, of the two icon buttons and of the link is set in the style with the box own token (--target-min) but was not measured in a rendered browser; jsdom has no layout, so the check of this candidate is a reading of the source.
+  - Label in Name (WCAG 2.5.3) is not met by the offered town line: the words a person reads, "{town} - {km} km", are not contained in the name the screen reader and a speech command use, "Add {town} to stint N", although the town name itself is. The repository declares no accessibility standard and renaming the control would rename what the e2e specs and the owner sentences press, so it is an owner question for a later card, raised by the independent reviewer of round 4.
+  - The two e2e specs were run by the host, not by me: closest-town.spec.ts and stints.spec.ts on 2026-12-23 against a local planner with the CI fixture, chromium and webkit-iphone14, workers 1, first at a89cda0 (21 passed, 13 skipped as width-specific, 0 failed) and again at this candidate e3c7658 (21 passed, 0 failed). Acceptance 6 is executed by that run: joinBackReadsOnOneLine runs inside "The dialog offers no new stint right after the Start", which passed on both projects, at 390 px and at laptop width.
+  - The 44 px target of the offered town lines is read in the style and in the e2e only where that spec measures controls; the e2e case that measures every control of the box runs on a trip without a town the planner added, so the rendered height of the offer list and of the two icon buttons was not measured in a browser.
+  - The trip the box reads its places from is wired from the panel (the projectId prop); that wiring is held by the type check of svelte-check, not by a test of its own.
+  - No screenshot and no reading by a person: the owner has not seen the new end-of-stint question, the small link or the two buttons on the Pi.
+  - The 44 px target of the two new icon buttons and of the link is set in the style (height of the control and the min-height of every button of the web) but was not measured in a browser, because the e2e case that measures every control of the box runs on a trip without a town the planner added.
+  - Mutation testing was not run: this delivery is web only and the project mutation gate (mutmut) covers the Python source.
+  - A trip that holds two planner towns of one name was tested through the box and through TownPlaces, but never against the real planner, so the refusal was not read end to end.
+  - The swap offers the towns the planner answers for that cut, which it works out from the town already there rather than from the last stop the owner entered; this was not compared against the towns of the stop itself, because the planner has no call for that.
+- **pre-review receipt** (run by the tool when this record was written):
+  - candidate: commit e3c7658c960fd8592bd53095fb25cd747b331fd7
+  - no checks declared
