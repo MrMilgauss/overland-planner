@@ -599,6 +599,48 @@ describe('Workspace page: the dialog that asks what to plan for', () => {
     await screen.findByRole('dialog');
     expect(screen.getByRole('radio', { name: 'Shortest time' })).toHaveFocus();
   });
+
+  it('keeps the dialog until the planner has answered, so a refusal is never lost', async () => {
+    const calls = planner('distance', {
+      'PATCH /api/projects/p1': {
+        status: 422,
+        body: { code: 'validation_error', message: 'Unknown objective' },
+      },
+    });
+    // The planner has the goal and has not answered yet: every write waits for `letThePlannerAnswer`.
+    const answer = globalThis.fetch;
+    let letThePlannerAnswer!: () => void;
+    const answering = new Promise<void>((resolve) => (letThePlannerAnswer = resolve));
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      if ((init.method ?? 'GET') !== 'GET') await answering;
+      return answer(url, init);
+    });
+    render(WorkspacePage, { props: { projectId: 'p1' } });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Plan the route' }));
+    const dialog = await screen.findByRole('dialog');
+    await fireEvent.click(within(dialog).getByRole('radio', { name: 'Shortest time' }));
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Start planning' }));
+
+    await fireEvent.keyDown(dialog, { key: 'Escape' });
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+
+    expect(
+      screen.getByRole('dialog'),
+      'the dialog that will hold the refusal is not left while the plan is starting',
+    ).toBeInTheDocument();
+
+    letThePlannerAnswer();
+
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent(
+      'Unknown objective',
+    );
+    expect(written(calls)).toEqual([['PATCH', '/api/projects/p1', { objective: 'time' }]]);
+    await fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }),
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
 });
 
 describe('Workspace page: the map as the main column', () => {
