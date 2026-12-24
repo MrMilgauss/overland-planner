@@ -156,18 +156,2198 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <h2>Paradigm</h2>
 
-<p>None.</p>
+<p>object_oriented</p>
 
 <h2>Shared records</h2>
 
+<h3>Decisions</h3>
+
+<h4>D1</h4>
+
+<pre><code>A road style is a value object (costing name, curvature strength 0.0-1.0, surface) whose text is the provider profile, for example moto.c75.paved.v1. The known-roads store already keys a leg by (provider_id, profile), so each style keeps its own legs and no stored leg of the 4x4.v1 profile is ever served to a Most corners plan. Owner: domain/routing/road_style.py (RoadStyle), consumed by ValhallaRoutingProvider and LegKey.
+</code></pre>
+
+<h4>D2</h4>
+
+<pre><code>The Valhalla adapter takes its road style at construction instead of the module constants COSTING, PROFILE and COSTING_OPTIONS, and for_style(style) answers a sibling provider that shares the one HTTP client and the one in-flight slot, so the engine never sees more concurrent calls than today. Per-process state: the shared slot semaphore stays owned by the first provider; the siblings hold no state of their own.
+</code></pre>
+
+<h4>D3</h4>
+
+<pre><code>A corner is counted on the drawn road, not guessed from a strength: BendCount (domain/routing/bend_count.py) reads a RoadShape polyline and counts one corner for each change of driving direction of at least 45 degrees accumulated within 100 m of road, a direction change below that being a straightening of the same bend. In plain words for the rider: a bend you steer through. The planner counts the corners of the legs of each rung tour through the existing ShapeStore, so the shapes of the chosen route are already drawn for the map.
+</code></pre>
+
+<h4>D4</h4>
+
+<pre><code>Objective gains the third value corners. The repository read path that today answers TIME for the stored text time and DISTANCE for anything else becomes a map of the three known values with DISTANCE for an unknown text, so a trip stored as corners is not silently read back as a distance trip.
+</code></pre>
+
+<h4>D5</h4>
+
+<pre><code>The solver fingerprint becomes fp3 and its SolveSettings gains the road style text, so an order found under one costing or strength is never reused for another. The scheme version leads the value, so every fp2 memo misses instead of colliding and the first plan of each trip after the change solves again. The golden model pin hashes the nodes and the arc costs only, so it does not move.
+</code></pre>
+
+<h4>D6</h4>
+
+<pre><code>Confirmed, the proposed default stands: the limit of a trip that never used Most corners starts at +50 percent.
+</code></pre>
+
+<h4>D7</h4>
+
+<pre><code>Confirmed, the proposed default stands: the surface starts at Paved only, and a stop or trail that only an unpaved road reaches is still reached, by the existing confidence ladder of ADR-016. Paved only sets use_trails 0 and exclude_unpaved true on the Confirmed pass; the pass with access ignored drops the surface restriction, so the road found is Unconfirmed with its reason, listed as check on the ground, which is how the result says so. No new refusal and no new message class.
+</code></pre>
+
+<h4>D8</h4>
+
+<pre><code>Proposed, for the owner: a curvier route is called much curvier when it has at least a quarter more corners than the plan taken. A rung ruled out by the limit with fewer corners than that is not reported, so the rider is not told about a route that would cost more time for a handful of bends. The figure the result gives is the extra time that rung needs, as a whole percentage, which is measured and not estimated.
+</code></pre>
+
+<h4>D9</h4>
+
+<pre><code>Most corners is decided per road leg, not per trip. The visiting order is solved once, as the fastest route: one matrix at the neutral style, the unchanged model builder and the unchanged solver. The order is then fixed, and the only remaining choice is which road each leg of that order takes. This is what the whole-trip limit was chosen for: the planner can spend much extra time on one great mountain road and none on a dull stretch, which one strength for the whole trip cannot do.
+</code></pre>
+
+<h4>D10</h4>
+
+<pre><code>For each road leg of the chosen order the planner asks the engine for the drawn route at four strengths, 0.5 as the baseline, then 0.7, 0.85 and 1.0, and counts the bends of each drawn shape: about 60 legs by 4 drawn routes for a 60-item trip, and no extra matrix. Variants with the same shape are one variant, and a variant with no more bends than another that is no slower is dropped, so what is left per leg rises in both bends and time. Carrier: LegVariant and VariantSet in domain/routing/leg_variant.py, the set owning the dropping rule.
+</code></pre>
+
+<h4>D11</h4>
+
+<pre><code>Every time figure of a Most corners plan, the limit included, comes from the drawn routes: the leg times, the trip total, the extra time and the figure P7 gives are all sums of drawn-route seconds. The matrix is asked only to order the stops. One source of times means the matrix-versus-route difference the trial measured can no longer move a figure the rider reads, and a leg can no longer be chosen on a time the engine does not honour when it draws the road.
+</code></pre>
+
+<h4>D12</h4>
+
+<pre><code>The choice between variants is an exact multiple-choice knapsack on whole seconds, pure domain: take at most one variant per leg, maximise the bends, and keep the sum of the drawn times at or below the baseline total plus the limit of it. Ties are fixed so a plan is reproducible: most bends, then least total time, then the lowest strengths. Carrier: CornerChoice in domain/planning/corner_choice.py, answering the chosen variant per leg, the bends, the total and the figures the result needs.
+</code></pre>
+
+<h4>D13</h4>
+
+<pre><code>The chooser is a dynamic program over the extra seconds above the cheapest retained variant of each leg, which is exact because the retained variants of a leg rise in both bends and time. Measured on this machine for 60 legs and 4 variants: 3.5 s on whole seconds. When the allowed extra is more than 3600 s the extra is quantised to 10 s, each variant rounded up, which can never put the total above the limit: measured 294 ms and 8 bends fewer out of 6038 on the same input.
+</code></pre>
+
+<h4>D14</h4>
+
+<pre><code>Proposed, host default, replacing the earlier default that the visiting order may differ: the visiting order of a Most corners plan is the order of the fastest route of the same trip and surface. Reason: waiting time and simplicity. Searching orders and leg variants together would need a matrix per strength, several minutes more on the Pi, and would make the order depend on a bend count the matrix cannot give. Start and End stay fixed by HC-2.
+</code></pre>
+
+<h4>D15</h4>
+
+<pre><code>A leg the planner cannot draw, or whose look-up the engine fails, keeps its baseline road and is left out of the choice; the plan is still made from the legs that were drawn and the result says that some roads could not be compared. A failure of the order matrix itself refuses the plan through the existing engine-failure path, as a plan for time does today. If the served tileset changes between the first look-up and the last, every variant is dropped and the plan is the fastest route, with the result saying so. Carrier: ChoiceOutcome in domain/planning/corner_choice.py, holding the chosen variants, the legs left out and why.
+</code></pre>
+
+<h4>D16</h4>
+
+<pre><code>Only Confirmed road legs between road points get variants. A leg the confidence ladder answered Unconfirmed, a leg with straight links to a place off the road, and a leg found with access ignored have exactly one variant, their baseline: a curvier question at another access or between other snapped points could change which road is used and what the leg means. A retrace arc keeps its road part, entry to entry, and that part may have variants like any Confirmed leg. ADR-016, HC-1 and HC-5 are untouched.
+</code></pre>
+
+<h4>D17</h4>
+
+<pre><code>The drawn variants are not written to the known-roads store: the store holds a distance and a time, and a repeated plan would still have to draw each road again to count its bends, so rows that save nothing are not written. The matrix of the order is stored as every plan stores it, so a repeated plan reuses the order and pays again only for the drawing. Each stored run keeps the variant chosen per leg in plan_runs.inputs, so re-reading a stored plan costs nothing.
+</code></pre>
+
+<h4>D18</h4>
+
+<pre><code>Layers. Domain: a RoadStyle; a LegVariant with its strength, drawn seconds and bends and a VariantSet that drops the dominated ones; a CornerChoice over the variants of the legs with the states chosen, left out and no variant; its observations are the chosen variant per leg, the bends, the total seconds, the extra against the baseline and the most-bends total. Equality of two choices is the variant chosen per leg and the figures the result shows. Application: the operations are solve the order, draw and count each variant, choose, and assemble; outcomes are a plan, a plan with legs left out, or the existing refusal. Adapter: the engine answers a drawn route or one of the three typed routing errors per style. Infrastructure: the two settings keys and the run inputs JSON, read with a default for an absent or damaged value.
+</code></pre>
+
+<h4>D19</h4>
+
+<pre><code>Nothing is migrated and no table changes. The extra-time limit and the surface are two new keys of the existing projects.settings JSON (corner_extra_pct, corner_surface), read by the existing setting helper, so a trip written before this feature reads the defaults and a damaged value logs catalog.settings.invalid and reads the default. The style of each leg, the baseline seconds, the chosen variant per leg, the bends and the most-bends total travel in the existing plan_runs.inputs JSON.
+</code></pre>
+
+<h4>D20</h4>
+
+<pre><code>S1 builds both carriers complete, so the later slices touch no file S1 creates. RoadStyle carries the surface from S1, where it is fixed at Paved only, and S3 only makes the rider answer it: the dialog sends the answer and the resolver sends it on to the engine. CornerChoice answers the most-bends total and its bends from S1, and S4 only turns that answer into a sentence. Each slice stays a thin path from the dialog to what the rider reads.
+</code></pre>
+
+<h3>Constraints</h3>
+
+<h4>K1</h4>
+
+<pre><code>The extra-time limit is a whole percentage from 0 to 200, the dialog offering it as a percentage of the fastest route; the authority names +50 percent as its only example and sets no bound, so 0 to 200 is a design choice, wider at the top than any measured trial rung needs (+28 percent at strength 1.0) and closed so that a stored value can never ask for an unbounded detour. Owner: CornerLimit value object, refusing anything outside the range at construction.
+</code></pre>
+
+<h4>K2</h4>
+
+<pre><code>The curvature strength is Valhalla use_curvature, 0.0 to 1.0 with 0.5 neutral; the ladder uses exactly 0.5, 0.75 and 1.0. The authority sets no bound on strength: three rungs is a design choice, bounded by the engine time each rung costs on the Pi.
+</code></pre>
+
+<h4>K3</h4>
+
+<pre><code>Valhalla 3.9.3 limits the motorcycle costing to 500 km for one /route and 2000 km for one matrix in the deployed overrides. A leg longer than 500 km therefore has no drawn road and no corner count; the design counts it as the count of rung 0.5 and the result says the corner figure is partial. A leg longer than 2000 km has no measure at all, which is the existing no-road answer of the ladder.
+</code></pre>
+
+<h4>K4</h4>
+
+<pre><code>The existing solve limits of ADR-014 section 2 stand unchanged: 600 s to the feasibility deadline and 1800 s to the optimisation deadline, both counted from the start of the job, the road look-ups included. A Most corners plan of 60 items spends about 300 s on its three matrices before its last rung is solved, so it stays inside those limits but has far less room than a plan for time. HC-1 to HC-5, FR-5.6 determinism and FR-5.8 ordering hold unchanged.
+</code></pre>
+
+<h4>K5</h4>
+
+<pre><code>Owner 2026-12-24: Plan the route always opens the dialog, with the last choice selected.
+</code></pre>
+
+<h4>K6</h4>
+
+<pre><code>Owner 2026-12-24: the rider sets a limit for the extra time in the dialog, for example +50%.
+</code></pre>
+
+<h4>K7</h4>
+
+<pre><code>Owner 2026-12-24: the limit applies to the whole trip driving time on roads compared with the fastest route, not to each drive between stops.
+</code></pre>
+
+<h4>K8</h4>
+
+<pre><code>Owner 2026-12-24: the dialog asks paved only or unpaved allowed.
+</code></pre>
+
+<h4>K9</h4>
+
+<pre><code>Owner 2026-12-24: the limit applies to the whole trip&#x27;s driving time on roads compared with the fastest route, not to each drive between stops.
+</code></pre>
+
+<h3>Reuse</h3>
+
 <p>None.</p>
 
+<h3>Impact</h3>
+
+<p>None.</p>
+
+<h3>Agreement</h3>
+
+<p>the planner HTTP API</p>
+
+<p>tests/contract/http/openapi.json</p>
+
+<p>Producer</p>
+
+<p>Migrated</p>
+
+<pre><code>The goal gains the value corners and the trip gains its limit and surface; the generated document is regenerated in the same change.
+</code></pre>
+
+<p>the planner HTTP API</p>
+
+<p>web/src/lib/api.ts</p>
+
+<p>Consumer</p>
+
+<p>Migrated</p>
+
+<pre><code>The only consumer is the web, deployed in the same image as the planner, so it migrates in the same change.
+</code></pre>
+
+<p>projects.settings JSON</p>
+
+<p>src/overland_planner/adapters/persistence/project_repository.py</p>
+
+<p>Producer</p>
+
+<p>UnchangedCompatible</p>
+
+<pre><code>Two keys are added beside the existing ones; a trip written before the change has neither and reads the defaults, and a trip written after is read by older code that ignores unknown keys.
+</code></pre>
+
+<p>plan_runs.inputs JSON</p>
+
+<p>src/overland_planner/application/planning/plan_run_queries.py</p>
+
+<p>Consumer</p>
+
+<p>UnchangedCompatible</p>
+
+<pre><code>The reader takes the keys it knows; a run stored before the change carries no style, no limit and no corner figures and is shown as the plan for time or distance it was.
+</code></pre>
+
+<p>leg_cache rows keyed by provider_id and profile</p>
+
+<p>src/overland_planner/adapters/persistence/leg_store.py</p>
+
+<p>Producer</p>
+
+<p>UnchangedCompatible</p>
+
+<pre><code>A new profile text opens a new key space beside 4x4.v1; no stored row is read, rewritten or removed and no migration runs.
+</code></pre>
+
+<p>the solver fingerprint memo</p>
+
+<p>src/overland_planner/application/planning/fingerprint_memo.py</p>
+
+<p>Consumer</p>
+
+<p>Migrated</p>
+
+<pre><code>Scheme fp3 adds the road style, so every fp2 key misses and the first plan of each trip after the change solves again rather than reusing an order found under another costing.
+</code></pre>
+
+<h3>Not applicable</h3>
+
+<p>None.</p>
+
+<h3>Boundaries</h3>
+
+<pre><code>The planner HTTP API in process through the app factory: PATCH /api/projects/{id} keeps the goal, the limit and the surface with the trip, POST /api/projects/{id}/plan-runs starts the plan, GET /api/plan-runs/{id} reads the result; the web Plan dialog is the only screen that drives them.
+</code></pre>
+
+<h4>Driven ports</h4>
+
+<pre><code>RoutingProvider per road style: matrix for a rung, route_shape for the corner count, locate for the confidence ladder
+</code></pre>
+
+<pre><code>LegStore, keyed by provider_id and profile, so a style keeps its own legs
+</code></pre>
+
+<pre><code>TourSolver, unchanged, one solve per rung
+</code></pre>
+
+<pre><code>ProjectRepository and PlanRunRepository over the existing projects.settings and plan_runs.inputs JSON
+</code></pre>
+
+<pre><code>The web depends on the HTTP adapter, the adapter on the application services, the application on the domain and on the ports; the domain depends on nothing. RoadStyle, CornerLadder and BendCount are pure domain and never reach for the engine.
+</code></pre>
+
+<h4>Failures</h4>
+
+<h5>B1</h5>
+
+<pre><code>A leg of a rung tour is longer than the 500 km the motorcycle costing allows for one drawn route, so it has no shape.
+</code></pre>
+
+<p>Indeterminate</p>
+
+<pre><code>That leg is counted as the corners of the same leg at rung 0.5 and the result says the corner figure is partial.
+</code></pre>
+
+<h5>B2</h5>
+
+<pre><code>The stored limit or surface of a trip cannot be read as a number or a known surface.
+</code></pre>
+
+<p>Indeterminate</p>
+
+<pre><code>The trip reads +50 percent and Paved only, one catalog.settings.invalid warning names the key, and the trip still lists and still plans.
+</code></pre>
+
+<h5>B3</h5>
+
+<pre><code>The routing engine fails on the matrix that orders the stops.
+</code></pre>
+
+<p>Refusal</p>
+
+<pre><code>The job ends with the engine reason and words it uses today and no run is stored, exactly as a plan for time does.
+</code></pre>
+
+<h5>B4</h5>
+
+<pre><code>The routing engine fails on a drawn route for a leg variant, or the served tileset changed between the first look-up and the last.
+</code></pre>
+
+<p>Indeterminate</p>
+
+<pre><code>A failed leg keeps its baseline and is left out of the choice; a changed tileset drops every variant so the plan is the fastest route. Either way the result says some roads could not be compared.
+</code></pre>
+
+<h3>Observations</h3>
+
+<pre><code>The counted corners of the chosen route and of the fastest route
+</code></pre>
+
+<p>int, int</p>
+
+<pre><code>A long gentle curve from a tight hairpin, two corners closer together than 100 m of road, and the corners of a leg too long to draw, which are read as the fastest route corners of that leg
+</code></pre>
+
+<pre><code>What the result says about the limit: the ruled-out curvier route and the extra time it needs, or that no curvier route fits the limit, or nothing when the top rung was taken
+</code></pre>
+
+<p>sentence</p>
+
+<pre><code>How many rungs were tried, and a rung the engine could not measure from a rung that was never reached
+</code></pre>
+
+<pre><code>The extra driving time the result shows: the chosen total drawn seconds minus the baseline total drawn seconds, over the baseline total, as whole percent; nothing at all when the baseline total is 0
+</code></pre>
+
+<p>int percent</p>
+
+<pre><code>Which legs the extra time was spent on, and a leg left out because it could not be drawn from one whose variants were all dominated
+</code></pre>
+
+<h3>Equality</h3>
+
+<p>the variant chosen per leg and the figures the result shows</p>
+
+<pre><code>Two choices are equal when they take the same variant on every leg of the same order and show the same bends, the same total seconds, the same extra percent and the same sentence about the limit. The variants asked for, the variants dropped and the shapes drawn are not observable and do not separate two choices.
+</code></pre>
+
+<h3>Constructors</h3>
+
+<p>RoadStyle</p>
+
+<p>RoadStyle(costing: str, curvature: float, surface: Surface) -&gt; RoadStyle, refusing a curvature outside 0.0-1.0; .profile -&gt; str</p>
+
+<p>CornerLimit</p>
+
+<p>CornerLimit.of(percent: int) -&gt; CornerLimit, refusing anything outside 0-200; .fits(road_s: int, baseline_s: int) -&gt; bool</p>
+
+<p>BendCount</p>
+
+<p>BendCount.of(shape: RoadShape) -&gt; int, 0 for a shape that is not available</p>
+
+<p>VariantSet</p>
+
+<p>VariantSet.of(variants: Sequence[LegVariant]) -&gt; VariantSet, dropping dominated and identical variants, never empty because the baseline is always a member; .cheapest -&gt; LegVariant; .most_bends -&gt; LegVariant</p>
+
+<p>CornerChoice</p>
+
+<p>CornerChoice.best(legs: Sequence[VariantSet], limit: CornerLimit, baseline_s: int) -&gt; ChoiceOutcome, exact over whole seconds, quantising the allowed extra to 10 s above 3600 s</p>
+
+<h3>Laws</h3>
+
+<h4>L1</h4>
+
+<pre><code>A road has the same corners whichever way it is driven, and a point added on a straight between two shape points adds no corner: BendCount.of(shape) equals BendCount.of(reversed shape) and is unchanged by a collinear insertion.
+</code></pre>
+
+<p>Algebraic</p>
+
+<p>Domain</p>
+
+<p>src/overland_planner/domain/routing/bend_count.py</p>
+
+<h5>Treatment</h5>
+
+<p>Broad</p>
+
+<h6>Generator</h6>
+
+<pre><code>polylines of 2 to 400 points inside one degree of latitude and longitude, point spacing 5 m to 2 km
+</code></pre>
+
+<p>400 points, 200 examples</p>
+
+<p>the runner default seed, printed and replayable</p>
+
+<h6>Must include</h6>
+
+<pre><code>a straight line
+</code></pre>
+
+<pre><code>a hairpin of about 180 degrees
+</code></pre>
+
+<pre><code>a long gentle curve of many small direction changes inside 100 m
+</code></pre>
+
+<pre><code>two points at the same place
+</code></pre>
+
+<p>1</p>
+
+<pre><code>Hypothesis shrinking to the fewest points
+</code></pre>
+
+<pre><code>the count of the reversed polyline and of the collinear-inserted polyline, each taken by the same reading of a separately built shape
+</code></pre>
+
+<pre><code>a count that differs between a road and the same road reversed, or that rises when a collinear point is inserted
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<h4>L2</h4>
+
+<pre><code>A plan for Shortest distance or Shortest time builds the same model, cell for cell, and the same order as before this feature: the golden model pin and the golden order do not move, and the 4x4.v1 profile is the style of every such plan.
+</code></pre>
+
+<p>Invariant</p>
+
+<p>Application</p>
+
+<p>tests/perf/test_golden_model_pin.py</p>
+
+<h5>Treatment</h5>
+
+<p>Finite</p>
+
+<h6>Cases</h6>
+
+<pre><code>the committed I1 dense instance, model sha256 unchanged against golden_model_pins.json
+</code></pre>
+
+<pre><code>the committed I2 sparse instance, model sha256 unchanged
+</code></pre>
+
+<pre><code>the golden order of I1 unchanged
+</code></pre>
+
+<pre><code>a trip whose objective is distance resolves its legs at profile 4x4.v1
+</code></pre>
+
+<pre><code>The pinned instances are a closed finite set recorded on an unchanged tip; a generated instance would pin nothing.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<h4>L3</h4>
+
+<pre><code>The limit and the surface round trip through projects.settings: a trip stored with a limit and a surface reads them back equal, a trip with no such keys reads +50 percent and Paved only, and a damaged value reads the default and logs catalog.settings.invalid once naming the key.
+</code></pre>
+
+<p>RoundTrip</p>
+
+<p>Infrastructure</p>
+
+<p>src/overland_planner/adapters/persistence/project_repository.py</p>
+
+<h5>Treatment</h5>
+
+<p>Broad</p>
+
+<h6>Generator</h6>
+
+<pre><code>limits 0 to 200 and both surfaces, plus absent keys and damaged values (text, null, out of range, a nested object)
+</code></pre>
+
+<p>100 examples</p>
+
+<p>the runner default seed, printed and replayable</p>
+
+<h6>Must include</h6>
+
+<pre><code>an empty settings object
+</code></pre>
+
+<pre><code>a limit of 201
+</code></pre>
+
+<pre><code>a surface text nobody knows
+</code></pre>
+
+<p>1</p>
+
+<pre><code>Hypothesis shrinking to the empty settings object
+</code></pre>
+
+<pre><code>the stored JSON read back through a second repository instance on the same connection, compared with the value written
+</code></pre>
+
+<pre><code>a stored limit that reads back as another number, or a damaged value that refuses the read of the whole trip
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<h4>L4</h4>
+
+<pre><code>The total drawn seconds of the chosen variants are never more than the baseline total plus the limit of it, and with a baseline total of 0 the choice is the baseline on every leg.
+</code></pre>
+
+<p>Invariant</p>
+
+<p>Domain</p>
+
+<p>src/overland_planner/domain/planning/corner_choice.py</p>
+
+<h5>Treatment</h5>
+
+<p>Broad</p>
+
+<h6>Generator</h6>
+
+<pre><code>1 to 60 legs, each 1 to 4 variants with bends 0 to 300 and drawn seconds 1 to 20000; limits 0 to 200 percent; plus a baseline total of 0
+</code></pre>
+
+<p>60 legs, 4 variants, 200 examples</p>
+
+<p>the runner default seed, printed and replayable</p>
+
+<h6>Must include</h6>
+
+<pre><code>limit 0
+</code></pre>
+
+<pre><code>a baseline total of 0
+</code></pre>
+
+<pre><code>a leg whose every variant above the baseline is slower than the whole budget
+</code></pre>
+
+<p>1</p>
+
+<pre><code>Hypothesis shrinking to the fewest legs and the smallest seconds
+</code></pre>
+
+<pre><code>the ceiling recomputed from the generated baseline and limit outside the chooser, compared with the sum of the chosen variants drawn seconds
+</code></pre>
+
+<pre><code>a choice whose total exceeds the recomputed ceiling, for example taking strength 1.0 on every leg at a limit of 0
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<h4>L5</h4>
+
+<pre><code>The chosen variants give the most bends of every selection that fits the limit: on a small case the chooser agrees with an exhaustive search over every combination of variants, in bends and in total seconds.
+</code></pre>
+
+<p>Invariant</p>
+
+<p>Domain</p>
+
+<p>src/overland_planner/domain/planning/corner_choice.py</p>
+
+<h5>Treatment</h5>
+
+<p>Broad</p>
+
+<h6>Generator</h6>
+
+<pre><code>1 to 5 legs, each 1 to 4 variants with bends 0 to 30 and drawn seconds 1 to 400, limits 0, 10, 25, 50, 100 and 200 percent, so every combination can be enumerated
+</code></pre>
+
+<p>5 legs, 4 variants, 4096 combinations per case, 500 examples</p>
+
+<p>the runner default seed, printed and replayable</p>
+
+<h6>Must include</h6>
+
+<pre><code>a leg whose variants are all dominated but one
+</code></pre>
+
+<pre><code>a case where the greedy choice of the strongest affordable leg first is not the best
+</code></pre>
+
+<pre><code>two selections with equal bends and different totals
+</code></pre>
+
+<p>1</p>
+
+<pre><code>Hypothesis shrinking to the fewest legs
+</code></pre>
+
+<pre><code>an exhaustive search over itertools.product of the variants, taking the most bends then the least seconds then the lowest strengths
+</code></pre>
+
+<pre><code>any case where the chooser gives fewer bends than the exhaustive search, or the same bends at a higher total
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<h4>L6</h4>
+
+<pre><code>A plan is always made: the baseline variant of every leg fits the limit at any limit, so the chooser always answers a selection, and when no better selection fits, the selection is the baseline on every leg and the result says no curvier route fits.
+</code></pre>
+
+<p>Invariant</p>
+
+<p>Domain</p>
+
+<p>src/overland_planner/domain/planning/corner_choice.py</p>
+
+<h5>Treatment</h5>
+
+<p>Broad</p>
+
+<h6>Generator</h6>
+
+<pre><code>the same generated cases as the limit law, including a one-leg trip and cases where every variant above the baseline is unaffordable
+</code></pre>
+
+<p>60 legs, 4 variants, 200 examples</p>
+
+<p>the runner default seed, printed and replayable</p>
+
+<h6>Must include</h6>
+
+<pre><code>limit 0 with four variants on every leg
+</code></pre>
+
+<pre><code>a single leg with a single variant
+</code></pre>
+
+<p>1</p>
+
+<pre><code>Hypothesis shrinking to one leg
+</code></pre>
+
+<pre><code>that a selection is answered at all, and that the no-curvier-route sentence appears exactly when the selection equals the baseline on every leg
+</code></pre>
+
+<pre><code>a refusal to choose, or a no-curvier-route sentence on a plan that took a stronger variant somewhere
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<h3>Refuted</h3>
+
+<pre><code>The road seconds a matrix cell gives for a pair are the road seconds of the road the engine then draws for that pair.
+</code></pre>
+
+<pre><code>The matrix and the route are two different engine answers and the engine is free to answer a cell from a cheaper search; the gap grows with the curvature strength. The design therefore reads every time figure, the limit included, from the matrix only, and reads corners from the drawn road only, and never mixes the two into one figure.
+</code></pre>
+
+<pre><code>Host trial on the Pi, 2026-12-24: at high strength a few matrix cells differ from the drawn route by more than 2 percent.
+</code></pre>
+
+<pre><code>A higher curvature strength always gives a route with more corners.
+</code></pre>
+
+<pre><code>use_curvature changes an edge cost, it does not count corners, and a curvier road can be unavailable in one stretch while a straighter one is shorter overall; the strength is a lever, not a measure. The design therefore counts the corners of every rung and chooses by the count, and the ladder law is written over non-monotone generated ladders on purpose.
+</code></pre>
+
+<pre><code>Not observed on the 14 measured drives, where corners rose with strength; the law is retracted as unproven rather than as falsified, and the carrier keeps the count per rung so a non-monotone ladder is still answered correctly.
+</code></pre>
+
+<h3>Claims</h3>
+
+<h4>C1</h4>
+
+<pre><code>A plan the rider reads as Most corners never shows a road driving time above the fastest route plus the limit the rider set.
+</code></pre>
+
+<pre><code>A rider plans a day that does not fit the daylight or the fuel range and finds out on the road, having explicitly asked for a bounded detour.
+</code></pre>
+
+<p>src/overland_planner/domain/planning/corner_choice.py</p>
+
+<pre><code>a limit of 0 to 200 whole percent, a baseline total of 0 or more whole seconds, and 0 to 60 legs each with 1 to 4 variants of whole drawn seconds and whole bend counts
+</code></pre>
+
+<p>CornerChoice.best</p>
+
+<p>src/overland_planner/application/planning/corner_plan.py</p>
+
+<pre><code>GET /api/plan-runs/{id}: the road seconds of the run against the baseline seconds and the limit stored in its inputs
+</code></pre>
+
+<pre><code>Python proves none of this at the type level: the gate is the smart constructor, the exhaustive agreement with a brute-force search on small cases, and the generated property on large ones. A caller that sums its own leg times, a stored inputs JSON edited by hand, and a drawn road the engine does not honour when the rider actually drives it are all outside the claim; the figures are the engine drawn-route seconds and nothing measures the road itself.
+</code></pre>
+
+<h3>States</h3>
+
+<p>Excluded</p>
+
+<pre><code>A Most corners plan that skips an Included place or drives a trail backwards or in part: the model builder, HC-1 and HC-5 and the invariant guard are unchanged and run for every rung.
+</code></pre>
+
+<p>None.</p>
+
+<p>Unknown</p>
+
+<pre><code>Whether 45 degrees within 100 m of road is the angle a rider would call a corner on Spanish mountain roads; the figure is a design default, read back to the owner as a plain sentence and checked on the first real plan.
+</code></pre>
+
+<p>the owner</p>
+
+<p>Admitted</p>
+
+<pre><code>Every leg keeps its baseline variant because nothing curvier fits the limit: the plan is the fastest route and the result says no curvier route fits.
+</code></pre>
+
+<p>None.</p>
+
+<p>Admitted</p>
+
+<pre><code>Some legs were left out of the choice because they could not be drawn or their look-up failed: they keep their baseline road, the plan is made from the rest, and the result says some roads could not be compared.
+</code></pre>
+
+<p>the rider, who can plan again</p>
+
+<p>Excluded</p>
+
+<pre><code>A selection whose total drawn seconds are above the limit: CornerChoice answers only a selection within the ceiling, and the baseline selection is within it at any limit.
+</code></pre>
+
+<p>None.</p>
+
+<p>Unknown</p>
+
+<pre><code>How long one drawn route takes on the Pi for a leg of a real trip, at each strength: the trial measured matrix rows and 14 drives but never the time of one /route call, and the whole estimate of 2 to 4 minutes of look-ups for a 60-item trip rests on it.
+</code></pre>
+
+<p>the host, to measure on the Pi</p>
+
+<h3>Models</h3>
+
+<p>None.</p>
+
+<h3>Closure</h3>
+
+<pre><code>a Most corners plan within the rider limit
+</code></pre>
+
+<p>Safety</p>
+
+<p>Pass</p>
+
+<p>DesignedNotBuilt</p>
+
+<pre><code>The exclusion of a selection above the limit is a property of one pure total function over whole seconds, CornerChoice.best. It is settled by exhaustive agreement with a brute-force search over every combination on small cases and by a generated property on trip-sized ones, both declared as laws of this design; a reference implementation of the chooser and the brute-force search was run against each other over 4000 generated cases with no disagreement and no selection above the ceiling. No state checker is needed, because there is no state and no concurrency in the claim.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<pre><code>a Most corners plan within the rider limit
+</code></pre>
+
+<p>Inhabitation</p>
+
+<p>Pass</p>
+
+<p>DesignedNotBuilt</p>
+
+<pre><code>A valid plan is constructible from admitted input along a path read in the code: a trip with a Start, an End and Included items; the limit and surface from projects.settings; the order from one matrix at the baseline style through the unchanged SolverModelBuilder and solver; the variants from route_shape per leg and strength through ShapeStore, counted by BendCount; CornerChoice.best; then the unchanged PlanRunAssembler.assemble over a LegTable built from the chosen drawn seconds.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<pre><code>a Most corners plan within the rider limit
+</code></pre>
+
+<p>PublicReachability</p>
+
+<p>Pass</p>
+
+<p>DesignedNotBuilt</p>
+
+<pre><code>Every port on the path exists and is driven today: the Plan dialog at web/src/lib/PlanDialog.svelte, PATCH /api/projects/{id} and POST /api/projects/{id}/plan-runs in src/overland_planner/adapters/http/planning_routes.py, the result at GET /api/plan-runs/{id}. The third goal is a new value on an existing radiogroup and route_shape is an existing port method.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<pre><code>a Most corners plan within the rider limit
+</code></pre>
+
+<p>Liveness</p>
+
+<p>Pass</p>
+
+<p>DesignedNotBuilt</p>
+
+<pre><code>Not a temporal claim in this design and so nothing is left unchecked: the chooser is a pure total function over a finite input and ends by construction, and the look-ups are a bounded loop over the legs of one order times four strengths, with no concurrency of its own, inside the existing deadlines, retries and stop signal that already govern every plan. The tileset check between the first look-up and the last is one sequential comparison, not a protocol.
+</code></pre>
+
+<h5>Evidence</h5>
+
+<p>None.</p>
+
+<h3>Risks</h3>
+
+<h4>Y1</h4>
+
+<p>Bypass</p>
+
+<pre><code>The limit, the surface, the style and the baseline seconds live in JSON that outside writers can change: projects.settings and plan_runs.inputs. Nothing in the types stops a hand-edited row, a restored backup or a future writer.
+</code></pre>
+
+<pre><code>A damaged settings value reads the default and logs catalog.settings.invalid, as every existing setting does; the run itself is never rewritten, because plan_runs stays insert-only.
+</code></pre>
+
+<pre><code>A stored run whose inputs were edited by hand shows figures the planner did not compute.
+</code></pre>
+
+<pre><code>A damaged value that refuses the read of the whole trip, and a limit read from JSON that skips CornerLimit.of.
+</code></pre>
+
+<pre><code>Every read of the two new keys goes through CornerLimit.of and the surface parser, so an out-of-range number can never reach the ladder; a hand-edited stored run is outside the claim.
+</code></pre>
+
+<p>the host</p>
+
+<h4>Y2</h4>
+
+<p>Stressor</p>
+
+<pre><code>Second stressor set: a trip whose road driving is almost nothing, for example two GPX trails that touch, so the baseline road seconds are a handful of seconds and the limit of them is smaller than one second.
+</code></pre>
+
+<pre><code>The limit still holds and the ladder still chooses; percentages of a tiny baseline are still exact in integer seconds.
+</code></pre>
+
+<pre><code>No curvier route fits, because one extra second already exceeds the limit, and the result says so.
+</code></pre>
+
+<pre><code>A division by zero when the baseline road seconds are 0, which happens when every stop is at the same place.
+</code></pre>
+
+<pre><code>Finding: CornerLimit.fits must answer true for a baseline of 0 only when the rung is also 0, and the extra percent must be shown as nothing rather than as a division. New work the crafter owes in S1.
+</code></pre>
+
+<p>the architect</p>
+
+<h4>Y3</h4>
+
+<p>Stressor</p>
+
+<pre><code>Negated assumption: the Pi draws about 240 routes inside the feasibility deadline. The engine is slower under a cold tileset cache or other load, so the plan passes 600 s before the choice is made.
+</code></pre>
+
+<pre><code>The plan still ends and still answers: the existing feasibility deadline fails the run with the words it uses today and nothing is stored half done.
+</code></pre>
+
+<pre><code>A 60-item Most corners plan fails on the time limit where a plan for time would have succeeded.
+</code></pre>
+
+<pre><code>A plan that answers a variant it never drew, or a plan that drops the limit to finish.
+</code></pre>
+
+<pre><code>The rider waits and then reads a time-limit failure; the remaining obligation is the one measurement of the Unknown state, the time of one drawn route on the Pi. The lever if it is too slow is fewer strengths, three or two, which costs bends and no promise.
+</code></pre>
+
+<p>the host</p>
+
+<h4>Y4</h4>
+
+<p>Stressor</p>
+
+<pre><code>Negated assumption: the engine draws every leg. It refuses or becomes unreachable part way through the look-ups.
+</code></pre>
+
+<pre><code>The legs already drawn keep their variants and the legs that failed keep their baseline, so the limit still holds over the whole trip and the plan is still made.
+</code></pre>
+
+<pre><code>Fewer bends than the limit would have allowed, said in the result.
+</code></pre>
+
+<pre><code>A refusal of the whole plan after the order was found, and a silent plan that does not say some roads could not be compared.
+</code></pre>
+
+<pre><code>The rider gets a less curvy plan and is told why; planning again is the remedy.
+</code></pre>
+
+<p>the rider</p>
+
+<h4>Y5</h4>
+
+<p>SinglePointOfFailure</p>
+
+<pre><code>One Valhalla instance on the Pi answers every look-up through one in-flight slot, so the drawn routes are strictly sequential and their number, four per leg, sets the waiting time.
+</code></pre>
+
+<pre><code>The engine never sees more concurrent calls than today, so no other plan or screen is starved by a Most corners plan.
+</code></pre>
+
+<pre><code>A Most corners plan waits minutes longer than a plan for time.
+</code></pre>
+
+<pre><code>A second HTTP client or a second slot that would let one plan saturate the engine.
+</code></pre>
+
+<pre><code>Engine time is the constraint of this feature; a faster plan needs fewer strengths or a faster engine, never more concurrency.
+</code></pre>
+
+<p>the host</p>
+
+<h4>Y6</h4>
+
+<p>Stressor</p>
+
+<pre><code>Second stressor set, walked over the finished design: the owner applies a region change on the Road map screen while the look-ups are running, so the earlier legs were drawn on one tileset and the later ones on another.
+</code></pre>
+
+<pre><code>The served epoch is read before the first look-up and again after the last; a change drops every variant and the plan is the fastest route, with the result saying so.
+</code></pre>
+
+<pre><code>A plan with no extra bends after a wait, or the existing stale-run refusal.
+</code></pre>
+
+<pre><code>A choice that sums seconds drawn on two different tilesets and calls the difference extra time.
+</code></pre>
+
+<pre><code>None: unlike the whole-trip ladder, a mixed-tileset comparison is caught by one epoch check because every figure comes from the drawn routes of one pass.
+</code></pre>
+
+<p>the architect</p>
+
+<h3>Architectural tests</h3>
+
+<h4>T1</h4>
+
+<pre><code>The import contracts of the repository hold for the new modules: the domain never imports an adapter or the application, the application never imports an adapter, and domain.routing and domain.catalog keep their declared direction. RoadStyle, BendCount and CornerLadder are pure domain and the ladder runner is application, so the change can reach the Layers, Domain forbidden, Application forbidden, Domain catalog and Domain routing contracts. No new law file: the existing general laws already govern this boundary.
+</code></pre>
+
+<p>tests/ci/test_repo_hygiene.py</p>
+
+<pre><code>uv run pytest tests/ci/test_repo_hygiene.py
+</code></pre>
+
+<h3>Contract tests</h3>
+
+<h4>T2</h4>
+
+<pre><code>The real routing engine answers the motorcycle costing with use_curvature and use_trails the way the planner reads it: a matrix cell with distance and time, a drawn route with a shape, and a located point, at each of the three strengths and both surfaces. The engine is deployed and upgraded on its own schedule, so it can change apart from the planner.
+</code></pre>
+
+<p>Valhalla 3.9.3 motorcycle costing with use_curvature and use_trails</p>
+
+<p>the Valhalla engine on the Pi, through the recorded answers in tests/contract/fixtures</p>
+
+<p>src/overland_planner/adapters/routing/valhalla_routing_provider.py</p>
+
+<pre><code>Each recorded answer read through the real provider gives a RoadMeasure, a RoadShape or a Snap with the same numbers as the recording, and a strength the engine rejects gives ProviderRejected, never a silent neutral answer.
+</code></pre>
+
+<p>tests/contract/routing_port/test_engine_recordings.py</p>
+
+<pre><code>uv run pytest tests/contract/routing_port
+</code></pre>
+
 <h2>Slices</h2>
+
+<h3>S1</h3>
+
+<h4>Targets</h4>
+
+<p>src/overland_planner/domain/routing/road_style.py</p>
+
+<p>Create</p>
+
+<pre><code>The costing, the curvature strength and the surface as one value object whose text is the provider profile.
+</code></pre>
+
+<p>src/overland_planner/domain/routing/bend_count.py</p>
+
+<p>Create</p>
+
+<pre><code>Counts the corners of a drawn road.
+</code></pre>
+
+<p>src/overland_planner/domain/catalog/objective.py</p>
+
+<p>Create</p>
+
+<pre><code>The moved Objective and its error, which then gains the third goal.
+</code></pre>
+
+<p>src/overland_planner/adapters/routing/valhalla_routing_provider.py</p>
+
+<p>Extend</p>
+
+<pre><code>Takes its style at construction and answers for_style.
+</code></pre>
+
+<p>src/overland_planner/domain/catalog/project.py</p>
+
+<p>Extend</p>
+
+<pre><code>The trip keeps its limit and its surface.
+</code></pre>
+
+<p>src/overland_planner/adapters/persistence/project_repository.py</p>
+
+<p>Extend</p>
+
+<pre><code>Reads and writes the two settings keys and maps the three known goals.
+</code></pre>
+
+<p>src/overland_planner/application/planning/plan_request_job.py</p>
+
+<p>Extend</p>
+
+<pre><code>The corners branch calls CornerPlan.
+</code></pre>
+
+<p>src/overland_planner/domain/planning/fingerprint.py</p>
+
+<p>Extend</p>
+
+<pre><code>Scheme fp3 with the road style.
+</code></pre>
+
+<p>src/overland_planner/domain/planning/run_messages.py</p>
+
+<p>Extend</p>
+
+<pre><code>The extra-time and no-curvier-route sentences.
+</code></pre>
+
+<p>src/overland_planner/adapters/http/schemas.py</p>
+
+<p>Extend</p>
+
+<pre><code>The goal value and the two trip fields.
+</code></pre>
+
+<p>src/overland_planner/adapters/http/planning_routes.py</p>
+
+<p>Extend</p>
+
+<pre><code>Carries the two trip fields and the corner figures through the API.
+</code></pre>
+
+<p>src/overland_planner/bootstrap/registry.py</p>
+
+<p>Extend</p>
+
+<pre><code>Builds one provider per style over one HTTP client and one slot.
+</code></pre>
+
+<p>web/src/lib/PlanDialog.svelte</p>
+
+<p>Extend</p>
+
+<pre><code>The third goal and, when chosen, the limit and surface questions.
+</code></pre>
+
+<p>web/src/lib/objectives.ts</p>
+
+<p>Extend</p>
+
+<pre><code>The third goal and its words.
+</code></pre>
+
+<p>web/src/lib/api.ts</p>
+
+<p>Extend</p>
+
+<pre><code>The goal type and the two trip fields.
+</code></pre>
+
+<p>web/src/lib/PlanPanel.svelte</p>
+
+<p>Extend</p>
+
+<pre><code>Passes the answers to the dialog and shows the corner figures.
+</code></pre>
+
+<p>tests/contract/http/openapi.json</p>
+
+<p>Extend</p>
+
+<pre><code>Regenerated from the changed shapes.
+</code></pre>
+
+<p>src/overland_planner/domain/routing/leg_variant.py</p>
+
+<p>Create</p>
+
+<pre><code>A drawn road alternative with its strength, seconds and bends, and the set that drops identical and dominated ones.
+</code></pre>
+
+<p>src/overland_planner/domain/planning/corner_choice.py</p>
+
+<p>Create</p>
+
+<pre><code>The exact choice of one variant per leg within the limit, and the figures the result needs.
+</code></pre>
+
+<p>src/overland_planner/application/planning/corner_plan.py</p>
+
+<p>Create</p>
+
+<pre><code>Draws and counts the variants of each leg of the order, then calls the chooser.
+</code></pre>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_most_corners.py</p>
+
+<h4>Verification</h4>
+
+<pre><code>uv run pytest tests/acceptance/overland_route_planner_mvp/test_slice_most_corners.py
+uv run pytest tests/unit/domain tests/unit/application tests/unit/adapters
+uv run pytest tests/perf/test_golden_model_pin.py tests/golden/test_golden_order.py
+uv run pytest tests/ci/test_repo_hygiene.py tests/contract
+</code></pre>
+
+<h4>Supports</h4>
+
+<p>tests/acceptance/overland_route_planner_mvp/slice-most-corners.feature</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/steps/most_corners_steps.py</p>
+
+<p>tests/common/routing_fakes.py</p>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<h4>Public oracle</h4>
+
+<pre><code>Against the planner started in process by the app factory, with the routing engine answering from recorded Valhalla answers for every strength: a trip is created with a Start, an End, two Included places and one Included GPX trail, where the recorded answers give one drive a much curvier road costing a lot of extra time and another drive a slightly curvier road costing little; PATCH /api/projects/{id} sets the goal corners and the limit 25 percent; POST /api/projects/{id}/plan-runs starts the plan; the result is read at GET /api/plan-runs/{id} once the job ends.
+</code></pre>
+
+<pre><code>The run is ready. Its stops hold the Start, the End, both places and the trail driven once in its own direction, in the same order as the Shortest time plan of the same trip. Its road seconds are above the road seconds of that fastest route and at most those seconds plus a quarter of them. The extra time is spent unevenly: the drive whose curvier road is cheap in time takes its curvier road, and so does the one great drive if it fits, while a drive whose curvier road would break the ceiling keeps its fastest road. The result says the extra driving time as a whole percentage, and the bends of the plan are more than the bends of the fastest route. Planning the same trip for Shortest time answers the stops in the same order and with the same road seconds as before this feature.
+</code></pre>
+
+<pre><code>A planner that chooses one strength for the whole trip fails: at a limit of 25 percent it cannot take the expensive great drive and the cheap one together, and the cheap drive keeps its fastest road. A planner that ignores the limit fails: the recorded answers make the all-curviest total 28 percent above the fastest route. A planner that counts bends from the strength instead of the drawn shape fails: the recorded answers hold a strength whose drawn road is straighter than the strength below it. A planner that reads its leg times from the matrix fails: the recorded matrix cells of the curvier roads differ from their drawn routes by more than 2 percent, which moves the total across the ceiling.
+</code></pre>
+
+<h5>Promises</h5>
+
+<p>P1</p>
+
+<p>P2</p>
+
+<p>P3</p>
+
+<p>P4</p>
+
+<p>P5</p>
+
+<p>P8</p>
+
+<p>P10</p>
+
+<h4>Prefactoring</h4>
+
+<pre><code>Two moves, one per touched file that holds several types that are not variants of one sum type, each its own commit before any behaviour change. One: src/overland_planner/domain/catalog/project.py holds DEFAULT_JUMP_THRESHOLD, DEFAULT_LOOP_DISTANCE, DEFAULT_OFFROAD_SPEED, ImportRuleOutOfRangeError, JumpThreshold, LoopDistance, NothingToChangeError, Objective, ObjectiveUnknownError, OffroadSpeed, OffroadSpeedNotDrivableError, Project, ProjectName and ProjectNameRequiredError. The slice touches Objective and Project. Objective and ObjectiveUnknownError move to the new src/overland_planner/domain/catalog/objective.py and every importer is repointed; Project stays in project.py, the file named after it; the types the slice does not touch stay where they are. This makes the follow-up change easier: the third goal, its parse and its label are then added to a file that holds nothing else. Two: src/overland_planner/adapters/routing/valhalla_routing_provider.py holds the class ValhallaRoutingProvider with the costing constants COSTING, PROFILE, COSTING_OPTIONS and _ACCESS_IGNORED and the function _costing_options. Those constants and that function move to the new src/overland_planner/domain/routing/road_style.py as the RoadStyle value object, with the default style answering exactly the present text 4x4.v1 and the present auto options; the private helpers _Cells and _Unsnappable stay as the reading details of the class they serve. This makes the follow-up change easier: the motorcycle costing and each curvature strength are then another value of an existing type, not another copy of the request-building code, and the strength of a drawn route becomes a parameter the shape store can key by. The other files the slice touches hold one type or are new: road_style.py, leg_variant.py, bend_count.py, corner_choice.py, corner_plan.py and objective.py are new; project_repository.py, plan_request_job.py, fingerprint.py, run_messages.py, schemas.py, planning_routes.py, shape_store.py and registry.py each hold one class or only functions and constants, so nothing moves in them; PlanDialog.svelte, objectives.ts, api.ts and PlanPanel.svelte are one component or one module each.
+</code></pre>
+
+<pre><code>The two moves change no behaviour: the same Objective values, the same engine question for the default style, byte for byte in the request body, and the same profile text 4x4.v1 on every leg key and every shape key.
+</code></pre>
+
+<p>tests/perf/test_golden_model_pin.py</p>
+
+<h5>Verification</h5>
+
+<pre><code>uv run pytest tests/perf/test_golden_model_pin.py tests/contract/routing_port tests/unit/domain/catalog
+</code></pre>
+
+<h4>Records</h4>
+
+<h5>Decisions</h5>
+
+<p>None.</p>
+
+<h5>Constraints</h5>
+
+<p>None.</p>
+
+<h5>Reuse</h5>
+
+<p>RoadStyle</p>
+
+<p>src/overland_planner/domain/routing/road_style.py</p>
+
+<p>CreateNew</p>
+
+<pre><code>The costing, its options and the profile text live today as module constants of the Valhalla adapter (COSTING, PROFILE, COSTING_OPTIONS at valhalla_routing_provider.py:60-74) and no type owns them. Compromise and LegKey were read as candidates: LegKey consumes the profile text and must not decide it, Compromise owns the confidence ladder. A style is now a choice with a strength and a surface, so it needs its own owner.
+</code></pre>
+
+<p>BendCount</p>
+
+<p>src/overland_planner/domain/routing/bend_count.py</p>
+
+<p>CreateNew</p>
+
+<pre><code>Nothing counts corners today. RoadShape (domain/routing/road_shape.py) holds the polyline and track_stats_calculator.py was read as a candidate owner: it computes length and climb of a GPX track, not of a road shape, and a corner count on it would make a trail class decide a road fact. BendCount reads a RoadShape and owns this one decision.
+</code></pre>
+
+<p>LegVariant</p>
+
+<p>src/overland_planner/domain/routing/leg_variant.py</p>
+
+<p>CreateNew</p>
+
+<pre><code>Nothing holds a road alternative today. RoadMeasure was read as the candidate owner: it is what the matrix answers for a pair and carries no bends and no strength, and giving it those would put a drawn-route fact into the type the leg store persists. A variant is a drawn road with its strength, its seconds and its bends, and the set owns the dropping rule.
+</code></pre>
+
+<p>CornerChoice</p>
+
+<p>src/overland_planner/domain/planning/corner_choice.py</p>
+
+<p>CreateNew</p>
+
+<pre><code>run_comparison.py was read as the nearest owner: it compares two stored runs for the rider, not the variants of the legs inside one plan. solver_model_builder.py owns the arcs of an order and must not also choose roads on a fixed order. No existing type holds a limit, variants or a selection.
+</code></pre>
+
+<p>CornerPlan</p>
+
+<p>src/overland_planner/application/planning/corner_plan.py</p>
+
+<p>CreateNew</p>
+
+<pre><code>plan_request_job.py is already 637 lines and owns the order of the work of one plan; drawing four variants per leg, counting them and calling the chooser inside it would hide the whole feature in a job. The new service owns the look-ups and the call, and the job calls it once for the corners goal.
+</code></pre>
+
+<p>Objective</p>
+
+<p>src/overland_planner/domain/catalog/project.py:107</p>
+
+<p>Extend</p>
+
+<pre><code>The enum exists here and gains the third value corners; the prefactoring move gives it its own file first and nothing else about it changes.
+</code></pre>
+
+<p>ValhallaRoutingProvider</p>
+
+<p>src/overland_planner/adapters/routing/valhalla_routing_provider.py:95</p>
+
+<p>Extend</p>
+
+<pre><code>It already owns every engine call and the profile property the leg key and the shape key read; a second provider class would duplicate the retries, the slot and the error translation.
+</code></pre>
+
+<p>Project</p>
+
+<p>src/overland_planner/domain/catalog/project.py:126</p>
+
+<p>Extend</p>
+
+<pre><code>The trip aggregate already owns the goal, the off-road speed, the loop distance and the jump threshold, each a setting kept with the trip; the limit and the surface are two more of the same kind.
+</code></pre>
+
+<p>SqlAlchemyProjectRepository</p>
+
+<p>src/overland_planner/adapters/persistence/project_repository.py:35</p>
+
+<p>Extend</p>
+
+<pre><code>It already reads and writes projects.settings with a helper that defaults a damaged value and logs it; the two new keys use that same helper.
+</code></pre>
+
+<p>PlanRequestJob</p>
+
+<p>src/overland_planner/application/planning/plan_request_job.py:195</p>
+
+<p>Extend</p>
+
+<pre><code>It owns the order of the work of one plan and the deadlines; the corners goal is one branch in it that calls CornerPlan after the order is solved.
+</code></pre>
+
+<p>Fingerprint</p>
+
+<p>src/overland_planner/domain/planning/fingerprint.py:39</p>
+
+<p>Extend</p>
+
+<pre><code>It owns what makes a solve reusable; the road style is one more input of the same kind and the scheme version already exists for exactly this.
+</code></pre>
+
+<p>run_messages</p>
+
+<p>src/overland_planner/domain/planning/run_messages.py:67</p>
+
+<p>Extend</p>
+
+<pre><code>Every rider-facing sentence of a run is composed here from the stored facts, and this feature adds sentences of that same kind.
+</code></pre>
+
+<p>ShapeStore</p>
+
+<p>src/overland_planner/application/routing/shape_store.py:25</p>
+
+<p>Reuse</p>
+
+<pre><code>It already keys a drawn road by provider, profile, access and pair and asks the engine only for a shape it does not hold, so the four strengths are four profiles and four keys with no change to it at all.
+</code></pre>
+
+<p>OBJECTIVES</p>
+
+<p>web/src/lib/objectives.ts:12</p>
+
+<p>Extend</p>
+
+<pre><code>The one list of goals and their words the dialog reads; the third goal is a row in it.
+</code></pre>
+
+<p>Objective</p>
+
+<p>web/src/lib/api.ts:6</p>
+
+<p>Extend</p>
+
+<pre><code>The one typed client of the planner API; the goal type and the two new trip fields belong to it.
+</code></pre>
+
+<p>openapi</p>
+
+<p>tests/contract/http/openapi.json:1</p>
+
+<p>Reuse</p>
+
+<pre><code>The generated description of the API; it is regenerated from the changed shapes and nothing in it is written by hand.
+</code></pre>
+
+<p>objective</p>
+
+<p>src/overland_planner/domain/catalog/objective.py</p>
+
+<p>CreateNew</p>
+
+<pre><code>The file the prefactoring move creates for the moved Objective and its error, so the third goal is added to a file that holds nothing else.
+</code></pre>
+
+<p>start</p>
+
+<p>web/src/lib/PlanDialog.svelte:36</p>
+
+<p>Extend</p>
+
+<pre><code>The dialog already asks the goal from OBJECTIVES and hands it to the page here; the third goal and its two questions belong in this same dialog.
+</code></pre>
+
+<p>planPressed</p>
+
+<p>web/src/lib/PlanPanel.svelte:315</p>
+
+<p>Extend</p>
+
+<pre><code>The press that opens the dialog and keeps the answer with the trip; it carries the two new answers and shows the result figures.
+</code></pre>
+
+<p>ProbeRegistry</p>
+
+<p>src/overland_planner/bootstrap/registry.py:14</p>
+
+<p>Extend</p>
+
+<pre><code>The composition root builds the providers and registers their probes; building one provider per style belongs here and nowhere else, and only the default style is probed.
+</code></pre>
+
+<p>ProjectUpdate</p>
+
+<p>src/overland_planner/adapters/http/schemas.py:375</p>
+
+<p>Extend</p>
+
+<pre><code>The trip update shape already carries the goal and the other trip settings; the limit and the surface are two more fields of it.
+</code></pre>
+
+<p>calculate</p>
+
+<p>src/overland_planner/adapters/http/planning_routes.py:79</p>
+
+<p>Extend</p>
+
+<pre><code>The endpoint that starts a plan already; it needs no new route and no new status for the corners goal.
+</code></pre>
+
+<h5>Impact</h5>
+
+<p>module</p>
+
+<p>src/overland_planner/domain/routing/road_style.py</p>
+
+<p>Changed</p>
+
+<pre><code>New pure domain module; its only consumers are the Valhalla provider and the composition root.
+</code></pre>
+
+<p>module</p>
+
+<p>src/overland_planner/domain/routing/bend_count.py</p>
+
+<p>Changed</p>
+
+<pre><code>New pure domain module read by CornerPlan only.
+</code></pre>
+
+<p>module</p>
+
+<p>src/overland_planner/domain/catalog/objective.py</p>
+
+<p>Changed</p>
+
+<pre><code>New file holding the moved Objective and its error; every importer of Objective is updated by the prefactoring move with no behaviour change.
+</code></pre>
+
+<p>adapter</p>
+
+<p>src/overland_planner/adapters/routing/valhalla_routing_provider.py</p>
+
+<p>Changed</p>
+
+<pre><code>The three module constants become a RoadStyle taken at construction and for_style is added; the default style keeps the text 4x4.v1 and the auto costing exactly, so a plan for distance or time asks the engine the same question it asks today.
+</code></pre>
+
+<p>aggregate</p>
+
+<p>src/overland_planner/domain/catalog/project.py</p>
+
+<p>Changed</p>
+
+<pre><code>Project gains two settings fields with defaults and Objective leaves the file; every construction site keeps working because both fields default.
+</code></pre>
+
+<p>adapter</p>
+
+<p>src/overland_planner/adapters/persistence/project_repository.py</p>
+
+<p>Changed</p>
+
+<pre><code>Two settings keys are read and written and the objective read becomes a map of the three known values; a stored corners trip would otherwise read back as a distance trip.
+</code></pre>
+
+<p>application service</p>
+
+<p>src/overland_planner/application/planning/plan_request_job.py</p>
+
+<p>Changed</p>
+
+<pre><code>One branch for the corners goal calls CornerPlan; the deadlines, the stop signal, the memo and the invariant guard are untouched and still wrap every rung.
+</code></pre>
+
+<p>domain value</p>
+
+<p>src/overland_planner/domain/planning/fingerprint.py</p>
+
+<p>Changed</p>
+
+<pre><code>SolveSettings gains the road style and the scheme becomes fp3; tests/unit/domain/planning/test_fingerprint.py and tests/integration/bootstrap/test_composition_root.py pin fp2 and are updated by their owner.
+</code></pre>
+
+<p>domain messages</p>
+
+<p>src/overland_planner/domain/planning/run_messages.py</p>
+
+<p>Changed</p>
+
+<pre><code>New sentences for the extra time, for no curvier route and for a comparison cut short; no existing sentence changes, so every current message test holds.
+</code></pre>
+
+<p>http contract</p>
+
+<p>src/overland_planner/adapters/http/schemas.py</p>
+
+<p>Changed</p>
+
+<pre><code>The goal accepts corners and the trip carries its limit and surface; tests/contract/http/openapi.json is regenerated in the same change.
+</code></pre>
+
+<p>composition root</p>
+
+<p>src/overland_planner/bootstrap/registry.py</p>
+
+<p>Changed</p>
+
+<pre><code>One provider per style is built and shares the HTTP client and the in-flight slot; the probe and the health check stay on the default style only.
+</code></pre>
+
+<p>web</p>
+
+<p>web/src/lib/PlanDialog.svelte</p>
+
+<p>Changed</p>
+
+<pre><code>The third goal and, when it is chosen, the limit and the surface questions; the existing goal behaviour, the refusal line and the close rules are unchanged.
+</code></pre>
+
+<p>web</p>
+
+<p>web/src/lib/objectives.ts</p>
+
+<p>Changed</p>
+
+<pre><code>One row added; PlanPanel.test.ts and PlanDialog tests count the goals and are updated by their owner.
+</code></pre>
+
+<p>web</p>
+
+<p>web/src/lib/api.ts</p>
+
+<p>Changed</p>
+
+<pre><code>The Objective type gains corners and the trip type gains two fields.
+</code></pre>
+
+<p>web</p>
+
+<p>web/src/lib/PlanPanel.svelte</p>
+
+<p>Changed</p>
+
+<pre><code>It passes the limit and the surface to the dialog and shows the extra time and the corner figures of a corners run.
+</code></pre>
+
+<p>module</p>
+
+<p>src/overland_planner/domain/routing/leg_variant.py</p>
+
+<p>Changed</p>
+
+<pre><code>New pure domain module read by CornerPlan and CornerChoice only; nothing persists it.
+</code></pre>
+
+<p>module</p>
+
+<p>src/overland_planner/domain/planning/corner_choice.py</p>
+
+<p>Changed</p>
+
+<pre><code>New pure domain module read by CornerPlan and by the run messages.
+</code></pre>
+
+<p>application service</p>
+
+<p>src/overland_planner/application/routing/shape_store.py</p>
+
+<p>Changed</p>
+
+<pre><code>The store keys a shape by provider, profile, access and pair, so the four strengths are four profiles and four keys with no change to the key shape; it gains nothing but the traffic of a corners plan, and it stays in memory for the life of the process.
+</code></pre>
+
+<p>http adapter</p>
+
+<p>src/overland_planner/adapters/http/planning_routes.py:73</p>
+
+<p>Changed</p>
+
+<pre><code>The two trip fields and the corner figures travel through the existing plan and trip endpoints; no route is added and no status changes.
+</code></pre>
+
+<p>generated contract</p>
+
+<p>tests/contract/http/openapi.json:1</p>
+
+<p>Changed</p>
+
+<pre><code>Regenerated from the changed shapes in the same change, never edited by hand.
+</code></pre>
+
+<p>application service</p>
+
+<p>src/overland_planner/application/planning/corner_plan.py</p>
+
+<p>Changed</p>
+
+<pre><code>New application service, called by PlanRequestJob for the corners goal only after the order is solved.
+</code></pre>
+
+<h5>Agreement</h5>
+
+<p>None.</p>
+
+<h5>Not applicable</h5>
+
+<p>None.</p>
+
+<h5>Boundaries</h5>
+
+<p>None.</p>
+
+<h5>Observations</h5>
+
+<p>None.</p>
+
+<h5>Equality</h5>
+
+<p>None.</p>
+
+<h5>Constructors</h5>
+
+<p>None.</p>
+
+<h5>Laws</h5>
+
+<p>None.</p>
+
+<h5>Refuted</h5>
+
+<p>None.</p>
+
+<h5>Claims</h5>
+
+<p>None.</p>
+
+<h5>States</h5>
+
+<p>None.</p>
+
+<h5>Models</h5>
+
+<p>None.</p>
+
+<h5>Closure</h5>
+
+<p>None.</p>
+
+<h5>Risks</h5>
+
+<p>None.</p>
+
+<h5>Architectural tests</h5>
+
+<p>None.</p>
+
+<h5>Contract tests</h5>
+
+<p>None.</p>
+
+<h3>S2</h3>
+
+<h4>Targets</h4>
+
+<p>web/src/lib/PlanDialog.svelte</p>
+
+<p>Extend</p>
+
+<pre><code>The question in words, the reason on the disabled button and the focus after a tap beside the dialog.
+</code></pre>
+
+<p>web/src/lib/Modal.svelte</p>
+
+<p>Extend</p>
+
+<pre><code>Escape after a tap beside the dialog: the modal keeps the key, so the key handler must not depend on focus staying inside.
+</code></pre>
+
+<p>tests/e2e/plan-dialog.spec.ts</p>
+
+<h4>Verification</h4>
+
+<pre><code>npx playwright test tests/e2e/plan-dialog.spec.ts --project=chromium --workers=1 --trace=off
+npx vitest run src/lib/PlanDialog.test.ts
+</code></pre>
+
+<h4>Supports</h4>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<h4>Public oracle</h4>
+
+<pre><code>In a browser on the trip page of a trip that has a Start and no End, the rider presses Plan the route, reads the dialog, presses the Escape key after a tap beside the dialog, opens it again and reads the Plan button.
+</code></pre>
+
+<pre><code>The dialog states its question in words above the goals, so the radiogroup is introduced by a sentence and not by a bare label. The Plan button is disabled and says that an End is needed. A tap beside the dialog followed by Escape closes it, and the trip is planned no differently afterwards.
+</code></pre>
+
+<pre><code>A dialog whose question is only the accessible name of the radiogroup fails, because nothing is on screen in words. A disabled button reading only Start planning fails. A dialog that keeps focus outside itself after a tap beside it, so Escape reaches the page instead, fails to close.
+</code></pre>
+
+<h5>Promises</h5>
+
+<p>P9</p>
+
+<h4>Prefactoring</h4>
+
+<p>None.</p>
+
+<h4>Records</h4>
+
+<h5>Decisions</h5>
+
+<p>None.</p>
+
+<h5>Constraints</h5>
+
+<p>None.</p>
+
+<h5>Reuse</h5>
+
+<p>leave</p>
+
+<p>web/src/lib/PlanDialog.svelte:32</p>
+
+<p>Extend</p>
+
+<pre><code>The dialog whose question, blocked button and closing this slice changes; its leaving rule is the one that must still hold after a tap beside it.
+</code></pre>
+
+<p>keydown</p>
+
+<p>web/src/lib/Modal.svelte:38</p>
+
+<p>Extend</p>
+
+<pre><code>The one modal shell every dialog uses and the owner of the Escape key; a second key handler in the dialog would be a second owner of the same behaviour.
+</code></pre>
+
+<h5>Impact</h5>
+
+<p>web</p>
+
+<p>web/src/lib/PlanDialog.svelte:12</p>
+
+<p>Changed</p>
+
+<pre><code>The question in words, the reason on the disabled button and the focus after a tap beside the dialog; the goals and the refusal line are untouched.
+</code></pre>
+
+<p>web</p>
+
+<p>web/src/lib/Modal.svelte:8</p>
+
+<p>Changed</p>
+
+<pre><code>Escape keeps working after a tap beside the dialog, so the handler no longer depends on focus staying inside; every other dialog of the app uses this shell and is covered by its existing tests.
+</code></pre>
+
+<h5>Agreement</h5>
+
+<p>None.</p>
+
+<h5>Not applicable</h5>
+
+<p>prefactoring</p>
+
+<pre><code>The two files the slice touches, PlanDialog.svelte and Modal.svelte, hold one component each, which is already one type per file; nothing moves.
+</code></pre>
+
+<p>agreement</p>
+
+<pre><code>The slice changes the words and the keyboard behaviour of one dialog and no shared contract: no schema, no wire format and no stored shape is touched, and the API is not called differently.
+</code></pre>
+
+<p>contract_tests</p>
+
+<pre><code>Both parties, the dialog and the modal, are in the same deployable and change in the same commit, so the primary oracle covers them.
+</code></pre>
+
+<p>architectural_tests</p>
+
+<pre><code>No dependency direction, boundary or owner law of the repository can be reached by a change to the words and the key handling of one component; the import contracts govern Python only.
+</code></pre>
+
+<h5>Boundaries</h5>
+
+<p>None.</p>
+
+<h5>Observations</h5>
+
+<p>None.</p>
+
+<h5>Equality</h5>
+
+<p>None.</p>
+
+<h5>Constructors</h5>
+
+<p>None.</p>
+
+<h5>Laws</h5>
+
+<p>None.</p>
+
+<h5>Refuted</h5>
+
+<p>None.</p>
+
+<h5>Claims</h5>
+
+<p>None.</p>
+
+<h5>States</h5>
+
+<p>None.</p>
+
+<h5>Models</h5>
+
+<p>None.</p>
+
+<h5>Closure</h5>
+
+<p>None.</p>
+
+<h5>Risks</h5>
+
+<p>None.</p>
+
+<h5>Architectural tests</h5>
+
+<p>None.</p>
+
+<h5>Contract tests</h5>
+
+<p>None.</p>
+
+<h3>S3</h3>
+
+<h4>Targets</h4>
+
+<p>web/src/lib/PlanDialog.svelte</p>
+
+<p>Extend</p>
+
+<pre><code>The surface question becomes a real choice the rider makes.
+</code></pre>
+
+<p>src/overland_planner/application/routing/leg_resolver.py</p>
+
+<p>Extend</p>
+
+<pre><code>The pass with access ignored drops the surface restriction, so a stop only an unpaved road reaches is answered Unconfirmed with its reason instead of no road.
+</code></pre>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_surface.py</p>
+
+<h4>Verification</h4>
+
+<pre><code>uv run pytest tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_surface.py
+uv run pytest tests/unit/domain/routing tests/contract/routing_port
+</code></pre>
+
+<h4>Supports</h4>
+
+<p>tests/acceptance/overland_route_planner_mvp/slice-most-corners-surface.feature</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/steps/most_corners_steps.py</p>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<h4>Public oracle</h4>
+
+<pre><code>The same trip is planned twice for Most corners at the same limit, once with Paved only and once with Unpaved allowed, against recorded engine answers in which one drive has a shorter curvier unpaved road and one place is reached only by an unpaved road; the two results are read at GET /api/plan-runs/{id}.
+</code></pre>
+
+<pre><code>With Paved only the plan drives the paved road on that drive; with Unpaved allowed it drives the unpaved one, so the two runs differ on that drive alone. In both runs the GPX trail is driven in full and in its direction. In the Paved only run the place that only an unpaved road reaches is still reached, by a leg listed as check on the ground, and the plan is not refused.
+</code></pre>
+
+<pre><code>A planner that sends the same costing options for both answers fails: the two runs are identical. A planner that refuses the Paved only plan because one place needs an unpaved road fails. A planner that applies the surface to the GPX trail fails: the trail is dropped or cut.
+</code></pre>
+
+<h5>Promises</h5>
+
+<p>P6</p>
+
+<h4>Prefactoring</h4>
+
+<p>None.</p>
+
+<h4>Records</h4>
+
+<h5>Decisions</h5>
+
+<p>None.</p>
+
+<h5>Constraints</h5>
+
+<p>None.</p>
+
+<h5>Reuse</h5>
+
+<p>Compromise</p>
+
+<p>src/overland_planner/domain/routing/compromise.py:118</p>
+
+<p>Reuse</p>
+
+<pre><code>The reason a leg is Unconfirmed is already this type and the confidence ladder already carries it; an unpaved road used under Paved only is one more reason of the same kind and needs no new carrier.
+</code></pre>
+
+<p>LegResolver</p>
+
+<p>src/overland_planner/application/routing/leg_resolver.py:81</p>
+
+<p>Extend</p>
+
+<pre><code>It owns the confidence ladder and the grouping of the questions; the surface belongs to the options it already sends and nowhere else.
+</code></pre>
+
+<p>start</p>
+
+<p>web/src/lib/PlanDialog.svelte:36</p>
+
+<p>Extend</p>
+
+<pre><code>The surface question is already in the dialog from S1 and becomes a real choice the rider makes here.
+</code></pre>
+
+<h5>Impact</h5>
+
+<p>adapter</p>
+
+<p>src/overland_planner/application/routing/leg_resolver.py</p>
+
+<p>Changed</p>
+
+<pre><code>Only the options of the access-ignored pass change; the Confirmed pass, the grouping per origin and the store keys are untouched, so an all-paved trip asks exactly what it asks today.
+</code></pre>
+
+<p>web</p>
+
+<p>web/src/lib/PlanDialog.svelte:12</p>
+
+<p>Changed</p>
+
+<pre><code>The surface becomes a choice the rider makes and is sent with the trip.
+</code></pre>
+
+<h5>Agreement</h5>
+
+<p>None.</p>
+
+<h5>Not applicable</h5>
+
+<p>prefactoring</p>
+
+<pre><code>road_style.py is created in S1 and holds one type, leg_resolver.py holds one class with its reading details and PlanDialog.svelte is one component, so no touched file of this slice holds several types that are not variants of one sum type.
+</code></pre>
+
+<p>agreement</p>
+
+<pre><code>The surface is the trip setting that S1 already agreed with its producer and consumers; this slice changes no shared contract of its own, only which costing options one style sends.
+</code></pre>
+
+<p>architectural_tests</p>
+
+<pre><code>The slice adds no module and crosses no layer: it changes the options one domain value object sends and one branch of an existing resolver, so no dependency direction, boundary or ownership law of the repository can be reached. The S1 run of the import contracts covers the new modules.
+</code></pre>
+
+<p>contract_tests</p>
+
+<pre><code>The engine contract for the surface options is the S1 contract test on the recorded Valhalla answers, which already covers both surfaces at each strength; a second one would record the same producer twice.
+</code></pre>
+
+<h5>Boundaries</h5>
+
+<p>None.</p>
+
+<h5>Observations</h5>
+
+<p>None.</p>
+
+<h5>Equality</h5>
+
+<p>None.</p>
+
+<h5>Constructors</h5>
+
+<p>None.</p>
+
+<h5>Laws</h5>
+
+<p>None.</p>
+
+<h5>Refuted</h5>
+
+<p>None.</p>
+
+<h5>Claims</h5>
+
+<p>None.</p>
+
+<h5>States</h5>
+
+<p>None.</p>
+
+<h5>Models</h5>
+
+<p>None.</p>
+
+<h5>Closure</h5>
+
+<p>None.</p>
+
+<h5>Risks</h5>
+
+<p>None.</p>
+
+<h5>Architectural tests</h5>
+
+<p>None.</p>
+
+<h5>Contract tests</h5>
+
+<p>None.</p>
+
+<h3>S4</h3>
+
+<h4>Targets</h4>
+
+<p>src/overland_planner/domain/planning/run_messages.py</p>
+
+<p>Extend</p>
+
+<pre><code>The sentence naming the ruled-out curvier route and the extra time it needs.
+</code></pre>
+
+<p>web/src/lib/PlanPanel.svelte</p>
+
+<p>Extend</p>
+
+<pre><code>Shows the sentence with the other result figures.
+</code></pre>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_ruled_out.py</p>
+
+<h4>Verification</h4>
+
+<pre><code>uv run pytest tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_ruled_out.py
+uv run pytest tests/unit/domain/planning
+</code></pre>
+
+<h4>Supports</h4>
+
+<p>tests/acceptance/overland_route_planner_mvp/slice-most-corners-ruled-out.feature</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/steps/most_corners_steps.py</p>
+
+<p>None.</p>
+
+<p>None.</p>
+
+<h4>Public oracle</h4>
+
+<pre><code>A trip is planned for Most corners with a limit of 10 percent against recorded engine answers in which the next strength up needs 28 percent more driving time and drives twice as many corners; the result is read at GET /api/plan-runs/{id}.
+</code></pre>
+
+<pre><code>The result says that a much curvier route was ruled out by the limit and that it needs 28 percent more driving time. Planned again at a limit of 30 percent, the same trip takes that curvier route and the result says nothing about a ruled-out route.
+</code></pre>
+
+<pre><code>A planner that says only that a curvier route exists, without its extra time, fails. A planner that estimates the extra time from the strength instead of the measured rung fails: the recorded answers make the measured figure 28 percent and any estimate from the strength another number. A planner that reports a ruled-out route whose corners are no more than a quarter above the plan taken fails the scenario in which the next rung adds one bend.
+</code></pre>
+
+<h5>Promises</h5>
+
+<p>P7</p>
+
+<h4>Prefactoring</h4>
+
+<p>None.</p>
+
+<h4>Records</h4>
+
+<h5>Decisions</h5>
+
+<p>None.</p>
+
+<h5>Constraints</h5>
+
+<p>None.</p>
+
+<h5>Reuse</h5>
+
+<p>run_messages</p>
+
+<p>src/overland_planner/domain/planning/run_messages.py:67</p>
+
+<p>Extend</p>
+
+<pre><code>Every rider-facing sentence of a run is already composed here on read from the stored facts, and this is one more of exactly that kind; a second composer would be a second place to look for a run sentence.
+</code></pre>
+
+<p>planPressed</p>
+
+<p>web/src/lib/PlanPanel.svelte:315</p>
+
+<p>Extend</p>
+
+<pre><code>It shows the result figures already; the ruled-out sentence goes beside them.
+</code></pre>
+
+<h5>Impact</h5>
+
+<p>domain messages</p>
+
+<p>src/overland_planner/domain/planning/run_messages.py</p>
+
+<p>Changed</p>
+
+<pre><code>One sentence is added and none changes, so every existing message test holds; the run stores the facts and no wording.
+</code></pre>
+
+<p>web</p>
+
+<p>web/src/lib/PlanPanel.svelte:84</p>
+
+<p>Changed</p>
+
+<pre><code>One sentence is shown with the other result figures.
+</code></pre>
+
+<h5>Agreement</h5>
+
+<p>None.</p>
+
+<h5>Not applicable</h5>
+
+<p>agreement</p>
+
+<pre><code>The ruled-out rung and its extra seconds are already part of the plan_runs.inputs shape agreed in S1; this slice only reads them into a sentence and touches no other shared contract.
+</code></pre>
+
+<p>architectural_tests</p>
+
+<pre><code>The slice adds a sentence to an existing domain module and a figure to an existing component, crossing no layer and creating no module, so no dependency or ownership law can be reached.
+</code></pre>
+
+<p>contract_tests</p>
+
+<pre><code>The producer of the sentence and its consumer, the planner and the web, are in the same deployable and change in the same commit, so the primary oracle covers the agreement.
+</code></pre>
+
+<p>prefactoring</p>
+
+<pre><code>run_messages.py holds functions and constants and no type at all, and PlanPanel.svelte is one component: no touched file of this slice holds several types that are not variants of one sum type.
+</code></pre>
+
+<h5>Boundaries</h5>
+
+<p>None.</p>
+
+<h5>Observations</h5>
+
+<p>None.</p>
+
+<h5>Equality</h5>
+
+<p>None.</p>
+
+<h5>Constructors</h5>
+
+<p>None.</p>
+
+<h5>Laws</h5>
+
+<p>None.</p>
+
+<h5>Refuted</h5>
+
+<p>None.</p>
+
+<h5>Claims</h5>
+
+<p>None.</p>
+
+<h5>States</h5>
+
+<p>None.</p>
+
+<h5>Models</h5>
+
+<p>None.</p>
+
+<h5>Closure</h5>
+
+<p>None.</p>
+
+<h5>Risks</h5>
+
+<p>None.</p>
+
+<h5>Architectural tests</h5>
+
+<p>None.</p>
+
+<h5>Contract tests</h5>
 
 <p>None.</p>
 
 <h2>ADRs</h2>
 
-<p>None.</p>
+<p>- 023 A road style is the provider profile — Accepted</p>
+<p>- 024 Most corners chosen per leg on a fixed order — Accepted</p>
+<p>- 025 Amendment to ADR-013: a styled costing per plan goal — Accepted</p>
+<p>- 026 Amendment to ADR-014: the road style in the fingerprint — Accepted</p>
 
 </body></html>
