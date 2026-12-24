@@ -178,6 +178,7 @@ class ShapedValhalla(SyntheticValhalla):
             if self.status_fails:
                 return httpx.Response(500, json={"error": "status unavailable"})
             status = dict(recording("status")["response"])
+            status["version"] = self.reported_version  # the version the planner expects, as slice 06a's engine reports
             if self.tileset is not None:
                 status["tileset_last_modified"] = self.tileset
             return httpx.Response(200, json=status)

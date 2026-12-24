@@ -22,6 +22,7 @@ import yaml
 from pytest_bdd import given, parsers, then, when
 
 from overland_planner.adapters.routing.mock_routing_provider import MockRoutingProvider, read_road_map
+from overland_planner.bootstrap.settings import Settings
 from overland_planner.bootstrap.startup import StartupRefusedError
 from overland_planner.domain.catalog.coordinate import Coordinate
 from tests.acceptance.overland_route_planner_mvp.steps.catalog_steps import (
@@ -66,6 +67,10 @@ NOT_READY_REASON = "routing_engine_not_ready"
 SYNTHETIC_KM_PER_H = 50.0
 DEMO_PREFIX = "__demo"  # the live scenarios' own projects: the household's projects are never read or written
 DEMO_PROJECTS_KEY = "demo_projects"  # the ids of the projects `demo_project` made, deleted afterwards (D555)
+# The engine version the planner expects of itself, read from its own settings: the fake engine of these scenarios
+# reports that version, so a later upgrade of the pin cannot leave the scenarios behind (card t-1224).
+EXPECTED_ENGINE_VERSION = str(Settings.model_fields["valhalla_expected_version"].default)
+
 RECORDED_TORINO_SUSA = Path(__file__).parents[4] / "tests/contract/fixtures/valhalla-3.9.1/torino_susa_fossgis.json"
 TORINO = ("Torino", 45.0703, 7.6869)
 SUSA = ("Susa", 45.1370, 7.0500)
@@ -92,21 +97,22 @@ def encode_polyline6(points: list[tuple[float, float]]) -> str:
 
 class SyntheticValhalla:
     """The routing engine's HTTP answers behind the planner's transport seam (synthetic: not recorded from a real
-    engine). `/status` is the recorded 3.9.1 status; every matrix cell is the straight line x 1.3 at 50 km/h, from the
+    engine). `/status` is the recorded status, with the version the planner expects; every matrix cell is the straight
+    line x 1.3 at 50 km/h, from the
     places the question carries, and every place lies on a road where it is. `mode` is what the scenario does to the
     engine: healthy, down (connections are refused), newer (reports another version) or loading (answers /status, and
     503 on the matrix: no map data yet)."""
 
     def __init__(self) -> None:
         self.mode = "healthy"
-        self.reported_version = "3.9.1"
+        self.reported_version = EXPECTED_ENGINE_VERSION
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if self.mode == "down":
             raise httpx.ConnectError("connection refused", request=request)
         if request.url.path == "/status":
             status = dict(recording("status")["response"])
-            status["version"] = self.reported_version if self.mode == "newer" else status["version"]
+            status["version"] = self.reported_version
             return httpx.Response(200, json=status)
         if self.mode == "loading":
             return httpx.Response(503, json={"error": "tiles are still loading"})
@@ -258,7 +264,9 @@ def given_valhalla_has_started_but_is_not_ready(world: PlannerWorld) -> None:
     )
 )
 def given_the_engine_reports_another_version(world: PlannerWorld, found: str, expected: str) -> None:
-    assert world.environ.get("VALHALLA_EXPECTED_VERSION", "3.9.1") == expected, "the planner expects another version"
+    assert world.environ.get("VALHALLA_EXPECTED_VERSION", EXPECTED_ENGINE_VERSION) == expected, (
+        "the planner expects another version"
+    )
     engine = world.scratch["engine"]
     engine.mode, engine.reported_version = "newer", found
     world.scratch["engine_versions"] = (found, expected)

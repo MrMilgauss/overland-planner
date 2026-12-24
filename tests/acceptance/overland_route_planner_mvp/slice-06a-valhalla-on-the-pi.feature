@@ -60,7 +60,7 @@ Feature: Planning on the real road network
   @US-10a @J-01 @technical @error @infrastructure-failure
   Scenario: Plans are refused while the routing engine is not the version the planner was checked with
     Given plan run #4 of "Alpi Occidentali giugno 2027" has been computed
-    And the routing engine on the Pi reports version "3.10.0" while the planner expects "3.9.1"
+    And the routing engine on the Pi reports version "3.10.0" while the planner expects "3.9.3"
     When Marco presses Recalculate
     Then he sees "Routing engine not ready - nothing was changed. Try again shortly."
     And the health detail names the unexpected routing engine version
