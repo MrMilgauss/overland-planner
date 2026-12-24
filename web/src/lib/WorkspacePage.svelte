@@ -7,6 +7,7 @@
   import AddDialog from './AddDialog.svelte';
   import CoverageBox, { joinedNames } from './CoverageBox.svelte';
   import { alertTextOutside, newlyOutside } from './coverageAlerts';
+  import { objectiveWords } from './objectives';
   import PlanDialog from './PlanDialog.svelte';
   import PlanPanel from './PlanPanel.svelte';
   import TripList from './TripList.svelte';
@@ -82,10 +83,6 @@
   >();
 
   const objective = $derived<Objective>(project?.objective ?? 'distance');
-  const OBJECTIVES: [Objective, string][] = [
-    ['distance', 'Shortest distance'],
-    ['time', 'Shortest time'],
-  ];
 
   async function refresh(): Promise<void> {
     items = await listItems(projectId);
@@ -368,7 +365,7 @@
   <p class="summary">Your trip cannot be changed while it is planned.</p>
   <!-- Read-only but for the bin of a town the planner added, which the row itself draws (D40). -->
   <TripList {items} readonly onremove={removeFromTrip} />
-  <p class="summary">Plan for: {OBJECTIVES.find(([value]) => value === objective)?.[1]}</p>
+  <p class="summary">Plan for: {objectiveWords(objective)}</p>
 {/snippet}
 
 {#snippet build()}

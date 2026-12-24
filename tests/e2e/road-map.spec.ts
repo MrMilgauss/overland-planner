@@ -446,9 +446,10 @@ test("Planning is not blocked by an outside item and says why it fails", async (
   await setFromTheRow(page, "Torino", "Set as end");
   await addPlaceOnTheForm(page, "Chefchaouen", "35.1688", "-5.2636");
   // When Marco presses "Plan the route"
-  const plan = page.getByRole("button", { name: "Plan the route" });
-  await expect(plan).toBeEnabled();
-  await plan.click();
+  await expect(
+    page.getByRole("button", { name: "Plan the route" }),
+  ).toBeEnabled();
+  await planTheRoute(page);
   // Then the planner's own words are shown for the run that couldn't plan
   // (the offline planner of CI plans anywhere as an estimate, so its answer for that run is read once and rewritten as the
   // refusal of a planner whose roads end at the regions, W4: the handlers only fulfill)
@@ -927,10 +928,11 @@ test("During the download the old map keeps planning", async ({
   await rebuildIsAt(page, "downloading", null);
   // When Marco plans his trip
   await planATrip(page, testInfo);
-  const plan = page.getByRole("button", { name: "Plan the route" });
-  await expect(plan).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "Plan the route" }),
+  ).toBeEnabled();
   await expect(page.getByText("The road map is being rebuilt;")).toHaveCount(0);
-  await plan.click();
+  await planTheRoute(page);
   // Then the route is planned on the old map as usual
   await expect(
     page.getByRole("region", { name: "Your route", exact: true }),

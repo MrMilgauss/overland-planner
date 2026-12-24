@@ -130,6 +130,19 @@ async function newProject(
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 }
 
+// Everything that scrolls is scrolled to its end, so a sticky bar sits where the layout leaves it and covers nothing.
+async function scrollToTheEnd(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    for (const node of document.querySelectorAll("*"))
+      if (node.scrollHeight > node.clientHeight)
+        node.scrollTop = node.scrollHeight;
+    document.scrollingElement?.scrollTo(
+      0,
+      document.scrollingElement.scrollHeight,
+    );
+  });
+}
+
 // A new project of this test's own: the Assietta trail, Torino, and Torino as Start and End, each unless the options say
 // no.
 async function seedTrip(
@@ -293,16 +306,16 @@ test("The last row's buttons are fully visible and leave Plan the route uncovere
     const buttons = lastRow.getByRole("button");
     await expect(lastRow.locator("button.icon-button")).toHaveCount(4);
     await expect(buttons).toHaveCount(5);
-    await lastRow.scrollIntoViewIfNeeded();
+    await scrollToTheEnd(page);
     for (const button of await buttons.all())
       await expect(button, `${width} px`).toBeInViewport({ ratio: 1 });
+    // The main action is sticky (app.css .main-action): at the end of the trip the last row must end above the whole
+    // bar, not merely above the button in it, or the bar covers the row.
     const rowBox = (await lastRow.boundingBox())!;
-    const planBox = (await page
-      .getByRole("button", { name: "Plan the route" })
-      .boundingBox())!;
+    const barBox = (await page.locator(".main-action").first().boundingBox())!;
     expect(
-      rowBox.y + rowBox.height <= planBox.y + 0.5,
-      `the last row ends above Plan the route at ${width} px`,
+      rowBox.y + rowBox.height <= barBox.y + 0.5,
+      `the last row ends above the main action at ${width} px`,
     ).toBe(true);
   }
 });
@@ -336,7 +349,7 @@ test("The dialog that asks what to plan for is answered by keyboard and fits a p
   test.skip(testInfo.project.name !== "chromium", "the laptop browser only");
   test.setTimeout(120_000);
   await serveTheBaseMap(page, testInfo);
-  await seedTrip(page, testInfo);
+  await seedTrip(page, testInfo, {}); // the whole trip: the trail, Torino, and Torino as Start and End
   await page.setViewportSize({ width: 390, height: 900 });
 
   await page.getByRole("button", { name: "Plan the route" }).click();
@@ -518,7 +531,9 @@ function expectSavedAs(
 
 /** The whole-trip file of a run, as Export GPX asks for it (a button since slice 11, D537; it was a link). */
 const exportOfARun = (request: Request): boolean =>
-  /^\/api\/plan-runs\/[^/]+\/export\.gpx$/.test(new URL(request.url()).pathname);
+  /^\/api\/plan-runs\/[^/]+\/export\.gpx$/.test(
+    new URL(request.url()).pathname,
+  );
 
 async function exportName(page: Page, href: string): Promise<string> {
   const response = await page.request.get(href);
@@ -2116,7 +2131,9 @@ test("The route still shows when the base map does not load", async ({
   );
   const shown = async (): Promise<void> => {
     await expect(map.locator(".run-marker.numbered").first()).toBeVisible();
-    await expect(page.getByRole("button", { name: "Export GPX" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Export GPX" }),
+    ).toBeVisible();
     await expect
       .poll(
         () =>

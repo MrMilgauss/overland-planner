@@ -7,6 +7,7 @@
   import { untrack } from 'svelte';
   import Modal from './Modal.svelte';
   import { failureText, type Objective } from './api';
+  import { OBJECTIVES } from './objectives';
 
   let {
     objective,
@@ -19,11 +20,6 @@
     onstart: (goal: Objective) => Promise<void>;
     onclose: () => void;
   } = $props();
-
-  const GOALS: [Objective, string][] = [
-    ['distance', 'Shortest distance'],
-    ['time', 'Shortest time'],
-  ];
 
   // The goal the trip held when the dialog opened; the dialog is unmounted when it closes, so a choice
   // that was left behind never comes back.
@@ -55,7 +51,7 @@
     <p role="alert">{problem}</p>
   {/if}
   <div class="goals" role="radiogroup" aria-label="Plan for">
-    {#each GOALS as [value, label] (value)}
+    {#each OBJECTIVES as [value, label] (value)}
       <label>
         <input
           type="radio"
