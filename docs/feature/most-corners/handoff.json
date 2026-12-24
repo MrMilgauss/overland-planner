@@ -3,8 +3,8 @@
 "B": 5,
 "C": 2,
 "D": 42,
-"E": 18,
-"F": 458,
+"E": 23,
+"F": 468,
 "K": 13,
 "L": 8,
 "P": 10,
@@ -1636,6 +1636,52 @@
 "P10"
 ],
 "text": "F328"
+},
+{
+"blocking": "yes",
+"id": "E19",
+"lacuna": "F460",
+"promises": [
+"P3"
+],
+"text": "F459"
+},
+{
+"blocking": "yes",
+"id": "E20",
+"lacuna": "F462",
+"promises": [
+"P4"
+],
+"text": "F461"
+},
+{
+"blocking": "yes",
+"id": "E21",
+"lacuna": "F464",
+"promises": [
+"P5"
+],
+"text": "F463"
+},
+{
+"blocking": "yes",
+"id": "E22",
+"lacuna": "F466",
+"promises": [
+"P7"
+],
+"text": "F465"
+},
+{
+"blocking": "yes",
+"id": "E23",
+"lacuna": "F468",
+"promises": [
+"P3",
+"P4"
+],
+"text": "F467"
 }
 ]
 },
@@ -1971,6 +2017,16 @@
 "F456": "Host default: the stops keep the order of the fastest route, and the planner chooses the road of each drive between them. Reason: a shorter wait and a simpler result. Start and End stay fixed.",
 "F457": "Host default: the fastest route that the limit compares with is the fastest route for a motorcycle, over the same stops and with the same surface choice. It is not the Shortest time plan, which uses the times of a 4x4; times of two vehicles cannot be compared fairly, so the two plans can differ a little.",
 "F458": "Host default: a ruled-out route is much curvier when it has at least 25 percent more bends than the planned route.",
+"F459": "For the same trip and the same surface answer, the Most corners plan at the chosen limit is visibly curvier on the map than the plan of that same trip at a limit of 0 percent, and each GPX trail appears complete and in the trip's own direction, not reversed and not cut short.",
+"F460": "The screen does not show which routes the planner compared, so the rider learns only that the route is curvier than the 0 percent plan, not that it has the most bends of all routes compared. If the dialog refuses a limit of 0 percent, the row has no baseline to compare with and becomes an observation gap.",
+"F461": "The whole trip's road driving time of a Most corners plan is not more than the road driving time of the same trip with the same surface answer planned at a limit of 0 percent, plus the chosen percentage.",
+"F462": "Both figures are the app's own, so a planner that mis-measures its driving time still reads as correct, and recorded roads carry no real traffic or weather time. If the dialog refuses a limit of 0 percent, the row has no baseline and becomes an observation gap.",
+"F463": "The result of a Most corners plan states the extra driving time against the fastest route in a form the rider reads directly, and that figure equals the difference between this plan's whole-trip road driving time and the road driving time of the same trip with the same surface answer planned at a limit of 0 percent, within the rounding the result shows.",
+"F464": "The result does not say which route it compared with, so the figure can only be shown to agree with the 0 percent plan. If the dialog refuses a limit of 0 percent, the figure cannot be checked at all: an observation gap.",
+"F465": "When the limit rules out a much curvier route, the result says that a curvier route was ruled out by the limit and says how much extra driving time that route would need, in the same readable form as the other times of the result.",
+"F466": "The ruled-out route is never drawn, so the rider cannot count its bends and cannot check the 25 percent more bends that define much curvier; and when no such sentence appears, the rider cannot tell whether no such route exists or the planner failed to report one.",
+"F467": "A Most corners plan visits the stops in the same order as the same trip with the same surface answer planned at a limit of 0 percent, with Start and End unchanged; only the roads between the stops differ.",
+"F468": "A trip whose stops have only one plausible order shows nothing here. If the dialog refuses a limit of 0 percent, the order has nothing to be compared with: an observation gap.",
 "F49": "The drawn variants are not written to the known-roads store: the store holds a distance and a time, and a repeated plan would still have to draw each road again to count its bends, so rows that save nothing are not written. The matrix of the order is stored as every plan stores it, so a repeated plan reuses the order and pays again only for the drawing. Each stored run keeps the variant chosen per leg in plan_runs.inputs, so re-reading a stored plan costs nothing.",
 "F5": "A Most corners plan visits every included place and drives every GPX trail in full and in its direction, as the other goals do, and among the routes the planner compares it takes the one with the most corners.",
 "F57": "The goal gains the value corners and the trip gains its limit and surface; the generated document is regenerated in the same change.",

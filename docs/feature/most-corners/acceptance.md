@@ -370,6 +370,108 @@ None.
 
 None.
 
+#### E19
+
+##### Promises
+
+P3
+
+```text
+For the same trip and the same surface answer, the Most corners plan at the chosen limit is visibly curvier on the map than the plan of that same trip at a limit of 0 percent, and each GPX trail appears complete and in the trip's own direction, not reversed and not cut short.
+```
+
+```text
+The screen does not show which routes the planner compared, so the rider learns only that the route is curvier than the 0 percent plan, not that it has the most bends of all routes compared. If the dialog refuses a limit of 0 percent, the row has no baseline to compare with and becomes an observation gap.
+```
+
+yes
+
+None.
+
+None.
+
+#### E20
+
+##### Promises
+
+P4
+
+```text
+The whole trip's road driving time of a Most corners plan is not more than the road driving time of the same trip with the same surface answer planned at a limit of 0 percent, plus the chosen percentage.
+```
+
+```text
+Both figures are the app's own, so a planner that mis-measures its driving time still reads as correct, and recorded roads carry no real traffic or weather time. If the dialog refuses a limit of 0 percent, the row has no baseline and becomes an observation gap.
+```
+
+yes
+
+None.
+
+None.
+
+#### E21
+
+##### Promises
+
+P5
+
+```text
+The result of a Most corners plan states the extra driving time against the fastest route in a form the rider reads directly, and that figure equals the difference between this plan's whole-trip road driving time and the road driving time of the same trip with the same surface answer planned at a limit of 0 percent, within the rounding the result shows.
+```
+
+```text
+The result does not say which route it compared with, so the figure can only be shown to agree with the 0 percent plan. If the dialog refuses a limit of 0 percent, the figure cannot be checked at all: an observation gap.
+```
+
+yes
+
+None.
+
+None.
+
+#### E22
+
+##### Promises
+
+P7
+
+```text
+When the limit rules out a much curvier route, the result says that a curvier route was ruled out by the limit and says how much extra driving time that route would need, in the same readable form as the other times of the result.
+```
+
+```text
+The ruled-out route is never drawn, so the rider cannot count its bends and cannot check the 25 percent more bends that define much curvier; and when no such sentence appears, the rider cannot tell whether no such route exists or the planner failed to report one.
+```
+
+yes
+
+None.
+
+None.
+
+#### E23
+
+##### Promises
+
+P3
+
+P4
+
+```text
+A Most corners plan visits the stops in the same order as the same trip with the same surface answer planned at a limit of 0 percent, with Start and End unchanged; only the roads between the stops differ.
+```
+
+```text
+A trip whose stops have only one plausible order shows nothing here. If the dialog refuses a limit of 0 percent, the order has nothing to be compared with: an observation gap.
+```
+
+yes
+
+None.
+
+None.
+
 ### Waivers
 
 None.
