@@ -97,11 +97,11 @@ def encode_polyline6(points: list[tuple[float, float]]) -> str:
 
 class SyntheticValhalla:
     """The routing engine's HTTP answers behind the planner's transport seam (synthetic: not recorded from a real
-    engine). `/status` is the recorded status, with the version the planner expects; every matrix cell is the straight
-    line x 1.3 at 50 km/h, from the
-    places the question carries, and every place lies on a road where it is. `mode` is what the scenario does to the
-    engine: healthy, down (connections are refused), newer (reports another version) or loading (answers /status, and
-    503 on the matrix: no map data yet)."""
+    engine). `/status` is the recorded status, with `reported_version` as its version; every matrix cell is the
+    straight line x 1.3 at 50 km/h, from the places the question carries, and every place lies on a road where it is.
+    `mode` is what the scenario does to the engine: healthy, down (connections are refused) or loading (answers
+    /status, and 503 on the matrix: no map data yet). A scenario that wants another version sets `reported_version`,
+    which otherwise is the version the planner expects."""
 
     def __init__(self) -> None:
         self.mode = "healthy"
@@ -268,7 +268,7 @@ def given_the_engine_reports_another_version(world: PlannerWorld, found: str, ex
         "the planner expects another version"
     )
     engine = world.scratch["engine"]
-    engine.mode, engine.reported_version = "newer", found
+    engine.reported_version = found
     world.scratch["engine_versions"] = (found, expected)
 
 
