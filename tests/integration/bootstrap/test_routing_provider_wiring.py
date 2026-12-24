@@ -47,7 +47,16 @@ def _start(
     external = ExternalPorts(
         clock=FakeClock(), mount_table=FakeMountTable(), routing_transport=httpx.MockTransport(engine)
     )
-    app = create_app({"DATA_DIR": str(data_dir), "ROUTING_PROVIDER": "valhalla", **environ}, external=external)
+    app = create_app(
+        {
+            "DATA_DIR": str(data_dir),
+            "ROUTING_PROVIDER": "valhalla",
+            # The engine here is the recorded one, so the planner is told that version and not the one the Pi runs.
+            "VALHALLA_EXPECTED_VERSION": recording("status")["response"]["version"],
+            **environ,
+        },
+        external=external,
+    )
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.strip()]
     return TestClient(app), lines
 

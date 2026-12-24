@@ -95,6 +95,7 @@
     planningPaused = false,
     planningBackAt = null,
     onunreached,
+    onplanpressed,
     outsideIds = [],
     coverageKnown = false,
     townLookup = true,
@@ -123,6 +124,9 @@
     planningBackAt?: string | null;
     /** The items the latest failed run could not reach, by id from its report (none for a run that listed nothing). */
     onunreached?: (itemIds: string[]) => void;
+    /** A press on "Plan the route": the page asks what to plan for and then asks for the plan itself (card t-1224).
+     * Left out, the press asks for the plan at once. */
+    onplanpressed?: () => void;
     /** The trip's items outside the served road map, and whether the planner could tell (the page reads the coverage). */
     outsideIds?: string[];
     coverageKnown?: boolean;
@@ -302,6 +306,20 @@
   }
 
   /** A change of the trip made elsewhere on the page (a place added on the map) takes Marco back to building. */
+  /** Asks for the plan: the page's dialog has the goal it is to be planned for (card t-1224). */
+  export async function plan(): Promise<void> {
+    await calculate();
+  }
+
+  /** A press on "Plan the route", in Build the trip or on an out-of-date route: the page is asked what to plan for. */
+  function planPressed(): void {
+    if (onplanpressed) {
+      onplanpressed();
+      return;
+    }
+    void calculate();
+  }
+
   export function edit(): void {
     toBuild();
   }
@@ -610,7 +628,7 @@
           class="primary"
           disabled={notReady !== ''}
           aria-describedby={notReady ? 'plan-not-ready' : undefined}
-          onclick={() => calculate()}
+          onclick={planPressed}
         >
           Plan the route
         </button>
@@ -636,7 +654,7 @@
         {look}
         {previous}
         exportUrl={planRunExportUrl(readyRun.id)}
-        onplan={() => calculate()}
+        onplan={planPressed}
         onreoptimise={() => calculate(true)}
         stoppedWithoutRun={jobStopped}
         stints={shownStints}

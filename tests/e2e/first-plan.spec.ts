@@ -5,6 +5,7 @@
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
+import { planTheRoute } from "./planning";
 
 const projectId = process.env.FIRST_PLAN_PROJECT_ID;
 const resultDir = process.env.FIRST_PLAN_RESULT_DIR;
@@ -17,9 +18,7 @@ test("Marco presses Calculate and exports the plan", async ({ page }) => {
   test.setTimeout(180_000);
 
   await page.goto(`/#/projects/${projectId}`);
-  await page
-    .getByRole("button", { name: "Plan the route" })
-    .click({ timeout: 15_000 });
+  await planTheRoute(page, { timeoutMs: 15_000 });
 
   const exportGpx = page
     .getByRole("link", { name: "Export GPX" })

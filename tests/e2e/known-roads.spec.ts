@@ -40,6 +40,7 @@ import {
   type TestInfo,
 } from "@playwright/test";
 import { serveTheBaseMap } from "./blankTile";
+import { planTheRoute } from "./planning";
 
 const AT_LAPTOP = { width: 1440, height: 900 };
 const AT_PHONE = { width: 390, height: 844 };
@@ -283,7 +284,7 @@ async function pressPlan(page: Page): Promise<void> {
       .first(),
   ).toBeVisible();
   if (await edit.isVisible()) await edit.click();
-  await page.getByRole("button", { name: "Plan the route" }).click();
+  await planTheRoute(page);
 }
 
 const planningLine = (page: Page): Locator =>
@@ -608,7 +609,7 @@ test("A plan that stopped without a new route offers to plan again", async ({
   await stopsWithoutRun(page);
   await openTrip(page, testInfo, trip);
   // And the last plan stopped before a new route was found
-  await card(page).getByRole("button", { name: "Plan the route" }).click();
+  await planTheRoute(page, { from: card(page) });
   // When Marco looks at the route card
   // Then it reads "Out of date" with NO_RUN_CARD
   await expect(card(page).locator("[data-plan-state]")).toHaveText(

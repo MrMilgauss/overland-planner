@@ -5,6 +5,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { planTheRoute } from "./planning";
 
 type DrawnMap = {
   loaded(): boolean;
@@ -97,7 +98,7 @@ for (const [project, width] of WIDTHS) {
     await shootAll(page, testInfo, "build-the-trip", width);
 
     await holdPlanning(page);
-    await page.getByRole("button", { name: "Plan the route" }).click();
+    await planTheRoute(page);
     await expect(page.getByRole("region", { name: "Planning" })).toBeVisible();
     await shootAll(page, testInfo, "planning", width);
 

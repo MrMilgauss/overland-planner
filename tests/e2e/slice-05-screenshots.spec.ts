@@ -21,6 +21,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { createDemoProject, deleteDemoProject } from "./demoProjects";
+import { planTheRoute } from "./planning";
 
 const username = process.env.PLANNER_BASIC_AUTH_USER;
 const password = process.env.PLANNER_BASIC_AUTH_PASSWORD;
@@ -232,7 +233,7 @@ async function pressPlan(page: Page): Promise<void> {
       .first(),
   ).toBeVisible({ timeout: 60_000 });
   if (await edit.isVisible()) await edit.click();
-  await page.getByRole("button", { name: "Plan the route" }).click();
+  await planTheRoute(page);
 }
 
 const tripList = (page: Page) => page.getByRole("list", { name: "Your trip" });

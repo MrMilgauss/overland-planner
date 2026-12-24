@@ -22,6 +22,11 @@ places and trails; choose the trip's Start and End there. The item list shows ea
 included, and the **S/E**, **Start** or **End** badge. A refusal is shown with the planner's own message. Under the
 itinerary the plan page draws the route on a map: arrows show the direction of each trail.
 
+**Plan the route** asks what to plan for. It opens a dialog with two goals, **Shortest distance** and
+**Shortest time**; the goal of the last plan is already chosen. **Start planning** keeps that goal with the trip
+and starts the plan; **Cancel**, the ✕ and the Escape key leave the trip and its goal as they were. While the
+plan is being made the panel says which goal it is being made for.
+
 ## Adding places and trails
 
 **Add** in the workspace opens one dialog with three ways in: **Search for a place** (by name), **Enter coordinates**

@@ -57,6 +57,7 @@ import {
 } from "@playwright/test";
 import { serveTheBaseMap } from "./blankTile";
 import {
+import { planTheRoute } from "./planning";
   anchorAt,
   AT_LAPTOP,
   AT_PHONE,
@@ -722,7 +723,7 @@ test("History is offered on Your route, on Couldn't plan and on an earlier plan"
       },
     }),
   );
-  await page.getByRole("button", { name: "Plan the route" }).click();
+  await planTheRoute(page);
   await expect(
     page.getByRole("progressbar", { name: "Planning" }),
   ).toBeVisible();

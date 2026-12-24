@@ -51,6 +51,7 @@ import {
   seedTrip,
   type Seeded,
 } from "./slices0708";
+import { planTheRoute } from "./planning";
 
 // Kept so the trip name is decided once.
 void TRIP;
@@ -659,7 +660,7 @@ test("Marco is told before planning again that his stints will be cleared", asyn
     "Your 2 stints will be cleared.",
   );
   // And no confirmation is asked when he plans the route again
-  await plan.click();
+  await planTheRoute(page);
   await expect(steps(page)).toHaveCount(6, {
     timeout: 120_000,
   });

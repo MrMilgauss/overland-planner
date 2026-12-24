@@ -386,47 +386,218 @@ describe('Workspace page: what counts (slice 04, D330)', () => {
   });
 });
 
-describe('Workspace page: the "Plan for" switch', () => {
-  const OBJECTIVE_PROJECT = { ...PROJECT, objective: 'distance' };
-  const pressed = (name: string) =>
-    screen.getByRole('button', { name }).getAttribute('aria-pressed');
+describe('Workspace page: the dialog that asks what to plan for', () => {
+  const RUNS = 'POST /api/projects/p1/plan-runs';
+  const ACCEPTED: Reply = { status: 202, body: { job_id: 'j1' } };
+  const SOLVING: Reply = {
+    status: 200,
+    body: { state: 'solving', reason: null, message: null, plan_run_id: null, elapsed_s: 1.5 },
+  };
+  const saved = (objective: string) => ({ ...PROJECT, objective });
 
-  it('shows the project objective and changes it with a PATCH', async () => {
-    const calls = stubPlanner([[]], {
-      'GET /api/projects/p1': { status: 200, body: OBJECTIVE_PROJECT },
-      'PATCH /api/projects/p1': {
-        status: 200,
-        body: { ...OBJECTIVE_PROJECT, objective: 'time', revision: 2 },
-      },
+  /** The planner of a trip saved with `objective`, which accepts the plan and keeps solving it. */
+  function planner(objective: string, replies: Record<string, Reply | Reply[]> = {}): Call[] {
+    return stubPlanner([[]], {
+      'GET /api/projects/p1': { status: 200, body: saved(objective) },
+      [RUNS]: ACCEPTED,
+      'GET /api/plan-jobs/j1': SOLVING,
+      ...replies,
     });
-    render(WorkspacePage, { props: { projectId: 'p1' } });
-    await screen.findByRole('group', { name: 'Plan for' });
-    expect([pressed('Shortest distance'), pressed('Shortest time')]).toEqual(['true', 'false']);
+  }
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Shortest time' }));
-    await vi.waitFor(() => expect(pressed('Shortest time')).toBe('true'));
+  /** Presses "Plan the route" and answers the dialog it opens. */
+  async function press(name: string): Promise<void> {
+    await fireEvent.click(await screen.findByRole('button', { name: 'Plan the route' }));
+    await fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name }));
+  }
 
-    expect(writes(calls).map((c) => [c.method, c.url, JSON.parse(String(c.body))])).toEqual([
-      ['PATCH', '/api/projects/p1', { objective: 'time' }],
+  const written = (calls: Call[]) =>
+    writes(calls).map((call) => [
+      call.method,
+      call.url,
+      call.body ? JSON.parse(String(call.body)) : null,
     ]);
-    expect(pressed('Shortest distance')).toBe('false');
+
+  const goals = () =>
+    screen
+      .getAllByRole('radio')
+      .map((radio) => [
+        radio.getAttribute('aria-label') ?? radio.getAttribute('value'),
+        (radio as HTMLInputElement).checked,
+      ]);
+
+  it('asks what to plan for and marks the goal the trip was saved with, Shortest distance', async () => {
+    const calls = planner('distance');
+    render(WorkspacePage, { props: { projectId: 'p1' } });
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'Plan the route' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('heading')).toHaveTextContent('Plan the route');
+    expect(goals()).toEqual([
+      ['Shortest distance', true],
+      ['Shortest time', false],
+    ]);
+    expect(within(dialog).getByRole('button', { name: 'Start planning' })).toBeEnabled();
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeEnabled();
+    expect(screen.queryByRole('group', { name: 'Plan for' })).toBeNull();
+    expect(written(calls)).toEqual([]);
   });
 
-  it('shows the planner message of a refused change and keeps the old value', async () => {
-    stubPlanner([[]], {
-      'GET /api/projects/p1': { status: 200, body: OBJECTIVE_PROJECT },
+  it('asks what to plan for and marks the goal the trip was saved with, Shortest time', async () => {
+    const calls = planner('time');
+    render(WorkspacePage, { props: { projectId: 'p1' } });
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'Plan the route' }));
+
+    await screen.findByRole('dialog');
+    expect(goals()).toEqual([
+      ['Shortest distance', false],
+      ['Shortest time', true],
+    ]);
+    expect(written(calls)).toEqual([]);
+  });
+
+  it('posts the plan alone when the goal stays the saved one', async () => {
+    const calls = planner('distance');
+    render(WorkspacePage, { props: { projectId: 'p1' } });
+
+    await press('Start planning');
+
+    await vi.waitFor(() =>
+      expect(written(calls)).toEqual([['POST', '/api/projects/p1/plan-runs', null]]),
+    );
+    await screen.findByRole('region', { name: 'Planning' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('saves the chosen goal and only then posts the plan', async () => {
+    const calls = planner('distance', {
+      'PATCH /api/projects/p1': { status: 200, body: { ...saved('time'), revision: 2 } },
+    });
+    render(WorkspacePage, { props: { projectId: 'p1' } });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Plan the route' }));
+
+    await fireEvent.click(screen.getByRole('radio', { name: 'Shortest time' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Start planning' }));
+
+    await vi.waitFor(() =>
+      expect(written(calls)).toEqual([
+        ['PATCH', '/api/projects/p1', { objective: 'time' }],
+        ['POST', '/api/projects/p1/plan-runs', null],
+      ]),
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('keeps the dialog open with the planner words when the goal is not taken', async () => {
+    const calls = planner('distance', {
       'PATCH /api/projects/p1': {
         status: 422,
         body: { code: 'validation_error', message: 'Unknown objective' },
       },
     });
     render(WorkspacePage, { props: { projectId: 'p1' } });
-    await screen.findByRole('group', { name: 'Plan for' });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Plan the route' }));
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Shortest time' }));
+    await fireEvent.click(screen.getByRole('radio', { name: 'Shortest time' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Start planning' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Unknown objective');
-    expect(pressed('Shortest distance')).toBe('true');
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent(
+      'Unknown objective',
+    );
+    expect(written(calls)).toEqual([['PATCH', '/api/projects/p1', { objective: 'time' }]]);
+    expect(goals()).toEqual([
+      ['Shortest distance', false],
+      ['Shortest time', true],
+    ]);
+  });
+
+  it('closes the dialog and shows a refused plan in the panel', async () => {
+    planner('distance', {
+      [RUNS]: { status: 409, body: { code: 'conflict', message: 'A plan is already being made.' } },
+    });
+    render(WorkspacePage, { props: { projectId: 'p1' } });
+
+    await press('Start planning');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('A plan is already being made.');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('writes nothing when the dialog is left by Cancel, by the Close button or by Escape', async () => {
+    const calls = planner('distance');
+    render(WorkspacePage, { props: { projectId: 'p1' } });
+    const left: string[] = [];
+
+    for (const way of ['Cancel', 'Close', 'Escape']) {
+      await fireEvent.click(await screen.findByRole('button', { name: 'Plan the route' }));
+      await fireEvent.click(screen.getByRole('radio', { name: 'Shortest time' }));
+      if (way === 'Escape') await fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+      else
+        await fireEvent.click(
+          within(screen.getByRole('dialog')).getByRole('button', { name: way }),
+        );
+      if (screen.queryByRole('dialog') === null) left.push(way);
+      await fireEvent.click(await screen.findByRole('button', { name: 'Plan the route' }));
+      const marked = goals().find(([, checked]) => checked)?.[0];
+      await fireEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }),
+      );
+      if (marked === 'Shortest distance') left.push(`${way}: the saved goal is marked again`);
+    }
+
+    expect(left).toEqual([
+      'Cancel',
+      'Cancel: the saved goal is marked again',
+      'Close',
+      'Close: the saved goal is marked again',
+      'Escape',
+      'Escape: the saved goal is marked again',
+    ]);
+    expect(written(calls)).toEqual([]);
+  });
+
+  it('posts one plan when Start planning is pressed twice', async () => {
+    const calls = planner('distance', {
+      'PATCH /api/projects/p1': { status: 200, body: { ...saved('time'), revision: 2 } },
+    });
+    render(WorkspacePage, { props: { projectId: 'p1' } });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Plan the route' }));
+    await fireEvent.click(screen.getByRole('radio', { name: 'Shortest time' }));
+
+    const start = screen.getByRole('button', { name: 'Start planning' });
+    await Promise.all([fireEvent.click(start), fireEvent.click(start)]);
+
+    await vi.waitFor(() =>
+      expect(written(calls)).toEqual([
+        ['PATCH', '/api/projects/p1', { objective: 'time' }],
+        ['POST', '/api/projects/p1/plan-runs', null],
+      ]),
+    );
+  });
+
+  it('tells which goal the plan that is being made was asked for while it is planned', async () => {
+    planner('distance', {
+      'PATCH /api/projects/p1': { status: 200, body: { ...saved('time'), revision: 2 } },
+    });
+    render(WorkspacePage, { props: { projectId: 'p1' } });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Plan the route' }));
+    await fireEvent.click(screen.getByRole('radio', { name: 'Shortest time' }));
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Start planning' }));
+
+    expect(await screen.findByText('Plan for: Shortest time')).toBeInTheDocument();
+  });
+
+  it('opens with the marked goal focused', async () => {
+    planner('time');
+    render(WorkspacePage, { props: { projectId: 'p1' } });
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'Plan the route' }));
+
+    await screen.findByRole('dialog');
+    expect(screen.getByRole('radio', { name: 'Shortest time' })).toHaveFocus();
   });
 });
 
@@ -1245,7 +1416,11 @@ describe('Workspace page: the places of a trip the planner added a town to', () 
     const listed = await backToTheTrip();
     await vi.waitFor(() => expect(within(listed).getByText('Potes')).toBeInTheDocument());
 
+    // The press asks what to plan for (card t-1224): the plan starts from the dialog.
     await fireEvent.click(screen.getByRole('button', { name: 'Plan the route' }));
+    await fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Start planning' }),
+    );
     await vi.waitFor(
       () => expect(calls.some((call) => call.url === '/api/plan-runs/r2')).toBe(true),
       { timeout: 3000 }, // the plan ended and the new route is the one the page reads

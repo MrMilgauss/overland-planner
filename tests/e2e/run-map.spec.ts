@@ -8,6 +8,7 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { serveTheBaseMap } from "./blankTile";
+import { planTheRoute } from "./planning";
 
 const ASSIETTA =
   "../acceptance/overland_route_planner_mvp/fixtures/gpx/assietta.gpx";
@@ -92,7 +93,7 @@ async function makeAPlan(
     page.getByRole("list", { name: "Your trip" }).getByRole("listitem"),
   ).toHaveCount(2);
   await setStartAndEnd(page, HOME);
-  await page.getByRole("button", { name: "Plan the route" }).click();
+  await planTheRoute(page);
   await expect(page.getByRole("button", { name: "Export GPX" })).toBeVisible({
     timeout: 120_000,
   });

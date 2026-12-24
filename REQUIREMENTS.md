@@ -115,6 +115,7 @@ The app runs as Docker container(s) on a Raspberry Pi on the home LAN and is use
 
 ### 5.5 Optimization
 - **FR-5.1** Objective (selectable per project): **minimise total road distance** (default) or **minimise total road time**.
+  - *Changed 2026-12-24 (card t-1224):* the goal is asked at each plan. A press on **Plan the route** opens a dialog named "Plan the route" with the two goals, the one the trip was last planned for (or saved with) already chosen, **Start planning** and **Cancel**; the trip keeps the goal only when planning starts from that dialog. There is no "Plan for" switch beside the button any more.
   - *Clarified 2026-11-02 (final gate):* the objective is the third criterion of the FR-5.8 ordering (after fewest Unconfirmed legs and fewest retraces). Any internal retrace penalty is a tie-break only and is never part of the reported km, time or objective; itinerary and totals show the real road km/time plus the retrace km/time.
 - **FR-5.2** The cost from item A to item B is the road leg from A's *exit point* to B's *entry point*. For a POI, entry = exit = its location. For a track, entry and exit are fixed by HC-1.
 - **FR-5.3** The off-road length and duration of tracks are constant whatever the order. They are added to the totals but do not influence the order. Exception (2026-11-01): a retrace leg (HC-1, FR-5.8) is counted as ordinary off-road driving, with no separate breakdown, and it does depend on the order.

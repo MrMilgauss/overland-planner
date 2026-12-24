@@ -1,11 +1,13 @@
 <script lang="ts">
   // Workspace of one project: the map of the trip, and the phase panel. Build the trip holds the one list of stops and
   // trails with its Add menu (upload GPX trails, click on the map, type coordinates), Start and End from a place's row
-  // menu, and the "Plan for" switch. Every refusal of the planner is shown with its own message, verbatim.
+  // menu; what a plan is made for is asked by the dialog of "Plan the route" (card t-1224). Every refusal of the
+  // planner is shown with its own message, verbatim.
   import { onDestroy } from 'svelte';
   import AddDialog from './AddDialog.svelte';
   import CoverageBox, { joinedNames } from './CoverageBox.svelte';
   import { alertTextOutside, newlyOutside } from './coverageAlerts';
+  import PlanDialog from './PlanDialog.svelte';
   import PlanPanel from './PlanPanel.svelte';
   import TripList from './TripList.svelte';
   import TripIcons from './TripIcons.svelte';
@@ -75,7 +77,9 @@
   let gone = false;
   let stage = $state<HTMLElement | undefined>();
   let unreachedIds = $state<string[]>([]); // what the latest failed run could not reach, for the trip list
-  let panel = $state<{ reload: () => Promise<void>; edit: () => void } | undefined>();
+  let panel = $state<
+    { reload: () => Promise<void>; edit: () => void; plan: () => Promise<void> } | undefined
+  >();
 
   const objective = $derived<Objective>(project?.objective ?? 'distance');
   const OBJECTIVES: [Objective, string][] = [
@@ -271,14 +275,17 @@
     await changed();
   }
 
-  /** The choice is the project's value once the planner has taken it; a refusal shows its message and keeps the old. */
-  async function chooseObjective(choice: Objective): Promise<void> {
+  /** The dialog that asks what to plan for is open (a press on "Plan the route", card t-1224). */
+  let planAsked = $state(false);
+
+  /** Start planning, from the dialog: the planner takes the goal only now, and only when it is another one; a refusal
+   * is rejected to the dialog, which shows it and stays open, so the trip keeps the goal it had and no plan is asked
+   * for. Once the goal is kept the dialog goes and the panel asks for the plan. */
+  async function startPlanning(choice: Objective): Promise<void> {
     problem = '';
-    try {
-      project = await setObjective(projectId, choice);
-    } catch (error) {
-      problem = failureText(error);
-    }
+    if (choice !== objective) project = await setObjective(projectId, choice);
+    planAsked = false;
+    await panel?.plan();
   }
 
   /** A place added on the map changes the project: the item list and the panel's runs (now Stale) are read again. */
@@ -345,12 +352,17 @@
         coverageKnown={coverage?.known === true}
         {planningPaused}
         {planningBackAt}
+        onplanpressed={() => (planAsked = true)}
         {build}
         {trip}
       />
     </div>
   {/if}
 </div>
+
+{#if planAsked}
+  <PlanDialog {objective} onstart={startPlanning} onclose={() => (planAsked = false)} />
+{/if}
 
 {#snippet trip()}
   <p class="summary">Your trip cannot be changed while it is planned.</p>
@@ -435,18 +447,6 @@
       {/if}
     {/key}
   {/if}
-  <div class="switch" role="group" aria-label="Plan for">
-    <span class="label">Plan for</span>
-    {#each OBJECTIVES as [value, label] (value)}
-      <button
-        type="button"
-        aria-pressed={objective === value}
-        onclick={() => chooseObjective(value)}
-      >
-        {label}
-      </button>
-    {/each}
-  </div>
 {/snippet}
 
 <style>
@@ -495,16 +495,6 @@
     justify-content: center;
     min-width: 2.75rem;
     padding: 0;
-  }
-  .switch {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-  }
-  .label {
-    color: var(--color-text-muted);
-    font-size: var(--text-sm);
   }
   h1 {
     margin: var(--space-2) 0;

@@ -37,6 +37,7 @@ import {
 } from "@playwright/test";
 import { contrastRatio, parseColour } from "./contrast";
 import { CALM_STYLE, serveTheBaseMap } from "./blankTile";
+import { planTheRoute } from "./planning";
 
 // W4 without a race: the planner's real answer at `address` is read once now, changed, and every later request
 // matching `pattern` is fulfilled with that copy. The handler never fetches.
@@ -276,7 +277,7 @@ test("Start and End are set on a place in the list", async ({
   await expect(page.getByLabel("Start", { exact: true })).toHaveCount(0);
 });
 
-test("The last row's buttons are fully visible and leave the Plan for switch uncovered", async ({
+test("The last row's buttons are fully visible and leave Plan the route uncovered", async ({
   page,
 }, testInfo) => {
   test.setTimeout(120_000);
@@ -296,12 +297,12 @@ test("The last row's buttons are fully visible and leave the Plan for switch unc
     for (const button of await buttons.all())
       await expect(button, `${width} px`).toBeInViewport({ ratio: 1 });
     const rowBox = (await lastRow.boundingBox())!;
-    const switchBox = (await page
-      .getByRole("group", { name: "Plan for" })
+    const planBox = (await page
+      .getByRole("button", { name: "Plan the route" })
       .boundingBox())!;
     expect(
-      rowBox.y + rowBox.height <= switchBox.y + 0.5,
-      `the last row ends above the Plan for switch at ${width} px`,
+      rowBox.y + rowBox.height <= planBox.y + 0.5,
+      `the last row ends above Plan the route at ${width} px`,
     ).toBe(true);
   }
 });
@@ -327,6 +328,51 @@ test("On an empty trip the Add dialog shows its three ways in full at every widt
     await expect(addButton(page)).toBeFocused();
     await expect(tripList(page).getByRole("listitem")).toHaveCount(0);
   }
+});
+
+test("The dialog that asks what to plan for is answered by keyboard and fits a phone", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "chromium", "the laptop browser only");
+  test.setTimeout(120_000);
+  await serveTheBaseMap(page, testInfo);
+  await seedTrip(page, testInfo);
+  await page.setViewportSize({ width: 390, height: 900 });
+
+  await page.getByRole("button", { name: "Plan the route" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Plan the route" });
+  const distance = dialog.getByRole("radio", { name: "Shortest distance" });
+  const time = dialog.getByRole("radio", { name: "Shortest time" });
+  await expect(distance).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(time).toBeChecked();
+  await expect(time).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(distance).toBeChecked();
+  // Every control of the dialog is a touch target on a phone (D264): the two goals, Start planning, Cancel and ✕.
+  const controls = [
+    ...(await dialog.locator("label").all()),
+    ...(await dialog.getByRole("button").all()),
+  ];
+  expect(controls.length).toBe(5);
+  for (const control of controls) {
+    const box = (await control.boundingBox())!;
+    expect(
+      box.height >= 44,
+      `${await control.innerText()} is ${box.height} px high at 390 px`,
+    ).toBe(true);
+    await expect(control).toBeInViewport({ ratio: 1 });
+  }
+  const sideways = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth >
+      document.documentElement.clientWidth,
+  );
+  expect(sideways, "nothing scrolls sideways at 390 px").toBe(false);
+
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("Plan the route is disabled on an empty trip, with the reason under it", async ({
@@ -439,7 +485,7 @@ test("While planning, the trip is read-only and nothing is exported", async ({
   await addPlaceOnTheForm(page, "Lago del Moncenisio", "45.2280", "6.9420");
   await holdPlanning(page);
 
-  await page.getByRole("button", { name: "Plan the route" }).click();
+  await planTheRoute(page);
 
   const panel = page.getByRole("region", { name: "Planning" });
   await expect(panel).toBeVisible();
@@ -565,7 +611,7 @@ test("Stopping shows the best route found so far", async ({
     }),
   );
   await page.getByRole("button", { name: "Build the trip" }).click();
-  await page.getByRole("button", { name: "Plan the route" }).click();
+  await planTheRoute(page);
   await page.getByRole("button", { name: "Stop and use best so far" }).click();
 
   await expect(
@@ -629,7 +675,7 @@ test("A refusal keeps Marco on Build the trip with the planner's own words", asy
   ).json()) as { message: string };
   expect(refusal.message).toContain("Set the Start before calculating");
 
-  await page.getByRole("button", { name: "Plan the route" }).click();
+  await planTheRoute(page);
 
   await expect(
     page.getByRole("alert").filter({ hasText: refusal.message }),
@@ -1188,7 +1234,7 @@ for (const status of Object.keys(STATE_LOOKS)) {
     } else if (status === "Planning…") {
       await seedTrip(page, testInfo, {});
       await holdPlanning(page);
-      await page.getByRole("button", { name: "Plan the route" }).click();
+      await planTheRoute(page);
     } else if (status === "Route ready") {
       await planOnTheOfflineMap(page, testInfo);
     } else if (status === "Couldn't plan") {
@@ -1392,7 +1438,7 @@ test("Couldn't plan without an earlier route keeps Marco on Build the trip", asy
     }),
   );
 
-  await page.getByRole("button", { name: "Plan the route" }).click();
+  await planTheRoute(page);
 
   await expect(stateBadge(page)).toHaveText(/Couldn't plan/);
   await expect(
@@ -1484,7 +1530,7 @@ test("Planning an unchanged trip with a retrace reuses the route and keeps each 
   await expect(page.getByText(COLLE).first()).toBeVisible();
 
   await page.getByRole("button", { name: "Build the trip" }).click();
-  await page.getByRole("button", { name: "Plan the route" }).click();
+  await planTheRoute(page);
   await expect
     .poll(async () => (await readyRunIds(page, id)).length, {
       timeout: 120_000,
@@ -1546,7 +1592,7 @@ test("The planner's notices stay in view", async ({ page }, testInfo) => {
     }),
   );
 
-  await page.getByRole("button", { name: "Plan the route" }).click();
+  await planTheRoute(page);
 
   await expect(page.getByText(NOTICE, { exact: true })).toHaveCount(1);
   await expect(page.getByText(NOTICE, { exact: true })).toBeVisible();

@@ -11,6 +11,7 @@ import {
   type Page,
   type TestInfo,
 } from "@playwright/test";
+import { planTheRoute } from "./planning";
 
 const ACCEPTANCE_GPX = "../acceptance/overland_route_planner_mvp/fixtures/gpx";
 const CORPUS_GPX = "../fixtures/gpx";
@@ -167,7 +168,7 @@ export async function openRoute(page: Page, trip: Seeded): Promise<void> {
 
 /** "Plan the route" (from an out-of-date Your route or Build the trip), and Your route again. */
 export async function planFromPage(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Plan the route" }).click();
+  await planTheRoute(page);
   await expect(
     page.getByRole("heading", { name: "Your route", exact: true }),
   ).toBeVisible({

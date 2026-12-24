@@ -30,6 +30,7 @@ import {
   type TestInfo,
 } from "@playwright/test";
 import { serveTheBaseMap } from "./blankTile";
+import { planTheRoute } from "./planning";
 
 const AT_LAPTOP = { width: 1440, height: 900 };
 const ROW_HEIGHT_PX = 44;
@@ -710,7 +711,7 @@ test("While a plan is being made the row buttons are not drawn", async ({
     );
   };
   const before = await offsets();
-  await page.getByRole("button", { name: "Plan the route" }).click();
+  await planTheRoute(page);
   await expect(page.getByRole("region", { name: "Planning" })).toBeVisible();
   await expect(tripList(page).getByRole("listitem")).toHaveCount(12);
   await expect(tripList(page).getByRole("button")).toHaveCount(0);

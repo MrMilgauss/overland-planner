@@ -28,6 +28,7 @@ import {
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { serveTheBaseMap } from "./blankTile";
+import { planTheRoute } from "./planning";
 
 const AT_LAPTOP = { width: 1440, height: 900 };
 const AT_PHONE = { width: 390, height: 844 };
@@ -944,7 +945,7 @@ test("During the build planning is disabled and the page says until when", async
   await page.setViewportSize(AT_LAPTOP);
   // Given a route was planned before the rebuild reached its build
   await planATrip(page, testInfo);
-  await page.getByRole("button", { name: "Plan the route" }).click();
+  await planTheRoute(page);
   await expect(
     page.getByRole("region", { name: "Your route", exact: true }),
   ).toBeVisible({ timeout: 90_000 });

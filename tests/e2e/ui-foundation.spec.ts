@@ -23,6 +23,7 @@ import {
 import { expression, latest } from "@maplibre/maplibre-gl-style-spec";
 import { serveTheBaseMap } from "./blankTile";
 import { contrastRatio, parseColour, readColours } from "./contrast";
+import { planTheRoute } from "./planning";
 
 const ASSIETTA =
   "../acceptance/overland_route_planner_mvp/fixtures/gpx/assietta.gpx";
@@ -89,7 +90,7 @@ async function makeAPlannedProject(
     page.getByRole("list", { name: "Your trip" }).getByRole("listitem"),
   ).toHaveCount(2);
   await setStartAndEnd(page, HOME);
-  await page.getByRole("button", { name: "Plan the route" }).click();
+  await planTheRoute(page);
   await expect(page.getByRole("button", { name: "Export GPX" })).toBeVisible({
     timeout: 120_000,
   });
@@ -124,7 +125,7 @@ async function makeRuns(
   };
   for (let ready = 1; ready < runs; ready += 1) {
     await page.getByRole("button", { name: "Build the trip" }).click();
-    await page.getByRole("button", { name: "Plan the route" }).click();
+    await planTheRoute(page);
     await expect.poll(readyRuns, { timeout: 120_000 }).toBe(ready + 1);
     await expect(page.getByRole("button", { name: "Export GPX" })).toBeVisible({
       timeout: 30_000,
@@ -799,7 +800,7 @@ test("While planning, Stop is offered", async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   await makeAProjectReadyToPlan(page, testInfo);
   await holdPlanning(page);
-  await page.getByRole("button", { name: "Plan the route" }).click();
+  await planTheRoute(page);
   await expect(stateBadge(page)).toHaveText(/Planning…/);
   await expect(
     page.getByRole("button", { name: "Stop and use best so far" }),

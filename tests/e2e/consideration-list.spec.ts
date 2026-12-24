@@ -34,6 +34,7 @@ import {
   type TestInfo,
 } from "@playwright/test";
 import { serveTheBaseMap } from "./blankTile";
+import { planTheRoute } from "./planning";
 
 const AT_LAPTOP = { width: 1440, height: 900 };
 const AT_PHONE = { width: 390, height: 844 };
@@ -365,7 +366,7 @@ test("While a plan is being made the list cannot be changed", async ({
   // When he looks at the item list
   // Then no row has an in/out circle (no row button at all, D357)
   // And "Select" is not offered
-  await page.getByRole("button", { name: "Plan the route" }).click();
+  await planTheRoute(page);
   await expect(page.getByRole("region", { name: "Planning" })).toBeVisible();
   await expect(tripList(page).getByRole("listitem")).toHaveCount(12);
   await expect(tripList(page).getByRole("button")).toHaveCount(0);
