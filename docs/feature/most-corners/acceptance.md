@@ -2,7 +2,229 @@
 
 ## Slices
 
+### S1
+
+##### Covers
+
+P1
+
+P2
+
+```text
+The rider opens his trip and asks the planner for the most corners, allowing at most 25 percent more driving time than the fastest way round.
+```
+
+```text
+The trip keeps Most corners and the 25 percent, so the Plan dialog opens on them next time, and the trip carries no road-surface setting at all.
+```
+
+```text
+Marco's trip remembers that he wants the corners and how much extra time he will spend on them, and is never asked about the road surface.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\.py
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\.py\:\:test\_the\_trip\_keeps\_most\_corners\_and\_the\_extra\_time\_limit
+
+```text
+The planner stores the goal and the limit but never uses either when it plans; the plan itself is checked by the other cases.
+```
+
+###### Obligations
+
 None.
+
+##### Covers
+
+P3
+
+P4
+
+```text
+With Most corners chosen and 25 percent more driving time allowed, the rider presses Plan on a trip of a Start, an End, two places and one GPX trail, where the road map draws, for each drive, a fast road and curvier ones that cost extra time.
+```
+
+```text
+The stops come in the order of the fastest way round, which is not the shortest, with the trail driven once in its own direction; the whole trip drives more road seconds than the fastest way round and no more than a quarter above it; the great road out of Torino and the cheap curvier road into Cuneo are both taken while the dear road into the trail keeps its fast road; the drives add up to the trip total; and the place only an unpaved road reaches is an ordinary stop with nothing to check on the ground.
+```
+
+```text
+Marco gets a curvier route that still visits everything, in the fastest sensible order, and the whole day is no more than a quarter longer than the quick way round.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\.py
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\.py\:\:test\_the\_curvier\_plan\_visits\_everything\_and\_spends\_the\_extra\_time\_where\_it\_buys\_most
+
+```text
+A planner that keeps unpaved roads out: the offline road map has no surface in its script in this slice, so the unpaved place answers as any other place and only the ordinary confirmed leg is observable.
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P5
+
+```text
+The rider reads the result of the Most corners plan he has just made with 25 percent more driving time allowed.
+```
+
+```text
+The result gives the extra driving time as 22 whole percent of the fastest way round, says it in words, and counts 34 corners on the plan against 5 on the fastest way round, counted on the roads the road map draws and not guessed from the curvature asked for.
+```
+
+```text
+Marco sees what the corners cost him in time and how many more corners he gets for it.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\.py
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\.py\:\:test\_the\_result\_says\_what\_the\_corners\_cost\_and\_how\_many
+
+```text
+The sentence names the right percentage but in words the rider cannot place; only the figure and the words driving time are pinned.
+```
+
+###### Obligations
+
+
+##### Covers
+
+P3
+
+```text
+The rider opens the map of his Most corners plan and exports it as a file.
+```
+
+```text
+Every drive on the map is point for point the road of the curvature that drive was planned on, not the fast road and not a straight line, and the exported file holds those same roads.
+```
+
+```text
+What Marco rides is the road the planner measured and counted the corners on, both on screen and in the file on his device.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\.py
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\.py\:\:test\_the\_map\_and\_the\_exported\_file\_follow\_the\_roads\_the\_plan\_was\_measured\_on
+
+```text
+The map and the file agree with each other and with the figures, but the stored shapes are redrawn on every read instead of kept.
+```
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P10
+
+```text
+The rider plans the same trip for Most corners but allows no extra driving time at all.
+```
+
+```text
+The plan is made and is ready, every drive is on its fast road, the whole trip costs no extra time at all, the corners of the plan are the corners of the fastest way round, and the result says that no curvier route fits and does not say that roads could not be compared.
+```
+
+```text
+Marco still gets a plan, the quick one, and reads why there are no more corners in it.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\.py
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\.py\:\:test\_with\_no\_extra\_driving\_time\_the\_plan\_is\_the\_fastest\_route
+
+```text
+The sentence is said from the limit being zero rather than from every drive having been compared; the case where a drive is left out is not reachable through this road map.
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P8
+
+```text
+The rider plans the same trip for Shortest time, on the same road map that holds curvier roads.
+```
+
+```text
+The stops come in the same order, the trip drives the road seconds of the leg table exactly as before this feature, the result names the same road map and profile word for word, and it says nothing at all about corners.
+```
+
+```text
+Marco's old way of planning gives him the same route and the same driving time as it always has.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\.py
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\.py\:\:test\_a\_plan\_for\_shortest\_time\_is\_unchanged
+
+```text
+The plan is re-solved instead of reused: the value that makes a solve reusable is not a public observation, and its byte-for-byte equality belongs to the declared unit and golden commands.
+```
+
+###### Obligations
+
+
+##### Covers
+
+P1
+
+P2
+
+```text
+The rider presses Plan and reads the dialog on screen: the three goals it offers, which one is selected, and the extra-time question it adds under Most corners.
+```
+
+```text
+The dialog offers Most corners beside Shortest distance and Shortest time, opens on the trip's last choice, asks for the most extra driving time only under Most corners, and asks nothing about the road surface.
+```
+
+```text
+Marco sees the third goal and is asked, in the dialog, how much extra driving time he will spend on corners.
+```
+
+##### Disposition
+
+NotTested
+
+```text
+What the dialog composes on screen is the web's own; no planner port answers it. The planner-side facts it reads and keeps are covered by the first case.
+```
+
+the web unit tests of the Plan dialog and of the goal list\, named by the design as updated by their owner
 
 ## Expectations
 

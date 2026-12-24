@@ -1,10 +1,128 @@
 {
+"acceptance": {
+"S1": [
+{
+"covers": [
+"P1",
+"P2"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F575",
+"test": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners.py::test_the_trip_keeps_most_corners_and_the_extra_time_limit",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners.py"
+},
+"expected": "F573",
+"stimulus": "F572",
+"user_result": "F574"
+},
+{
+"covers": [
+"P3",
+"P4"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L4",
+"L9"
+],
+"still_passes_if": "F579",
+"test": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners.py::test_the_curvier_plan_visits_everything_and_spends_the_extra_time_where_it_buys_most",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners.py"
+},
+"expected": "F577",
+"stimulus": "F576",
+"user_result": "F578"
+},
+{
+"covers": [
+"P5"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L9"
+],
+"still_passes_if": "F583",
+"test": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners.py::test_the_result_says_what_the_corners_cost_and_how_many",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners.py"
+},
+"expected": "F581",
+"stimulus": "F580",
+"user_result": "F582"
+},
+{
+"covers": [
+"P3"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F587",
+"test": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners.py::test_the_map_and_the_exported_file_follow_the_roads_the_plan_was_measured_on",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners.py"
+},
+"expected": "F585",
+"stimulus": "F584",
+"user_result": "F586"
+},
+{
+"covers": [
+"P10"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L7",
+"L4"
+],
+"still_passes_if": "F591",
+"test": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners.py::test_with_no_extra_driving_time_the_plan_is_the_fastest_route",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners.py"
+},
+"expected": "F589",
+"stimulus": "F588",
+"user_result": "F590"
+},
+{
+"covers": [
+"P8"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L8"
+],
+"still_passes_if": "F595",
+"test": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners.py::test_a_plan_for_shortest_time_is_unchanged",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners.py"
+},
+"expected": "F593",
+"stimulus": "F592",
+"user_result": "F594"
+},
+{
+"covers": [
+"P1",
+"P2"
+],
+"disposition": {
+"kind": "NotTested",
+"owner": "the web unit tests of the Plan dialog and of the goal list, named by the design as updated by their owner",
+"reason": "F599"
+},
+"expected": "F597",
+"stimulus": "F596",
+"user_result": "F598"
+}
+]
+},
 "counters": {
 "B": 5,
 "C": 2,
 "D": 57,
 "E": 23,
-"F": 571,
+"F": 599,
 "K": 13,
 "L": 9,
 "P": 10,
@@ -2304,8 +2422,36 @@
 "F57": "The goal gains the value corners and the trip gains its limit and surface; the generated document is regenerated in the same change.",
 "F570": "This slice adds one pure-domain module, domain/catalog/surface.py, which the shared architectural check T3 already names in its obligation and which the repository import contracts govern unchanged; its other changes are the costing options one adapter sends, one branch of an existing resolver, the trip setting, its HTTP shape and the web field. No dependency direction, boundary or ownership law of its own is created, so a second check would repeat T3, whose command this slice runs.",
 "F571": "The engine contract for the surface options is the shared contract test T4 on the recorded Valhalla answers, which covers the motorcycle costing at both surfaces and at the surface-dropped question; this slice adds the recordings of the paved-only options to that same test, and a second contract test would record the same producer twice.",
+"F572": "The rider opens his trip and asks the planner for the most corners, allowing at most 25 percent more driving time than the fastest way round.",
+"F573": "The trip keeps Most corners and the 25 percent, so the Plan dialog opens on them next time, and the trip carries no road-surface setting at all.",
+"F574": "Marco's trip remembers that he wants the corners and how much extra time he will spend on them, and is never asked about the road surface.",
+"F575": "The planner stores the goal and the limit but never uses either when it plans; the plan itself is checked by the other cases.",
+"F576": "With Most corners chosen and 25 percent more driving time allowed, the rider presses Plan on a trip of a Start, an End, two places and one GPX trail, where the road map draws, for each drive, a fast road and curvier ones that cost extra time.",
+"F577": "The stops come in the order of the fastest way round, which is not the shortest, with the trail driven once in its own direction; the whole trip drives more road seconds than the fastest way round and no more than a quarter above it; the great road out of Torino and the cheap curvier road into Cuneo are both taken while the dear road into the trail keeps its fast road; the drives add up to the trip total; and the place only an unpaved road reaches is an ordinary stop with nothing to check on the ground.",
+"F578": "Marco gets a curvier route that still visits everything, in the fastest sensible order, and the whole day is no more than a quarter longer than the quick way round.",
+"F579": "A planner that keeps unpaved roads out: the offline road map has no surface in its script in this slice, so the unpaved place answers as any other place and only the ordinary confirmed leg is observable.",
 "F58": "The only consumer is the web, deployed in the same image as the planner, so it migrates in the same change.",
+"F580": "The rider reads the result of the Most corners plan he has just made with 25 percent more driving time allowed.",
+"F581": "The result gives the extra driving time as 22 whole percent of the fastest way round, says it in words, and counts 34 corners on the plan against 5 on the fastest way round, counted on the roads the road map draws and not guessed from the curvature asked for.",
+"F582": "Marco sees what the corners cost him in time and how many more corners he gets for it.",
+"F583": "The sentence names the right percentage but in words the rider cannot place; only the figure and the words driving time are pinned.",
+"F584": "The rider opens the map of his Most corners plan and exports it as a file.",
+"F585": "Every drive on the map is point for point the road of the curvature that drive was planned on, not the fast road and not a straight line, and the exported file holds those same roads.",
+"F586": "What Marco rides is the road the planner measured and counted the corners on, both on screen and in the file on his device.",
+"F587": "The map and the file agree with each other and with the figures, but the stored shapes are redrawn on every read instead of kept.",
+"F588": "The rider plans the same trip for Most corners but allows no extra driving time at all.",
+"F589": "The plan is made and is ready, every drive is on its fast road, the whole trip costs no extra time at all, the corners of the plan are the corners of the fastest way round, and the result says that no curvier route fits and does not say that roads could not be compared.",
 "F59": "Two keys are added beside the existing ones; a trip written before the change has neither and reads the defaults, and a trip written after is read by older code that ignores unknown keys.",
+"F590": "Marco still gets a plan, the quick one, and reads why there are no more corners in it.",
+"F591": "The sentence is said from the limit being zero rather than from every drive having been compared; the case where a drive is left out is not reachable through this road map.",
+"F592": "The rider plans the same trip for Shortest time, on the same road map that holds curvier roads.",
+"F593": "The stops come in the same order, the trip drives the road seconds of the leg table exactly as before this feature, the result names the same road map and profile word for word, and it says nothing at all about corners.",
+"F594": "Marco's old way of planning gives him the same route and the same driving time as it always has.",
+"F595": "The plan is re-solved instead of reused: the value that makes a solve reusable is not a public observation, and its byte-for-byte equality belongs to the declared unit and golden commands.",
+"F596": "The rider presses Plan and reads the dialog on screen: the three goals it offers, which one is selected, and the extra-time question it adds under Most corners.",
+"F597": "The dialog offers Most corners beside Shortest distance and Shortest time, opens on the trip's last choice, asks for the most extra driving time only under Most corners, and asks nothing about the road surface.",
+"F598": "Marco sees the third goal and is asked, in the dialog, how much extra driving time he will spend on corners.",
+"F599": "What the dialog composes on screen is the web's own; no planner port answers it. The planner-side facts it reads and keeps are covered by the first case.",
 "F6": "The road driving time of the whole trip in a Most corners plan is never more than the fastest route's plus the limit; the limit applies to the whole trip, not to each drive between stops.",
 "F60": "The reader takes the keys it knows; a run stored before the change carries no style, no limit and no corner figures and is shown as the plan for time or distance it was.",
 "F61": "A new profile text opens a new key space beside 4x4.v1; no stored row is read, rewritten or removed and no migration runs.",
