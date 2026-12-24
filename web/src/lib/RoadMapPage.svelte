@@ -359,9 +359,9 @@
       <section class="box" aria-label="Towns the planner may look up">
         <h2>Towns the planner may look up</h2>
         <p class="sub">
-          When you cut a stint, the planner can offer the closest towns to that night, so you can
-          look for a hotel. It reads the towns from the road map loaded on this planner, so it asks
-          nothing outside the house. Switch it off and no cut asks about towns.
+          At the end of each stint, the planner can offer the nearby towns for that night, so you
+          can look for a hotel. It reads the towns from the road map loaded on this planner, so it
+          asks nothing outside the house. Switch it off and no stint asks about towns.
         </p>
         <label class="switch">
           <input
@@ -370,7 +370,7 @@
             disabled={lookupBusy}
             onchange={(event) => void switchTownLookup(event.currentTarget.checked)}
           />
-          Look up the closest town at a stint cut
+          Offer a nearby town at the end of each stint
         </label>
         {#if lookupFailure}
           <p role="alert">{lookupFailure}</p>

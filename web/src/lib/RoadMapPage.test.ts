@@ -864,7 +864,7 @@ describe('Road map page', () => {
 // stored (GET and PUT /api/config/town-lookup).
 describe('Road map page: the switch over the town lookup', () => {
   const LOOKUP = '/api/config/town-lookup';
-  const SWITCH = 'Look up the closest town at a stint cut';
+  const SWITCH = 'Offer a nearby town at the end of each stint';
 
   /** The planner with its town lookup switch: it answers the choice it kept, and keeps what the owner sets. */
   function plannerWithTheSwitch(stored: 'on' | 'off') {
