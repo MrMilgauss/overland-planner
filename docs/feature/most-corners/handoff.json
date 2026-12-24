@@ -1,0 +1,222 @@
+{
+"counters": {
+"F": 32,
+"P": 10,
+"S": 4
+},
+"facts": {
+"F1": "New functionality. Up until now, the optimization focuses on reducing the distance/time spent travelling (travelling salesman problem). I want to add a new dimension. Imagine that you're a motorcycle rider, or a sport car driver. You can to cover the point of interests (including GPX) as usual, ensuring you maximize the amount of corners you drive through. E.g. I have a nice motorcycle, and to go visit place A, B and C making sure I maximize the fun I have while doing it. From UX perspective, I'd like to change the workflow: when I press plan, I get a modal dialog asking me according to which parameter I want to optimize.",
+"F10": "Plans for Shortest distance and Shortest time give the same routes as before.",
+"F11": "The Plan dialog shows its question in words; when only a Start is set the disabled Plan button asks for an End; Escape closes the dialog also after a tap beside it.",
+"F12": "When no curvier route fits the limit, the plan still succeeds with the fastest route and the result says that no curvier route fits.",
+"F13": "The Most corners goal in the Plan dialog, its time limit and surface choice, the route it plans, and what the result says about extra time and the limit.",
+"F14": "The three small Plan dialog points of the Release 1 user-view check.",
+"F15": "Corners inside a GPX trail: a trail is always driven in full, so it does not change the choice.",
+"F16": "Avoiding tolls or motorways as a separate choice, and rating roads by scenery or traffic.",
+"F17": "Owner 2026-12-24: the rider sets a limit for the extra time in the dialog, for example +50%.",
+"F18": "Owner 2026-12-24: the limit applies to the whole trip's driving time on roads compared with the fastest route, not to each drive between stops.",
+"F19": "Owner 2026-12-24: the dialog asks paved only or unpaved allowed.",
+"F2": "A rider visits every place and trail of the trip on the roads with the most corners, within a time limit the rider sets",
+"F20": "Owner 2026-12-24: Plan the route always opens the dialog, with the last choice selected.",
+"F21": "Host default: the limit starts at +50% on a trip that never used Most corners.",
+"F22": "Host default: the surface choice starts at Paved only. Where a stop or trail can be reached only on an unpaved road, that road is used and the result says so, instead of refusing the plan.",
+"F23": "Host default: the visiting order may differ from the fastest route's order when that gives more corners within the limit; Start and End stay fixed.",
+"F24": "Host default: the fastest route that the limit compares with is the Shortest time plan of the same trip with the same surface choice.",
+"F25": "In the Plan dialog the rider picks Most corners with an extra-time limit and gets a route over curvier real roads that visits everything, stays within the limit for the whole trip, and shows the extra time against the fastest route",
+"F26": "The rider gets a curvier route within the time limit",
+"F27": "The Plan dialog states its question, the blocked Plan button names the missing End, and Escape closes the dialog after a tap beside it",
+"F28": "The dialog is clear and closes as expected",
+"F29": "The rider picks Paved only or Unpaved allowed for a Most corners plan and the planned roads follow the choice",
+"F3": "The Plan dialog offers a third goal, Most corners, beside Shortest distance and Shortest time; the last choice of the trip is selected when the dialog opens.",
+"F30": "The rider decides whether unpaved roads are used",
+"F31": "After a Most corners plan the rider reads that a much curvier route was ruled out by the limit and how much extra time it needs",
+"F32": "The rider knows what a higher limit would give",
+"F4": "With Most corners selected, the dialog asks for the most extra driving time, as a percentage of the fastest route, and keeps the last answer with the trip.",
+"F5": "A Most corners plan visits every included place and drives every GPX trail in full and in its direction, as the other goals do, and among the routes the planner compares it takes the one with the most corners.",
+"F6": "The road driving time of the whole trip in a Most corners plan is never more than the fastest route's plus the limit; the limit applies to the whole trip, not to each drive between stops.",
+"F7": "The result of a Most corners plan shows the extra driving time compared with the fastest route.",
+"F8": "With Most corners selected, the dialog asks Paved only or Unpaved allowed, and the planned roads follow the answer; GPX trails are driven in both cases.",
+"F9": "When the limit rules out a much curvier route, the result says so and says how much extra time that route needs."
+},
+"product": {
+"decisions": [
+{
+"status": {
+"kind": "Confirmed"
+},
+"text": "F17"
+},
+{
+"status": {
+"kind": "Confirmed"
+},
+"text": "F18"
+},
+{
+"status": {
+"kind": "Confirmed"
+},
+"text": "F19"
+},
+{
+"status": {
+"kind": "Confirmed"
+},
+"text": "F20"
+},
+{
+"status": {
+"kind": "Proposed"
+},
+"text": "F21"
+},
+{
+"status": {
+"kind": "Proposed"
+},
+"text": "F22"
+},
+{
+"status": {
+"kind": "Proposed"
+},
+"text": "F23"
+},
+{
+"status": {
+"kind": "Proposed"
+},
+"text": "F24"
+}
+],
+"promises": [
+{
+"id": "P1",
+"kind": "Outcome",
+"text": "F3"
+},
+{
+"id": "P2",
+"kind": "Outcome",
+"text": "F4"
+},
+{
+"id": "P3",
+"kind": "Outcome",
+"text": "F5"
+},
+{
+"id": "P4",
+"kind": "Outcome",
+"text": "F6"
+},
+{
+"id": "P5",
+"kind": "Outcome",
+"text": "F7"
+},
+{
+"id": "P6",
+"kind": "Outcome",
+"text": "F8"
+},
+{
+"id": "P7",
+"kind": "Outcome",
+"text": "F9"
+},
+{
+"id": "P8",
+"kind": "Outcome",
+"text": "F10"
+},
+{
+"id": "P9",
+"kind": "Outcome",
+"text": "F11"
+},
+{
+"id": "P10",
+"kind": "Outcome",
+"text": "F12"
+}
+],
+"scope_in": [
+"F13",
+"F14"
+],
+"scope_out": [
+"F15",
+"F16"
+],
+"slices": [
+{
+"id": "S1",
+"observation": "F25",
+"promises": [
+"P1",
+"P2",
+"P3",
+"P4",
+"P5",
+"P8",
+"P10"
+],
+"work": {
+"size": "L",
+"value": "F26"
+}
+},
+{
+"id": "S2",
+"observation": "F27",
+"promises": [
+"P9"
+],
+"work": {
+"size": "S",
+"value": "F28"
+}
+},
+{
+"depends_on": [
+"S1"
+],
+"id": "S3",
+"observation": "F29",
+"promises": [
+"P6"
+],
+"work": {
+"size": "M",
+"value": "F30"
+}
+},
+{
+"depends_on": [
+"S1"
+],
+"id": "S4",
+"observation": "F31",
+"promises": [
+"P7"
+],
+"work": {
+"size": "S",
+"value": "F32"
+}
+}
+]
+},
+"request": "F1",
+"schema": "nwdes.handoff",
+"scope": {
+"id": "most-corners",
+"kind": "Feature"
+},
+"version": 4,
+"work": {
+"size": "L",
+"value": "F2"
+}
+}
