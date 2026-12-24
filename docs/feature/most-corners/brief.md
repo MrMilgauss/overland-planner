@@ -215,7 +215,7 @@ Proposed
 
 
 ```text
-Host default: the visiting order may differ from the fastest route's order when that gives more corners within the limit; Start and End stay fixed.
+Host default: the stops keep the order of the fastest route, and the planner chooses the road of each drive between them. Reason: a shorter wait and a simpler result. Start and End stay fixed.
 ```
 
 #### Status
@@ -224,7 +224,16 @@ Proposed
 
 
 ```text
-Host default: the fastest route that the limit compares with is the Shortest time plan of the same trip with the same surface choice.
+Host default: the fastest route that the limit compares with is the fastest route for a motorcycle, over the same stops and with the same surface choice. It is not the Shortest time plan, which uses the times of a 4x4; times of two vehicles cannot be compared fairly, so the two plans can differ a little.
+```
+
+#### Status
+
+Proposed
+
+
+```text
+Host default: a ruled-out route is much curvier when it has at least 25 percent more bends than the planned route.
 ```
 
 #### Status
