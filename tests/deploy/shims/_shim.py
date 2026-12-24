@@ -40,7 +40,7 @@ from typing import Any
 
 HOME = Path(os.environ["SHIM_HOME"])
 HEALTHZ_OK = '{"status":"ok"}'
-VALHALLA_STATUS_OK = '{"version":"3.9.1","tileset_last_modified":1793560782,"available_actions":["status","route"]}'
+VALHALLA_STATUS_OK = '{"version":"3.9.3","tileset_last_modified":1793560782,"available_actions":["status","route"]}'
 BUILD_TIME = 1700000000  # modification time the scripted tile build gives valhalla_tiles.tar
 # What the merge container leaves beside the merged map: the settlements it holds, as the map update writes them.
 TOWNS_OF_THE_MERGED_MAP = (

@@ -104,7 +104,7 @@ def test_the_volume_helper_takes_only_ro_or_rw_and_never_falls_back_to_writable(
     [
         {"args_contain": ["exec"], "exit": 1},
         {"args_contain": ["exec"], "stdout": '{"version":"3.8.0","tileset_last_modified":1700000000}'},
-        {"args_contain": ["exec"], "stdout": '{"version":"3.9.1"}'},
+        {"args_contain": ["exec"], "stdout": '{"version":"3.9.3"}'},
     ],
 )
 def test_a_failed_check_swaps_back_starts_the_engine_on_the_tileset_it_came_from_and_fails(

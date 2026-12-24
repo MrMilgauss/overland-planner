@@ -423,15 +423,15 @@ def test_invalid_arguments_stop_with_exit_2_before_any_docker_call(
     ("rule", "reason"),
     [
         (
-            {"args_contain": ["exec"], "stdout": '{"version":"3.9.1","tileset_last_modified":1700000000}'},
+            {"args_contain": ["exec"], "stdout": '{"version":"3.9.3","tileset_last_modified":1700000000}'},
             "tileset_last_modified is '1700000000', expected 1793560782",
         ),
         (
             {"args_contain": ["exec"], "stdout": '{"version":"3.8.0","tileset_last_modified":1793560782}'},
-            "version '3.8.0', expected 3.9.1",
+            "version '3.8.0', expected 3.9.3",
         ),
         ({"args_contain": ["exec"], "exit": 1}, "/status did not answer"),
-        ({"args_contain": ["exec"], "stdout": '{"version":"3.9.1"}'}, "/status did not answer"),
+        ({"args_contain": ["exec"], "stdout": '{"version":"3.9.3"}'}, "/status did not answer"),
         ({"args_contain": ["up", "valhalla"], "exit": 1}, "did not become healthy"),
     ],
 )

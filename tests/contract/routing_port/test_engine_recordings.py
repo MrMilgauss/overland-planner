@@ -1,5 +1,8 @@
 """Layer 1 of `make contract-live` (D235): the recorded Valhalla 3.9.1 answers against the engine, raw questions only.
 
+The engine may be the 3.9.1 the answers were captured from or a later one checked against them by hand
+(CHECKED_VERSIONS); any other version stops the run and asks for a re-recording.
+
 Every check posts a recorded request and compares the answer with the recording. With `--valhalla-url` (and
 `--run-external`) the engine is the live one; without it the same checks replay the recordings through respx.
 What the replay in CI proves: the questions the checks ask are the recorded ones and the comparison code behaves as
@@ -60,6 +63,12 @@ RECORDED_QUESTIONS = (
 
 # The engine's own notes about how it answered (D242); never part of the answer.
 ADVISORY = frozenset({"warnings"})
+
+# Engines whose answers were checked against these recordings, beside the engine they were captured from (card t-1224).
+# 3.9.3: checked on the Pi on 2026-12-24 against the live tileset 20261223 - 676 town-to-town auto matrix cells
+# identical to 3.9.1, and the 28 recorded questions answered with the same status and body but for the version in
+# /status and extra bounding_circle values of two verbose /locate answers, which the planner does not read.
+CHECKED_VERSIONS = ("3.9.3",)
 
 
 def differences(recorded: Any, live: Any, *, exact: bool, path: str = "$") -> list[str]:
@@ -126,10 +135,11 @@ def _shape_differences(recorded: str, live: str, *, path: str) -> list[str]:
 
 
 def require_recorded_engine(client: httpx.Client) -> dict[str, Any]:
-    """The engine's /status; stops the whole run when it is not the Valhalla the answers were recorded for."""
+    """The engine's /status; stops the whole run unless it is the Valhalla the answers were recorded from or one
+    checked against them (CHECKED_VERSIONS)."""
     recorded_version = recording("status")["response"]["version"]
     status: dict[str, Any] = client.get("/status").json()
-    if status.get("version") != recorded_version:
+    if status.get("version") not in (recorded_version, *CHECKED_VERSIONS):
         pytest.exit(
             f"recorded for Valhalla {recorded_version}, found {status.get('version')} - re-record the answers",
             returncode=2,
@@ -201,7 +211,7 @@ def engine(request: pytest.FixtureRequest) -> Iterator[Engine]:
 def test_the_engine_is_the_valhalla_the_answers_were_recorded_for(engine: Engine) -> None:
     status = require_recorded_engine(engine.client)
 
-    assert status["version"] == "3.9.1"
+    assert status["version"] in (recording("status")["response"]["version"], *CHECKED_VERSIONS)
     assert isinstance(status["tileset_last_modified"], int)
 
 

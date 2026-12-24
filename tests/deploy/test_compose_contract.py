@@ -23,12 +23,14 @@ from overland_planner.bootstrap.settings import Settings
 REPO_ROOT = Path(__file__).resolve().parents[2]
 COMPOSE = REPO_ROOT / "deploy" / "compose.yaml"
 COMPOSE_CI = REPO_ROOT / "deploy" / "compose.ci.yaml"
+LIB_SH = REPO_ROOT / "deploy" / "scripts" / "lib.sh"
 ENV_EXAMPLE = REPO_ROOT / ".env.example"
 FAIL_CLOSED_PORTS = "${PLANNER_BIND:?PLANNER_BIND must be set in .env}:${PLANNER_PORT:-8080}:8080"
 INTERPOLATION = re.compile(r"\$\{(?P<name>[A-Z0-9_]+)(?P<rest>[^}]*)\}")
 SECRET_SETTINGS = ("PLANNER_BASIC_AUTH_PASSWORD",)
 UPLOAD_CAPS = ("MAX_UPLOAD_FILE_MB", "MAX_UPLOAD_REQUEST_MB", "MAX_UPLOAD_FILES")  # ADR-011 Am. 1
-ENGINE_SETTINGS = ("VALHALLA_EXPECTED_VERSION", "VALHALLA_MAX_MATRIX_PAIRS", "VALHALLA_CONCURRENCY", "CONFIRMED_SNAP_M")
+# VALHALLA_EXPECTED_VERSION is not here: compose names the engine it runs (card t-1224), it is not empty when unset.
+ENGINE_SETTINGS = ("VALHALLA_MAX_MATRIX_PAIRS", "VALHALLA_CONCURRENCY", "CONFIRMED_SNAP_M")
 MAP_TILE_SETTINGS = ("MAP_TILE_URL", "MAP_TILE_ATTRIBUTION", "MAP_TILE_MAX_ZOOM")  # ADR-004
 MAP_BASE_SETTINGS = ("MAP_BASE_STYLE_URL", "MAP_BASE_ATTRIBUTION")  # ADR-004 Am. 1
 LIMITS = {"FEASIBILITY_LIMIT_S": "feasibility_limit_s", "OPTIMISATION_LIMIT_S": "optimisation_limit_s"}  # ADR-014
@@ -57,9 +59,11 @@ MAP_MOUNT = "valhalla-data:/valhalla-data:ro"
 # the Pi's own zone, read-only: the planner tells the owner which offset "Pi time" is (astimezone() reads it)
 LOCALTIME_MOUNT = "/etc/localtime:/etc/localtime:ro"
 ROAD_MAP_PASS_THROUGH = ("PLACE_SEARCH", "PLACE_SEARCH_URL", "GEOFABRIK_INDEX_URL")  # no ROAD_MAP_MAX_GB (D574)
+# The engine the Pi runs (card t-1224): 3.9.3, checked against the recorded answers on 2026-12-24.
+ENGINE_VERSION = "3.9.3"
 VALHALLA_IMAGE = (
-    "${VALHALLA_IMAGE:-ghcr.io/valhalla/valhalla-scripted:3.9.1-arm64"
-    "@sha256:f182f45e9e71cbe737e6c394d68808c67a7bd12e2a4cc47c4aba864de77ecdc6}"
+    "${VALHALLA_IMAGE:-ghcr.io/valhalla/valhalla-scripted:3.9.3-arm64"
+    "@sha256:691a938491ece288258e005bd017bd88ac54b244c460c72e03cdc850f2840090}"
 )
 VALHALLA_ENVIRONMENT = {
     "serve_tiles": "True",
@@ -372,13 +376,50 @@ def test_neither_default_start_nor_the_routing_profile_includes_the_tile_build(s
     assert "routing" not in services[service]["profiles"]
 
 
-def test_the_config_overrides_hold_exactly_the_two_adr_013_deltas() -> None:
+def test_the_config_overrides_hold_exactly_the_three_adr_013_deltas() -> None:
     overrides = json.loads((REPO_ROOT / "deploy/valhalla/valhalla.overrides.json").read_text())
 
     assert overrides == {
         "thor": {"costmatrix": {"allow_second_pass": True}},
-        "service_limits": {"auto": {"max_matrix_distance": 2000000}},
+        # Both tables reach across a day of driving (card t-1224): with the engine's own 200 km a town-to-town
+        # motorcycle matrix answers null for about half the pairs.
+        "service_limits": {
+            "auto": {"max_matrix_distance": 2000000},
+            "motorcycle": {"max_matrix_distance": 2000000},
+        },
+    }, "the overrides raise both table ranges to 2,000 km and change nothing else"
+
+
+def test_every_place_that_pins_the_engine_names_the_version_the_planner_runs() -> None:
+    compose = _load(COMPOSE)["services"]
+    images = {name: compose[name]["image"] for name in ("valhalla", "valhalla-build")}
+    wanted = re.search(r"^VALHALLA_VERSION_WANTED=(\S+)$", LIB_SH.read_text(), re.MULTILINE)
+
+    pinned = {
+        "compose valhalla": images["valhalla"],
+        "compose valhalla-build": images["valhalla-build"],
+        "lib.sh VALHALLA_VERSION_WANTED": wanted and wanted.group(1),
+        "settings valhalla_expected_version": Settings.model_fields["valhalla_expected_version"].default,
     }
+
+    assert pinned == {
+        "compose valhalla": VALHALLA_IMAGE,
+        "compose valhalla-build": VALHALLA_IMAGE,
+        "lib.sh VALHALLA_VERSION_WANTED": ENGINE_VERSION,
+        "settings valhalla_expected_version": ENGINE_VERSION,
+    }, f"compose, the Pi scripts and the planner all pin Valhalla {ENGINE_VERSION}, with the digest of its image"
+
+
+def test_compose_tells_the_planner_which_engine_it_runs_so_an_older_image_accepts_it() -> None:
+    compose = _load(COMPOSE)["services"]
+    wanted = f"${{VALHALLA_EXPECTED_VERSION:-{ENGINE_VERSION}}}"
+
+    passed = {name: compose[name]["environment"]["VALHALLA_EXPECTED_VERSION"] for name in ("planner", "planner-perf")}
+
+    assert passed == {"planner": wanted, "planner-perf": wanted}, (
+        f"compose names Valhalla {ENGINE_VERSION} to both planners, so a planner image rolled back to an older "
+        "default still accepts the engine compose runs; a value in .env still wins"
+    )
 
 
 def test_the_routing_network_is_internal_and_only_the_planners_publish_a_port() -> None:

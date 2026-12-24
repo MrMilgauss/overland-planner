@@ -324,7 +324,7 @@ def test_too_little_memory_just_before_the_merge_stops_the_refresh_while_the_old
             "routing_tileset": REFRESH_DATE,
             "stdout": '{"version":"3.8.0","tileset_last_modified":1700000000}',
         },
-        {"args_contain": ["exec"], "routing_tileset": REFRESH_DATE, "stdout": '{"version":"3.9.1"}'},
+        {"args_contain": ["exec"], "routing_tileset": REFRESH_DATE, "stdout": '{"version":"3.9.3"}'},
     ],
 )
 def test_a_failed_switch_restores_the_pointers_serves_the_old_tileset_and_prunes_nothing(
@@ -349,7 +349,7 @@ def test_a_failed_switch_restores_the_pointers_serves_the_old_tileset_and_prunes
 
 @pytest.mark.parametrize("modified", [OLD_MODIFIED, ""])
 def test_a_switch_whose_engine_still_serves_the_old_map_data_is_undone(serving: FakePi, modified: str) -> None:
-    body = f'{{"version":"3.9.1","tileset_last_modified":{modified}}}' if modified else '{"version":"3.9.1"}'
+    body = f'{{"version":"3.9.3","tileset_last_modified":{modified}}}' if modified else '{"version":"3.9.3"}'
     serving.rule("docker", "exec", routing_tileset=REFRESH_DATE, stdout=body)
     before = pointers(serving)
 

@@ -344,7 +344,7 @@ note_downloads() {
 # ---- tilesets (06a-ops: make tiles-seed, make spike-cleanup; D92, D166, D178, D237; ADR-013 Amendment 3) -------------
 
 VALHALLA_VOLUME=overland_valhalla-data
-VALHALLA_VERSION_WANTED=3.9.1
+VALHALLA_VERSION_WANTED=3.9.3
 # default_speeds.json belongs to a tileset: the engine's start script downloads it when it is missing (and the engine has
 # no network).
 TILES_FILES=(valhalla_tiles.tar admins.sqlite timezones.sqlite valhalla.json default_speeds.json)

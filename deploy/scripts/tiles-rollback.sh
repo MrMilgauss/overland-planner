@@ -4,7 +4,7 @@
 #   cd ~/apps/overland-planner && bash scripts/tiles-rollback.sh
 #
 #  1 routing.env.prev names a tileset whose directory still exists in the volume, else refuse and change nothing
-#  2 routing.env and routing.env.prev swap, valhalla is started and waited for, /status is read (version 3.9.1)
+#  2 routing.env and routing.env.prev swap, valhalla is started and waited for, /status is read (version 3.9.3)
 #  3 a failed check swaps the pointers back and starts valhalla on the tileset it came from, exit 1
 # One tiles.log line per run. The planner is never touched.
 set -uo pipefail

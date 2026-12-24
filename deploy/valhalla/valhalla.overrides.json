@@ -7,6 +7,9 @@
   "service_limits": {
     "auto": {
       "max_matrix_distance": 2000000
+    },
+    "motorcycle": {
+      "max_matrix_distance": 2000000
     }
   }
 }

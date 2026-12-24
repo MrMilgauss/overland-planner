@@ -46,7 +46,9 @@ services:
       # unset, which the planner reads as its default.
       ROUTING_PROVIDER: ${ROUTING_PROVIDER:-mock}
       VALHALLA_URL: http://valhalla:8002
-      VALHALLA_EXPECTED_VERSION: ${VALHALLA_EXPECTED_VERSION:-}
+      # The engine compose runs (card t-1224): named here, so a planner image whose own default is older still
+      # accepts it; a value in .env wins.
+      VALHALLA_EXPECTED_VERSION: ${VALHALLA_EXPECTED_VERSION:-3.9.3}
       VALHALLA_MAX_MATRIX_PAIRS: ${VALHALLA_MAX_MATRIX_PAIRS:-}
       VALHALLA_CONCURRENCY: ${VALHALLA_CONCURRENCY:-}
       CONFIRMED_SNAP_M: ${CONFIRMED_SNAP_M:-}
@@ -134,7 +136,7 @@ services:
       - /etc/localtime:/etc/localtime:ro
 
   valhalla:
-    image: ${VALHALLA_IMAGE:-ghcr.io/valhalla/valhalla-scripted:3.9.1-arm64@sha256:f182f45e9e71cbe737e6c394d68808c67a7bd12e2a4cc47c4aba864de77ecdc6}
+    image: ${VALHALLA_IMAGE:-ghcr.io/valhalla/valhalla-scripted:3.9.3-arm64@sha256:691a938491ece288258e005bd017bd88ac54b244c460c72e03cdc850f2840090}
     profiles: ["routing"]
     restart: unless-stopped
     networks:
@@ -226,7 +228,7 @@ services:
         max-file: "2"
 
   valhalla-build:
-    image: ${VALHALLA_IMAGE:-ghcr.io/valhalla/valhalla-scripted:3.9.1-arm64@sha256:f182f45e9e71cbe737e6c394d68808c67a7bd12e2a4cc47c4aba864de77ecdc6}
+    image: ${VALHALLA_IMAGE:-ghcr.io/valhalla/valhalla-scripted:3.9.3-arm64@sha256:691a938491ece288258e005bd017bd88ac54b244c460c72e03cdc850f2840090}
     profiles: ["valhalla-build"]
     restart: "no"
     network_mode: none

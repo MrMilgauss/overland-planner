@@ -86,7 +86,7 @@ def test_a_symlinked_target_is_refused_and_the_link_target_is_never_touched(seed
     ("rule", "problem"),
     [
         ({"exit": 1}, "does not answer /status"),
-        ({"stdout": '{"version":"3.9.1","tileset_last_modified":1700000000}'}, "tiles.log recorded '1793560782'"),
+        ({"stdout": '{"version":"3.9.3","tileset_last_modified":1700000000}'}, "tiles.log recorded '1793560782'"),
     ],
 )
 def test_valhalla_not_healthy_on_the_seeded_tileset_refuses(

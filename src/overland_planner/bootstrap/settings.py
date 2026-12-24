@@ -106,7 +106,7 @@ class Settings(BaseSettings):
     )
 
     valhalla_url: Annotated[str, Field(validation_alias="VALHALLA_URL")] = "http://valhalla:8002"
-    valhalla_expected_version: Annotated[str, Field(validation_alias="VALHALLA_EXPECTED_VERSION")] = "3.9.1"
+    valhalla_expected_version: Annotated[str, Field(validation_alias="VALHALLA_EXPECTED_VERSION")] = "3.9.3"
     valhalla_max_matrix_pairs: Annotated[int, Field(validation_alias="VALHALLA_MAX_MATRIX_PAIRS", ge=1)] = 2500
     valhalla_concurrency: Annotated[int, Field(validation_alias="VALHALLA_CONCURRENCY", ge=1, le=8)] = 2
     confirmed_snap_m: Annotated[int, Field(validation_alias="CONFIRMED_SNAP_M", gt=0)] = 250

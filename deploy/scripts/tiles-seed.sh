@@ -15,7 +15,7 @@
 #    time differs from the source's (copied by a plain cp) is set to it (touch -r), unless the tileset is served or kept
 #    for rollback: then refused
 #  3 routing.env <- VALHALLA_TILESET=<TILESET> (the previous one kept as routing.env.prev), valhalla started and
-#    waited for, /status read inside the compose network: version 3.9.1 and, when given, tileset_last_modified equal
+#    waited for, /status read inside the compose network: version 3.9.3 and, when given, tileset_last_modified equal
 #    to EXPECT_TILESET_MODIFIED. Otherwise routing.env (and .prev) come back as they were, valhalla is stopped when it
 #    was not running before, exit 1. The planner is never touched. One tiles.log line per run.
 set -uo pipefail

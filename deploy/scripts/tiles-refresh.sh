@@ -15,7 +15,7 @@
 #  3 valhalla stopped, valhalla-build makes the tiles under its cap, the deltas of valhalla/valhalla.overrides.json are
 #    applied to the built valhalla.json with jq inside the Valhalla image
 #  4 promote the five tileset files to tilesets/<YYYYMMDD[-N]>/ (with SHA256SUMS), build/ deleted; routing.env -> routing.env.prev, new pointer,
-#    valhalla started and waited for, /status read (version 3.9.1)
+#    valhalla started and waited for, /status read (version 3.9.3)
 #  5 only then: every tileset but the new and the previous one is deleted; tiles.log gets `ok`
 # Any failure before 4 starts valhalla again on the old tileset (routing.env untouched); a failed switch restores
 # routing.env and .prev, starts the old tileset and keeps the new directory for inspection. One tiles.log line per run.
