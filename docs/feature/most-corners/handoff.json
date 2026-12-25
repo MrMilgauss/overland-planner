@@ -392,12 +392,12 @@
 "disposition": {
 "kind": "Tested",
 "still_passes_if": "F912",
-"test": "A Most corners route tells the rider on screen that no curvier route fits his extra driving time",
+"test": "A Most corners route tells the rider on screen that some roads could not be compared",
 "test_path": "tests/e2e/plan-notes.spec.ts"
 },
-"expected": "F910",
-"stimulus": "F909",
-"user_result": "F911"
+"expected": "F977",
+"stimulus": "F976",
+"user_result": "F978"
 },
 {
 "covers": [
@@ -604,7 +604,7 @@
 "C": 2,
 "D": 68,
 "E": 23,
-"F": 975,
+"F": 978,
 "K": 13,
 "L": 12,
 "P": 10,
@@ -3572,10 +3572,7 @@
 "F906": "The figure Marco was given is the limit that really buys the route, so raising the limit to it gives him that route and nothing on the page sends him round the dialog again",
 "F907": "The plan is the same 40-corner plan at 8 percent more driving time, the result says nothing about a route that was ruled out and the figures carry no note, although that route costs exactly as much extra time as the one that is named in the first scenario",
 "F908": "The Paved only plan says that no curvier route fits and shows that sentence alone under its figures, with nothing about a much curvier route, because no paved road of this map is curvier; the plan with unpaved roads allowed then says that a much curvier route needs 29 percent more driving time than the fastest route and shows that sentence alone",
-"F909": "In a browser, Marco plans a trip of three places for Most corners against the planner's own offline road map, which draws no curvier road for them",
 "F91": "the count of the reversed polyline and of the collinear-inserted polyline, each taken by the same reading of a separately built shape",
-"F910": "The route shown on the page says that no curvier route fits the extra driving time he allowed, under the figures of the route",
-"F911": "Marco reads what his limit did on the screen he plans from, instead of a result page that says nothing about it",
 "F912": "The page shows the note but puts it somewhere other than under the figures, or shows only this one of the three notes: the unit tests of the route card own the place and the other two sentences",
 "F913": "A route card is given corner figures whose notes hold the much curvier sentence, or the not-compared sentence, or both with the one about what fits",
 "F914": "Each note is shown under the figures line, in the order the figures give them, and no note is shown when the list is empty",
@@ -3639,7 +3636,10 @@
 "F972": "The result of a run that holds no corner figures at all, as every plan for Shortest distance and Shortest time does, is read",
 "F973": "There is no list of sentences to show, because there is no corners block to carry one, and nothing about corners reaches the page",
 "F974": "A rider who planned for time or distance reads nothing about corners on his result",
-"F975": "The planner's oracle already pins that a plan for Shortest time carries no corner figures at all, in the scenarios of the first slice, so what is left is that the reading of a run answers no notes where it answers no figures; the build observes it where the result is read"
+"F975": "The planner's oracle already pins that a plan for Shortest time carries no corner figures at all, in the scenarios of the first slice, so what is left is that the reading of a run answers no notes where it answers no figures; the build observes it where the result is read",
+"F976": "In a browser, Marco plans a trip of three places for Most corners against the planner's own offline road map, which measures the straight line between two places and draws no road to compare on any drive",
+"F977": "The route shown on the page says that some roads could not be compared, so the plan may drive fewer corners than it could, under the figures of the route, and does not say that no curvier route fits his extra driving time, because nothing was compared",
+"F978": "Marco reads what became of his limit on the screen he plans from, instead of a result page that says nothing about it"
 },
 "product": {
 "decisions": [

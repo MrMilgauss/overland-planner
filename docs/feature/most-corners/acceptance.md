@@ -749,15 +749,15 @@ None.
 P7
 
 ```text
-In a browser, Marco plans a trip of three places for Most corners against the planner's own offline road map, which draws no curvier road for them
+In a browser, Marco plans a trip of three places for Most corners against the planner's own offline road map, which measures the straight line between two places and draws no road to compare on any drive
 ```
 
 ```text
-The route shown on the page says that no curvier route fits the extra driving time he allowed, under the figures of the route
+The route shown on the page says that some roads could not be compared, so the plan may drive fewer corners than it could, under the figures of the route, and does not say that no curvier route fits his extra driving time, because nothing was compared
 ```
 
 ```text
-Marco reads what his limit did on the screen he plans from, instead of a result page that says nothing about it
+Marco reads what became of his limit on the screen he plans from, instead of a result page that says nothing about it
 ```
 
 ##### Disposition
@@ -766,7 +766,7 @@ Tested
 
 tests\/e2e\/plan\-notes\.spec\.ts
 
-A Most corners route tells the rider on screen that no curvier route fits his extra driving time
+A Most corners route tells the rider on screen that some roads could not be compared
 
 ```text
 The page shows the note but puts it somewhere other than under the figures, or shows only this one of the three notes: the unit tests of the route card own the place and the other two sentences
