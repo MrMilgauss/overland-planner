@@ -22,8 +22,8 @@ from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from itertools import pairwise
-from typing import Literal
 
+from overland_planner.application.planning.leg_shape import LegShape, Missing, RoadLeg
 from overland_planner.application.ports.plan_run_repository import PlanRunDetail
 from overland_planner.application.ports.routing_provider import RoutingProviderError
 from overland_planner.application.routing.facade import RoadMapKey, ShapeStore
@@ -34,29 +34,6 @@ from overland_planner.domain.routing.compromise import Access, NearestRoad, Road
 from overland_planner.domain.routing.road_shape import RoadShape
 
 _FETCHED_AT_ONCE = 2
-
-Missing = Literal["engine_failed", "not_found", "road_map_changed"]
-
-
-@dataclass(frozen=True)
-class RoadLeg:
-    """The road into itinerary row `row` (1-based), from where the row before is left to where `into` is reached, with
-    the '!' title of its line (D457), none for a road with nothing to check."""
-
-    row: int
-    into: PlanStop
-    origin: Coordinate
-    destination: Coordinate
-    title: str | None = None
-
-
-@dataclass(frozen=True)
-class LegShape:
-    """A road leg's shape: the road found, or the straight line between its places and why (`missing`)."""
-
-    row: int
-    points: tuple[Coordinate, ...]
-    missing: Missing | None
 
 
 @dataclass(frozen=True)

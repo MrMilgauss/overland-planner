@@ -30,15 +30,9 @@ from dataclasses import dataclass
 from typing import Literal
 
 from overland_planner.application.catalog.facade import InvalidCanonicalPointsFileError, parse_canonical_points_file
+from overland_planner.application.planning.leg_shape import LegShape, RoadLeg
 from overland_planner.application.planning.plan_run_queries import PlanRunNotFoundError, PlanRunQueries
-from overland_planner.application.planning.run_road_shapes import (
-    LegShape,
-    RoadLeg,
-    RunRoadShapes,
-    arrival,
-    departure,
-    road_legs,
-)
+from overland_planner.application.planning.run_road_shapes import RunRoadShapes, arrival, departure, road_legs
 from overland_planner.application.ports.clock import Clock
 from overland_planner.application.ports.event_log import EventLog
 from overland_planner.application.ports.file_store import CanonicalPointsMissing, FileStore

@@ -5,6 +5,7 @@ from overland_planner.application.planning.closest_town_service import (
     PlannerTownNotFoundError,
 )
 from overland_planner.application.planning.fingerprint_memo import FingerprintMemo
+from overland_planner.application.planning.leg_shape import LegShape, RoadLeg
 from overland_planner.application.planning.plan_job_registry import (
     PlanJobProgress,
     PlanJobRegistry,
@@ -32,7 +33,7 @@ from overland_planner.application.planning.run_geometry import (
     RunGeometryService,
     RunHasNoRouteError,
 )
-from overland_planner.application.planning.run_road_shapes import LegShape, RoadLeg, RunRoadShapes, road_legs
+from overland_planner.application.planning.run_road_shapes import RunRoadShapes, road_legs
 from overland_planner.application.planning.run_stints_service import RunStintsService, StintsRefusedError
 from overland_planner.application.planning.town_refusals import TownsRefusedError
 
