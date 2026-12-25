@@ -137,7 +137,7 @@ Objective gains the third value corners and every read path that maps the stored
 #### D41
 
 ```text
-S1 plans with one fixed surface, Unpaved allowed, and S3 owns everything of Paved only. Host decision. Reason: a place or a trail entry is often reached only by an unpaved road, so a paved-only S1 would report that road as closed to traffic, which is a false reason; and S1 must carry no plumbing it uses for nothing. S1 keeps the place of the surface in the style text from the start, so no profile key changes when the paved-only value arrives. S3 owns: the paved-only value of the surface; the style with its surface restriction lifted; the surface-dropped question in the resolver, the provider, the offline road map and the composition root; the corner_surface key of projects.settings with its HTTP shape and its web type; the unpaved reason and its sentence; the dialog question, with Paved only as the value a trip that never answered shows; and the drawing of a leg found that way. Baseline and variants of one plan always share the surface choice. Once S3 ships, a trip that never answered reads the owner start value Paved only, so a trip that S1 planned over an unpaved road can plan differently: that change of road is the choice S3 delivers. CornerChoice answers the most-bends total and its bends from S1, and S4 only turns that answer into a sentence.
+S1 plans with one fixed surface, Unpaved allowed, and S3 owns everything of Paved only. Host decision. Reason: a place or a trail entry is often reached only by an unpaved road, and S1 must carry no plumbing it uses for nothing. S1 keeps the place of the surface in the style text from the start, so no profile key changes when the paved-only value arrives. S3 owns: the paved-only value of the surface and its style with use_trails 0; the reading of the surface of a drawn road in the port, the store, the adapter and the offline road map, and its filter in the corner plan; the corner_surface key of projects.settings with its HTTP shape and its web type; the unpaved and surface_unknown reasons with their sentences; and the dialog question, with Paved only as the value a trip that never answered shows. Baseline and variants of one plan always share the surface choice. Once S3 ships, a trip that never answered reads the owner start value Paved only, so a trip that S1 planned over an unpaved road can plan differently: that change of road is the choice S3 delivers. CornerChoice answers the most-bends total and its bends from S1, and S4 only turns that answer into a sentence.
 ```
 
 #### D42
@@ -155,19 +155,19 @@ The drawing of the roads is a stage of the plan job named drawing_roads, between
 #### D44
 
 ```text
-A leg is left out of the choice for one of four causes: the planner cannot draw it, the engine failed on it, the served road map changed between the first look-up and the last, or Stop or the optimisation deadline cut the drawing before it was reached. In all four the leg keeps its baseline road and the plan is made from the legs that were compared. Carrier: ChoiceOutcome in domain/planning/corner_choice.py, holding the chosen variant per leg, the legs left out and the cause.
+A leg is left out of the choice for one of five causes: the planner cannot draw it, the engine failed on it, the served road map changed between the first look-up and the last, Stop or the optimisation deadline cut the drawing before it was reached, or, in a paved-only plan, the surface of its curvier roads could not be read. In all five the leg keeps its baseline road and the plan is made from the legs that were compared. Carrier: ChoiceOutcome in domain/planning/corner_choice.py, holding the chosen variant per leg, the legs left out and the cause.
 ```
 
 #### D45
 
 ```text
-Two different sentences, never one for both. The result says no curvier route fits only when every leg that could have variants was compared and the choice is still the baseline on every leg. When any leg was left out, for any of the four causes, the result says that some roads could not be compared, and it says that whether or not a curvier road was taken somewhere else.
+Two different sentences, never one for both. The result says no curvier route fits only when every leg that could have variants was compared and the choice is still the baseline on every leg. When any leg was left out, for any of the five causes, the result says that some roads could not be compared, and it says that whether or not a curvier road was taken somewhere else.
 ```
 
 #### D46
 
 ```text
-The resolver asks a surface-dropped question before the access-ignored one, and S3 owns it: under Paved only it is the same legal access at the style whose surface restriction is lifted. A road found only then is Unconfirmed for the reason unpaved, never closed_road, and only a road found with access ignored keeps closed_road, which line 216 sets for every permissive answer today. The road is used and the result says why; the plan is never refused for it. S1 plans Unpaved allowed and asks no such question, so an unpaved road is an ordinary legal road to it, and every plan for distance or time asks exactly what it asks now.
+Corrected on 2026-12-25 against the engine source at tag 3.9.3, read in motorcyclecost.cc, autocost.cc, dynamiccost.h and directededge.h: the motorcycle costing never reads exclude_unpaved. The flag is parsed for every costing (dynamiccost.h:1618) and the exclusion check beside it covers bridges, tunnels, tolls, highways and ferries, not surface; only the auto costing reads it, in its Allowed and AllowedReverse at autocost.cc 428, 464, 835, 871, 1050 and 1086, and motorcyclecost.cc holds the word nowhere. The curvature factor is applied by motorcyclecost.cc 469 to 479 alone, so no one costing has both a hard paved rule and curvature. The motorcycle costing also forbids no surface at all: its only surface bar is kMinimumMotorcycleSurface, which is Surface::kImpassable (motorcyclecost.cc:31). Therefore a paved-only style sends use_trails 0 and no motorcycle style ever sends exclude_unpaved; the 4x4 style keeps it, because the auto costing does read it. At use_trails 0 the engine sets surface_factor_ to 8 (motorcyclecost.cc 335 to 350) and adds it times kSurfaceFactor, 0.1 for compacted, 0.2 for dirt, 0.5 for gravel and 1.0 for a path, to the cost factor of the edge: a strong preference, never a guarantee. Because no road is forbidden for its surface, no stop becomes unreachable for one: the surface-dropped question, the style with its surface restriction lifted and without_surface_limit are removed from this design, the resolver keeps exactly the two passes it has today and S3 does not touch leg_resolver.py. A planner built on the old fact would answer both surface choices with the same roads.
 ```
 
 #### D47
@@ -185,7 +185,7 @@ The chooser is given one entry per leg of the order, and a leg with no variants 
 #### D49
 
 ```text
-The surface-dropped question is asked through the style, and S3 owns it end to end: RoadStyle gains the Surface parameter and answers the same style with its surface restriction lifted, the provider sends that style as any other, the offline road map answers it, and the composition root builds its provider and its shape store like every other style. S3 asks for it in the resolver and reports it. A leg found that way is drawn and exported through the store of that same style, which is the per-leg style S1 already keeps with the run, so run_road_shapes needs nothing more in S3. S1 builds none of it, because S1 plans Unpaved allowed, fixes the surface segment of the profile text and asks no surface question. The change to domain/routing/road_style.py is recorded here and not as an S3 target row, because the record refuses a reuse row whose file an earlier slice creates: S1 creates that file, and S3 adds to it the Surface parameter, the paved-only value and the lifted-style answer, with the profile text of every style S1 writes unchanged.
+Paved only is a fact, not a hope: because use_trails 0 is only a preference, the surface of every drawn road a paved-only plan would offer is read and the unpaved metres of that road are counted. The driven routing port grows one answer, the unpaved metres of a drawn shape or no answer at all; the Valhalla adapter reads it with one /trace_attributes call for that shape, taking the surface of each edge and the engine's own unpaved rule, surface at or worse than compacted (directededge.h:750), and multiplying it by the length of the edge; the offline road map answers it from its script, including a road whose surface it does not state. The shape store of the style keeps that answer beside the drawn road it already holds, so one road is read once. The corner plan asks for it only in a paved-only plan, and only for the variants that survive the dominance filter of a drive, the baseline included, so an Unpaved allowed plan, a plan for Shortest distance and a plan for Shortest time ask the engine exactly what they ask today. A variant whose unpaved metres are above the threshold is not offered to the choice; the baseline of a drive is never dropped, by L4. The reading happens after the order is solved and never enters the matrix, so it cannot move the visiting order and cannot touch P8. GPX trails are never judged on their surface: a trail is driven in full under both answers, by HC-5.
 ```
 
 #### D54
@@ -209,7 +209,37 @@ Sweep table, fact 3, the fingerprint of a plan for Shortest distance or Shortest
 #### D57
 
 ```text
-Sweep table, fact 4, an unpaved road is used and named as unpaved, never as closed to traffic. Searched with: grep -rln "closed_road" src web tests/common, which answers leg_store.py, plan_run_repository.py, run_road_shapes.py, leg_resolver.py, compromise_words.py, invariant_guard.py, plan_run.py, planned_town.py and compromise.py; and grep -rln "reason_code|OFF_ROAD_LINK" src, which answers leg_store.py, leg_resolver.py and compromise.py. The places that state the fact: the unpaved decision, the decision that the stored code survives a second plan, and the S3 reuse and impact rows. Consumers and the decision for each: compromise.py the reason and its code, a target in S3; leg_store.py:127, which rebuilds the compromise from the stored code text, a target in S3, and no migration because that column is text and already carries several codes joined by a plus sign; compromise_words.py the sentence and the tag, a target; leg_resolver.py the surface-dropped question, a target; plan_run.py the stop field, a target. Needs nothing: plan_run_repository.py, because the field rides in the existing itinerary JSON; run_road_shapes.py, because it draws by the per-leg style S1 stores with the run; invariant_guard.py and planned_town.py, because both read only whether a leg is Unconfirmed and how long its links are, which an unpaved leg answers exactly as a closed-road one does. Every place that states this fact is an S3 record: S1 plans Unpaved allowed, asks no surface question and so never reports an unpaved road at all, and the paved-only value, the lifted style, the surface-dropped question in the resolver, the provider, the offline road map and the composition root, the corner_surface key with its HTTP shape and web type, the unpaved reason and its sentence, and the dialog question are all targets of S3 with their reuse and impact rows.
+Sweep table, fact 4, an unpaved road is used and named as unpaved, never as closed to traffic. Searched with: grep -rln "closed_road" src web tests/common, which answers leg_store.py, plan_run_repository.py, run_road_shapes.py, leg_resolver.py, compromise_words.py, invariant_guard.py, plan_run.py, planned_town.py and compromise.py; and grep -rln "reason_code|OFF_ROAD_LINK" src, which answers leg_store.py, leg_resolver.py and compromise.py; leg_resolver.py needs nothing, because no road is forbidden for its surface and the resolver keeps its two passes. The places that state the fact: the unpaved decision, the decision that the stored code survives a second plan, and the S3 reuse and impact rows. Consumers and the decision for each: compromise.py the reason and its code, a target in S3; leg_store.py:127, which rebuilds the compromise from the stored code text, a target in S3, and no migration because that column is text and already carries several codes joined by a plus sign; compromise_words.py the sentence and the tag, a target; plan_run.py the stop field, a target. Needs nothing: plan_run_repository.py, because the field rides in the existing itinerary JSON; run_road_shapes.py, because it draws by the per-leg style S1 stores with the run; invariant_guard.py and planned_town.py, because both read only whether a leg is Unconfirmed and how long its links are, which an unpaved leg answers exactly as a closed-road one does. Every place that states this fact is an S3 record: S1 plans Unpaved allowed, asks no surface question and so never reports an unpaved road at all, and the paved-only value with its style, the reading of the surface of a drawn road, the corner_surface key with its HTTP shape and web type, the unpaved and surface_unknown reasons with their sentences, and the dialog question are all targets of S3 with their reuse and impact rows.
+```
+
+#### D58
+
+```text
+A surface that could not be read never reads as paved, and the plan is never refused for it. When the surface answer fails or the map states no surface for part of a drawn road, that variant is not offered to the choice in a paved-only plan, and when a drive loses its curvier roads that way the drive is left out for the fifth cause, surface_unknown, so the result says that some roads could not be compared (D45). When the baseline of a drive is the road that cannot be read, the drive is kept and carries the compromise reason surface_unknown, and the stop says that the surface of its road could not be checked. When the baseline itself has unpaved metres above the threshold, the drive is kept and carries the reason unpaved, and the stop says that an unpaved road had to be used. Both reasons make that leg Unconfirmed, as every compromise reason does, which is honest for a promise the planner cannot keep on that drive; neither reaches the matrix, so neither changes the order. The plan is refused for no surface answer at all, and an engine that answers no surface for a whole trip still plans: every drive then keeps its baseline and the result says that the roads could not be compared.
+```
+
+#### D59
+
+```text
+A drive counts as having an unpaved road when the unpaved metres of its road are more than 200 m. Reason: a place or a trail entry is often reached by a few metres of compacted track, which no rider would call an unpaved drive, while the surface difference the Pi trial measured on real drives was up to 8.4 km, forty times that figure; one length, measured over the whole drive, needs no share rule and no per-edge rule and is the same number a rider can be told. Host default of the design: the owner may name another number and only the number changes, in the trip settings or as a constant, never the rule around it.
+```
+
+#### D60
+
+```text
+What a second plan of the same trip needs is the reason code, not the metres. A leg served from the known-roads store keeps its compromise reason in the existing reason text column, the codes joined by a plus sign, so unpaved and surface_unknown are two more codes in the set leg_store.py rebuilds at line 127: no column, no table and no migration (D47). The unpaved metres of each drawn road, and of the road each drive was finally planned on, travel with the run in the existing plan_runs.inputs JSON, beside the baseline seconds, the chosen style, the bends and the most-bends total (D33, D37). The threshold is applied before the code is written, so a stored code says the drive was over the threshold when its road was found, and a changed threshold is read on the next plan instead of being back-dated onto a stored one. A row written before this feature carries neither code and reads exactly as it does today.
+```
+
+#### D61
+
+```text
+Judged and reported, not changed here: S1 sends use_trails 1.0 for every corners style (road_style.py:41). At 1.0 the engine sets surface_factor_ to (0.5 - 1.0) cubed, which is -0.125, and multiplies kSurfaceFactor by it (motorcyclecost.cc 343 to 350), so an unpaved edge costs slightly less than a paved one, about 6 percent off a gravel edge: that is a slight preference FOR unpaved. Unpaved allowed promises that unpaved roads may be used, not that they are sought, and 0.5 is the neutral value at which surface_factor_ is exactly 0. Recommendation: 0.5 for Unpaved allowed. It changes the roads S1 draws and the bytes of the corners request, so it belongs to its own change with its own oracle and is not part of this correction; a plan for Shortest distance or Shortest time is untouched either way, because the 4x4 style sends no use_trails.
+```
+
+#### D62
+
+```text
+Two facts are not measured, and the host measures them: how often use_trails 0 still drives unpaved metres on a real drive, and the time of one /trace_attributes call on the Pi. No decision here waits for the first: reading the drawn road makes Paved only true however far the engine wanders, and the frequency decides only how often the rider reads the unpaved sentence or finds that no curvier road was offered. The second decides one thing only: whether the surface is read for every surviving variant of a paved-only plan, which is what this design says, or lazily, for the variants the chooser would take, in strength order, should one call cost enough that up to about 240 of them on a 60-item trip would break the share of the plan time this feature has. The port, the store, the filter, the two reasons and the sentences are the same either way, so the oracle can be written before that number arrives.
 ```
 
 ### Constraints
@@ -516,7 +546,7 @@ Two choices are equal when they take the same variant on every leg of the same o
 
 RoadStyle
 
-RoadStyle\(costing\: str\, curvature\: float\) \-\> RoadStyle in S1\, refusing a curvature outside 0\.0\-1\.0\, its text carrying the fixed unpaved segment\; S3 adds the parameter surface\: Surface and \.without\_surface\_limit\(\) \-\> RoadStyle\; \.profile \-\> str
+RoadStyle\(costing\: str\, curvature\: float\) \-\> RoadStyle in S1\, refusing a curvature outside 0\.0\-1\.0\, its text carrying the fixed unpaved segment\; S3 adds the parameter surface\: Surface\, which chooses use\_trails 0 and the profile word paved or leaves both as they are\; \.profile \-\> str
 
 CornerLimit
 
@@ -1111,17 +1141,17 @@ uv run pytest tests/ci/test_repo_hygiene.py
 #### T4
 
 ```text
-The real routing engine answers the motorcycle costing with use_curvature and use_trails the way the planner reads it: a matrix cell with distance and time, a drawn route with its shape, its metres and its seconds, and a located point, at each of the four strengths 0.5, 0.7, 0.85 and 1.0, at both surfaces and at the surface-dropped question. The engine is deployed and upgraded on its own schedule, so it can change apart from the planner.
+The real routing engine answers the motorcycle costing the way the planner reads it, recorded against Valhalla 3.9.3 on the Pi: a matrix cell with its distance and time, a drawn route with its shape, its metres and its seconds, and a located point, at each of the four strengths 0.5, 0.7, 0.85 and 1.0 with use_trails as the unpaved-allowed style sends it; the same drawn route at each strength with use_trails 0; and the surface answer of /trace_attributes for one drawn shape of each kind, a road whose edges are all paved, a road with unpaved metres above the threshold, a road with a few unpaved metres below it, and a road for which the engine answers no surface for one edge. Both answers the planner reads, the drawn route and the surface of that same shape, are recorded for the same shape, so no recording can claim paved while the route call answers another road. exclude_unpaved appears in no recorded request, because the motorcycle costing does not read it. The engine is deployed and upgraded on its own schedule, so it can change apart from the planner.
 ```
 
-Valhalla 3\.9\.3 motorcycle costing with use\_curvature\, use\_trails and exclude\_unpaved
+Valhalla 3\.9\.3 motorcycle costing with use\_curvature and use\_trails\, and the surface of a drawn shape from \/trace\_attributes
 
 the Valhalla engine on the Pi\, through the recorded answers in tests\/contract\/fixtures
 
 src\/overland\_planner\/adapters\/routing\/valhalla\_routing\_provider\.py
 
 ```text
-Each recorded answer read through the real provider gives a RoadMeasure, a RoadShape with its metres and seconds, or a Snap with the same numbers as the recording, and a strength or option the engine rejects gives ProviderRejected, never a silent neutral answer.
+Each recorded answer read through the real provider gives a RoadMeasure, a RoadShape with its metres and seconds, a Snap with the same numbers as the recording, or the unpaved metres of that shape, and a strength or option the engine rejects gives ProviderRejected, never a silent neutral answer; a shape whose surface the engine does not state gives no surface answer, never zero unpaved metres.
 ```
 
 tests\/contract\/routing\_port\/test\_engine\_recordings\.py
@@ -1208,12 +1238,12 @@ Extend
 The extra-time and no-curvier-route sentences.
 ```
 
-src\/overland\_planner\/adapters\/http\/schemas\.py
+src\/overland\_planner\/adapters\/http\/schemas\/project\_update\.py
 
 Extend
 
 ```text
-The goal value and the two trip fields.
+The goal value and the trip limit; the slice own move split schemas.py into one file per shape.
 ```
 
 src\/overland\_planner\/adapters\/http\/planning\_routes\.py
@@ -1659,12 +1689,12 @@ The composition root builds the providers and registers their probes; building o
 
 ProjectUpdate
 
-src\/overland\_planner\/adapters\/http\/schemas\.py\:375
+src\/overland\_planner\/adapters\/http\/schemas\/project\_update\.py\:8
 
 Extend
 
 ```text
-The trip update shape already carries the goal and the other trip settings; the limit is one more field of it.
+The trip update shape already carries the goal and the other trip settings; the limit is one more field of it. The slice own prefactoring move left that shape in a file of its own.
 ```
 
 calculate
@@ -1861,7 +1891,7 @@ New sentences for the extra time, for no curvier route and for a comparison cut 
 
 http contract
 
-src\/overland\_planner\/adapters\/http\/schemas\.py
+src\/overland\_planner\/adapters\/http\/schemas\/project\_update\.py\:8
 
 Changed
 
@@ -2398,28 +2428,20 @@ None.
 
 #### Targets
 
-web\/src\/lib\/PlanDialog\.svelte
-
-Extend
-
-```text
-The surface question, with Paved only as the value a trip that never answered shows.
-```
-
-src\/overland\_planner\/application\/routing\/leg\_resolver\.py
-
-Extend
-
-```text
-A surface-dropped question before the access-ignored one, so a stop that only an unpaved road reaches is answered Unconfirmed for the reason unpaved, never as a road closed to traffic and never as no road.
-```
-
 src\/overland\_planner\/domain\/routing\/compromise\.py
 
 Extend
 
 ```text
-An unpaved reason beside closed_road, so an unpaved road is never reported as closed to traffic.
+Two reasons beside closed_road, unpaved and surface_unknown, so a road is never called closed to traffic for its surface and an unchecked surface is never called paved.
+```
+
+src\/overland\_planner\/adapters\/routing\/valhalla\_routing\_provider\.py
+
+Extend
+
+```text
+The paved-only costing options, use_trails 0, and the surface of a drawn road read from the engine.
 ```
 
 src\/overland\_planner\/domain\/planning\/compromise\_words\.py
@@ -2454,20 +2476,12 @@ Create
 Paved only or Unpaved allowed as a choice type the style and the trip both name.
 ```
 
-src\/overland\_planner\/adapters\/routing\/valhalla\_routing\_provider\.py
-
-Extend
-
-```text
-The paved-only costing options, so a paved-only style asks the engine for roads of that surface.
-```
-
 src\/overland\_planner\/adapters\/routing\/mock\_routing\_provider\.py
 
 Extend
 
 ```text
-The offline road map answers the paved-only style and the surface-dropped question.
+The offline road map answers the paved-only style and the unpaved metres of a drawn road, including a road whose surface it does not state.
 ```
 
 src\/overland\_planner\/bootstrap\/app\_factory\.py
@@ -2475,7 +2489,7 @@ src\/overland\_planner\/bootstrap\/app\_factory\.py
 Extend
 
 ```text
-The composition root builds the provider and the shape store of the paved-only style and of the lifted style.
+The composition root builds the provider and the shape store of the paved-only style.
 ```
 
 src\/overland\_planner\/domain\/catalog\/project\.py
@@ -2494,12 +2508,12 @@ Extend
 The corner_surface key of projects.settings, read by the existing setting helper.
 ```
 
-src\/overland\_planner\/adapters\/http\/schemas\.py
+src\/overland\_planner\/adapters\/http\/schemas\/project\_update\.py
 
 Extend
 
 ```text
-ProjectUpdate and ProjectResource gain the surface.
+The trip update shape gains the surface.
 ```
 
 tests\/contract\/http\/openapi\.json
@@ -2526,6 +2540,62 @@ Extend
 The panel passes the surface to the dialog and sends the rider answer with the trip.
 ```
 
+src\/overland\_planner\/domain\/routing\/road\_style\.py
+
+Extend
+
+```text
+The paved-only style: the motorcycle costing with use_trails 0 and the profile text moto.cNN.paved.v1.
+```
+
+src\/overland\_planner\/application\/ports\/routing\_provider\.py
+
+Extend
+
+```text
+The port answers the unpaved metres of a drawn road.
+```
+
+src\/overland\_planner\/application\/routing\/shape\_store\.py
+
+Extend
+
+```text
+The store keeps the unpaved metres beside the drawn road of its style.
+```
+
+src\/overland\_planner\/domain\/routing\/leg\_variant\.py
+
+Extend
+
+```text
+A variant carries its unpaved metres, and a fifth cause says the surface could not be read.
+```
+
+src\/overland\_planner\/application\/planning\/corner\_plan\.py
+
+Extend
+
+```text
+A paved-only plan reads the surface of the variants it would offer and leaves out the unpaved ones.
+```
+
+src\/overland\_planner\/adapters\/http\/schemas\/project\_resource\.py
+
+Extend
+
+```text
+The trip answer shape gains the surface.
+```
+
+web\/src\/lib\/PlanDialog\.svelte
+
+Extend
+
+```text
+The surface question, with Paved only as the value a trip that never answered shows.
+```
+
 tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\_surface\.py
 
 #### Verification
@@ -2549,15 +2619,15 @@ None.
 #### Public oracle
 
 ```text
-The same trip is planned twice for Most corners at the same limit, once with Paved only and once with Unpaved allowed, against recorded engine answers in which one drive has a shorter curvier unpaved road and one place is reached only by an unpaved road; the two results are read at GET /api/plan-runs/{id}.
+The same trip is planned twice for Most corners at the same limit, once with Paved only and once with Unpaved allowed, against an offline road map in which one drive has a shorter curvier road whose surface the map calls gravel for 3 km, one drive has a curvier paved road, one place is reached by a baseline road with 4 km of gravel, one place is reached by a baseline road with 80 m of compacted track at its gate, and one curvier road has an edge the map gives no surface for; the trip holds a Start, an End, those places and one Included GPX trail that runs on unpaved ground. Each run is read at GET /api/plan-runs/{id}, with its stops and its map shapes, and the trip itself is read at GET /api/projects/{id} before the first run, on a trip that never answered the surface question.
 ```
 
 ```text
-With Paved only the plan drives the paved road on that drive; with Unpaved allowed it drives the unpaved one, so the two runs differ on that drive alone. In both runs the GPX trail is driven in full and in its direction. In the Paved only run the place that only an unpaved road reaches is still reached, by a leg listed as check on the ground, and the plan is not refused.
+The trip that never answered reads Paved only, and the Plan dialog opens on it. With Paved only the plan takes the curvier paved road on the drive that has one and keeps the fastest road on the drive whose curvier road is gravel, so the gravel road is never offered; with Unpaved allowed the same trip takes that gravel road, so the two runs differ on that drive. The place whose only road holds 4 km of gravel is reached in both runs, and in the Paved only run its stop says that an unpaved road had to be used, while the plan is not refused. The place reached over 80 m of compacted track says nothing at all, in either run. The drive whose curvier road has an edge with no surface keeps its fastest road in the Paved only run and the result says that some roads could not be compared; in the Unpaved allowed run that road is compared like any other. In both runs the GPX trail is driven in full and in its own direction. A second plan of the same trip, served the same legs from the known-roads store, says exactly what the first said.
 ```
 
 ```text
-A planner that sends the same costing options for both answers fails: the two runs are identical. A planner that refuses the Paved only plan because one place needs an unpaved road fails. A planner that applies the surface to the GPX trail fails: the trail is dropped or cut.
+A planner that sends exclude_unpaved for the motorcycle costing fails: the engine ignores it and the two runs are identical. A planner that sends use_trails 0 and trusts it fails: the engine still draws the gravel road where it is much curvier, and the Paved only run claims a surface it never checked. A planner that reads the surface but drops the baseline fails: the place behind 4 km of gravel is left without a road, or the plan is refused. A planner that calls every short unpaved stretch unpaved fails: the stop behind 80 m of compacted track carries a warning the rider did not earn. A planner that reads an unreadable surface as paved fails: the drive with the unsurfaced edge is offered and the run claims Paved only. A planner that applies the surface to the GPX trail fails: the trail is dropped or cut. A planner that forgets the reason between two plans fails: the second run says nothing about the gravel.
 ```
 
 ##### Promises
@@ -2567,7 +2637,7 @@ P6
 #### Prefactoring
 
 ```text
-One decision per file the slice touches, each move its own commit before any behaviour change; the counts are the top-level classes each file holds today. SPLIT-NOW, compromise.py, 6 classes, RoadLimitsInconsistentError, RoadLimits, Snap, NearestRoad, Compromise and one docstring line the counter reads as a class: the slice touches Compromise, which stays in the file named after it, and RoadLimits with its error moves to the new domain/routing/road_limits.py, Snap and NearestRoad to domain/routing/snap.py, so the touched type is left alone in its own file. Follow-up it eases: the unpaved reason is added to a file that holds the one type it belongs to. NOT-APPLICABLE, leg_resolver.py, 5 classes: the slice touches LegResolver, and LegsFound, _LookUp, _NotKept and _Request are its own request and answer details, three of them private, so the file holds one public service and nothing moves. NOT-APPLICABLE, plan_run.py: the slice touches PlanStop, and the file is the plan run and its parts, a family of one aggregate. NOT-APPLICABLE, leg_store.py, 1 class; compromise_words.py, no class but Check; PlanDialog.svelte, one component: each already holds one type, so nothing moves. NOT-APPLICABLE, surface.py and road_style.py: one type each, surface.py new in this slice and road_style.py created by S1 with RoadStyle alone. NOT-APPLICABLE, valhalla_routing_provider.py: after the S1 move it holds ValhallaRoutingProvider with _Cells and _Unsnappable, its two private reading details, so one public type and nothing moves. NOT-APPLICABLE, mock_routing_provider.py, 9 classes: the slice touches MockRoutingProvider only, the other eight being its private pacing, fault and script details. NOT-APPLICABLE, app_factory.py, 2 classes: the slice touches ExternalPorts and _Wiring is its private detail. NOT-APPLICABLE, project.py: the slice touches Project alone, which the S1 move already left in the file named after it, and the untouched siblings of that catalog are not moved by a slice that does not touch them. NOT-APPLICABLE, project_repository.py, 1 class. NOT-APPLICABLE, schemas.py: after the S1 move the slice touches project_update.py and project_resource.py, one shape each. NOT-APPLICABLE, api.ts and PlanPanel.svelte: one module or one component each. NOT-APPLICABLE, openapi.json: a generated document that holds no type at all.
+One decision per file the slice touches, each move its own commit before any behaviour change; the counts are the top-level classes each file holds today. SPLIT-NOW, compromise.py, 6 classes, RoadLimitsInconsistentError, RoadLimits, Snap, NearestRoad, Compromise and one docstring line the counter reads as a class: the slice touches Compromise, which stays in the file named after it, and RoadLimits with its error moves to the new domain/routing/road_limits.py, Snap and NearestRoad to domain/routing/snap.py, so the touched type is left alone in its own file. Follow-up it eases: the unpaved reason is added to a file that holds the one type it belongs to. NOT-APPLICABLE, plan_run.py: the slice touches PlanStop, and the file is the plan run and its parts, a family of one aggregate. NOT-APPLICABLE, leg_store.py, 1 class; compromise_words.py, no class but Check; PlanDialog.svelte, one component: each already holds one type, so nothing moves. NOT-APPLICABLE, surface.py: a new file with one type. NOT-APPLICABLE, road_style.py: S1 created it with RoadStyle and its two errors, the errors of that one type, so nothing moves. NOT-APPLICABLE, routing_provider.py, 7 classes: the port protocol, its observer and its four typed errors, a family of one contract. NOT-APPLICABLE, shape_store.py, 1 class. NOT-APPLICABLE, leg_variant.py, 3 classes: the slice touches LegVariant and LeftOutCause, and VariantSet is the set of that same road alternative, a family of one concept. NOT-APPLICABLE, corner_plan.py, 2 classes: the slice touches CornerPlan and CornerPlanOutcome is its own answer. NOT-APPLICABLE, project_update.py and project_resource.py: one shape each after the S1 move. NOT-APPLICABLE, valhalla_routing_provider.py: after the S1 move it holds ValhallaRoutingProvider with _Cells and _Unsnappable, its two private reading details, so one public type and nothing moves. NOT-APPLICABLE, mock_routing_provider.py, 9 classes: the slice touches MockRoutingProvider only, the other eight being its private pacing, fault and script details. NOT-APPLICABLE, app_factory.py, 2 classes: the slice touches ExternalPorts and _Wiring is its private detail. NOT-APPLICABLE, project.py: the slice touches Project alone, which the S1 move already left in the file named after it, and the untouched siblings of that catalog are not moved by a slice that does not touch them. NOT-APPLICABLE, project_repository.py, 1 class. NOT-APPLICABLE, api.ts and PlanPanel.svelte: one module or one component each. NOT-APPLICABLE, openapi.json: a generated document that holds no type at all.
 ```
 
 ```text
@@ -2596,7 +2666,7 @@ None.
 
 start
 
-web\/src\/lib\/PlanDialog\.svelte\:36
+web\/src\/lib\/PlanDialog\.svelte\:61
 
 Extend
 
@@ -2644,16 +2714,6 @@ Extend
 It already carries leg_confidence, leg_reason, leg_closed_road and the two link distances, which is exactly what the wording reads; a separate carrier for one more reason would split the same fact.
 ```
 
-LegResolver
-
-src\/overland\_planner\/application\/routing\/leg\_resolver\.py\:81
-
-Extend
-
-```text
-It owns the ordered passes of the confidence ladder and the grouping of the questions; the surface-dropped question is one more step of that same ladder, between the legal question and the one with access ignored, and a step held anywhere else would be a second ladder.
-```
-
 Surface
 
 src\/overland\_planner\/domain\/catalog\/surface\.py
@@ -2661,42 +2721,42 @@ src\/overland\_planner\/domain\/catalog\/surface\.py
 CreateNew
 
 ```text
-No type names a road surface today: the Valhalla adapter carries exclude_unpaved as a raw costing flag and the trip settings hold plain JSON. Objective and CornerLimit were read as candidates and each owns another question, so the rider answer of this slice needs its own choice type instead of a string.
+No type names a road surface today: the road style carries use_trails as a raw costing number and the trip settings hold plain JSON. Objective and CornerLimit were read as candidates and each owns another question, so the rider answer of this slice needs its own choice type instead of a string.
 ```
 
 ValhallaRoutingProvider
 
-src\/overland\_planner\/adapters\/routing\/valhalla\_routing\_provider\.py\:95
+src\/overland\_planner\/adapters\/routing\/valhalla\_routing\_provider\.py\:78
 
 Extend
 
 ```text
-It builds the engine request from the style it is given; exclude_unpaved is one more option of that same build, and a second place building it would split the engine request in two.
+It builds the engine request from the style it is given and it is the one place that talks to the engine; the paved-only options and the surface of a drawn road are two more answers of that same adapter.
 ```
 
 MockRoutingProvider
 
-src\/overland\_planner\/adapters\/routing\/mock\_routing\_provider\.py\:362
+src\/overland\_planner\/adapters\/routing\/mock\_routing\_provider\.py\:413
 
 Extend
 
 ```text
-It is the road map the acceptance oracle drives and it already answers per style from its script, so the paved-only style and the lifted style are two more scripted answers of the same provider.
+It is the road map the acceptance oracle drives and it already answers per style from its script, so the paved-only style and the unpaved metres of a drawn road are two more scripted answers of the same provider.
 ```
 
 ExternalPorts
 
-src\/overland\_planner\/bootstrap\/app\_factory\.py\:127
+src\/overland\_planner\/bootstrap\/app\_factory\.py\:129
 
 Extend
 
 ```text
-It already builds one provider and one shape store per style for S1, because a store serves one style; the two styles of this slice are two more of that same wiring, so S1 carries none it uses for nothing.
+It already builds one provider and one shape store per style, because a store serves one style; the paved-only style is one more of that same wiring.
 ```
 
 Project
 
-src\/overland\_planner\/domain\/catalog\/project\.py\:126
+src\/overland\_planner\/domain\/catalog\/project\.py\:102
 
 Extend
 
@@ -2706,7 +2766,7 @@ The trip aggregate already owns the goal and, from S1, the limit; the surface is
 
 SqlAlchemyProjectRepository
 
-src\/overland\_planner\/adapters\/persistence\/project\_repository\.py\:35
+src\/overland\_planner\/adapters\/persistence\/project\_repository\.py\:37
 
 Extend
 
@@ -2716,12 +2776,12 @@ It reads every trip setting from the settings JSON through one helper that logs 
 
 ProjectUpdate
 
-src\/overland\_planner\/adapters\/http\/schemas\.py\:375
+src\/overland\_planner\/adapters\/http\/schemas\/project\_update\.py\:8
 
 Extend
 
 ```text
-S1 adds the limit to the same two shapes; the surface is one more field of them, and after the S1 move each shape is a file of its own.
+S1 added the limit to this shape, which its own move left in a file of its own; the surface is one more field of it.
 ```
 
 openapi
@@ -2746,12 +2806,72 @@ The web trip type already carries the goal and, from S1, the limit; the surface 
 
 planPressed
 
-web\/src\/lib\/PlanPanel\.svelte\:315
+web\/src\/lib\/PlanPanel\.svelte\:316
 
 Extend
 
 ```text
 It opens the dialog with the trip settings and sends them back, carrying the limit from S1; the surface rides with it.
+```
+
+RoadStyle
+
+src\/overland\_planner\/domain\/routing\/road\_style\.py\:72
+
+Extend
+
+```text
+It already owns the costing, the strength, the options and the profile text, and S1 left the place of the surface in that text; the paved-only value is one more value of the same object, so no second owner of the request options appears.
+```
+
+RoutingProvider
+
+src\/overland\_planner\/application\/ports\/routing\_provider\.py\:49
+
+Extend
+
+```text
+It is the one driven port for every engine question the planner asks, matrix, drawn route and locate; the surface of a drawn road is one more question of the same kind, and a second port would give the engine two owners.
+```
+
+ShapeStore
+
+src\/overland\_planner\/application\/routing\/shape\_store\.py\:28
+
+Extend
+
+```text
+It already holds one provider and keys a drawn road by road map, access and pair, so it is the one place a drawn road of a style is asked for once; keeping the surface anywhere else would ask the engine twice for the same road.
+```
+
+LegVariant
+
+src\/overland\_planner\/domain\/routing\/leg\_variant\.py\:30
+
+Extend
+
+```text
+It already carries what one drawn road is worth, its metres, seconds and bends, and its set already drops the variants not worth offering; the unpaved metres belong to that same road and the filter to that same set.
+```
+
+CornerPlan
+
+src\/overland\_planner\/application\/planning\/corner\_plan\.py\:48
+
+Extend
+
+```text
+It already draws each leg at each strength through the store of that style, counts the bends and builds the variant sets the chooser sees; the surface question of a paved-only plan belongs to that same step, after the dominance filter and before the choice.
+```
+
+ProjectResource
+
+src\/overland\_planner\/adapters\/http\/schemas\/project\_resource\.py\:10
+
+Extend
+
+```text
+S1 added the limit to this shape, which its own move left in a file of its own; the surface is one more field of it.
 ```
 
 ##### Impact
@@ -2784,16 +2904,6 @@ Changed
 
 ```text
 One sentence is added for the new reason and none changes, so every existing wording test holds.
-```
-
-application service
-
-src\/overland\_planner\/application\/routing\/leg\_resolver\.py\:81
-
-Changed
-
-```text
-Under Paved only a surface pass runs before the access pass: a road found when only the surface restriction is dropped is Unconfirmed for the reason unpaved, and only a road found when access is ignored keeps closed_road, which line 216 sets for every permissive answer today. An Unpaved allowed plan and every plan for distance or time ask exactly what they ask now.
 ```
 
 adapter
@@ -2838,37 +2948,37 @@ The new choice type that the style and the trip setting both name.
 
 adapter
 
-src\/overland\_planner\/adapters\/routing\/valhalla\_routing\_provider\.py\:95
+src\/overland\_planner\/adapters\/routing\/valhalla\_routing\_provider\.py\:78
 
 Changed
 
 ```text
-The costing options gain exclude_unpaved for a paved-only style; the request of every style S1 sends is unchanged byte for byte.
+The paved-only style sends use_trails 0, no motorcycle style sends exclude_unpaved at all, and the adapter answers the unpaved metres of a drawn road with one trace call; the request of every style S1 sends is unchanged byte for byte.
 ```
 
 adapter
 
-src\/overland\_planner\/adapters\/routing\/mock\_routing\_provider\.py\:362
+src\/overland\_planner\/adapters\/routing\/mock\_routing\_provider\.py\:413
 
 Changed
 
 ```text
-Two more styles in the scripted answers, so the oracle can give one place a road only an unpaved road reaches; the answers S1 scripts are unchanged.
+The script answers the paved-only style and the unpaved metres of a drawn road, including a road whose surface it does not state, so the oracle can drive both answers; the answers S1 scripts are unchanged.
 ```
 
 composition root
 
-src\/overland\_planner\/bootstrap\/app\_factory\.py\:127
+src\/overland\_planner\/bootstrap\/app\_factory\.py\:129
 
 Changed
 
 ```text
-Two more styles are wired with their own provider and store; ShapeStore itself is unchanged, since each store still serves one style.
+One more style is wired with its own provider and store; ShapeStore keeps serving one style.
 ```
 
 domain aggregate
 
-src\/overland\_planner\/domain\/catalog\/project\.py\:126
+src\/overland\_planner\/domain\/catalog\/project\.py\:102
 
 Changed
 
@@ -2878,7 +2988,7 @@ The trip gains its surface setting beside the limit; nothing stored is migrated,
 
 adapter
 
-src\/overland\_planner\/adapters\/persistence\/project\_repository\.py\:35
+src\/overland\_planner\/adapters\/persistence\/project\_repository\.py\:37
 
 Changed
 
@@ -2888,12 +2998,12 @@ One more key of the existing settings JSON: no column, no table and no migration
 
 http contract
 
-src\/overland\_planner\/adapters\/http\/schemas\.py\:375
+src\/overland\_planner\/adapters\/http\/schemas\/project\_update\.py\:8
 
 Changed
 
 ```text
-The two trip shapes gain the surface; tests/contract/http/openapi.json is regenerated in the same change.
+The trip update shape gains the surface; tests/contract/http/openapi.json is regenerated in the same change.
 ```
 
 http contract
@@ -2918,12 +3028,72 @@ One more trip field; the stop shapes are unchanged, since the unpaved sentence r
 
 web
 
-web\/src\/lib\/PlanPanel\.svelte\:315
+web\/src\/lib\/PlanPanel\.svelte\:316
 
 Changed
 
 ```text
 The surface travels with the limit the panel already passes and sends; the figures and sentences it shows are unchanged.
+```
+
+domain value
+
+src\/overland\_planner\/domain\/routing\/road\_style\.py\:72
+
+Changed
+
+```text
+A style carries its surface, the paved-only one setting use_trails 0; exclude_unpaved leaves the motorcycle options, because that costing never reads it, and stays in the 4x4 options, where the auto costing does. The profile text of every style S1 writes is unchanged, so no stored leg of S1 is served to a paved-only plan.
+```
+
+driven port
+
+src\/overland\_planner\/application\/ports\/routing\_provider\.py\:49
+
+Changed
+
+```text
+One more answer, the unpaved metres of a drawn shape or no answer at all when the map states no surface; every existing method keeps its signature, so no caller, fake or contract step changes for S1.
+```
+
+application service
+
+src\/overland\_planner\/application\/routing\/shape\_store\.py\:28
+
+Changed
+
+```text
+The store answers the unpaved metres of the road it already holds, asked once per drawn road and only in a paved-only plan; the keys and the drawn roads are unchanged.
+```
+
+domain value
+
+src\/overland\_planner\/domain\/routing\/leg\_variant\.py\:30
+
+Changed
+
+```text
+A variant carries unpaved metres, unknown when the map states no surface, and LeftOutCause gains surface_unknown as a fifth cause; a plan with unpaved allowed asks for none of it and reads every variant as it does today.
+```
+
+application service
+
+src\/overland\_planner\/application\/planning\/corner\_plan\.py\:48
+
+Changed
+
+```text
+In a paved-only plan it asks the store for the unpaved metres of every surviving variant, baseline included, drops the variants over the threshold, keeps the baseline always and marks the drive when the baseline itself is unpaved or unreadable; in an unpaved allowed plan it asks nothing new.
+```
+
+http contract
+
+src\/overland\_planner\/adapters\/http\/schemas\/project\_resource\.py\:10
+
+Changed
+
+```text
+The trip answer gains the surface; tests/contract/http/openapi.json is regenerated in the same change.
 ```
 
 ##### Agreement
@@ -2941,13 +3111,13 @@ The shared agreement rows of this design already carry the surface: the planner 
 architectural_tests
 
 ```text
-This slice adds one pure-domain module, domain/catalog/surface.py, which the shared architectural check T3 already names in its obligation and which the repository import contracts govern unchanged; its other changes are the costing options one adapter sends, one branch of an existing resolver, the trip setting, its HTTP shape and the web field. No dependency direction, boundary or ownership law of its own is created, so a second check would repeat T3, whose command this slice runs.
+This slice adds one pure-domain module, domain/catalog/surface.py, which the shared architectural check T3 already names in its obligation and which the repository import contracts govern unchanged; its other changes are one more answer on an existing driven port and its adapters, a filter in an existing application service, two values of an existing domain value object, the trip setting, its HTTP shapes and the web field. No dependency direction, boundary or ownership law of its own is created, so a second check would repeat T3, whose command this slice runs.
 ```
 
 contract_tests
 
 ```text
-The engine contract for the surface options is the shared contract test T4 on the recorded Valhalla answers, which covers the motorcycle costing at both surfaces and at the surface-dropped question; this slice adds the recordings of the paved-only options to that same test, and a second contract test would record the same producer twice.
+The engine contract for the surface is the shared contract test T4 on the recorded Valhalla answers, which covers the motorcycle costing at use_trails 0 and at the value the unpaved-allowed style sends, and the surface answer of a drawn shape; this slice adds those recordings to that same test, and a second contract test would record the same producer twice.
 ```
 
 ##### Boundaries
@@ -2967,6 +3137,54 @@ None.
 None.
 
 ##### Laws
+
+###### L10
+
+```text
+In a paved-only plan the chosen road of every drive is either the baseline of that drive or a road whose unpaved metres are known and not above the threshold; a road with unknown surface or with unpaved metres above the threshold is never chosen over the baseline, and no drive loses its baseline. In an unpaved-allowed plan the choice is exactly the one the same inputs give today, whatever the surfaces are.
+```
+
+Invariant
+
+Domain
+
+src\/overland\_planner\/domain\/routing\/leg\_variant\.py
+
+###### Treatment
+
+Broad
+
+###### Generator
+
+```text
+1 to 40 drives, each with 1 to 4 variants whose bends are 0 to 300, drawn seconds 1 to 20000 and unpaved metres 0 to 20000 or unknown; the threshold 0 to 2000 m; both surface answers
+```
+
+40 drives x 4 variants\, 200 examples
+
+fixed seed\, the failing case replayed from the printed seed
+
+###### Must include
+
+```text
+a drive whose only curvier road is unpaved; a drive whose baseline is unpaved; a drive whose curvier road has unknown surface; unpaved metres exactly at the threshold; a plan with unpaved allowed whose variants are all unpaved
+```
+
+one plan per example\, no nesting
+
+```text
+the framework shrinks the drives and the metres; the smallest failing case is one drive with two variants
+```
+
+```text
+the chosen variant of each drive is read from the outcome and its unpaved metres compared with the threshold by the test itself, not by the filter under test, and the unpaved-allowed answer is compared with the answer of the same inputs with no surface read at all
+```
+
+```text
+a filter that drops the baseline of a drive whose baseline is unpaved; a filter that reads unknown as paved; a filter that compares with at least instead of more than the threshold; a filter that also runs for unpaved allowed
+```
+
+###### Evidence
 
 None.
 
@@ -3204,4 +3422,5 @@ None.
 - 027 Most corners chosen per leg on a fixed order — Accepted
 - 028 Amendment to ADR\-014\: the road style in the fingerprint of a styled plan only — Accepted
 - 029 A road style is the provider profile — Accepted
-- 030 Amendment to ADR\-013\: a styled costing per plan goal — Accepted
+- 030 Amendment to ADR\-013\: a styled costing per plan goal — Superseded by 031
+- 031 Amendment to ADR\-013\: a styled costing per plan goal\, the surface read on the drawn road — Accepted
