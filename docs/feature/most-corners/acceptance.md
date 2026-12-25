@@ -364,7 +364,7 @@ The planner refuses every field of a trip it does not know, rather than this val
 P6
 
 ```text
-On a road map that answers the motorcycle roads and the 4x4 roads differently, draws a paved and a faster curvier gravel road on one drive, a gravel road of four kilometres with a curvier paved road beside it on another, a road of eighty metres of compacted track, a road it is unsure of for the winter, a road it draws nothing at all for and a curvier road whose surface it cannot read, the rider plans for the most corners with paved roads only and a ninth more driving time.
+On a road map that answers the motorcycle roads and the 4x4 roads differently, draws a paved and a faster curvier gravel road on one drive, a gravel road of four kilometres with a curvier paved road beside it on another, a road of eighty metres of compacted track, a road it draws nothing at all for, a curvier road whose surface it cannot read, and, into Sauze d'Oulx, nothing but roads it is unsure of for the winter, whichever way round the planner goes, the rider plans for the most corners with paved roads only and a ninth more driving time.
 ```
 
 ```text
@@ -503,11 +503,11 @@ On the same road map, the rider plans the trip for the shortest time.
 ```
 
 ```text
-The route and its driving time are the ones the 4x4 roads give, no stop says anything about a surface, and the result says nothing about corners.
+The route and its driving time are the ones the 4x4 roads give, the result says nothing about corners, and no stop says anything about a surface: the stop behind the winter road keeps that warning alone, with no surface sentence after it.
 ```
 
 ```text
-The goals the rider already had answer exactly as before, on the same roads and with the same words.
+The goals the rider already had answer exactly as before, on the same roads, with the same warnings and no new words.
 ```
 
 ##### Disposition

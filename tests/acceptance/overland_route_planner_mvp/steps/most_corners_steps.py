@@ -811,9 +811,12 @@ UNPAVED_SENTENCE = (
 )
 NOT_CHECKED_TAG = "surface not checked"
 NOT_CHECKED_SENTENCE = "The surface of this road was not checked. It may be unpaved."
-# The note the stop at the end of a drive already has before anything is said about its surface: the one road the
-# road map is unsure of. It is a fact of the drive, so a route that does not drive it carries no such note.
-OTHER_NOTES: dict[tuple[Place, Place], tuple[str, str]] = {(AT_PRAGELATO, AT_SAUZE): ("unconfirmed", WINTER)}
+# The note the stop at the end of a drive already has before anything is said about its surface: every road into
+# Sauze d'Oulx is a road the map is unsure of for the winter, whichever way round the planner goes, so every order
+# holds exactly one such road (FR-5.8: an order with fewer of them wins before any driving time is compared) and no
+# route can dodge the warning.
+UNSURE_OF = AT_SAUZE
+UNCONFIRMED_NOTE = ("unconfirmed", WINTER)
 
 SURFACE_PLACES = (
     (HOME, AT_HOME),
@@ -857,7 +860,7 @@ SURFACE_CELLS: dict[Drive, tuple[tuple[int, int], tuple[int, int] | None, str | 
     (AT_HOME, AT_BARDONECCHIA): ((81_000, 4_900), None, None),
     (AT_BARDONECCHIA, ASSIETTA_IN): ((29_000, 1_850), None, None),
     (ASSIETTA_OUT, AT_PRAGELATO): ((FAR, MUCH), (15_500, 2_450), None),
-    (AT_PRAGELATO, AT_SAUZE): ((FAR, MUCH), (12_000, 1_900), f"unconfirmed:{WINTER}"),
+    (AT_PRAGELATO, AT_SAUZE): ((FAR, MUCH), (12_000, 1_900), None),
     (AT_SAUZE, AT_MONCENISIO): ((FAR, MUCH), (29_500, 2_050), None),
     (AT_MONCENISIO, AT_NOVALESA): ((12_000, 1_800), None, None),
     (AT_NOVALESA, AT_CUNEO): ((108_000, 6_100), None, None),
@@ -1005,7 +1008,7 @@ SURFACE_SENTENCES: dict[str, str | None] = {
 def note_before_the_surface(name: str, order: tuple[str, ...]) -> tuple[str, str] | None:
     """What the stop reached by that drive of that route already warns of, before anything is said of its surface."""
     into = dict(zip(order[1:], _way_of(order), strict=True))
-    return OTHER_NOTES.get(into[name])
+    return UNCONFIRMED_NOTE if into[name][1] == UNSURE_OF else None
 
 
 def expected_note(name: str, state: str, order: tuple[str, ...] = ORDER_ON_THE_MOTORCYCLE_ROADS) -> tuple[Any, Any]:
@@ -1022,13 +1025,18 @@ def expected_note(name: str, state: str, order: tuple[str, ...] = ORDER_ON_THE_M
 
 
 def _cheapest_order(*, motorcycle: bool) -> tuple[str, ...]:
-    """The quickest way round these stops on those roads, found here by trying every order."""
+    """The way round the planner must take, found here by trying every order: the fewest roads the map is unsure of
+    first, then the least driving time, as FR-5.8 orders them. No order of this trip holds a retrace, because the
+    trail is driven in its own direction and every road out of its far end back to it is far too slow."""
     ways = []
     for middle in itertools.permutations(SURFACE_STOPS):
         order = (HOME, *(name for name, _, _ in middle), CUNEO)
-        ways.append((sum(surface_cell(drive, motorcycle=motorcycle)[1] for drive in _way_of(order)), order))
+        drives = _way_of(order)
+        unsure = sum(1 for drive in drives if drive[1] == UNSURE_OF)
+        ways.append(((unsure, sum(surface_cell(drive, motorcycle=motorcycle)[1] for drive in drives)), order))
     best = min(ways)
-    assert sum(1 for seconds, _ in ways if seconds == best[0]) == 1, "the road map leaves two quickest ways round"
+    assert sum(1 for value, _ in ways if value == best[0]) == 1, "the road map leaves two ways round of equal worth"
+    assert {value[0] for value, _ in ways} == {1}, "an order of this trip dodges the road the map is unsure of"
     return best[1]
 
 
@@ -1077,6 +1085,10 @@ def check_the_surface_script() -> None:
             ],
         )
     ), f"the trip no longer shows each kind of note once: {notes}"
+    chosen = [road for choice in (PAVED_CHOICE, UNPAVED_CHOICE) for road in choice.values()]
+    assert max(road.metres for road in chosen) < 500_000, (
+        "a chosen road is longer than the one drawn route the costing allows, which no plan may offer"
+    )
     differing = [drive for drive in SURFACE_WAY if PAVED_CHOICE[drive] != UNPAVED_CHOICE[drive]]
     assert len(differing) >= 2, "the two surfaces take the same roads everywhere"
     assert f"{PAVED_PLAN['unpaved_m'][CUNEO] / 1000:.1f} km" in UNPAVED_SENTENCE, "the sentence names other metres"
@@ -1091,6 +1103,8 @@ def surface_road_map_document() -> dict[str, Any]:
     for origin, destination in itertools.permutations(SURFACE_NODES, 2):
         drive = (origin, destination)
         (metres, seconds), moto, level = SURFACE_CELLS.get(drive, ((FAR, MUCH), None, None))
+        if destination == UNSURE_OF:
+            level = f"unconfirmed:{WINTER}"
         entry: dict[str, Any] = {
             "from": list(origin),
             "to": list(destination),
