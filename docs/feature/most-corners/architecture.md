@@ -221,7 +221,7 @@ A surface that could not be read never reads as paved, and the plan is never ref
 #### D59
 
 ```text
-A drive counts as having an unpaved road when the unpaved metres of its road are more than 200 m. Reason: a place or a trail entry is often reached by a few metres of compacted track, which no rider would call an unpaved drive, while the surface difference the Pi trial measured on real drives was up to 8.4 km, forty times that figure; one length, measured over the whole drive, needs no share rule and no per-edge rule and is the same number a rider can be told. Host default of the design: the owner may name another number and only the number changes, in the trip settings or as a constant, never the rule around it.
+Proposed, host default: a drive counts as having an unpaved road when the unpaved metres of its road are more than 200 m. The host tells the owner, who may name another number; only the number changes, never the rule around it. Reason: a place or a trail entry is often reached by a few metres of compacted track, which no rider would call an unpaved drive, while the surface difference the Pi trial measured on real drives was up to 8.4 km, forty times that figure; one length, measured over the whole drive, needs no share rule and no per-edge rule and is the same number a rider can be told.
 ```
 
 #### D60
@@ -233,7 +233,7 @@ What a second plan of the same trip needs is the reason code, not the metres. A 
 #### D61
 
 ```text
-Judged and reported, not changed here: S1 sends use_trails 1.0 for every corners style (road_style.py:41). At 1.0 the engine sets surface_factor_ to (0.5 - 1.0) cubed, which is -0.125, and multiplies kSurfaceFactor by it (motorcyclecost.cc 343 to 350), so an unpaved edge costs slightly less than a paved one, about 6 percent off a gravel edge: that is a slight preference FOR unpaved. Unpaved allowed promises that unpaved roads may be used, not that they are sought, and 0.5 is the neutral value at which surface_factor_ is exactly 0. Recommendation: 0.5 for Unpaved allowed. It changes the roads S1 draws and the bytes of the corners request, so it belongs to its own change with its own oracle and is not part of this correction; a plan for Shortest distance or Shortest time is untouched either way, because the 4x4 style sends no use_trails.
+Host ruling, 2026-12-25: Unpaved allowed sends use_trails 0.5, the neutral value, not the 1.0 S1 built. Reason read in the engine source at tag 3.9.3: at 1.0 the engine sets surface_factor_ to (0.5 - 1.0) cubed, which is -0.125, and multiplies kSurfaceFactor by it (motorcyclecost.cc 343 to 350), so an unpaved edge costs slightly less than a paved one, about 6 percent off a gravel edge, which is a preference FOR unpaved; Unpaved allowed promises that unpaved roads may be used, not that they are sought, and at 0.5 surface_factor_ is exactly 0. S3 carries the change, as its first behaviour step: road_style.py sends 0.5 for Unpaved allowed and 0 for Paved only, so both answers of the surface question get their value in one slice, and a test on the request body the adapter sends observes both. Nothing of this feature is released, so no stored leg and no profile text needs a new version: moto.cNN.unpaved.v1 and moto.cNN.paved.v1 stay as they are, and a leg found at 1.0 during the building of S1 is read back under the same profile. The 4x4 style keeps every value it has, and no plan for Shortest distance or Shortest time is touched, because that style sends no use_trails at all.
 ```
 
 #### D62
@@ -546,7 +546,7 @@ Two choices are equal when they take the same variant on every leg of the same o
 
 RoadStyle
 
-RoadStyle\(costing\: str\, curvature\: float\) \-\> RoadStyle in S1\, refusing a curvature outside 0\.0\-1\.0\, its text carrying the fixed unpaved segment\; S3 adds the parameter surface\: Surface\, which chooses use\_trails 0 and the profile word paved or leaves both as they are\; \.profile \-\> str
+RoadStyle\(costing\: str\, curvature\: float\) \-\> RoadStyle in S1\, refusing a curvature outside 0\.0\-1\.0\, its text carrying the fixed unpaved segment\; S3 adds the parameter surface\: Surface\, which sets use\_trails 0\.5 and leaves the text as it is for Unpaved allowed\, or use\_trails 0 and the word paved for Paved only\; \.profile \-\> str
 
 CornerLimit
 
@@ -1141,10 +1141,10 @@ uv run pytest tests/ci/test_repo_hygiene.py
 #### T4
 
 ```text
-The real routing engine answers the motorcycle costing the way the planner reads it, recorded against Valhalla 3.9.3 on the Pi: a matrix cell with its distance and time, a drawn route with its shape, its metres and its seconds, and a located point, at each of the four strengths 0.5, 0.7, 0.85 and 1.0 with use_trails as the unpaved-allowed style sends it; the same drawn route at each strength with use_trails 0; and the surface answer of /trace_attributes for one drawn shape of each kind, a road whose edges are all paved, a road with unpaved metres above the threshold, a road with a few unpaved metres below it, and a road for which the engine answers no surface for one edge. Both answers the planner reads, the drawn route and the surface of that same shape, are recorded for the same shape, so no recording can claim paved while the route call answers another road. exclude_unpaved appears in no recorded request, because the motorcycle costing does not read it. The engine is deployed and upgraded on its own schedule, so it can change apart from the planner.
+The real routing engine answers the motorcycle costing the way the planner reads it, recorded against Valhalla 3.9.3 on the Pi: a matrix cell with its distance and time, a drawn route with its shape, its metres and its seconds, and a located point, at each of the four strengths 0.5, 0.7, 0.85 and 1.0 with use_trails 0.5, the value Unpaved allowed sends; the same drawn route at each strength with use_trails 0, the value Paved only sends; and the surface answer of /trace_attributes for one drawn shape of each kind, a road whose edges are all paved, a road with unpaved metres above the threshold, a road with a few unpaved metres below it, and a road for which the engine answers no surface for one edge. Both answers the planner reads, the drawn route and the surface of that same shape, are recorded for the same shape, so no recording can claim paved while the route call answers another road. exclude_unpaved appears in no recorded request, because the motorcycle costing does not read it, and no recording sends use_trails 1.0. The engine is deployed and upgraded on its own schedule, so it can change apart from the planner.
 ```
 
-Valhalla 3\.9\.3 motorcycle costing with use\_curvature and use\_trails\, and the surface of a drawn shape from \/trace\_attributes
+Valhalla 3\.9\.3 motorcycle costing with use\_curvature and use\_trails 0\.5 or 0\, and the surface of a drawn shape from \/trace\_attributes
 
 the Valhalla engine on the Pi\, through the recorded answers in tests\/contract\/fixtures
 
@@ -2441,7 +2441,7 @@ src\/overland\_planner\/adapters\/routing\/valhalla\_routing\_provider\.py
 Extend
 
 ```text
-The paved-only costing options, use_trails 0, and the surface of a drawn road read from the engine.
+The costing options of both surface values, and the surface of a drawn road read from the engine.
 ```
 
 src\/overland\_planner\/domain\/planning\/compromise\_words\.py
@@ -2545,7 +2545,7 @@ src\/overland\_planner\/domain\/routing\/road\_style\.py
 Extend
 
 ```text
-The paved-only style: the motorcycle costing with use_trails 0 and the profile text moto.cNN.paved.v1.
+The two surface values of a motorcycle style: use_trails 0.5 for Unpaved allowed, which is the first behaviour step of this slice, and use_trails 0 with the profile word paved for Paved only.
 ```
 
 src\/overland\_planner\/application\/ports\/routing\_provider\.py
@@ -2821,7 +2821,7 @@ src\/overland\_planner\/domain\/routing\/road\_style\.py\:72
 Extend
 
 ```text
-It already owns the costing, the strength, the options and the profile text, and S1 left the place of the surface in that text; the paved-only value is one more value of the same object, so no second owner of the request options appears.
+It already owns the costing, the strength, the options and the profile text, and S1 left the place of the surface in that text; the two surface values are two values of the same object, so no second owner of the request options appears.
 ```
 
 RoutingProvider
@@ -2953,7 +2953,7 @@ src\/overland\_planner\/adapters\/routing\/valhalla\_routing\_provider\.py\:78
 Changed
 
 ```text
-The paved-only style sends use_trails 0, no motorcycle style sends exclude_unpaved at all, and the adapter answers the unpaved metres of a drawn road with one trace call; the request of every style S1 sends is unchanged byte for byte.
+The request body carries use_trails 0.5 for Unpaved allowed and 0 for Paved only, no motorcycle style sends exclude_unpaved at all, and the adapter answers the unpaved metres of a drawn road with one trace call; the 4x4 request is unchanged byte for byte, and a test on the request body observes both surface values.
 ```
 
 adapter
@@ -3043,7 +3043,7 @@ src\/overland\_planner\/domain\/routing\/road\_style\.py\:72
 Changed
 
 ```text
-A style carries its surface, the paved-only one setting use_trails 0; exclude_unpaved leaves the motorcycle options, because that costing never reads it, and stays in the 4x4 options, where the auto costing does. The profile text of every style S1 writes is unchanged, so no stored leg of S1 is served to a paved-only plan.
+A style carries its surface: Unpaved allowed sets use_trails 0.5, the neutral value, in place of the 1.0 S1 built, and Paved only sets 0 and the profile word paved. exclude_unpaved leaves the motorcycle options, because that costing never reads it, and stays in the 4x4 options, where the auto costing does. The profile text of each style keeps the shape S1 wrote, so no stored leg is read under another key.
 ```
 
 driven port
@@ -3117,7 +3117,7 @@ This slice adds one pure-domain module, domain/catalog/surface.py, which the sha
 contract_tests
 
 ```text
-The engine contract for the surface is the shared contract test T4 on the recorded Valhalla answers, which covers the motorcycle costing at use_trails 0 and at the value the unpaved-allowed style sends, and the surface answer of a drawn shape; this slice adds those recordings to that same test, and a second contract test would record the same producer twice.
+The engine contract for the surface is the shared contract test T4 on the recorded Valhalla answers, which covers the motorcycle costing at use_trails 0 and at 0.5, and the surface answer of a drawn shape; this slice adds those recordings to that same test, and a second contract test would record the same producer twice.
 ```
 
 ##### Boundaries
