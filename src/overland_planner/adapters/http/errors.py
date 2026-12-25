@@ -61,6 +61,7 @@ from overland_planner.application.ports.event_log import EventLog
 from overland_planner.application.routing.facade import PlanJobActiveError
 from overland_planner.domain.catalog.anchors import AnchorNotAPlaceError
 from overland_planner.domain.catalog.coordinate import CoordinateOutOfRangeError
+from overland_planner.domain.catalog.corner_limit import CornerLimitOutOfRangeError
 from overland_planner.domain.catalog.inclusion import AnchorAlwaysIncludedError
 from overland_planner.domain.catalog.item_details import InvalidItemDetailError
 from overland_planner.domain.catalog.objective import ObjectiveUnknownError
@@ -98,6 +99,7 @@ _REFUSED_WITH_REASON: dict[type[Exception], int] = {
     OffroadSpeedNotDrivableError: _INVALID,
     ObjectiveUnknownError: _INVALID,
     SurfaceUnknownError: _INVALID,
+    CornerLimitOutOfRangeError: _INVALID,
     NothingToChangeError: _INVALID,
     ImportRuleOutOfRangeError: _INVALID,
     InvalidItemDetailError: _INVALID,

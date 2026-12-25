@@ -73,3 +73,20 @@ def test_an_empty_body_or_an_unknown_objective_answers_422_and_changes_nothing(
 
     assert (refused.status_code, refused.json()["code"]) == (422, "validation_error")
     assert client.get(url).json() == created
+
+
+@pytest.mark.parametrize("percent", [400, -5, 12.5])
+def test_an_extra_time_limit_outside_the_rule_answers_422_with_its_reason_and_changes_nothing(
+    data_dir: Path, percent: float
+) -> None:
+    """A limit above 200, below 0 or not whole is the domain's refusal, so the screen reads what is wrong with it
+    instead of "Something went wrong on the planner"."""
+    client = _planner(data_dir)
+    created = client.post("/api/projects", json={"name": "Alpi"}).json()
+    url = f"/api/projects/{created['id']}"
+
+    refused = client.patch(url, json={"objective": "corners", "corner_extra_pct": percent})
+
+    assert (refused.status_code, refused.json()["code"]) == (422, "validation_error")
+    assert "whole percentage from 0 to 200" in refused.json()["message"]
+    assert client.get(url).json() == created
