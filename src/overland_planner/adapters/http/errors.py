@@ -63,11 +63,11 @@ from overland_planner.domain.catalog.anchors import AnchorNotAPlaceError
 from overland_planner.domain.catalog.coordinate import CoordinateOutOfRangeError
 from overland_planner.domain.catalog.inclusion import AnchorAlwaysIncludedError
 from overland_planner.domain.catalog.item_details import InvalidItemDetailError
+from overland_planner.domain.catalog.objective import ObjectiveUnknownError
 from overland_planner.domain.catalog.poi import PoiNameRequiredError
 from overland_planner.domain.catalog.project import (
     ImportRuleOutOfRangeError,
     NothingToChangeError,
-    ObjectiveUnknownError,
     OffroadSpeedNotDrivableError,
     ProjectNameRequiredError,
 )

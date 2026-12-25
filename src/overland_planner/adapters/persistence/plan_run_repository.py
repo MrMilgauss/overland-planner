@@ -39,7 +39,7 @@ from overland_planner.adapters.persistence.tables import plan_job_log, plan_run_
 from overland_planner.application.ports.event_log import EventLog
 from overland_planner.application.ports.plan_run_repository import HistoryRun, NewPlanRun, PlanRunDetail, RunStints
 from overland_planner.domain.catalog.coordinate import Coordinate
-from overland_planner.domain.catalog.project import Objective
+from overland_planner.domain.catalog.objective import Objective
 from overland_planner.domain.planning.consideration import ConsideredItem
 from overland_planner.domain.planning.plan_run import PlanReport, PlanRun, PlanStop, RunWarning, Totals
 from overland_planner.domain.planning.planned_town import PlannedTown, PlannedTowns, PlannedTownsRefusal

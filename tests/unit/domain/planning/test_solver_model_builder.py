@@ -29,8 +29,8 @@ from hypothesis import strategies as st
 
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.item import CatalogItem, TrackItem
+from overland_planner.domain.catalog.objective import Objective
 from overland_planner.domain.catalog.poi import PoiItem
-from overland_planner.domain.catalog.project import Objective
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
 from overland_planner.domain.planning.solver_model_builder import ArcTables, SolverModelBuilder, TourCounts, TourModel
 from overland_planner.domain.routing.road_leg import LegTable, RoadLeg, RoadPair

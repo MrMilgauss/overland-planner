@@ -14,11 +14,11 @@ import pytest
 from hypothesis import example, given
 from hypothesis import strategies as st
 
+from overland_planner.domain.catalog.objective import Objective
 from overland_planner.domain.catalog.project import (
     ImportRuleOutOfRangeError,
     JumpThreshold,
     LoopDistance,
-    Objective,
     OffroadSpeed,
     OffroadSpeedNotDrivableError,
     Project,

@@ -12,13 +12,13 @@ from sqlalchemy import Connection, delete, func, select
 from overland_planner.adapters.persistence.tables import plan_runs, projects
 from overland_planner.application.ports.event_log import EventLog
 from overland_planner.domain.catalog.anchors import Anchors
+from overland_planner.domain.catalog.objective import Objective
 from overland_planner.domain.catalog.project import (
     DEFAULT_JUMP_THRESHOLD,
     DEFAULT_LOOP_DISTANCE,
     DEFAULT_OFFROAD_SPEED,
     JumpThreshold,
     LoopDistance,
-    Objective,
     OffroadSpeed,
     Project,
     ProjectName,

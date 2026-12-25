@@ -114,7 +114,7 @@ from overland_planner.application.ports.tour_solver import (
 from overland_planner.application.routing.facade import LegResolver, LegsFound, PointClassifier, RoadMapKey
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.item import TrackItem
-from overland_planner.domain.catalog.project import Objective
+from overland_planner.domain.catalog.objective import Objective
 from overland_planner.domain.planning.consideration import Consideration
 from overland_planner.domain.planning.invariant_guard import (
     INVARIANT_VIOLATION_REASON,

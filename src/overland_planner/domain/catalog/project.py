@@ -6,9 +6,9 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field, replace
 from datetime import datetime
-from enum import StrEnum
 
 from overland_planner.domain.catalog.anchors import Anchors
+from overland_planner.domain.catalog.objective import Objective
 
 
 class ProjectNameRequiredError(ValueError):
@@ -90,36 +90,11 @@ DEFAULT_LOOP_DISTANCE = LoopDistance(200)
 DEFAULT_JUMP_THRESHOLD = JumpThreshold(5)
 
 
-class ObjectiveUnknownError(ValueError):
-    """An objective that is neither `distance` nor `time`."""
-
-    def __init__(self) -> None:
-        super().__init__("The objective is `distance` or `time`")
-
-
 class NothingToChangeError(ValueError):
     """A settings change that names no setting."""
 
     def __init__(self) -> None:
         super().__init__("Give a setting to change")
-
-
-class Objective(StrEnum):
-    """What a plan minimises: the road metres (the default) or the road seconds of the same legs (D249)."""
-
-    DISTANCE = "distance"
-    TIME = "time"
-
-    @classmethod
-    def parse(cls, raw: str) -> Objective:
-        try:
-            return cls(raw)
-        except ValueError:
-            raise ObjectiveUnknownError() from None
-
-    @property
-    def label(self) -> str:
-        return f"minimise road {self.value}"
 
 
 @dataclass(frozen=True)

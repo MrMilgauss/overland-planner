@@ -22,8 +22,9 @@ from hypothesis import strategies as st
 
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.item import CatalogItem, TrackItem
+from overland_planner.domain.catalog.objective import Objective
 from overland_planner.domain.catalog.poi import PoiItem
-from overland_planner.domain.catalog.project import Objective, OffroadSpeed
+from overland_planner.domain.catalog.project import OffroadSpeed
 from overland_planner.domain.planning import fingerprint as fingerprint_module
 from overland_planner.domain.planning.fingerprint import FINGERPRINT_SCHEME, Fingerprint, SolveSettings
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot

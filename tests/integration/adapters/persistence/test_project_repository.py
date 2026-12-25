@@ -37,7 +37,7 @@ from overland_planner.adapters.persistence.tables import (
 )
 from overland_planner.application.catalog.facade import PoiService, ProjectService, TrackFile, TrackImportService
 from overland_planner.application.ports.probe import ProbeResult
-from overland_planner.domain.catalog.project import Objective
+from overland_planner.domain.catalog.objective import Objective
 from tests.common.catalog_fakes import RecordingEventLog
 from tests.common.fakes import FakeClock
 from tests.common.workspace import workspace_data_dir

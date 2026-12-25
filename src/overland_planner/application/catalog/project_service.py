@@ -15,11 +15,11 @@ from overland_planner.application.ports.event_log import EventLog
 from overland_planner.application.ports.repositories import CatalogUnitOfWork
 from overland_planner.domain.catalog.inclusion import InclusionChange
 from overland_planner.domain.catalog.item import CatalogItem, ItemType
+from overland_planner.domain.catalog.objective import Objective
 from overland_planner.domain.catalog.project import (
     JumpThreshold,
     LoopDistance,
     NothingToChangeError,
-    Objective,
     OffroadSpeed,
     Project,
     ProjectName,

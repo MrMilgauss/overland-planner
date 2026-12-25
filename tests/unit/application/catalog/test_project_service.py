@@ -31,9 +31,9 @@ from overland_planner.application.catalog.facade import (
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.inclusion import AnchorAlwaysIncludedError
 from overland_planner.domain.catalog.item import TrackItem
+from overland_planner.domain.catalog.objective import ObjectiveUnknownError
 from overland_planner.domain.catalog.project import (
     NothingToChangeError,
-    ObjectiveUnknownError,
     OffroadSpeedNotDrivableError,
     ProjectNameRequiredError,
 )

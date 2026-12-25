@@ -21,7 +21,7 @@ from itertools import pairwise
 from typing import Any
 
 from overland_planner.domain.catalog.item import TrackItem
-from overland_planner.domain.catalog.project import Objective
+from overland_planner.domain.catalog.objective import Objective
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot, reached_at, road_between
 from overland_planner.domain.planning.retrace_rule import arc_kind, retrace_candidate, second_pass_pair
 from overland_planner.domain.routing.road_leg import LegTable, RoadPair
