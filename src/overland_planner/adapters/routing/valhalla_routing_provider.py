@@ -17,8 +17,9 @@ are injected) and each retry tells the observer; what outlives them is `Provider
 A 4xx is never retried: it is a `ProviderRejected` naming the engine's error code. Error 170 fails the whole call: the
 batch's places are located (verbose, same cutoff and costing), the call is asked again without those with no edge and
 their cells answer `OffNetwork`; nothing is remembered beyond that `matrix` call.
-Road shape (D252): `route_shape` posts `/route` (two places with the same cutoff, the same costing, kilometres, no
-directions) through the same limit, retries and typed errors, and decodes the leg's polyline6; error 442 or 171 answers
+Road shape (D252, D26): `route_shape` posts `/route` (two places with the same cutoff, the same costing, kilometres,
+no directions) through the same limit, retries and typed errors, decodes the leg's polyline6 and reads its summary for
+the drawn metres and seconds; error 442 or 171 answers
 the straight line marked not available, and identical points answer one point without asking.
 `served_epoch()` reads `/status` afresh for the served map's date (D301).
 Nearest road (D455): `locate` posts `/locate` verbosely, each place carrying `search_cutoff = search_m`
@@ -34,6 +35,7 @@ fatal; a look-up that finds no road there is not ready.
 
 from __future__ import annotations
 
+import copy
 import random
 import threading
 import time
@@ -119,6 +121,15 @@ class ValhallaRoutingProvider:
                 self._identity = read
             return self._identity or read
 
+    def for_style(self, style: RoadStyle) -> ValhallaRoutingProvider:
+        """The same engine asked in another road style (D2): a sibling over the one HTTP client and the one in-flight
+        slot, so the engine never sees more concurrent calls than it sees today."""
+        if style == self._style:
+            return self
+        sibling = copy.copy(self)  # the client, the slot, the identity and its lock are shared, not built again
+        sibling._style = style
+        return sibling
+
     @property
     def profile(self) -> str:
         return self._style.profile
@@ -198,12 +209,18 @@ class ValhallaRoutingProvider:
                 return RoadShape.straight_line(origin, destination, available=False)
             raise refusal
         try:
-            points = decode_polyline6(answer.json()["trip"]["legs"][0]["shape"])
+            leg = answer.json()["trip"]["legs"][0]
+            points = decode_polyline6(leg["shape"])
         except (ValueError, KeyError, IndexError, TypeError, AttributeError) as unreadable:
             raise ProviderRejected("the routing engine's route answer cannot be read") from unreadable
         if len(points) < _TWO_POINTS:  # an empty or one-point shape is no road to draw
             return RoadShape.straight_line(origin, destination, available=False)
-        return RoadShape(points, available=True)
+        try:  # a road it drew is a road it measured (D26)
+            drawn_m = round(float(leg["summary"]["length"]) * _METRES_PER_KM)
+            drawn_s = round(float(leg["summary"]["time"]))
+        except (ValueError, KeyError, TypeError) as unreadable:
+            raise ProviderRejected("the routing engine's route answer carries no measured road") from unreadable
+        return RoadShape(points, available=True, metres=drawn_m, seconds=drawn_s)
 
     def locate(
         self, points: Sequence[Coordinate], access: Access, observer: RoutingObserver | None = None

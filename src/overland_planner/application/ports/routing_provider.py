@@ -65,8 +65,9 @@ class RoutingProvider(Probeable, Protocol):
         ...
 
     def route_shape(self, origin: Coordinate, destination: Coordinate, *, access: Access = "legal") -> RoadShape:
-        """The shape of the road from origin to destination; the straight line, marked not available, when the road
-        map has no road there; one point for identical points."""
+        """The road from origin to destination: its shape, its whole metres and its whole seconds, which the engine
+        answers together (D26). The straight line, marked not available and measuring nothing, when the road map has no
+        road there; one point for identical points."""
         ...
 
     def locate(

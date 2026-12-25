@@ -1,0 +1,115 @@
+"""The choice of one road per drive within one limit for the whole trip (D12, L4, L7, L9, C2).
+
+Test Budget: 4 behaviors (the most corners the limit pays for; the whole trip never above the ceiling; a plan is
+always made; the sentence matches what happened) x 2 = 8; 6 used. The best choice is worked out here by trying every
+combination of roads, which is only honest for a handful of drives; the trip-sized cases check the ceiling and the
+sentences instead.
+"""
+
+from __future__ import annotations
+
+import itertools
+from collections.abc import Sequence
+
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+from overland_planner.domain.catalog.corner_limit import CornerLimit
+from overland_planner.domain.planning.corner_choice import CornerChoice
+from overland_planner.domain.routing.leg_variant import LeftOutCause, LegVariant, VariantSet
+from overland_planner.domain.routing.road_style import CORNER_STYLES
+
+BASELINE_STYLE = CORNER_STYLES[0]
+
+
+def roads(seconds_and_bends: Sequence[tuple[int, int]]) -> list[LegVariant]:
+    """The roads of one drive, the first of them the baseline, each at the next curvature strength."""
+    return [
+        LegVariant(CORNER_STYLES[min(index, len(CORNER_STYLES) - 1)], seconds * 10, seconds, bends)
+        for index, (seconds, bends) in enumerate(seconds_and_bends)
+    ]
+
+
+def best_by_hand(legs: Sequence[Sequence[LegVariant]], limit: CornerLimit, baseline_s: int) -> tuple[int, int]:
+    """The most corners of every combination of roads that fits the limit, and the quickest way of driving them."""
+    fitting = [
+        (sum(road.bends for road in taken), sum(road.seconds for road in taken))
+        for taken in itertools.product(*legs)
+        if limit.fits(sum(road.seconds for road in taken), baseline_s)
+    ]
+    most = max(bends for bends, _ in fitting)
+    return most, min(seconds for bends, seconds in fitting if bends == most)
+
+
+small_legs = st.lists(
+    st.lists(st.tuples(st.integers(1, 60), st.integers(0, 6)), min_size=1, max_size=3),
+    min_size=1,
+    max_size=4,
+)
+trip_legs = st.lists(
+    st.lists(st.tuples(st.integers(1, 20_000), st.integers(0, 300)), min_size=1, max_size=4),
+    min_size=1,
+    max_size=60,
+)
+limits = st.integers(0, 200)
+
+
+@settings(max_examples=200, deadline=None)
+@given(drives=small_legs, percent=limits)
+def test_the_choice_is_the_best_of_every_combination_of_roads(
+    drives: list[list[tuple[int, int]]], percent: int
+) -> None:
+    """L4 and C2 on small trips: exactly the corners and the driving time of the best combination."""
+    legs = [roads(drive) for drive in drives]
+    baseline_s = sum(leg[0].seconds for leg in legs)
+    limit = CornerLimit.of(percent)
+    outcome = CornerChoice.best([VariantSet.of(leg) for leg in legs], limit, baseline_s)
+    assert (outcome.bends, outcome.road_s) == best_by_hand(legs, limit, baseline_s)
+
+
+@settings(max_examples=50, deadline=None)
+@given(drives=trip_legs, percent=limits)
+def test_a_trip_sized_plan_is_made_and_never_above_the_ceiling(
+    drives: list[list[tuple[int, int]]], percent: int
+) -> None:
+    """L4 and L7 on trips of up to 60 drives: a selection is always answered and it fits the limit."""
+    legs = [VariantSet.of(roads(drive)) for drive in drives]
+    baseline_s = sum(leg.baseline.seconds for leg in legs)
+    limit = CornerLimit.of(percent)
+    outcome = CornerChoice.best(legs, limit, baseline_s)
+    assert len(outcome.chosen) == len(legs)
+    assert limit.fits(outcome.road_s, baseline_s)
+    assert outcome.bends >= outcome.fastest_bends
+
+
+def test_with_no_extra_time_the_plan_is_the_fastest_route_and_no_curvier_route_fits() -> None:
+    """L7: the baseline road of every drive fits any limit, and the sentence says the choice was made."""
+    legs = [VariantSet.of(roads([(100, 1), (130, 9)])), VariantSet.of(roads([(50, 2), (52, 7)]))]
+    outcome = CornerChoice.best(legs, CornerLimit.of(0), 150)
+    assert outcome.road_s == 150
+    assert (outcome.bends, outcome.fastest_bends, outcome.extra_pct) == (3, 3, 0)
+    assert (outcome.no_curvier_route, outcome.some_not_compared) == (True, False)
+
+
+def test_a_drive_left_out_is_never_told_that_no_curvier_route_fits() -> None:
+    """D45: the two sentences are never both true, and a left-out drive gets its own one."""
+    left_out = VariantSet.of(roads([(100, 1)]), LeftOutCause.LOOKUP_FAILED)
+    legs = [left_out, VariantSet.of(roads([(50, 2), (52, 7)]))]
+    outcome = CornerChoice.best(legs, CornerLimit.of(0), 150)
+    assert (outcome.no_curvier_route, outcome.some_not_compared) == (False, True)
+    assert outcome.left_out == (LeftOutCause.LOOKUP_FAILED,)
+
+
+def test_a_trip_that_drives_no_road_at_all_keeps_its_baseline_and_says_no_extra_time() -> None:
+    """Y8: with a baseline total of 0 the extra time is nothing at all, never a percentage of nothing."""
+    outcome = CornerChoice.best([VariantSet.of(roads([(0, 0)]))], CornerLimit.of(25), 0)
+    assert outcome.road_s == 0
+    assert outcome.extra_pct is None
+    assert outcome.no_curvier_route
+
+
+def test_the_curviest_roads_of_every_drive_are_answered_whatever_the_limit() -> None:
+    """D39 and D41: the most-bends selection is answered from S1, for the sentence S4 composes."""
+    legs = [VariantSet.of(roads([(100, 1), (130, 9)])), VariantSet.of(roads([(50, 2), (52, 7)]))]
+    outcome = CornerChoice.best(legs, CornerLimit.of(0), 150)
+    assert (outcome.most_bends, outcome.most_bends_s) == (16, 182)

@@ -10,7 +10,14 @@ file's detour_factor; `pairs` may be empty. The optional `level` (03b) is `confi
 once, at start-up, with `yaml.safe_load` only; a missing, unreadable or malformed file (including a pair listed twice
 with different values or levels) is `InvalidRoadMapError`, which names the path.
 Identical points are always 0 m and 0 s apart, and distinct points never are. `route_shape` (D252) answers the
-straight line, always available, without the latency or the faults.
+straight line, always available and measuring nothing, without the latency or the faults.
+
+A pair may also carry `roads` (D26, most-corners), a drawn road per curvature strength:
+`[{strength, distance_m, duration_s, shape: [[lat, lon], ...]}]`. `route_shape` then answers the road of the
+strength of the style the road map was built for, with its metres and its seconds; a strength the pair does not
+list answers the baseline road, and a pair with no `roads` answers the straight line at every strength, so every
+road map file written before this feature keeps working. `for_style` answers the same road map read in another
+style.
 
 The optional `latency: {answered_at_once_pairs, then_each_call_s}` (06-09, brought forward from slice 06a) slows the
 look-up: the pairs answered are counted over the road map's life, and once those answered before a matrix call have
@@ -50,6 +57,7 @@ has no legal road and its scripted road with access ignored.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import math
 import threading
@@ -73,6 +81,7 @@ from overland_planner.domain.catalog.coordinate import MEAN_EARTH_RADIUS_M, Coor
 from overland_planner.domain.routing.compromise import CONFIRMED_SNAP_M, Access, Snap
 from overland_planner.domain.routing.road_leg import NOTHING_TO_DRIVE, OffNetwork, RoadMeasure, RoadPair
 from overland_planner.domain.routing.road_shape import RoadShape
+from overland_planner.domain.routing.road_style import CURVATURE_STRENGTHS, DEFAULT_ROAD_STYLE, RoadStyle
 
 DETOUR_FACTOR = 1.3
 DEFAULT_ROAD_SPEED_KMH = 60
@@ -86,7 +95,8 @@ _TORINO_SUSA_STRAIGHT_M = 50_554.67  # haversine, mean Earth radius
 _TORINO_SUSA_ROAD_M = 65_721  # x 1.3
 _KNOWN_PAIR_TOLERANCE_M = 1
 _KNOWN_PAIR_TOLERANCE_S = 1
-_PAIR_KEYS = frozenset({"from", "to", "distance_m", "duration_s", "level"})
+_PAIR_KEYS = frozenset({"from", "to", "distance_m", "duration_s", "level", "roads"})
+_ROAD_KEYS = frozenset({"strength", "distance_m", "duration_s", "shape"})
 _PAIR_MANDATORY_KEYS = frozenset({"from", "to"})
 _UNCONFIRMED_PREFIX = "unconfirmed:"
 _TOP_LEVEL_KEYS = frozenset({"detour_factor", "pairs", "latency", "off_network", "faults", "points"})
@@ -100,6 +110,8 @@ _FAILURES: dict[str, type[RoutingProviderError]] = {
     "unavailable": ProviderUnavailable,
 }
 PROFILE = "mock.v1"
+_TWO_POINTS = 2
+BASELINE_STRENGTH = CURVATURE_STRENGTHS[0]
 _LATENCY_KEYS = frozenset({"answered_at_once_pairs", "then_each_call_s"})
 
 
@@ -140,6 +152,16 @@ class AwayFromTheRoad:
 
 
 @dataclass(frozen=True)
+class DrawnRoad:
+    """A road the map draws for one pair at one curvature strength: its shape, its metres and its seconds."""
+
+    strength: float
+    metres: int
+    seconds: int
+    shape: tuple[Coordinate, ...]
+
+
+@dataclass(frozen=True)
 class RoadMapScript:
     """A parsed road map: the detour factor of unlisted pairs, the listed pairs, the sha256 of the file, its latency,
     the places off the network, the faults, the roads closed to traffic and how far some places lie from the road."""
@@ -152,6 +174,7 @@ class RoadMapScript:
     faults: RoadMapFaults | None = None
     closed: Mapping[RoadPair, RoadMeasure] = field(default_factory=dict)
     points: Mapping[Coordinate, AwayFromTheRoad] = field(default_factory=dict)
+    roads: Mapping[RoadPair, Mapping[float, DrawnRoad]] = field(default_factory=dict)
 
 
 def read_road_map(path: Path) -> RoadMapScript:
@@ -176,10 +199,13 @@ def _parse(document: object, sha256: str) -> RoadMapScript:
     if not isinstance(listed, list):
         raise ValueError("pairs must be a list")
     answers: dict[RoadPair, tuple[bool, RoadMeasure | None]] = {}
+    drawn: dict[RoadPair, Mapping[float, DrawnRoad]] = {}
     for index, entry in enumerate(listed):
         pair, answer = _pair(index, entry)
         if answers.setdefault(pair, answer) != answer:
             raise ValueError(f"pairs[{index}] lists a pair again with different values or levels")
+        if "roads" in entry:
+            drawn[pair] = _roads(index, entry["roads"])
     return RoadMapScript(
         float(detour_factor),
         {pair: measure for pair, (closed, measure) in answers.items() if not closed},
@@ -189,7 +215,32 @@ def _parse(document: object, sha256: str) -> RoadMapScript:
         _faults(document.get("faults")),
         {pair: measure for pair, (closed, measure) in answers.items() if closed and measure is not None},
         _points(document.get("points", [])),
+        drawn,
     )
+
+
+def _roads(index: int, listed: object) -> dict[float, DrawnRoad]:
+    """The drawn roads of one pair, by curvature strength; a strength listed twice is refused."""
+    if not isinstance(listed, list) or not listed:
+        raise ValueError(f"pairs[{index}] roads must be a list of {{strength, distance_m, duration_s, shape}}")
+    roads: dict[float, DrawnRoad] = {}
+    for place, entry in enumerate(listed):
+        where = f"pairs[{index}] roads[{place}]"
+        if not isinstance(entry, dict) or set(entry) != _ROAD_KEYS:
+            raise ValueError(f"{where} must have exactly strength, distance_m, duration_s and shape")
+        strength = entry["strength"]
+        if not _is_number(strength) or not 0.0 <= float(strength) <= 1.0:
+            raise ValueError(f"{where} strength must be a number from 0.0 to 1.0")
+        metres, seconds = entry["distance_m"], entry["duration_s"]
+        if not _is_whole(metres) or not _is_whole(seconds) or metres <= 0 or seconds <= 0:
+            raise ValueError(f"{where} distance_m and duration_s must be whole numbers above 0")
+        shape = entry["shape"]
+        if not isinstance(shape, list) or len(shape) < _TWO_POINTS:
+            raise ValueError(f"{where} shape must be a list of at least two [lat, lon] points")
+        road = DrawnRoad(float(strength), metres, seconds, tuple(_point(where, point) for point in shape))
+        if roads.setdefault(road.strength, road) != road:
+            raise ValueError(f"{where} lists the strength {road.strength} again with another road")
+    return roads
 
 
 def _points(listed: object) -> dict[Coordinate, AwayFromTheRoad]:
@@ -371,7 +422,9 @@ class MockRoutingProvider:
         sleep: Callable[[float], None] = time.sleep,
         served_tileset: str | None = None,
         confirmed_snap_m: int = CONFIRMED_SNAP_M,
+        style: RoadStyle = DEFAULT_ROAD_STYLE,
     ) -> None:
+        self._style = style
         self._served_tileset = served_tileset
         self._confirmed_snap_m = confirmed_snap_m
         self._closed: Mapping[RoadPair, RoadMeasure] = {} if script is None else script.closed
@@ -379,6 +432,7 @@ class MockRoutingProvider:
         self._detour_factor = detour_factor if script is None else script.detour_factor
         self._script = script
         self._pairs: Mapping[RoadPair, RoadMeasure | None] = {} if script is None else script.pairs
+        self._roads: Mapping[RoadPair, Mapping[float, DrawnRoad]] = {} if script is None else script.roads
         self._off_network = frozenset[Coordinate]() if script is None else script.off_network
         self._pace = _LookUpPace(None if script is None else script.latency)
         self._faults = _FaultCourse(None if script is None else script.faults)
@@ -395,7 +449,17 @@ class MockRoutingProvider:
 
     @property
     def profile(self) -> str:
-        return PROFILE
+        """`mock.v1` for the style every plan for Shortest distance or Shortest time asks for, and the style's own
+        profile behind it for any other, so the roads of two styles are never kept under one key."""
+        return PROFILE if self._style.is_default else f"mock.{self._style.profile}"
+
+    def for_style(self, style: RoadStyle) -> MockRoutingProvider:
+        """The same offline road map read in another road style (D2): the same script and the same identity."""
+        if style == self._style:
+            return self
+        sibling = copy.copy(self)  # the script, the pacing and the fault course are shared, not read again
+        sibling._style = style
+        return sibling
 
     def served_id(self) -> str | None:
         """The tileset directory `ROAD_MAP_SERVED_TILESET` names (D301); the same `select_served` matches it."""
@@ -420,8 +484,19 @@ class MockRoutingProvider:
         return answer
 
     def route_shape(self, origin: Coordinate, destination: Coordinate, *, access: Access = _LEGAL) -> RoadShape:
-        """The straight line, available, at either access; neither the latency nor the fault plan touch it (D252)."""
-        return RoadShape.straight_line(origin, destination)
+        """The drawn road of this style when the pair has one, else the straight line, available and measuring
+        nothing, at either access; neither the latency nor the fault plan touch it (D252)."""
+        drawn = self._drawn_road(origin, destination)
+        if drawn is None:
+            return RoadShape.straight_line(origin, destination)
+        return RoadShape(drawn.shape, available=True, metres=drawn.metres, seconds=drawn.seconds)
+
+    def _drawn_road(self, origin: Coordinate, destination: Coordinate) -> DrawnRoad | None:
+        """The road this pair holds at this style's strength; the baseline road for a strength it does not list."""
+        roads = self._roads.get((_matched(origin), _matched(destination)))
+        if not roads:
+            return None
+        return roads.get(self._style.curvature, roads.get(BASELINE_STRENGTH))
 
     def locate(
         self, points: Sequence[Coordinate], access: Access, observer: RoutingObserver | None = None

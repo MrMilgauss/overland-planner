@@ -5,6 +5,9 @@ which is the planner process's: per provider_id, profile, access and pair, as th
 once by the caller. A shape that is not available (a straight line standing for no road) is never kept, so the road
 map is asked again next time. Safe across threads; the lock is never held while the road map is asked.
 
+A store serves one road style, because it holds the provider of that style and keys what it holds by that
+provider's road map (D27): one store is built per style, and a plan that draws four strengths asks four stores.
+
 A compromise road's shape is asked at its own access between the road points it was found with (D462): the caller
 locates its places with a `point_classifier`, a fresh one per opened run, so each place is located once per run.
 """

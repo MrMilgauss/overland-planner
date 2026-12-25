@@ -2,6 +2,10 @@
 
 `points` run from the origin to the destination; `available` is false when the road map has no road there, in which
 case the points are the straight line between the two places, drawn as such. Identical points have one point.
+
+`metres` and `seconds` are the drawn road itself, as the engine answers them beside the shape (D26): how long the
+road is and how long it takes to drive. A straight line standing for no road answers nothing at all for both, and
+so does a road map that does not measure what it draws.
 """
 
 from __future__ import annotations
@@ -15,6 +19,8 @@ from overland_planner.domain.catalog.coordinate import Coordinate
 class RoadShape:
     points: tuple[Coordinate, ...]
     available: bool
+    metres: int = 0
+    seconds: int = 0
 
     @classmethod
     def straight_line(cls, origin: Coordinate, destination: Coordinate, *, available: bool = True) -> RoadShape:
