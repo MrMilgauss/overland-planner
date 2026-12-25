@@ -9,8 +9,8 @@ source, the stored column for a run stored before 06-10; a project's Calculate n
 items; slice 10: a ready run's changes compare it with the trip's ready run before, failed runs skipped, null for a
 failed run, the first ready run or null totals on either side; the roads to check are not compared when either run was
 stored before 06b; the history answers each run stale, its roads to check and its lines, with no run read one by
-one; slice 11: a run read for its export says whether it is out of date, an unknown run none) x 2 = 14; 8 used, none
-changes anything.
+one; slice 11: a run read for its export says whether it is out of date, an unknown run none; most corners S4: a run
+that carries no corner figures at all answers no note) x 2 = 16; 9 used, none changes anything.
 Every stale example holds both a current and a stale run, so both outcomes are checked each time (D212).
 Mutant judged equivalent (07-12, slice 01b precedent): `None if source_id is None else get(source_id)` -> always
 `get(source_id)` in `PlanRunQueries.get`: the repository answers `None` for a null id, as for any id it does not hold
@@ -193,6 +193,22 @@ def test_a_run_shows_the_lines_of_its_stored_facts_and_a_memo_hit_names_its_sour
     assert detail.memo_hit is (stored.from_source if written_now else stored.memo_hit_column)
     assert detail.provider_header == "Provider: road-map-double / profile: 4x4"
     assert detail.estimate is False
+    assert_state_delta(before, _view(planning), UNIVERSE, {}, strict=True)
+
+
+@settings(max_examples=40)
+@given(stored=STORED)
+def test_a_run_that_carries_no_corner_figures_answers_no_note_at_all(stored: Stored) -> None:
+    """D68: every run of another goal and every run stored before this feature carries no corners block, so the read
+    path has no figures to compose a note from and answers an empty list, never a sentence."""
+    planning = _planning(History(run_revisions=(), current=1))
+    planning.runs.append(_stored_run(1, stored, None))
+    before = _view(planning)
+
+    detail = PlanRunQueries(planning.unit_of_work).get("run-1")
+
+    assert detail is not None and detail.corners is None
+    assert detail.corner_notes == ()
     assert_state_delta(before, _view(planning), UNIVERSE, {}, strict=True)
 
 

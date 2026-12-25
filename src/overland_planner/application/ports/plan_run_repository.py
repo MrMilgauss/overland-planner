@@ -44,7 +44,9 @@ class PlanRunDetail:
     stored before 0008 reads `reproducible` true and no `not_fully_optimised`. `memo_hit` is the stored column, which
     the run queries derive from `memo_source_run_id` for a run with a `run_time_ms` (06-10); a run stored before has
     neither. `items_planned` counts the Included items other than the anchors it was planned with. `messages` are the
-    lines the run shows, which the run queries fill (D223 b); the repository reads none. The `report` of an
+    lines the run shows, which the run queries fill (D223 b); the repository reads none. `corner_notes` are the
+    sentences the rider reads under the corner figures (D68), which the run queries fill as well: a run of any other
+    goal, and one stored before this feature, carries none. The `report` of an
     `unreachable` run names its items (07-05); one stored before reads none. Every run stored since slice 04 has a
     report listing what it considered (D336); a ready run stored before reads no report. `provider_id` and `profile`
     name the road map the run was planned on; a run stored before 0010 has no profile. `provider_header` is the line
@@ -79,6 +81,9 @@ class PlanRunDetail:
     profile: str | None = None
     corners: CornerFigures | None = None  # D33: the figures of a Most corners run; none for any other goal
     corner_styles: tuple[float | None, ...] = ()  # the strength of the road into each stop, in stop order
+    corner_notes: tuple[
+        str, ...
+    ] = ()  # D68: the sentences the rider reads under the figures; the run queries fill them
     provider_header: str = ""
     estimate: bool = False
     legs_new: int | None = None

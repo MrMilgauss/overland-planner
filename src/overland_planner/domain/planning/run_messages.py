@@ -11,8 +11,10 @@ failed ends with the engine's reason and words (ADR-013 D248); no run is stored,
 that failed as `unreachable` names each item no order can connect, one line per item, with no plan number (US-08 S1,
 D500, D504 1); the job's ending message says the same, the lines joined. A project of more than 60 Included items other
 than its anchors is planned with a notice, never refused (D146). A ready Most corners run says what its extra
-driving time bought, or that no curvier route fits, and says as well when some roads could not be compared; the
-first two are never said together (D45).
+driving time bought, or that no curvier route fits, names the much curvier route its limit ruled out and the extra
+driving time that route needs, and says as well when some roads could not be compared; only the first two are never
+said together (D45, D39). The same sentences, minus the figures line, are also answered as the ordered notes the
+rider reads under those figures (D68), so the two channels can never disagree about what a run says.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ NotFullyOptimised = Literal["optimizer_failed", "time_limit", "stopped"]
 
 NO_CURVIER_ROUTE_MESSAGE = "No curvier route fits the extra driving time you allowed"
 NOT_COMPARED_MESSAGE = "Some roads could not be compared, so the plan may drive fewer corners than it could"
+_MUCH_CURVIER_MESSAGE = "A much curvier route needs {percent}% more driving time than the fastest route."
 LARGE_PROJECT_ITEMS = 60
 LARGE_PROJECT_NOTICE = "Large project - calculation may take longer than 3 minutes"
 _LABELS: dict[str, str] = {
@@ -97,7 +100,8 @@ def run_messages(
 
 def corner_lines(corners: CornerFigures) -> tuple[str, ...]:
     """What a Most corners run tells the rider about its limit (D45, L7): what the extra time bought, or that no
-    curvier route fits, and whether some roads could not be compared. Never the first two together."""
+    curvier route fits, then the much curvier route the limit ruled out, and whether some roads could not be
+    compared. Only the first two exclude each other (D39)."""
     lines: list[str] = []
     if corners.no_curvier_route:
         lines.append(NO_CURVIER_ROUTE_MESSAGE)
@@ -106,9 +110,29 @@ def corner_lines(corners: CornerFigures) -> tuple[str, ...]:
             f"{corners.extra_pct}% more driving time than the fastest route, "
             f"for {corners.bends} corners instead of {corners.fastest_bends}"
         )
+    lines.extend(_much_curvier_lines(corners))
     if corners.not_compared:
         lines.append(NOT_COMPARED_MESSAGE)
     return tuple(lines)
+
+
+def corner_notes(corners: CornerFigures) -> tuple[str, ...]:
+    """The sentences the figures line of a corners run does not say, in the order the rider reads them under those
+    figures (D68): that no curvier route fits, the much curvier route the limit ruled out, and that some roads could
+    not be compared; each only when it applies, and nothing at all when none does."""
+    notes: list[str] = []
+    if corners.no_curvier_route:
+        notes.append(NO_CURVIER_ROUTE_MESSAGE)
+    notes.extend(_much_curvier_lines(corners))
+    if corners.not_compared:
+        notes.append(NOT_COMPARED_MESSAGE)
+    return tuple(notes)
+
+
+def _much_curvier_lines(corners: CornerFigures) -> tuple[str, ...]:
+    """The one sentence of the much curvier route the limit ruled out; nothing at all when there is none (D39)."""
+    percent = corners.much_curvier_pct
+    return () if percent is None else (_MUCH_CURVIER_MESSAGE.format(percent=percent),)
 
 
 def job_message(failure_reason: str | None, items: Sequence[str] = ()) -> str | None:

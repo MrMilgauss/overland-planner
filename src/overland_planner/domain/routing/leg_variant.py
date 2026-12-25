@@ -96,8 +96,10 @@ class VariantSet:
 
     @property
     def most_bends(self) -> LegVariant:
-        """The curviest road the drive offers, the quickest of them when two hold the same corners."""
-        return max(self.variants, key=lambda one: (one.bends, -one.seconds, -one.style.curvature))
+        """The best road the drive offers with no limit at all, in the order of ADR-033: a road read as paved first,
+        then the most corners, then the quickest of them. So the curviest route of a Paved only plan never holds an
+        unpaved road where a paved one exists, and where no surface is read the order reduces to the most corners."""
+        return max(self.variants, key=lambda one: (one.surface.is_paved, one.bends, -one.seconds, -one.style.curvature))
 
     @property
     def compared(self) -> bool:

@@ -399,7 +399,7 @@
         "type": "object"
       },
       "CornersResource": {
-        "description": "What a Most corners run says about its corners (D33): the limit it was made to as whole percent, the road\ndriving time of the fastest route it was measured against, the extra time it cost as whole percent rounded down\n(null for a trip that drives no road at all), and the corners of the plan and of that fastest route.",
+        "description": "What a Most corners run says about its corners (D33): the limit it was made to as whole percent, the road\ndriving time of the fastest route it was measured against, the extra time it cost as whole percent rounded down\n(null for a trip that drives no road at all), and the corners of the plan and of that fastest route.\n\n`notes` are the sentences the rider reads under those figures (D68), in this order and each only when it applies:\nthat no curvier route fits the extra time he allowed, the much curvier route his limit ruled out with the extra\ndriving time it needs, and that some roads could not be compared. It is an empty list when none applies.",
         "properties": {
           "baseline_s": {
             "title": "Baseline S",
@@ -427,6 +427,14 @@
           "limit_pct": {
             "title": "Limit Pct",
             "type": "integer"
+          },
+          "notes": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
           }
         },
         "required": [

@@ -5,8 +5,10 @@ reused_from=..., items=...)`, `job_message(failure_reason, items)`, `run_time_te
 `project_notices(items)`, pure domain functions (their signatures are the interface).
 Test Budget: 4 behaviors (a run's stored facts give its lines and its job's message; a run time reads in the binding's
 pattern at its precision; a project above 60 Included items gets the large-project notice; a run failed as unreachable
-names each item once, in a line of its own, with no plan number: D500, D504) x 2 = 8; 5 property tests used, the
-fifth checking the web's sentence for an older run is the planner's.
+names each item once, in a line of its own, with no plan number: D500, D504; most corners S4: a run names the much
+curvier route its limit ruled out with the extra driving time that route needs, and the three sentences of the limit
+come in one order as lines and as notes) x 2 = 12; 7 property tests used, the fifth checking the web's sentence for an
+older run is the planner's.
 The texts are written here as the product shows them, not imported.
 """
 
@@ -18,7 +20,14 @@ from pathlib import Path
 from hypothesis import example, given
 from hypothesis import strategies as st
 
-from overland_planner.domain.planning.run_messages import job_message, project_notices, run_messages, run_time_text
+from overland_planner.domain.planning.corner_choice import CornerFigures
+from overland_planner.domain.planning.run_messages import (
+    corner_notes,
+    job_message,
+    project_notices,
+    run_messages,
+    run_time_text,
+)
 from tests.common.state_delta import assert_state_delta, set_to
 
 UNIVERSE = {"messages", "job.message"}
@@ -158,3 +167,98 @@ def test_the_web_composes_the_planners_own_sentence_for_a_run_stored_before_its_
     web = found["template"].replace("${name}", name)
 
     assert (web,) == run_messages(None, failure_reason="unreachable", items=(name,))
+
+
+# ------------------------------------------------- what a Most corners run says about the limit (D39, D45, D68)
+NO_CURVIER = "No curvier route fits the extra driving time you allowed"
+NOT_COMPARED = "Some roads could not be compared, so the plan may drive fewer corners than it could"
+
+
+def _figures(
+    *,
+    bends: int,
+    most_bends: int,
+    most_bends_s: int,
+    baseline_s: int = 10_000,
+    extra_pct: int | None = 0,
+    not_compared: int = 0,
+    no_curvier_route: bool = False,
+) -> CornerFigures:
+    return CornerFigures(
+        limit_pct=10,
+        baseline_s=baseline_s,
+        extra_pct=extra_pct,
+        bends=bends,
+        fastest_bends=bends,
+        most_bends=most_bends,
+        most_bends_s=most_bends_s,
+        not_compared=not_compared,
+        no_curvier_route=no_curvier_route,
+    )
+
+
+@given(
+    corners=st.sampled_from(
+        [
+            # a plan that drives no corner at all is beaten by any route with one, and reads the sentence
+            (_figures(bends=0, most_bends=1, most_bends_s=11_000), 10),
+            (_figures(bends=0, most_bends=0, most_bends_s=11_000), None),
+            # a figure above the 200 percent a rider may set is not capped
+            (_figures(bends=4, most_bends=40, most_bends_s=40_000), 300),
+            (_figures(bends=4, most_bends=40, most_bends_s=12_840), 29),  # rounded up, never down
+            # exactly a quarter more corners already counts, a fifth more does not
+            (_figures(bends=8, most_bends=10, most_bends_s=11_000), 10),
+            (_figures(bends=10, most_bends=12, most_bends_s=11_000), None),
+            # the route the plan already drives rules out nothing
+            (_figures(bends=10, most_bends=10, most_bends_s=11_000), None),
+        ]
+    )
+)
+def test_a_run_names_the_much_curvier_route_its_limit_ruled_out_with_the_extra_time_it_needs(
+    corners: tuple[CornerFigures, int | None],
+) -> None:
+    figures, percent = corners
+    sentence = f"A much curvier route needs {percent}% more driving time than the fastest route."
+
+    lines = run_messages(None, items_planned=3, run_time_ms=1_000, corners=figures)
+
+    named = [line for line in lines if "much curvier" in line]
+    assert named == ([] if percent is None else [sentence])
+    assert figures.much_curvier_pct == percent
+    assert list(corner_notes(figures)) == named
+
+
+@given(
+    corners=st.sampled_from(
+        [
+            (_figures(bends=4, most_bends=40, most_bends_s=11_000, not_compared=2, no_curvier_route=False), True),
+            (
+                _figures(
+                    bends=4, most_bends=40, most_bends_s=11_000, extra_pct=None, not_compared=2, no_curvier_route=True
+                ),
+                True,
+            ),
+            (_figures(bends=4, most_bends=4, most_bends_s=11_000, not_compared=1), False),
+        ]
+    )
+)
+def test_the_three_sentences_of_the_limit_come_in_one_order_as_lines_and_as_notes(
+    corners: tuple[CornerFigures, bool],
+) -> None:
+    figures, ruled_out = corners
+    much_curvier = f"A much curvier route needs {figures.much_curvier_pct}% more driving time than the fastest route."
+
+    lines = run_messages(None, items_planned=3, run_time_ms=1_000, corners=figures)
+    notes = corner_notes(figures)
+
+    wanted = [
+        *([NO_CURVIER] if figures.no_curvier_route else []),
+        *([much_curvier] if ruled_out else []),
+        *([NOT_COMPARED] if figures.not_compared else []),
+    ]
+    assert list(notes) == wanted, "the notes come in the order the rider reads them"
+    assert [line for line in lines if line in wanted] == wanted, "the lines say the same, in the same order"
+    if not figures.no_curvier_route and figures.extra_pct is not None:
+        assert lines[-len(wanted) - 1].startswith(f"{figures.extra_pct}% more driving time"), (
+            "the figures line of the plan stands before the notes and is not replaced by one"
+        )

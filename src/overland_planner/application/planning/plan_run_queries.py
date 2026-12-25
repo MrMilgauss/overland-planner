@@ -34,7 +34,7 @@ from overland_planner.application.ports.plan_run_repository import (
 from overland_planner.domain.planning.plan_run import PlanRun, Totals
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
 from overland_planner.domain.planning.run_comparison import RunComparison, StoredRoute, roads_to_check
-from overland_planner.domain.planning.run_messages import project_notices, run_messages
+from overland_planner.domain.planning.run_messages import corner_notes, project_notices, run_messages
 from overland_planner.domain.routing.provider_label import is_estimate, provider_header
 
 
@@ -134,7 +134,8 @@ def woven(detail: PlanRunDetail) -> PlanRunDetail:
 
 
 def _shown(detail: PlanRunDetail, *, reused_from: int | None) -> PlanRunDetail:
-    """The run with the lines it shows, its memo hit and its road map's header (D223 b)."""
+    """The run with the lines it shows, the notes of its corner figures, its memo hit and its road map's header
+    (D223 b, D68)."""
     messages = run_messages(
         detail.not_fully_optimised,
         failure_reason=detail.failure_reason,
@@ -144,10 +145,18 @@ def _shown(detail: PlanRunDetail, *, reused_from: int | None) -> PlanRunDetail:
         items=() if detail.report is None else detail.report.items,
         corners=detail.corners,
     )
+    notes = () if detail.corners is None else corner_notes(detail.corners)
     memo_hit = detail.memo_hit if detail.run_time_ms is None else detail.memo_source_run_id is not None
     header = "" if detail.provider_id is None else provider_header(detail.provider_id, detail.profile)
     estimate = is_estimate(detail.provider_id)
-    return replace(detail, messages=messages, memo_hit=memo_hit, provider_header=header, estimate=estimate)
+    return replace(
+        detail,
+        messages=messages,
+        corner_notes=notes,
+        memo_hit=memo_hit,
+        provider_header=header,
+        estimate=estimate,
+    )
 
 
 def _changes(previous: PlanRunDetail | None, current: PlanRunDetail) -> RunChanges | None:

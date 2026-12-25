@@ -24,6 +24,8 @@ from dataclasses import dataclass
 from overland_planner.domain.catalog.corner_limit import CornerLimit
 from overland_planner.domain.routing.leg_variant import LeftOutCause, LegVariant, VariantSet
 
+_MUCH_CURVIER_PCT = 125  # D39: a route of exactly a quarter more corners is already much curvier
+
 
 @dataclass(frozen=True)
 class CornerFigures:
@@ -41,6 +43,23 @@ class CornerFigures:
     most_bends_s: int
     not_compared: int
     no_curvier_route: bool
+
+    @property
+    def much_curvier_pct(self) -> int | None:
+        """The extra driving time the curviest route of all needs over the fastest route, as whole percent rounded
+        up and never capped (D39); nothing at all when no route is much curvier than the plan taken, which is a route
+        with fewer than a quarter more corners, a route the plan already drives, and a trip that drives no road.
+
+        A plan that drives no corner at all is beaten by any route with one, because a quarter more of nothing is
+        nothing. The figure is rounded up so that the limit it names really buys the route it names."""
+        if self.baseline_s <= 0 or not self._much_curvier:
+            return None
+        return max(0, -(-(self.most_bends_s - self.baseline_s) * 100 // self.baseline_s))
+
+    @property
+    def _much_curvier(self) -> bool:
+        """Whether the curviest route of all holds at least a quarter more corners than the plan taken (D39)."""
+        return self.most_bends > self.bends and self.most_bends * 100 >= self.bends * _MUCH_CURVIER_PCT
 
     def stored(self) -> dict[str, object]:
         """The figures as the run keeps them (D37: in the inputs JSON the row already has)."""

@@ -1037,7 +1037,7 @@ class PlanRunDetailResource(BaseModel):
             stints=StintsResource.of(run.stints),
             created_at=utc_text(run.created_at),
             changes=None if run.changes is None else RunChangesResource.of(run.changes),
-            corners=None if run.corners is None else CornersResource.of(run.corners),
+            corners=None if run.corners is None else CornersResource.of(run.corners, run.corner_notes),
         )
 
 
