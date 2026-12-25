@@ -1,7 +1,7 @@
 """HTTP request/response bodies (brief §5, D130): snake_case fields, ids as strings.
 
-The two bodies of a trip and the body of one itinerary stop live in their own modules beside this one and are
-re-exported here, so every reader of the package keeps one import.
+The two bodies of a trip, the body of one itinerary stop and the corners block of a run live in their own modules
+beside this one and are re-exported here, so every reader of the package keeps one import.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, StrictBool
 
+from overland_planner.adapters.http.schemas.corners_resource import CornersResource as CornersResource
 from overland_planner.adapters.http.schemas.project_resource import ProjectResource as ProjectResource
 from overland_planner.adapters.http.schemas.project_update import ProjectUpdate as ProjectUpdate
 from overland_planner.application.catalog.facade import ImportOutcome, ItemDetails, ItemView, RefusedFile
@@ -43,7 +44,6 @@ from overland_planner.domain.catalog.poi import AnchorRole
 from overland_planner.domain.catalog.track_orientation import TrackOrientation, Turning
 from overland_planner.domain.planning.compromise_words import checks_of
 from overland_planner.domain.planning.consideration import ConsideredItem, ConsideredStatus
-from overland_planner.domain.planning.corner_choice import CornerFigures
 from overland_planner.domain.planning.plan_run import PlanReport, PlanRunStatus, StopKind, Totals
 from overland_planner.domain.planning.run_comparison import Change
 from overland_planner.domain.planning.run_messages import NotFullyOptimised
@@ -956,28 +956,6 @@ class RunChangesResource(BaseModel):
             offroad_s=changes.offroad_s,
             to_check_before=changes.to_check_before,
             to_check_after=changes.to_check_after,
-        )
-
-
-class CornersResource(BaseModel):
-    """What a Most corners run says about its corners (D33): the limit it was made to as whole percent, the road
-    driving time of the fastest route it was measured against, the extra time it cost as whole percent rounded down
-    (null for a trip that drives no road at all), and the corners of the plan and of that fastest route."""
-
-    limit_pct: int
-    baseline_s: int
-    extra_pct: int | None
-    bends: int
-    fastest_bends: int
-
-    @classmethod
-    def of(cls, figures: CornerFigures) -> CornersResource:
-        return cls(
-            limit_pct=figures.limit_pct,
-            baseline_s=figures.baseline_s,
-            extra_pct=figures.extra_pct,
-            bends=figures.bends,
-            fastest_bends=figures.fastest_bends,
         )
 
 
