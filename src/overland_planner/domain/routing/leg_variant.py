@@ -28,12 +28,15 @@ class LeftOutCause(StrEnum):
 
 @dataclass(frozen=True)
 class LegVariant:
-    """One road a drive can take: the style it was drawn at, its whole metres, its whole seconds and its corners."""
+    """One road a drive can take: the style it was drawn at, its whole metres, its whole seconds and its corners. A
+    road the leg table holds is not drawn: it stands on both sides of every comparison and its corners are not
+    counted."""
 
     style: RoadStyle
     metres: int
     seconds: int
     bends: int
+    drawn: bool = True  # D25: false for the road the leg table already holds, which no style drew
 
 
 @dataclass(frozen=True)

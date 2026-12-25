@@ -23,6 +23,55 @@ from overland_planner.domain.routing.leg_variant import LeftOutCause, LegVariant
 
 
 @dataclass(frozen=True)
+class CornerFigures:
+    """What a stored corners run says about its corners: the limit it was made to, the driving time of the fastest
+    route it was measured against, the extra time it cost as whole percent rounded down (nothing at all for a trip
+    that drives no road), the corners of the plan and of that fastest route, the curviest selection of all with no
+    limit applied (S4), and how many drives were left out of the choice."""
+
+    limit_pct: int
+    baseline_s: int
+    extra_pct: int | None
+    bends: int
+    fastest_bends: int
+    most_bends: int
+    most_bends_s: int
+    not_compared: int
+    no_curvier_route: bool
+
+    def stored(self) -> dict[str, object]:
+        """The figures as the run keeps them (D37: in the inputs JSON the row already has)."""
+        return {
+            "limit_pct": self.limit_pct,
+            "baseline_s": self.baseline_s,
+            "extra_pct": self.extra_pct,
+            "bends": self.bends,
+            "fastest_bends": self.fastest_bends,
+            "most_bends": self.most_bends,
+            "most_bends_s": self.most_bends_s,
+            "not_compared": self.not_compared,
+            "no_curvier_route": self.no_curvier_route,
+        }
+
+    @classmethod
+    def of_stored(cls, stored: object) -> CornerFigures | None:
+        """The figures of a stored corners run; nothing at all for a run that carries none."""
+        if not isinstance(stored, dict) or "limit_pct" not in stored:
+            return None
+        return cls(
+            limit_pct=int(stored["limit_pct"]),
+            baseline_s=int(stored["baseline_s"]),
+            extra_pct=None if stored.get("extra_pct") is None else int(stored["extra_pct"]),
+            bends=int(stored.get("bends", 0)),
+            fastest_bends=int(stored.get("fastest_bends", 0)),
+            most_bends=int(stored.get("most_bends", 0)),
+            most_bends_s=int(stored.get("most_bends_s", 0)),
+            not_compared=int(stored.get("not_compared", 0)),
+            no_curvier_route=bool(stored.get("no_curvier_route", False)),
+        )
+
+
+@dataclass(frozen=True)
 class ChoiceOutcome:
     """The road chosen for each drive of the order and the figures the result shows."""
 
@@ -56,6 +105,21 @@ class ChoiceOutcome:
         if self.baseline_s <= 0:
             return None
         return (self.road_s - self.baseline_s) * 100 // self.baseline_s
+
+    @property
+    def figures(self) -> CornerFigures:
+        """The figures the result shows and the sentences are composed from."""
+        return CornerFigures(
+            limit_pct=self.limit.percent,
+            baseline_s=self.baseline_s,
+            extra_pct=self.extra_pct,
+            bends=self.bends,
+            fastest_bends=self.fastest_bends,
+            most_bends=self.most_bends,
+            most_bends_s=self.most_bends_s,
+            not_compared=len(self.left_out),
+            no_curvier_route=self.no_curvier_route,
+        )
 
     @property
     def some_not_compared(self) -> bool:

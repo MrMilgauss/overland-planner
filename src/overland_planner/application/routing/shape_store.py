@@ -32,6 +32,11 @@ class ShapeStore:
         self._kept: dict[tuple[RoadMapKey, Access, RoadPair], RoadShape] = {}
         self._lock = threading.Lock()
 
+    @property
+    def road_map(self) -> RoadMapKey:
+        """The road map this store serves, read now: the identity of its one provider and the profile of its style."""
+        return (self._provider.provider_id, self._provider.profile)
+
     def shape(
         self, origin: Coordinate, destination: Coordinate, *, road_map: RoadMapKey, access: Access = "legal"
     ) -> RoadShape:

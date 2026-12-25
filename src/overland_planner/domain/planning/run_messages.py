@@ -10,7 +10,9 @@ route was found says so in the feature's words (US-06b), its code `stopped`. A j
 failed ends with the engine's reason and words (ADR-013 D248); no run is stored, so they belong to the job only. A run
 that failed as `unreachable` names each item no order can connect, one line per item, with no plan number (US-08 S1,
 D500, D504 1); the job's ending message says the same, the lines joined. A project of more than 60 Included items other
-than its anchors is planned with a notice, never refused (D146).
+than its anchors is planned with a notice, never refused (D146). A ready Most corners run says what its extra
+driving time bought, or that no curvier route fits, and says as well when some roads could not be compared; the
+first two are never said together (D45).
 """
 
 from __future__ import annotations
@@ -18,8 +20,12 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Literal
 
+from overland_planner.domain.planning.corner_choice import CornerFigures
+
 NotFullyOptimised = Literal["optimizer_failed", "time_limit", "stopped"]
 
+NO_CURVIER_ROUTE_MESSAGE = "No curvier route fits the extra driving time you allowed"
+NOT_COMPARED_MESSAGE = "Some roads could not be compared, so the plan may drive fewer corners than it could"
 LARGE_PROJECT_ITEMS = 60
 LARGE_PROJECT_NOTICE = "Large project - calculation may take longer than 3 minutes"
 _LABELS: dict[str, str] = {
@@ -72,6 +78,7 @@ def run_messages(
     run_time_ms: int | None = None,
     reused_from: int | None = None,
     items: Sequence[str] = (),
+    corners: CornerFigures | None = None,
 ) -> tuple[str, ...]:
     """The lines a run shows, in order: its run time, its label, the run it reused, and its failure in words.
 
@@ -83,7 +90,25 @@ def run_messages(
         lines.append(_LABELS[not_fully_optimised])
     if failure_reason is None and reused_from is not None:
         lines.append(f"Reused the identical plan of run #{reused_from}")
+    if failure_reason is None and corners is not None:
+        lines.extend(corner_lines(corners))
     return (*lines, *_failure_lines(failure_reason, items))
+
+
+def corner_lines(corners: CornerFigures) -> tuple[str, ...]:
+    """What a Most corners run tells the rider about its limit (D45, L7): what the extra time bought, or that no
+    curvier route fits, and whether some roads could not be compared. Never the first two together."""
+    lines: list[str] = []
+    if corners.no_curvier_route:
+        lines.append(NO_CURVIER_ROUTE_MESSAGE)
+    elif corners.extra_pct is not None:
+        lines.append(
+            f"{corners.extra_pct}% more driving time than the fastest route, "
+            f"for {corners.bends} corners instead of {corners.fastest_bends}"
+        )
+    if corners.not_compared:
+        lines.append(NOT_COMPARED_MESSAGE)
+    return tuple(lines)
 
 
 def job_message(failure_reason: str | None, items: Sequence[str] = ()) -> str | None:
