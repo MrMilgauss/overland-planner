@@ -1486,3 +1486,374 @@ def then_the_time_plan_follows_the_4x4_roads(world: PlannerWorld) -> None:
         f"a plan for Shortest time drives {plan_run(world)['totals']['road_s']} s of road, not the "
         f"{on_the_4x4_roads} s of the 4x4 roads"
     )
+
+
+# ================================================ the much curvier route the limit ruled out (what a higher limit buys)
+# After a Most corners plan the rider reads that a much curvier route was ruled out by his limit, and how much extra
+# driving time that route needs, so that he knows what a higher limit would give him. The trip below is the one of the
+# first scenarios, scripted so that one plan shows every part of that sentence:
+#
+#   out of Torino            a much curvier road, 29 corners against 4, for 1,100 s more
+#   into the Assietta        a curvier road for 1,250 s more, which only a high limit pays for
+#   out of the Assietta      one road only
+#   into Cuneo               the curviest road is the one at 0.85, not the one at 1.0, so the route with the most
+#                            corners cannot be guessed from the curvature strength
+#
+# Every curvier road of the script is unpaved and every fast road is paved, so a Paved only plan has no curvier route
+# to rule out at all, while the same trip with unpaved roads allowed has one.
+#
+# PINs (the design names the facts in D39, this oracle fixes the spelling, for the design owner):
+#
+# - The sentence the rider reads, among the result's `messages` as every other sentence of a run is:
+#   "A much curvier route needs 29% more driving time than the fastest route." The figure is the extra driving time of
+#   the route that takes the road with the most corners on every drive with no limit applied, measured on the roads
+#   the map draws, as a whole percentage rounded up.
+# - It stands beside the other two sentences of the limit, never instead of one: it is said with "No curvier route
+#   fits the extra driving time you allowed" when nothing fitted, and with "N% more driving time than the fastest
+#   route, for X corners instead of Y" when something did. It repeats neither: those two say what the plan drives,
+#   this one says what the plan could not drive.
+# - It is not said when the route with the most corners holds fewer than a quarter more corners than the plan taken,
+#   and not said when that route is the plan taken.
+
+RULED_OUT_LIMIT_PCT = 10
+# What the road map measures for the four drives of the fastest way round: every cell is 2 to 3 percent away from the
+# time of the fast road the map draws for the same drive, as a real engine's table is.
+RULED_OUT_CELLS: dict[Drive, tuple[int, int]] = {
+    (AT_HOME, AT_BARDONECCHIA): (80_000, 4_100),
+    (AT_BARDONECCHIA, ASSIETTA_IN): (28_000, 1_540),
+    (ASSIETTA_OUT, AT_MONCENISIO): (34_000, 2_050),
+    (AT_MONCENISIO, AT_CUNEO): (112_000, 5_100),
+}
+# drive -> the roads the map draws: (strength, about how long in metres, how long it takes, how many corners it holds,
+# the unpaved metres the map answers for it). The corners of the two curvier roads into Cuneo are filled in per map.
+RULED_OUT_DRAWN: dict[Drive, tuple[tuple[float, int, int, int, int], ...]] = {
+    (AT_HOME, AT_BARDONECCHIA): ((FAST, 80_000, 4_000, 4, 0), (1.0, 85_000, 5_100, 29, 9_000)),
+    (AT_BARDONECCHIA, ASSIETTA_IN): ((FAST, 28_000, 1_500, 3, 0), (1.0, 34_000, 2_750, 10, 5_000)),
+    (ASSIETTA_OUT, AT_MONCENISIO): ((FAST, 34_000, 2_000, 3, 0),),
+    (AT_MONCENISIO, AT_CUNEO): ((FAST, 112_000, 5_000, 5, 0),),
+}
+INTO_CUNEO = (AT_MONCENISIO, AT_CUNEO)
+MUCH_CURVIER_INTO_CUNEO = (8, 6)  # the corners of the road at 0.85 and of the road at 1.0: the curviest is not the last
+A_FIFTH_MORE_INTO_CUNEO = (6, 4)  # the same roads, holding so few corners that no route is much curvier than the plan
+RULED_OUT = re.compile(r"much curvier", re.IGNORECASE)
+
+
+def ruled_out_script(into_cuneo: tuple[int, int]) -> dict[Drive, tuple[Alternative, ...]]:
+    """The roads of this trip, drawn: the two curvier roads into Cuneo hold the corners the caller asks for."""
+    drawn = dict(RULED_OUT_DRAWN)
+    curvier, strongest = into_cuneo
+    drawn[INTO_CUNEO] = (
+        *drawn[INTO_CUNEO],
+        (0.85, 118_000, 6_200, curvier, 7_000),
+        (1.0, 120_000, 6_400, strongest, 7_000),
+    )
+    return {
+        drive: tuple(
+            _alternative(drive, (strength, None, about_m, seconds, corners, unpaved_m))
+            for strength, about_m, seconds, corners, unpaved_m in roads
+        )
+        for drive, roads in drawn.items()
+    }
+
+
+def _ruled_out_roads(
+    script: dict[Drive, tuple[Alternative, ...]], drive: Drive, surface: str
+) -> tuple[Alternative, ...]:
+    """The roads of a drive a plan for that surface may take: its fast road, and the others offered beside it. A Paved
+    only plan reads the surface of every road first and is offered only the roads read as paved."""
+    roads = script[drive]
+    baseline = next(road for road in roads if road.strength == FAST)
+    others = [road for road in roads if road.strength != FAST]
+    if surface == PAVED_ONLY:
+        others = [road for road in others if road.state == PAVED]
+    return (baseline, *others)
+
+
+def ruled_out_best(
+    script: dict[Drive, tuple[Alternative, ...]], *, surface: str = UNPAVED_ALLOWED, limit_pct: int | None
+) -> dict[Drive, Alternative]:
+    """The route this road map leaves: at most one road per drive, the most drives on a road read as paved first, then
+    the most corners, then the least driving time. `limit_pct` None is the route with the most corners of all, which no
+    limit holds back. Worked out here by trying every combination, which is honest for a trip of four drives."""
+    fast_total = sum(_ruled_out_roads(script, drive, surface)[0].seconds for drive in FASTEST_WAY)
+    ceiling = None if limit_pct is None else fast_total + fast_total * limit_pct // 100
+    ranked: list[tuple[tuple[int, int, int], dict[Drive, Alternative]]] = []
+    for taken in itertools.product(*(_ruled_out_roads(script, drive, surface) for drive in FASTEST_WAY)):
+        seconds = sum(road.seconds for road in taken)
+        if ceiling is not None and seconds > ceiling:
+            continue
+        paved = sum(1 for road in taken if road.state == PAVED) if surface == PAVED_ONLY else 0
+        ranked.append(
+            ((paved, sum(road.corners for road in taken), -seconds), dict(zip(FASTEST_WAY, taken, strict=True)))
+        )
+    best = max(value for value, _ in ranked)
+    winners = [choice for value, choice in ranked if value == best]
+    assert len(winners) == 1, f"the road map leaves {len(winners)} best routes at {limit_pct}, not one"
+    return winners[0]
+
+
+class Route(NamedTuple):
+    """What a route of this trip costs and holds: its driving time, its corners and the seconds of each drive."""
+
+    seconds: int
+    corners: int
+    kilometres: float
+    leg_s: list[int | None]
+
+    @classmethod
+    def of(cls, choice: dict[Drive, Alternative]) -> Route:
+        roads = [choice[drive] for drive in FASTEST_WAY]
+        return cls(
+            sum(road.seconds for road in roads),
+            sum(road.corners for road in roads),
+            round(sum(road.metres for road in roads) / 1000, 1),
+            [None, *(road.seconds for road in roads)],
+        )
+
+
+MUCH_CURVIER_SCRIPT = ruled_out_script(MUCH_CURVIER_INTO_CUNEO)
+A_FIFTH_MORE_SCRIPT = ruled_out_script(A_FIFTH_MORE_INTO_CUNEO)
+FASTEST_ROUTE = Route.of(ruled_out_best(MUCH_CURVIER_SCRIPT, limit_pct=0))
+PLAN_AT_THE_LIMIT = Route.of(ruled_out_best(MUCH_CURVIER_SCRIPT, limit_pct=RULED_OUT_LIMIT_PCT))
+MUCH_CURVIER_ROUTE = Route.of(ruled_out_best(MUCH_CURVIER_SCRIPT, limit_pct=None))
+RULED_OUT_PCT = -(-(MUCH_CURVIER_ROUTE.seconds - FASTEST_ROUTE.seconds) * 100 // FASTEST_ROUTE.seconds)  # rounded up
+PLAN_EXTRA_PCT = (PLAN_AT_THE_LIMIT.seconds - FASTEST_ROUTE.seconds) * 100 // FASTEST_ROUTE.seconds
+RULED_OUT_SENTENCE = f"A much curvier route needs {RULED_OUT_PCT}% more driving time than the fastest route."
+
+
+def check_the_ruled_out_script() -> None:
+    """The test's own data, checked before any scenario leans on it: every road holds the corners it claims and is as
+    long as it says; the fastest way round is the one the road map orders; the route with the most corners holds
+    exactly a quarter more corners than the plan the limit allows, needs a share of extra time that is not whole, and
+    fits the limit the figure names and no lower one; the curviest road into Cuneo is not the strongest one, so a
+    planner that reads the strength instead of the drawn road answers another figure; and with Paved only there is no
+    curvier route at all, because every curvier road of the script is unpaved."""
+    for script in (MUCH_CURVIER_SCRIPT, A_FIFTH_MORE_SCRIPT):
+        for drive, roads in script.items():
+            for road in roads:
+                where = f"the road of {drive} at strength {road.strength}"
+                assert count_corners(list(road.shape)) == road.corners, (
+                    f"{where} holds {count_corners(list(road.shape))} corners, not {road.corners}"
+                )
+                assert abs(road_length_m(list(road.shape)) - road.metres) <= 1, f"{where} is not {road.metres} m long"
+                apart = corners_apart_m(list(road.shape))
+                assert not apart or min(apart) >= CORNERS_APART_M, f"{where} has corners {min(apart):.0f} m apart"
+                assert road.metres < 500_000, f"{where} is longer than the one drawn route the costing allows"
+    ways = []
+    for middle in itertools.permutations((BARDONECCHIA, ASSIETTA, MONCENISIO)):
+        order = (HOME, *middle, CUNEO)
+        ways.append((sum(ruled_out_cell(drive)[1] for drive in _way_of(order)), order))
+    assert min(ways)[1] == ROUTE, f"the road map orders this trip as {min(ways)[1]}, not as {ROUTE}"
+    assert sum(1 for seconds, _ in ways if seconds == min(ways)[0]) == 1, "two ways round of equal driving time"
+    assert MUCH_CURVIER_ROUTE.corners * 100 == PLAN_AT_THE_LIMIT.corners * 125, (
+        f"the much curvier route holds {MUCH_CURVIER_ROUTE.corners} corners against the "
+        f"{PLAN_AT_THE_LIMIT.corners} of the plan, which is not exactly a quarter more, so the threshold is not pinned"
+    )
+    gained = (MUCH_CURVIER_ROUTE.seconds - FASTEST_ROUTE.seconds) * 100
+    assert gained % FASTEST_ROUTE.seconds, f"the much curvier route needs a whole {RULED_OUT_PCT} percent more"
+    assert gained // FASTEST_ROUTE.seconds == RULED_OUT_PCT - 1, "rounding the figure up and down gives the same"
+    fits = {
+        percent: MUCH_CURVIER_ROUTE.seconds <= FASTEST_ROUTE.seconds + FASTEST_ROUTE.seconds * percent // 100
+        for percent in (RULED_OUT_PCT - 1, RULED_OUT_PCT)
+    }
+    assert fits == {RULED_OUT_PCT - 1: False, RULED_OUT_PCT: True}, (
+        f"the figure {RULED_OUT_PCT} is not the lowest limit that buys the much curvier route: {fits}"
+    )
+    into_cuneo = {road.strength: road for road in MUCH_CURVIER_SCRIPT[INTO_CUNEO]}
+    assert into_cuneo[0.85].corners > into_cuneo[1.0].corners, (
+        "the curviest road into Cuneo is the strongest one, so reading the strength instead of the road would pass"
+    )
+    by_the_strength = FASTEST_ROUTE.seconds + sum(
+        max(roads, key=lambda road: road.strength).seconds - min(roads, key=lambda road: road.strength).seconds
+        for roads in MUCH_CURVIER_SCRIPT.values()
+    )
+    assert -(-(by_the_strength - FASTEST_ROUTE.seconds) * 100 // FASTEST_ROUTE.seconds) != RULED_OUT_PCT, (
+        "a planner that takes the strongest road of every drive answers the same figure"
+    )
+    a_fifth = Route.of(ruled_out_best(A_FIFTH_MORE_SCRIPT, limit_pct=None))
+    at_the_limit = Route.of(ruled_out_best(A_FIFTH_MORE_SCRIPT, limit_pct=RULED_OUT_LIMIT_PCT))
+    assert a_fifth.corners * 100 == at_the_limit.corners * 120, (
+        f"the other road map leaves {a_fifth.corners} corners against {at_the_limit.corners}, not a fifth more"
+    )
+    assert at_the_limit[:3] == PLAN_AT_THE_LIMIT[:3], "the other road map plans another route at the same limit"
+    assert a_fifth.seconds == MUCH_CURVIER_ROUTE.seconds, "the other road map's curviest route costs other time"
+    paved = Route.of(ruled_out_best(MUCH_CURVIER_SCRIPT, surface=PAVED_ONLY, limit_pct=None))
+    assert paved[:3] == FASTEST_ROUTE[:3], f"a Paved only plan has a curvier route after all: {paved}"
+
+
+def ruled_out_cell(drive: Drive) -> tuple[int, int]:
+    """What the road map measures for a drive of this trip."""
+    return RULED_OUT_CELLS.get(drive, LEG_TABLE[drive])
+
+
+check_the_ruled_out_script()
+
+
+def ruled_out_road_map_document(script: dict[Drive, tuple[Alternative, ...]]) -> dict[str, Any]:
+    pairs = []
+    for drive in LEG_TABLE:
+        metres, seconds = ruled_out_cell(drive)
+        entry: dict[str, Any] = {
+            "from": list(drive[0]),
+            "to": list(drive[1]),
+            "distance_m": metres,
+            "duration_s": seconds,
+        }
+        if drive in script:
+            entry["roads"] = [_drawn_entry(road) for road in script[drive]]
+        pairs.append(entry)
+    return {"detour_factor": 1.3, "pairs": pairs}
+
+
+def _write_the_road_map(world: PlannerWorld, script: dict[Drive, tuple[Alternative, ...]]) -> None:
+    path = world.tmp_path / "most-corners-ruled-out-road-map.yaml"
+    path.write_text(yaml.safe_dump(ruled_out_road_map_document(script), sort_keys=False), encoding="utf-8")
+    world.environ["MOCK_PLAN"] = str(path)
+
+
+def ruled_out_figures(world: PlannerWorld) -> tuple[Route, dict[str, Any]]:
+    """The route the plan drives and the figures it shows, read off the result."""
+    result = plan_run(world)
+    shown = tuple(stop["name"] for stop in stops(world))
+    assert shown == ROUTE, f"the stops come as {shown}, not in the order of the fastest way round {ROUTE}"
+    figures = corner_figures(world)
+    legs = [stop["leg_s"] for stop in stops(world)]
+    return Route(
+        result["totals"]["road_s"], int(figures["bends"]), round(result["totals"]["road_km"], 1), legs
+    ), figures
+
+
+# --------------------------------------------------------------------------------------------------- Given
+@given("the road map draws, for every drive of Marco's trip, a fast road and much curvier ones that cost far more time")
+def given_the_road_map_draws_a_much_curvier_route(world: PlannerWorld) -> None:
+    _write_the_road_map(world, MUCH_CURVIER_SCRIPT)
+
+
+@given("the road map draws curvier roads that hold only a fifth more corners than the plan can drive")
+def given_the_road_map_draws_slightly_curvier_roads(world: PlannerWorld) -> None:
+    _write_the_road_map(world, A_FIFTH_MORE_SCRIPT)
+
+
+# ---------------------------------------------------------------------------------------------------- When
+@when("Marco allows unpaved roads and plans this trip again")
+def when_marco_allows_unpaved_and_plans_this_trip_again(world: PlannerWorld) -> None:
+    world.scratch["what_the_paved_plan_said"] = said(world)
+    choose(world, objective="corners", corner_extra_pct=RULED_OUT_LIMIT_PCT, corner_surface=UNPAVED_ALLOWED)
+    require_success(world, "allow unpaved roads")
+    press_calculate(world)
+    wait_for_plan(world)
+
+
+# ---------------------------------------------------------------------------------------------------- Then
+@then(
+    parsers.re(
+        r"the result says that a much curvier route was ruled out and needs (?P<percent>\d+) percent more driving time"
+    ),
+    converters={"percent": int},
+)
+def then_the_result_names_the_much_curvier_route(world: PlannerWorld, percent: int) -> None:
+    assert percent == RULED_OUT_PCT, f"the scenario asks for {percent} percent, the road map leaves {RULED_OUT_PCT}"
+    spoken = said(world)
+    assert RULED_OUT_SENTENCE in spoken, (
+        f"WHAT: the result does not say {RULED_OUT_SENTENCE!r}; it says {spoken}.\n"
+        f"WHY: Marco's limit ruled out a route of {MUCH_CURVIER_ROUTE.corners} corners against the "
+        f"{PLAN_AT_THE_LIMIT.corners} he was given, and he can only decide to allow more time if the result tells him "
+        f"the route exists and what it would cost, which is {MUCH_CURVIER_ROUTE.seconds} s against the "
+        f"{FASTEST_ROUTE.seconds} s of the fastest route, {RULED_OUT_PCT} percent more when it is rounded up.\n"
+        "HOW: measure the route that takes the road with the most corners on every drive with no limit applied, and "
+        "compose that sentence from the run's own figures."
+    )
+    assert [line for line in spoken if RULED_OUT.search(line)] == [RULED_OUT_SENTENCE], (
+        f"the result names a much curvier route more than once, or in other words as well: {spoken}"
+    )
+
+
+@then("the result says nothing about a route that was ruled out")
+def then_the_result_says_nothing_about_a_ruled_out_route(world: PlannerWorld) -> None:
+    spoken = [line for line in said(world) if RULED_OUT.search(line)]
+    assert spoken == [], (
+        f"WHAT: the result tells Marco about a much curvier route: {spoken}.\nWHY: there is none to tell him about "
+        "here, and a route he is told of and cannot buy by raising his limit sends him round the dialog for "
+        "nothing.\nHOW: say it only for a route that holds at least a quarter more corners than the plan taken and "
+        "that the limit really ruled out."
+    )
+
+
+@then("the result also says what the extra driving time he allowed bought")
+def then_the_result_also_says_what_the_extra_time_bought(world: PlannerWorld) -> None:
+    driven, figures = ruled_out_figures(world)
+    assert (driven.seconds, driven.corners, figures.get("extra_pct")) == (
+        PLAN_AT_THE_LIMIT.seconds,
+        PLAN_AT_THE_LIMIT.corners,
+        PLAN_EXTRA_PCT,
+    ), (
+        f"WHAT: the plan drives {driven.seconds} s for {driven.corners} corners and the result says "
+        f"{figures.get('extra_pct')!r} percent more driving time.\nWHY: at {RULED_OUT_LIMIT_PCT} percent the extra "
+        f"time pays for the much curvier road out of Torino alone, so the plan drives {PLAN_AT_THE_LIMIT.seconds} s "
+        f"for {PLAN_AT_THE_LIMIT.corners} corners, {PLAN_EXTRA_PCT} percent more than the fastest route.\nHOW: keep "
+        "the sentence of the plan taken as it is; the ruled-out route is one more sentence, not another figure."
+    )
+    assert figures.get("fastest_bends") == FASTEST_ROUTE.corners, (
+        f"the result counts the fastest route at {figures.get('fastest_bends')!r} corners, "
+        f"not the {FASTEST_ROUTE.corners} the road map draws for it"
+    )
+    assert [line for line in said(world) if re.search(rf"\b{PLAN_EXTRA_PCT}\s?(%|percent)", line)], (
+        f"nothing the result says names the {PLAN_EXTRA_PCT} percent the plan really cost: {said(world)}"
+    )
+
+
+@then("the plan drives the fastest roads only")
+def then_the_plan_drives_the_fastest_roads_only(world: PlannerWorld) -> None:
+    driven, figures = ruled_out_figures(world)
+    assert (driven.seconds, driven.corners, figures.get("extra_pct")) == (
+        FASTEST_ROUTE.seconds,
+        FASTEST_ROUTE.corners,
+        0,
+    ), (
+        f"WHAT: the plan drives {driven.seconds} s for {driven.corners} corners at {figures.get('extra_pct')!r} "
+        f"percent more.\nWHY: Marco allowed no extra driving time, so the plan is the fastest way round, "
+        f"{FASTEST_ROUTE.seconds} s for {FASTEST_ROUTE.corners} corners.\nHOW: take the fast road of every drive."
+    )
+
+
+@then(
+    parsers.re(
+        r"the much curvier route is driven, (?P<corners>\d+) corners for (?P<percent>\d+) percent more driving time"
+    ),
+    converters={"corners": int, "percent": int},
+)
+def then_the_much_curvier_route_is_driven(world: PlannerWorld, corners: int, percent: int) -> None:
+    taken = (
+        MUCH_CURVIER_ROUTE.corners,
+        (MUCH_CURVIER_ROUTE.seconds - FASTEST_ROUTE.seconds) * 100 // FASTEST_ROUTE.seconds,
+    )
+    assert (corners, percent) == taken, f"the scenario asks for {(corners, percent)}, the road map leaves {taken}"
+    driven, figures = ruled_out_figures(world)
+    assert (driven.seconds, driven.corners, figures.get("extra_pct")) == (
+        MUCH_CURVIER_ROUTE.seconds,
+        corners,
+        percent,
+    ), (
+        f"WHAT: the plan drives {driven.seconds} s for {driven.corners} corners at {figures.get('extra_pct')!r} "
+        f"percent more.\nWHY: the result told Marco that a much curvier route needs {RULED_OUT_PCT} percent more "
+        f"driving time, so at {RULED_OUT_PCT} percent that route must be the one he gets: "
+        f"{MUCH_CURVIER_ROUTE.seconds} s for {corners} corners.\nHOW: round the figure the result names up, so that "
+        "the limit it names really buys the route it names."
+    )
+    assert driven.leg_s == MUCH_CURVIER_ROUTE.leg_s, (
+        f"the drives of the plan take {driven.leg_s} s, not the {MUCH_CURVIER_ROUTE.leg_s} s of the much curvier route"
+    )
+
+
+@then("the Paved only plan said nothing about a much curvier route")
+def then_the_paved_only_plan_said_nothing(world: PlannerWorld) -> None:
+    spoken = world.scratch["what_the_paved_plan_said"]
+    assert [line for line in spoken if RULED_OUT.search(line)] == [], (
+        f"WHAT: the Paved only plan told Marco about a much curvier route: {spoken}.\nWHY: every curvier road of "
+        "this trip is unpaved, and he asked for paved roads, so the planner would never have driven that route and "
+        "raising his limit would not buy it.\nHOW: measure the ruled-out route on the same roads the plan was "
+        "allowed to choose from."
+    )
+    assert any(NO_CURVIER_ROUTE.search(line) for line in spoken), (
+        f"the Paved only plan says nothing about its limit at all: {spoken}"
+    )
