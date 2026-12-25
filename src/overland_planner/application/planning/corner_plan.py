@@ -66,7 +66,7 @@ class CornerPlan:
         drawn = [self._variants_of(pair, legs, stop=stop, within_time=within_time) for pair in pairs]
         if self._served_road_map() != served:  # B4: the map under the plan is not the map it was measured on
             drawn = [
-                VariantSet.of((_from_the_table(pair, legs),), LeftOutCause.ROAD_MAP_CHANGED)
+                VariantSet.of((self._from_the_table(pair, legs),), LeftOutCause.ROAD_MAP_CHANGED)
                 for pair in pairs  # every road drawn on the old map is dropped: the plan is the resolved route
             ]
         baseline_s = sum(one.baseline.seconds for one in drawn)
@@ -82,7 +82,7 @@ class CornerPlan:
         self, pair: RoadPair, legs: LegTable, *, stop: StopSignal, within_time: Callable[[], bool]
     ) -> VariantSet:
         """The roads this drive offers, or its baseline alone and why it was left out of the choice."""
-        from_the_table = _from_the_table(pair, legs)
+        from_the_table = self._from_the_table(pair, legs)
         if not _a_candidate(pair, legs):
             return VariantSet.of((from_the_table,))  # D25: no candidate, and so never left out either
         if stop.is_set() or not within_time():
@@ -104,6 +104,22 @@ class CornerPlan:
         store = self._stores(style)
         return store.shape(pair[0], pair[1], road_map=store.road_map)
 
+    def _from_the_table(self, pair: RoadPair, legs: LegTable) -> LegVariant:
+        """The road the leg table already holds, which stands on both sides of every comparison (D25, D48). Its
+        corners are not counted, so they move neither figure, and it names the baseline style of this plan, the
+        style its seconds were measured on, so the map and the export draw it from that road map too (D64)."""
+        origin, destination = pair
+        baseline = self._styles[0]
+        if origin == destination or not legs.connected(origin, destination):
+            return LegVariant(baseline, 0, 0, 0, drawn=False)
+        return LegVariant(
+            baseline,
+            legs.distance_m(origin, destination),
+            legs.duration_s(origin, destination),
+            0,
+            drawn=False,
+        )
+
 
 def _a_candidate(pair: RoadPair, legs: LegTable) -> bool:
     """Whether the confidence ladder answered a plain Confirmed road for this drive (D25)."""
@@ -114,21 +130,6 @@ def _a_candidate(pair: RoadPair, legs: LegTable) -> bool:
         and legs.level(origin, destination) == "confirmed"
         and legs.reason(origin, destination) is None
         and legs.compromise(origin, destination) is None
-    )
-
-
-def _from_the_table(pair: RoadPair, legs: LegTable) -> LegVariant:
-    """The road the leg table already holds, which stands on both sides of every comparison (D25, D48). Its corners
-    are not counted, so they move neither figure."""
-    origin, destination = pair
-    if origin == destination or not legs.connected(origin, destination):
-        return LegVariant(CORNER_STYLES[0], 0, 0, 0, drawn=False)
-    return LegVariant(
-        CORNER_STYLES[0],
-        legs.distance_m(origin, destination),
-        legs.duration_s(origin, destination),
-        0,
-        drawn=False,
     )
 
 
@@ -150,5 +151,7 @@ def _table_of(chosen: Mapping[RoadPair, LegVariant], legs: LegTable) -> LegTable
 
 
 def _styles_of(chosen: Mapping[RoadPair, LegVariant]) -> dict[RoadPair, RoadStyle]:
-    """The style each drive was planned on (D33); a drive the leg table measured carries none."""
-    return {pair: variant.style for pair, variant in chosen.items() if variant.drawn}
+    """The style each drive was planned on (D33, D64): the style of the road chosen for it, and the baseline style
+    of the plan for a drive the leg table measured, which is the style that measured it. Every drive of a corners
+    plan names a motorcycle style, so the drawn map and the export never fall back to the roads of the 4x4."""
+    return {pair: variant.style for pair, variant in chosen.items()}

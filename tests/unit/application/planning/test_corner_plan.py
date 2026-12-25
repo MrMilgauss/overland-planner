@@ -28,7 +28,7 @@ from overland_planner.domain.planning.run_messages import (
 from overland_planner.domain.routing.compromise import Access, Snap
 from overland_planner.domain.routing.road_leg import LegTable, RoadLeg, RoadPair
 from overland_planner.domain.routing.road_shape import RoadShape
-from overland_planner.domain.routing.road_style import CORNER_STYLES, RoadStyle
+from overland_planner.domain.routing.road_style import BASELINE_CORNER_STYLE, CORNER_STYLES, RoadStyle
 
 LIMIT = CornerLimit.of(50)
 
@@ -135,7 +135,9 @@ def test_a_failed_look_up_on_one_drive_never_fails_the_plan() -> None:
     assert figures.not_compared == 1, "the drive whose look-up failed is the one left out"
     assert outcome.choice.chosen[1] == outcome.choice.baseline[1], "it keeps the road the leg table holds"
     assert outcome.choice.chosen[0] != outcome.choice.baseline[0], "the drives that were compared still take a road"
-    assert pairs[1] not in outcome.styles, "a drive that was never drawn carries no style"
+    assert outcome.styles[pairs[1]] == BASELINE_CORNER_STYLE, (
+        "a drive left out names the baseline corner style, the style its road was measured on (D64)"
+    )
 
 
 @pytest.mark.parametrize("why", ["stop", "deadline"])
@@ -174,7 +176,9 @@ def test_a_road_map_that_moves_under_the_plan_leaves_every_drive_out() -> None:
     assert road_map.served[0] == "engine-2027-01", "the map moved while the roads were drawn"
     assert moved.choice.figures.not_compared == len(pairs)
     assert moved.choice.chosen == moved.choice.baseline, "the plan is the fastest route"
-    assert moved.styles == {}, "no drive carries a style of its own"
+    assert set(moved.styles.values()) == {BASELINE_CORNER_STYLE}, (
+        "every drive names the baseline corner style, so the map draws no 4x4 road under a corners plan (D64)"
+    )
 
 
 def test_the_two_sentences_are_never_both_said() -> None:
