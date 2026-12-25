@@ -1514,6 +1514,11 @@ def then_the_time_plan_follows_the_4x4_roads(world: PlannerWorld) -> None:
 #   this one says what the plan could not drive.
 # - It is not said when the route with the most corners holds fewer than a quarter more corners than the plan taken,
 #   and not said when that route is the plan taken.
+# - Where the rider reads it: the result page hides the `messages` of a ready run on purpose (D442), so `corners`
+#   carries `notes` as well, the sentences the figures line does not say, in this order: "No curvier route fits the
+#   extra driving time you allowed", the much curvier route, "Some roads could not be compared, so the plan may drive
+#   fewer corners than it could", each only when it applies, and an empty list when none does. `messages` keeps its
+#   own lines unchanged. Host ruling, with the figure left as measured even above the 200 percent the dialog takes.
 
 RULED_OUT_LIMIT_PCT = 10
 # What the road map measures for the four drives of the fastest way round: every cell is 2 to 3 percent away from the
@@ -1536,6 +1541,7 @@ INTO_CUNEO = (AT_MONCENISIO, AT_CUNEO)
 MUCH_CURVIER_INTO_CUNEO = (8, 6)  # the corners of the road at 0.85 and of the road at 1.0: the curviest is not the last
 A_FIFTH_MORE_INTO_CUNEO = (6, 4)  # the same roads, holding so few corners that no route is much curvier than the plan
 RULED_OUT = re.compile(r"much curvier", re.IGNORECASE)
+NO_CURVIER_NOTE = "No curvier route fits the extra driving time you allowed"
 
 
 def ruled_out_script(into_cuneo: tuple[int, int]) -> dict[Drive, tuple[Alternative, ...]]:
@@ -1738,6 +1744,7 @@ def given_the_road_map_draws_slightly_curvier_roads(world: PlannerWorld) -> None
 @when("Marco allows unpaved roads and plans this trip again")
 def when_marco_allows_unpaved_and_plans_this_trip_again(world: PlannerWorld) -> None:
     world.scratch["what_the_paved_plan_said"] = said(world)
+    world.scratch["what_the_paved_plan_showed"] = corner_figures(world).get("notes")
     choose(world, objective="corners", corner_extra_pct=RULED_OUT_LIMIT_PCT, corner_surface=UNPAVED_ALLOWED)
     require_success(world, "allow unpaved roads")
     press_calculate(world)
@@ -1856,4 +1863,56 @@ def then_the_paved_only_plan_said_nothing(world: PlannerWorld) -> None:
     )
     assert any(NO_CURVIER_ROUTE.search(line) for line in spoken), (
         f"the Paved only plan says nothing about its limit at all: {spoken}"
+    )
+    assert world.scratch["what_the_paved_plan_showed"] == [NO_CURVIER_NOTE], (
+        f"WHAT: the Paved only plan showed {world.scratch['what_the_paved_plan_showed']!r} under its figures.\n"
+        "WHY: no paved road of this trip is curvier, so the one thing the rider must read is that no curvier route "
+        "fits what he allowed, and nothing about a route he would never drive.\n"
+        "HOW: carry that sentence alone in the notes of the corner figures."
+    )
+
+
+def shown_under_the_figures(world: PlannerWorld) -> list[str]:
+    """The sentences the result page shows under the figures of a Most corners plan."""
+    figures = corner_figures(world)
+    notes = figures.get("notes")
+    assert isinstance(notes, list), (
+        f"WHAT: the corner figures of the result carry no list of sentences to show: {figures!r}.\n"
+        "WHY: the result page does not show the messages of a ready run, so a sentence that travels among them alone "
+        "never reaches Marco; what he must read about his limit has to come with the figures it belongs to.\n"
+        "HOW: answer `notes` with the corner figures: the sentences the figures line does not say, in the order no "
+        "curvier route fits, the much curvier route, the roads that could not be compared, and an empty list when "
+        "none of them applies."
+    )
+    return [str(note) for note in notes]
+
+
+@then("the result page shows that sentence under the figures, and nothing else")
+def then_the_page_shows_the_much_curvier_sentence(world: PlannerWorld) -> None:
+    shown = shown_under_the_figures(world)
+    assert shown == [RULED_OUT_SENTENCE], (
+        f"WHAT: the result page shows {shown} under the figures.\n"
+        f"WHY: every drive was compared and a curvier road was taken, so the only thing left to tell Marco is "
+        f"{RULED_OUT_SENTENCE!r}.\nHOW: show the much curvier route alone when nothing else applies."
+    )
+
+
+@then("the result page shows both sentences under the figures, the one about what fits first")
+def then_the_page_shows_both_sentences(world: PlannerWorld) -> None:
+    shown = shown_under_the_figures(world)
+    assert shown == [NO_CURVIER_NOTE, RULED_OUT_SENTENCE], (
+        f"WHAT: the result page shows {shown} under the figures.\n"
+        f"WHY: nothing fitted the extra time Marco allowed and a far curvier route is there, so he reads both, what "
+        f"his limit bought and what a higher one would buy, in that order.\nHOW: order the notes as the design "
+        "names them and leave out the one that does not apply."
+    )
+
+
+@then("the result page shows no sentence under the figures")
+def then_the_page_shows_no_sentence(world: PlannerWorld) -> None:
+    shown = shown_under_the_figures(world)
+    assert shown == [], (
+        f"WHAT: the result page shows {shown} under the figures.\n"
+        "WHY: the figures already say everything that happened here, so a sentence beside them would tell Marco of a "
+        "route that is not there.\nHOW: answer an empty list when no sentence applies."
     )

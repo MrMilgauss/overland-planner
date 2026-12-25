@@ -318,9 +318,9 @@
 "test": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_ruled_out.py::test_marco_reads_what_a_higher_limit_would_give_him",
 "test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_ruled_out.py"
 },
-"expected": "F850",
+"expected": "F901",
 "stimulus": "F849",
-"user_result": "F851"
+"user_result": "F902"
 },
 {
 "covers": [
@@ -335,9 +335,9 @@
 "test": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_ruled_out.py::test_with_no_extra_time_marco_still_reads_what_a_curvier_route_would_cost",
 "test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_ruled_out.py"
 },
-"expected": "F854",
+"expected": "F903",
 "stimulus": "F853",
-"user_result": "F855"
+"user_result": "F904"
 },
 {
 "covers": [
@@ -353,9 +353,9 @@
 "test": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_ruled_out.py::test_marco_allows_the_time_the_result_named_and_gets_that_route",
 "test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_ruled_out.py"
 },
-"expected": "F858",
+"expected": "F905",
 "stimulus": "F857",
-"user_result": "F859"
+"user_result": "F906"
 },
 {
 "covers": [
@@ -367,7 +367,7 @@
 "test": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_ruled_out.py::test_a_route_with_only_a_fifth_more_corners_is_not_worth_telling_about",
 "test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_ruled_out.py"
 },
-"expected": "F862",
+"expected": "F907",
 "stimulus": "F861",
 "user_result": "F863"
 },
@@ -381,7 +381,7 @@
 "test": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_ruled_out.py::test_with_paved_only_there_is_no_curvier_route_to_tell_about",
 "test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_ruled_out.py"
 },
-"expected": "F866",
+"expected": "F908",
 "stimulus": "F865",
 "user_result": "F867"
 },
@@ -390,13 +390,14 @@
 "P7"
 ],
 "disposition": {
-"kind": "NotTested",
-"owner": "the web unit tests of the result panel, named by the design as a target of this slice",
-"reason": "F872"
+"kind": "Tested",
+"still_passes_if": "F912",
+"test": "A Most corners route tells the rider on screen that no curvier route fits his extra driving time",
+"test_path": "tests/e2e/plan-notes.spec.ts"
 },
-"expected": "F870",
-"stimulus": "F869",
-"user_result": "F871"
+"expected": "F910",
+"stimulus": "F909",
+"user_result": "F911"
 },
 {
 "covers": [
@@ -530,6 +531,19 @@
 "expected": "F898",
 "stimulus": "F897",
 "user_result": "F899"
+},
+{
+"covers": [
+"P7"
+],
+"disposition": {
+"kind": "NotTested",
+"owner": "the web unit test of the route card, which the design names as a target of this slice",
+"reason": "F916"
+},
+"expected": "F914",
+"stimulus": "F913",
+"user_result": "F915"
 }
 ]
 },
@@ -538,7 +552,7 @@
 "C": 2,
 "D": 67,
 "E": 23,
-"F": 900,
+"F": 916,
 "K": 13,
 "L": 12,
 "P": 10,
@@ -3319,31 +3333,19 @@
 "F848": "The goals the rider already had answer exactly as before, on the same roads, with the same warnings and no new words.",
 "F849": "Marco plans his trip for Most corners and allows at most 10 percent more driving time, against a road map whose curviest roads on every drive make up a route of 50 corners against the 40 the limit allows, needing 16,050 s where the fastest route needs 12,500 s",
 "F85": "polylines of 2 to 400 points inside one degree of latitude and longitude, point spacing 5 m to 2 km",
-"F850": "The result says, in words, that a much curvier route was ruled out and needs 29 percent more driving time than the fastest route, which is 28.4 percent rounded up, and it still says what the extra time he allowed bought: 8 percent more driving time, 40 corners instead of 15",
-"F851": "Marco reads that a far curvier route is there and exactly how much extra time it needs, so he can decide whether to allow it",
 "F852": "The planner names a route it measured on the strongest road of every drive instead of on the road with the most corners: into Cuneo the curviest road is the one at 0.85, so that planner answers 30 percent, which this scenario refuses; it would still pass if the planner measured the right route and rounded a whole percentage, which the next scenarios and the 28.4 percent of this road map rule out",
 "F853": "The same trip and road map planned with no extra driving time allowed at all, so every drive keeps its fast road",
-"F854": "The plan is the fastest route, 12,500 s for 15 corners at 0 percent more; the result says that no curvier route fits the extra driving time allowed, and beside it that a much curvier route needs 29 percent more driving time than the fastest route; the two sentences neither repeat nor contradict each other, and nothing says roads could not be compared",
-"F855": "Marco, who allowed nothing, still learns what a curvier route would cost him, instead of only being told that nothing fitted",
 "F856": "The planner says the new sentence instead of the no-curvier-route one, or says the no-curvier-route sentence for a plan that did take a curvier road somewhere; the first is refused here, the second by the first scenario of this slice and by the plans of the earlier slices",
 "F857": "The same trip and road map planned again at exactly the 29 percent the result named",
-"F858": "The much curvier route is the plan: 16,050 s, 50 corners, 28 percent more driving time, each drive on the road the route names, within the ceiling the limit sets; and the result says nothing at all about a route that was ruled out",
-"F859": "The figure Marco was given is the limit that really buys the route, so raising the limit to it gives him that route and no sentence sends him round the dialog again",
 "F86": "a straight line",
 "F860": "The planner rounds the figure down to 28: this scenario passes at 29 percent whatever the rounding, and only the first scenario of this slice, where the sentence must read 29, refuses it",
 "F861": "The same trip at 10 percent against a road map whose curviest roads make up a route of 48 corners against the 40 the limit allows, a fifth more, needing the same 16,050 s",
-"F862": "The plan is the same 40-corner plan at 8 percent more driving time, and the result says nothing about a route that was ruled out, although that route costs exactly as much extra time as the one that is named in the first scenario",
 "F863": "Marco is not sent back to the dialog for a route that would hardly be curvier than the one he already has",
 "F864": "The planner weighs the threshold in corners against the fastest route instead of against the plan taken: 48 corners against the 15 of the fastest route is far more than a quarter, so that planner would speak here and fails this scenario; a planner that reads more than a quarter instead of at least a quarter still passes here and fails the first scenario, where the route holds exactly a quarter more",
 "F865": "The same trip and road map, where every curvier road is unpaved and every fast road is paved, planned with Paved only at 10 percent and then planned again with unpaved roads allowed in the same world",
-"F866": "The Paved only plan says that no curvier route fits and says nothing about a much curvier route, because no paved road of this map is curvier; the plan with unpaved roads allowed then says that a much curvier route needs 29 percent more driving time than the fastest route",
 "F867": "A rider who asked for paved roads is never told about a route he would not drive, and the same rider who allows unpaved roads is told about it",
 "F868": "The planner measures the ruled-out route on every road it drew and only hides the sentence when the plan is Paved only: it would pass both halves here and fail only where a Paved only plan has a curvier paved road of its own, which this road map does not hold",
-"F869": "Marco reads the result of a Most corners plan on the result page of the web app",
 "F87": "a hairpin of about 180 degrees",
-"F870": "The sentence about the much curvier route is shown with the other result figures, in the place and the type the page gives the other sentences of a run",
-"F871": "Marco reads the sentence on the screen he plans from, not only in the answer of the planner",
-"F872": "The result page takes every sentence of a run from the same list this oracle reads at the planner, so what is left to check is how the page shows it, which the oracle of a planner cannot observe",
 "F873": "A drawn road is read for its corners: the same road driven the other way, the same road with a point added on a straight between two of its points, a straight line, a hairpin of about 180 degrees, a long gentle curve of many small direction changes inside 100 m, and two points at the same place",
 "F874": "A road holds the same corners whichever way it is driven and gains none from a point on a straight; the straight line and the gentle curve hold no corner, the hairpin holds one, and repeated points add none",
 "F875": "The corners Marco is told of, in the plan and in the route that was ruled out, are the corners of the roads themselves, so the same road never counts twice or differently",
@@ -3376,7 +3378,23 @@
 "F9": "When the limit rules out a much curvier route, the result says so and says how much extra time that route needs.",
 "F90": "Hypothesis shrinking to the fewest points",
 "F900": "A provider that answers a neutral value where the engine rejects the request, on a strength no recording holds",
+"F901": "The result says, in words, that a much curvier route was ruled out and needs 29 percent more driving time than the fastest route, which is 28.4 percent rounded up; it still says what the extra time he allowed bought, 8 percent more driving time for 40 corners instead of 15; and the corner figures carry that one sentence as the only note shown under them on the result page",
+"F902": "Marco reads that a far curvier route is there and exactly how much extra time it needs, on the screen he plans from, so he can decide whether to allow it",
+"F903": "The plan is the fastest route, 12,500 s for 15 corners at 0 percent more; the result says that no curvier route fits the extra driving time allowed, and beside it that a much curvier route needs 29 percent more driving time than the fastest route; the figures carry both sentences as notes, what fits first, and nothing says roads could not be compared",
+"F904": "Marco, who allowed nothing, still reads on screen what a curvier route would cost him, instead of only being told that nothing fitted",
+"F905": "The much curvier route is the plan: 16,050 s, 50 corners, 28 percent more driving time, each drive on the road the route names, within the ceiling the limit sets; the result says nothing about a route that was ruled out and the figures carry no note at all",
+"F906": "The figure Marco was given is the limit that really buys the route, so raising the limit to it gives him that route and nothing on the page sends him round the dialog again",
+"F907": "The plan is the same 40-corner plan at 8 percent more driving time, the result says nothing about a route that was ruled out and the figures carry no note, although that route costs exactly as much extra time as the one that is named in the first scenario",
+"F908": "The Paved only plan says that no curvier route fits and shows that sentence alone under its figures, with nothing about a much curvier route, because no paved road of this map is curvier; the plan with unpaved roads allowed then says that a much curvier route needs 29 percent more driving time than the fastest route and shows that sentence alone",
+"F909": "In a browser, Marco plans a trip of three places for Most corners against the planner's own offline road map, which draws no curvier road for them",
 "F91": "the count of the reversed polyline and of the collinear-inserted polyline, each taken by the same reading of a separately built shape",
+"F910": "The route shown on the page says that no curvier route fits the extra driving time he allowed, under the figures of the route",
+"F911": "Marco reads what his limit did on the screen he plans from, instead of a result page that says nothing about it",
+"F912": "The page shows the note but puts it somewhere other than under the figures, or shows only this one of the three notes: the unit tests of the route card own the place and the other two sentences",
+"F913": "A route card is given corner figures whose notes hold the much curvier sentence, or the not-compared sentence, or both with the one about what fits",
+"F914": "Each note is shown under the figures line, in the order the figures give them, and no note is shown when the list is empty",
+"F915": "Marco reads every sentence about his limit in the same place, under the figures of the route",
+"F916": "The planner's oracle can observe which sentences the result carries, not where the page puts them; the browser case of this slice shows one of the three reaching the screen, and the other two need a route card fed with figures no shared browser road map produces",
 "F92": "a count that differs between a road and the same road reversed, or that rises when a collinear point is inserted",
 "F94": "the committed I1 dense instance, model sha256 unchanged against golden_model_pins.json",
 "F95": "the committed I2 sparse instance, model sha256 unchanged",

@@ -674,10 +674,10 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <pre><code>Marco plans his trip for Most corners and allows at most 10 percent more driving time, against a road map whose curviest roads on every drive make up a route of 50 corners against the 40 the limit allows, needing 16,050 s where the fastest route needs 12,500 s
 </code></pre>
 
-<pre><code>The result says, in words, that a much curvier route was ruled out and needs 29 percent more driving time than the fastest route, which is 28.4 percent rounded up, and it still says what the extra time he allowed bought: 8 percent more driving time, 40 corners instead of 15
+<pre><code>The result says, in words, that a much curvier route was ruled out and needs 29 percent more driving time than the fastest route, which is 28.4 percent rounded up; it still says what the extra time he allowed bought, 8 percent more driving time for 40 corners instead of 15; and the corner figures carry that one sentence as the only note shown under them on the result page
 </code></pre>
 
-<pre><code>Marco reads that a far curvier route is there and exactly how much extra time it needs, so he can decide whether to allow it
+<pre><code>Marco reads that a far curvier route is there and exactly how much extra time it needs, on the screen he plans from, so he can decide whether to allow it
 </code></pre>
 
 <h5>Disposition</h5>
@@ -702,10 +702,10 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <pre><code>The same trip and road map planned with no extra driving time allowed at all, so every drive keeps its fast road
 </code></pre>
 
-<pre><code>The plan is the fastest route, 12,500 s for 15 corners at 0 percent more; the result says that no curvier route fits the extra driving time allowed, and beside it that a much curvier route needs 29 percent more driving time than the fastest route; the two sentences neither repeat nor contradict each other, and nothing says roads could not be compared
+<pre><code>The plan is the fastest route, 12,500 s for 15 corners at 0 percent more; the result says that no curvier route fits the extra driving time allowed, and beside it that a much curvier route needs 29 percent more driving time than the fastest route; the figures carry both sentences as notes, what fits first, and nothing says roads could not be compared
 </code></pre>
 
-<pre><code>Marco, who allowed nothing, still learns what a curvier route would cost him, instead of only being told that nothing fitted
+<pre><code>Marco, who allowed nothing, still reads on screen what a curvier route would cost him, instead of only being told that nothing fitted
 </code></pre>
 
 <h5>Disposition</h5>
@@ -729,10 +729,10 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <pre><code>The same trip and road map planned again at exactly the 29 percent the result named
 </code></pre>
 
-<pre><code>The much curvier route is the plan: 16,050 s, 50 corners, 28 percent more driving time, each drive on the road the route names, within the ceiling the limit sets; and the result says nothing at all about a route that was ruled out
+<pre><code>The much curvier route is the plan: 16,050 s, 50 corners, 28 percent more driving time, each drive on the road the route names, within the ceiling the limit sets; the result says nothing about a route that was ruled out and the figures carry no note at all
 </code></pre>
 
-<pre><code>The figure Marco was given is the limit that really buys the route, so raising the limit to it gives him that route and no sentence sends him round the dialog again
+<pre><code>The figure Marco was given is the limit that really buys the route, so raising the limit to it gives him that route and nothing on the page sends him round the dialog again
 </code></pre>
 
 <h5>Disposition</h5>
@@ -757,7 +757,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <pre><code>The same trip at 10 percent against a road map whose curviest roads make up a route of 48 corners against the 40 the limit allows, a fifth more, needing the same 16,050 s
 </code></pre>
 
-<pre><code>The plan is the same 40-corner plan at 8 percent more driving time, and the result says nothing about a route that was ruled out, although that route costs exactly as much extra time as the one that is named in the first scenario
+<pre><code>The plan is the same 40-corner plan at 8 percent more driving time, the result says nothing about a route that was ruled out and the figures carry no note, although that route costs exactly as much extra time as the one that is named in the first scenario
 </code></pre>
 
 <pre><code>Marco is not sent back to the dialog for a route that would hardly be curvier than the one he already has
@@ -785,7 +785,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <pre><code>The same trip and road map, where every curvier road is unpaved and every fast road is paved, planned with Paved only at 10 percent and then planned again with unpaved roads allowed in the same world
 </code></pre>
 
-<pre><code>The Paved only plan says that no curvier route fits and says nothing about a much curvier route, because no paved road of this map is curvier; the plan with unpaved roads allowed then says that a much curvier route needs 29 percent more driving time than the fastest route
+<pre><code>The Paved only plan says that no curvier route fits and shows that sentence alone under its figures, with nothing about a much curvier route, because no paved road of this map is curvier; the plan with unpaved roads allowed then says that a much curvier route needs 29 percent more driving time than the fastest route and shows that sentence alone
 </code></pre>
 
 <pre><code>A rider who asked for paved roads is never told about a route he would not drive, and the same rider who allows unpaved roads is told about it
@@ -810,23 +810,29 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>P7</p>
 
-<pre><code>Marco reads the result of a Most corners plan on the result page of the web app
+<pre><code>In a browser, Marco plans a trip of three places for Most corners against the planner&#x27;s own offline road map, which draws no curvier road for them
 </code></pre>
 
-<pre><code>The sentence about the much curvier route is shown with the other result figures, in the place and the type the page gives the other sentences of a run
+<pre><code>The route shown on the page says that no curvier route fits the extra driving time he allowed, under the figures of the route
 </code></pre>
 
-<pre><code>Marco reads the sentence on the screen he plans from, not only in the answer of the planner
+<pre><code>Marco reads what his limit did on the screen he plans from, instead of a result page that says nothing about it
 </code></pre>
 
 <h5>Disposition</h5>
 
-<p>NotTested</p>
+<p>Tested</p>
 
-<pre><code>The result page takes every sentence of a run from the same list this oracle reads at the planner, so what is left to check is how the page shows it, which the oracle of a planner cannot observe
+<p>tests/e2e/plan-notes.spec.ts</p>
+
+<p>A Most corners route tells the rider on screen that no curvier route fits his extra driving time</p>
+
+<pre><code>The page shows the note but puts it somewhere other than under the figures, or shows only this one of the three notes: the unit tests of the route card own the place and the other two sentences
 </code></pre>
 
-<p>the web unit tests of the result panel, named by the design as a target of this slice</p>
+<h6>Obligations</h6>
+
+<p>None.</p>
 
 <h5>Covers</h5>
 
@@ -1030,6 +1036,28 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <h6>Obligations</h6>
 
+
+<h5>Covers</h5>
+
+<p>P7</p>
+
+<pre><code>A route card is given corner figures whose notes hold the much curvier sentence, or the not-compared sentence, or both with the one about what fits
+</code></pre>
+
+<pre><code>Each note is shown under the figures line, in the order the figures give them, and no note is shown when the list is empty
+</code></pre>
+
+<pre><code>Marco reads every sentence about his limit in the same place, under the figures of the route
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>NotTested</p>
+
+<pre><code>The planner&#x27;s oracle can observe which sentences the result carries, not where the page puts them; the browser case of this slice shows one of the three reaching the screen, and the other two need a route card fed with figures no shared browser road map produces
+</code></pre>
+
+<p>the web unit test of the route card, which the design names as a target of this slice</p>
 
 <h2>Expectations</h2>
 
