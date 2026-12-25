@@ -9,7 +9,7 @@ Feature: A curvier route within the extra driving time the rider allows
     When Marco chooses Most corners and allows at most 25 percent more driving time
     Then the trip keeps Most corners and the 25 percent, and asks him nothing about the road surface
 
-  Scenario: The curvier plan visits everything in the fastest order and spends the extra time where it buys the most corners
+  Scenario: The curvier plan visits everything in the fastest order, spends the extra time where it buys the most corners, and says what it cost
     Given the road map draws, for every drive of Marco's trip, a fast road and curvier ones that cost extra time
     And Marco's trip runs from home in Torino to Cuneo, through Bardonecchia, the Assietta trail and Lago del Moncenisio, which only an unpaved road reaches
     And Marco has chosen Most corners and allows at most 25 percent more driving time
@@ -18,13 +18,7 @@ Feature: A curvier route within the extra driving time the rider allows
     And the whole trip takes longer than the fastest way round, but no more than the extra driving time he allowed
     And the curvier road is driven out of Torino and into Cuneo, while the drive into the Assietta keeps its fast road
     And the road into Lago del Moncenisio is an ordinary road with nothing to check on the ground
-
-  Scenario: The result says what the corners cost and how many Marco drives
-    Given the road map draws, for every drive of Marco's trip, a fast road and curvier ones that cost extra time
-    And Marco's trip runs from home in Torino to Cuneo, through Bardonecchia, the Assietta trail and Lago del Moncenisio, which only an unpaved road reaches
-    And Marco has chosen Most corners and allows at most 25 percent more driving time
-    When Marco presses Plan
-    Then the result says the extra driving time as a percentage of the fastest way round
+    And the result says the extra driving time as a percentage of the fastest way round
     And it says the plan drives more corners than the fastest way round
 
   Scenario: The map and the exported file follow the roads the plan was measured on

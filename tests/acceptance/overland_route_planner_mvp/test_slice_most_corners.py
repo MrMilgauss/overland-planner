@@ -26,16 +26,12 @@ def test_the_trip_keeps_most_corners_and_the_extra_time_limit() -> None:
 @solver_child
 @scenario(
     FEATURE,
-    "The curvier plan visits everything in the fastest order and spends the extra time where it buys the most corners",
+    "The curvier plan visits everything in the fastest order, spends the extra time where it buys the most corners, "
+    "and says what it cost",
 )
-def test_the_curvier_plan_visits_everything_and_spends_the_extra_time_where_it_buys_most() -> None:
-    """One limit for the whole trip, spent drive by drive: the great road and the cheap one, not the dear one."""
-
-
-@solver_child
-@scenario(FEATURE, "The result says what the corners cost and how many Marco drives")
-def test_the_result_says_what_the_corners_cost_and_how_many() -> None:
-    """The extra driving time as a percentage of the fastest route, and the corners of both."""
+def test_the_curvier_plan_spends_the_extra_time_where_it_buys_most_and_says_what_it_cost() -> None:
+    """One limit for the whole trip, spent drive by drive: the great road and the cheap one, not the dear one, and
+    the extra driving time and the corners the rider reads off the result of that one plan."""
 
 
 @solver_child

@@ -5,10 +5,19 @@ in process): the trip settings, the plan, its result, its map and its exported f
 and nothing below the port is touched.
 
 The road map under the planner is the offline one (`MOCK_PLAN`, written before the planner starts). It answers the
-matrix as it always has and, for the drives this feature is about, a drawn road per curvature strength.
+leg table as it always has and, for the drives this feature is about, a drawn road per curvature strength.
 
-PINs (the design names the facts, this oracle fixes the spelling; a different spelling is a question for the design
-owner, never a silent change of the test):
+A corner of this feature is what the design calls one: a change of driving direction of at least 45 degrees gathered
+within 100 m of road. Every scripted road is therefore drawn, not listed: `drawn_road` builds a road that leaves its
+place, swings across the line between the two places as many times as the road is meant to have corners, and arrives
+at the other place. Each swing is a real steering change of 90 degrees, made of two points 50 m apart (65 degrees and
+then 25 degrees, both well clear of the 45 degrees that make a corner), and the straight road between two swings is
+never shorter than 400 m, so no two corners can be read as one. `count_corners` below reads a road back and counts
+its corners from that same sentence, written here and never taken from the planner; `check_the_script` runs it over
+every scripted road when this module is read, so a road that does not hold the corners it claims is a loud failure of
+the test's own data, not a surprise in a scenario.
+
+PINs (the design names the facts, this oracle fixes the spelling, confirmed by the design owner):
 
 - The road map script: every entry of `pairs` may carry `roads`, a list of
   `{strength, distance_m, duration_s, shape: [[lat, lon], ...]}`. `strength` is one of 0.5 (the fast road every plan
@@ -26,6 +35,8 @@ What the rider reads about the limit is a sentence among the result's `messages`
 
 from __future__ import annotations
 
+import itertools
+import math
 import re
 from typing import Any
 
@@ -68,37 +79,51 @@ AT_CUNEO = (44.384500, 7.542700)
 ASSIETTA_IN = (45.056000, 7.041000)
 ASSIETTA_OUT = (44.958000, 6.879000)
 
-FAST = 0.5  # the curvature strength of the fast road every Most corners plan is measured against
-MUCH = 20000  # seconds: a drive the road map makes far too slow to be part of any sensible order
-FAR = 900000  # metres: the same drive, far too long as well
+Place = tuple[float, float]
+Drive = tuple[Place, Place]
 
-# The leg table: what the road map answers for a pair of places, as it always has. The fastest way round is
-# home -> Bardonecchia -> the Assietta -> Lago del Moncenisio -> Cuneo (7,500 s, 500 km of road); the shortest way
-# round is the other one, home -> Lago del Moncenisio -> the Assietta -> Bardonecchia -> Cuneo (8,800 s, 280 km), so
-# a planner that orders by distance shows the stops the other way about.
-FASTEST_WAY = (
+FAST = 0.5  # the curvature strength of the fast road every Most corners plan is measured against
+MUCH = 20_000  # seconds: a drive the road map makes far too slow to be part of any sensible order
+FAR = 900_000  # metres: the same drive, far too long as well
+
+# --- how a road is drawn and how its corners are read back ------------------------------------------------
+EARTH_M = 6_371_000.0
+DEGREE_M = 111_320.0
+SWING_DEGREES = 90.0  # how far the road turns at one corner
+FIRST_SWING_DEGREES = 65.0  # the first of the two points of a corner, the second turning the remaining 25
+SWING_SPAN_M = 50.0  # how far apart the two points of one corner lie
+CORNER_WINDOW_M = 100.0  # the road within which a change of direction is gathered into one corner
+CORNER_DEGREES = 45.0  # the change of direction that makes a corner
+CORNERS_APART_M = 400.0  # the least road this test leaves between two corners, so neither can swallow the other
+
+# --- the leg table ------------------------------------------------------------------------------------------
+# The fastest way round is home -> Bardonecchia -> the Assietta -> Lago del Moncenisio -> Cuneo (15,300 s of road,
+# 254 km); the shortest way round is the other one, home -> Lago del Moncenisio -> the Assietta -> Bardonecchia ->
+# Cuneo (16,800 s, 212 km), so a planner that orders by distance shows the stops the other way about.
+FASTEST_WAY: tuple[Drive, ...] = (
     (AT_HOME, AT_BARDONECCHIA),
     (AT_BARDONECCHIA, ASSIETTA_IN),
     (ASSIETTA_OUT, AT_MONCENISIO),
     (AT_MONCENISIO, AT_CUNEO),
 )
-SHORTEST_WAY = (
+SHORTEST_WAY: tuple[Drive, ...] = (
     (AT_HOME, AT_MONCENISIO),
     (AT_MONCENISIO, ASSIETTA_IN),
     (ASSIETTA_OUT, AT_BARDONECCHIA),
     (AT_BARDONECCHIA, AT_CUNEO),
 )
-LEG_TABLE: dict[tuple[tuple[float, float], tuple[float, float]], tuple[int, int]] = {
-    # the fastest way round: quick but long
-    (AT_HOME, AT_BARDONECCHIA): (200_000, 3_000),
-    (AT_BARDONECCHIA, ASSIETTA_IN): (100_000, 1_500),
-    (ASSIETTA_OUT, AT_MONCENISIO): (100_000, 1_500),
-    (AT_MONCENISIO, AT_CUNEO): (100_000, 1_500),
+LEG_TABLE: dict[Drive, tuple[int, int]] = {
+    # the fastest way round: quick but long. Every cell is 2 to 3 percent away from the time of the fast road the
+    # road map draws for the same drive, as a real engine's table is.
+    (AT_HOME, AT_BARDONECCHIA): (80_000, 4_900),
+    (AT_BARDONECCHIA, ASSIETTA_IN): (28_000, 1_850),
+    (ASSIETTA_OUT, AT_MONCENISIO): (34_000, 2_450),
+    (AT_MONCENISIO, AT_CUNEO): (112_000, 6_100),
     # the shortest way round: short but slower
-    (AT_HOME, AT_MONCENISIO): (100_000, 4_000),
-    (AT_MONCENISIO, ASSIETTA_IN): (60_000, 1_600),
-    (ASSIETTA_OUT, AT_BARDONECCHIA): (60_000, 1_600),
-    (AT_BARDONECCHIA, AT_CUNEO): (60_000, 1_600),
+    (AT_HOME, AT_MONCENISIO): (64_000, 5_600),
+    (AT_MONCENISIO, ASSIETTA_IN): (24_000, 2_800),
+    (ASSIETTA_OUT, AT_BARDONECCHIA): (20_000, 2_400),
+    (AT_BARDONECCHIA, AT_CUNEO): (104_000, 6_000),
     # every other way round, the trail driven backwards included, is far too slow and far too long to be chosen
     (AT_HOME, ASSIETTA_IN): (FAR, MUCH),
     (AT_HOME, ASSIETTA_OUT): (FAR, MUCH),
@@ -113,67 +138,253 @@ LEG_TABLE: dict[tuple[tuple[float, float], tuple[float, float]], tuple[int, int]
     (ASSIETTA_IN, AT_CUNEO): (FAR, MUCH),
 }
 
-# The drawn roads of the four drives of the fastest way round: strength -> (metres, seconds, corners).
-# The leg table above gives every one of them a shorter time than its own fast road, so a planner that measures a
-# drive by the leg table instead of by the road it drew works to a lower fast total and breaks the limit.
-#   - out of Torino: a great road, 30 min more driving for 18 more corners; at 0.85 the road map draws a straighter
-#     road than at 0.7, so corners cannot be guessed from the strength.
-#   - into the Assietta: the curviest road of all, but 40 min more driving, which the limit cannot pay for.
-#   - into Cuneo: 3 min more driving for 11 more corners, the cheap one.
+# --- the roads the road map draws for the four drives of the fastest way round --------------------------------
+# strength -> (about how long the road is in metres, how long it takes in seconds, how many corners it holds).
+#   - out of Torino: a great road, 30 min more driving for 22 more corners; at 0.85 the road map draws a straighter
+#     road than at 0.7 and a slower one, so corners cannot be guessed from the strength.
+#   - into the Assietta: the curviest road of all, 63 min more driving, which the limit cannot pay for.
+#   - into Cuneo: 3 min more driving for 12 more corners, the cheap one.
 #   - out of the Assietta: one road only, the same at every strength.
-DRAWN_ROADS: dict[tuple[tuple[float, float], tuple[float, float]], dict[float, tuple[int, int, int]]] = {
+DRAWN_ROADS: dict[Drive, dict[float, tuple[int, int, int]]] = {
     (AT_HOME, AT_BARDONECCHIA): {
-        0.5: (210_000, 3_600, 2),
-        0.7: (215_000, 3_900, 4),
-        0.85: (220_000, 4_200, 3),
-        1.0: (240_000, 5_400, 20),
+        0.5: (80_000, 4_800, 3),
+        0.7: (82_000, 5_100, 7),
+        0.85: (84_000, 5_400, 5),
+        1.0: (88_000, 6_600, 25),
     },
-    (AT_BARDONECCHIA, ASSIETTA_IN): {0.5: (105_000, 1_800, 1), 1.0: (150_000, 4_200, 30)},
-    (ASSIETTA_OUT, AT_MONCENISIO): {0.5: (105_000, 1_800, 1)},
-    (AT_MONCENISIO, AT_CUNEO): {0.5: (105_000, 1_800, 1), 1.0: (115_000, 1_980, 12)},
+    (AT_BARDONECCHIA, ASSIETTA_IN): {0.5: (28_000, 1_800, 3), 1.0: (36_000, 5_600, 39)},
+    (ASSIETTA_OUT, AT_MONCENISIO): {0.5: (34_000, 2_400, 3)},
+    (AT_MONCENISIO, AT_CUNEO): {0.5: (112_000, 6_000, 3), 1.0: (116_000, 6_180, 15)},
 }
-
-# What the chooser must answer at 25 percent: the fast total is 9,000 s, so 2,250 s of extra driving may be spent.
-# Taking the great road out of Torino (1,800 s) and the cheap one into Cuneo (180 s) costs 1,980 s and buys 29
-# corners; the Assietta's road alone costs 2,400 s, more than the whole budget, so that drive keeps its fast road.
-FAST_TOTAL_S = 9_000
-FAST_CORNERS = 5
 LIMIT_PCT = 25
-CHOSEN = {
-    (AT_HOME, AT_BARDONECCHIA): 1.0,
-    (AT_BARDONECCHIA, ASSIETTA_IN): FAST,
-    (ASSIETTA_OUT, AT_MONCENISIO): FAST,
-    (AT_MONCENISIO, AT_CUNEO): 1.0,
-}
-CHOSEN_TOTAL_S = 10_980
-CHOSEN_CORNERS = 34
-CHOSEN_EXTRA_PCT = 22
-CHOSEN_TOTAL_KM = 565.0
-
 ROUTE = (HOME, BARDONECCHIA, ASSIETTA, MONCENISIO, CUNEO)
-LEG_SECONDS = (None, 5_400, 1_800, 1_800, 1_980)  # the drive into each stop of the route, the Start having none
 NO_CURVIER_ROUTE = re.compile(r"no curvier route", re.IGNORECASE)
 COULD_NOT_COMPARE = re.compile(r"could not be compared", re.IGNORECASE)
-EXTRA_TIME_SAID = re.compile(r"\b22\s?%|\b22 percent", re.IGNORECASE)
 # What a plan for Shortest time has always said about the road map it was made on, word for word.
 TIME_PROVIDER_HEADER = "Provider: offline estimate (straight line x 1.3) / profile: estimate"
 
 
-# ------------------------------------------------------------------------------------------------ the road map
-def zigzag(start: tuple[float, float], end: tuple[float, float], corners: int) -> list[list[float]]:
-    """A drawn road from `start` to `end` with `corners` corners: the straight line with that many points pushed
-    aside in turn, each far enough from the next that the planner counts one corner at each."""
-    aside = 0.012  # about 1.3 km: every point is a change of direction well above 45 degrees
-    drawn = [list(start)]
-    for step in range(1, corners + 1):
-        share = step / (corners + 1)
-        latitude = start[0] + (end[0] - start[0]) * share + (aside if step % 2 else -aside)
-        longitude = start[1] + (end[1] - start[1]) * share
-        drawn.append([round(latitude, 6), round(longitude, 6)])
-    drawn.append(list(end))
+# ------------------------------------------------------------------------------------------- drawing a road
+def great_circle_m(start: Place, end: Place) -> float:
+    first, second = math.radians(start[0]), math.radians(end[0])
+    rise, run = second - first, math.radians(end[1] - start[1])
+    half = math.sin(rise / 2) ** 2 + math.cos(first) * math.cos(second) * math.sin(run / 2) ** 2
+    return 2 * EARTH_M * math.asin(math.sqrt(half))
+
+
+def _across(start: Place, place: Place) -> tuple[float, float]:
+    """How far east and north `place` lies of `start`, in metres."""
+    east = (place[1] - start[1]) * DEGREE_M * math.cos(math.radians(start[0]))
+    return east, (place[0] - start[0]) * DEGREE_M
+
+
+def _bearing(start: Place, end: Place) -> float:
+    east, north = _across(start, end)
+    return math.degrees(math.atan2(north, east))
+
+
+def _swinging_path(corners: int, swing_m: float, straight_m: float) -> list[tuple[float, float]]:
+    """A road of `corners` real steering changes, drawn in metres: straight runs, each swing two points apart."""
+    east = north = 0.0
+    heading = 0.0
+    drawn = [(0.0, 0.0)]
+
+    def run(towards: float, metres: float) -> None:
+        nonlocal east, north
+        east += metres * math.cos(math.radians(towards))
+        north += metres * math.sin(math.radians(towards))
+        drawn.append((east, north))
+
+    run(heading, straight_m)
+    for corner in range(corners):
+        way = (1, -1, -1, 1)[corner % 4]  # the road weaves to one side and back, never away for ever
+        run(heading + FIRST_SWING_DEGREES * way, SWING_SPAN_M)
+        heading += SWING_DEGREES * way
+        run(heading, swing_m if corner % 2 == 0 else straight_m)
     return drawn
 
 
+def _stretched(start: Place, end: Place, corners: int, swing_m: float) -> list[Place]:
+    """The drawn road turned and scaled so that it leaves `start` and arrives at `end`; turning and scaling keep
+    every steering change exactly as it was drawn."""
+    path = _swinging_path(corners, swing_m, _straight_run_m(start, end, corners))
+    reach_e, reach_n = path[-1]
+    want_e, want_n = _across(start, end)
+    scale = math.hypot(want_e, want_n) / math.hypot(reach_e, reach_n)
+    turn = math.atan2(want_n, want_e) - math.atan2(reach_n, reach_e)
+    cosine, sine = math.cos(turn) * scale, math.sin(turn) * scale
+    road = []
+    for east, north in path:
+        road.append(
+            (
+                round(start[0] + (east * sine + north * cosine) / DEGREE_M, 6),
+                round(start[1] + (east * cosine - north * sine) / (DEGREE_M * math.cos(math.radians(start[0]))), 6),
+            )
+        )
+    road[-1] = (round(end[0], 6), round(end[1], 6))
+    return road
+
+
+def _straight_run_m(start: Place, end: Place, corners: int) -> float:
+    """The straight road between two swings: the road is drawn about as long as it will be once it is stretched onto
+    its two places, so that the two points of a corner stay the 50 m apart they were drawn."""
+    return great_circle_m(start, end) / max(1, (corners + 1) // 2)
+
+
+def road_length_m(road: list[Place]) -> float:
+    return sum(great_circle_m(one, next_one) for one, next_one in itertools.pairwise(road))
+
+
+def drawn_road(start: Place, end: Place, corners: int, about_m: int) -> list[Place]:
+    """A road from `start` to `end` with that many corners, about that long: how far the road swings aside is found
+    by halving until its length settles on what the road map says the road is."""
+    low, high = 20.0, 60_000.0
+    for _ in range(60):
+        middle = (low + high) / 2
+        if road_length_m(_stretched(start, end, corners, middle)) < about_m:
+            low = middle
+        else:
+            high = middle
+    return _stretched(start, end, corners, (low + high) / 2)
+
+
+def count_corners(road: list[Place]) -> int:
+    """One corner for each change of driving direction of at least 45 degrees gathered within 100 m of road.
+
+    Written here from the design's own sentence and never taken from the planner, so that the corners this test
+    expects are read off the road and not off the planner that is meant to count them."""
+    runs = [(great_circle_m(a, b), _bearing(a, b)) for a, b in itertools.pairwise(road) if great_circle_m(a, b) > 0]
+    driven, swings = 0.0, []
+    for (metres, before), (_, after) in itertools.pairwise(runs):
+        driven += metres
+        swings.append((driven, (after - before + 180) % 360 - 180))
+    corners, first = 0, 0
+    while first < len(swings):
+        gathered, last = 0.0, first
+        while last < len(swings) and swings[last][0] - swings[first][0] <= CORNER_WINDOW_M:
+            gathered += swings[last][1]
+            last += 1
+            if abs(gathered) >= CORNER_DEGREES:
+                corners, first = corners + 1, last
+                break
+        else:
+            first += 1
+    return corners
+
+
+def corners_apart_m(road: list[Place]) -> list[float]:
+    """How much road lies between one corner and the next."""
+    runs = [(great_circle_m(a, b), _bearing(a, b)) for a, b in itertools.pairwise(road) if great_circle_m(a, b) > 0]
+    driven, marks = 0.0, []
+    for (metres, before), (_, after) in itertools.pairwise(runs):
+        driven += metres
+        if abs((after - before + 180) % 360 - 180) >= CORNER_DEGREES:
+            marks.append(driven)
+    return [later - earlier for earlier, later in itertools.pairwise(marks)]
+
+
+# --- the roads of the script, drawn once, with the metres they really hold -------------------------------------
+SCRIPT: dict[Drive, dict[float, tuple[list[Place], int, int, int]]] = {
+    drive: {
+        strength: (
+            road := drawn_road(drive[0], drive[1], corners, about_m),
+            round(road_length_m(road)),
+            seconds,
+            corners,
+        )
+        for strength, (about_m, seconds, corners) in sorted(roads.items())
+    }
+    for drive, roads in DRAWN_ROADS.items()
+}
+
+
+def road_of(drive: Drive, strength: float) -> list[Place]:
+    roads = SCRIPT[drive]
+    return roads[strength if strength in roads else FAST][0]
+
+
+def seconds_of(drive: Drive, strength: float) -> int:
+    roads = SCRIPT[drive]
+    return roads[strength if strength in roads else FAST][2]
+
+
+def metres_of(drive: Drive, strength: float) -> int:
+    roads = SCRIPT[drive]
+    return roads[strength if strength in roads else FAST][1]
+
+
+def corners_of(drive: Drive, strength: float) -> int:
+    roads = SCRIPT[drive]
+    return roads[strength if strength in roads else FAST][3]
+
+
+def best_choice(limit_pct: int, *, fast_total_s: int | None = None) -> tuple[dict[Drive, float], int]:
+    """The choice the planner must make: at most one road per drive, the most corners of all, the driving time of
+    the whole trip no more than the fast total and that share of it again. Worked out here by trying every
+    combination, which is only honest for a trip of four drives."""
+    fast_total = sum(seconds_of(drive, FAST) for drive in FASTEST_WAY) if fast_total_s is None else fast_total_s
+    ceiling = fast_total + fast_total * limit_pct // 100
+    winners: list[tuple[int, dict[Drive, float], int]] = []
+    for taken in itertools.product(*(sorted(SCRIPT[drive]) for drive in FASTEST_WAY)):
+        choice = dict(zip(FASTEST_WAY, taken, strict=True))
+        driven = sum(seconds_of(drive, strength) for drive, strength in choice.items())
+        if driven - sum(seconds_of(d, FAST) for d in FASTEST_WAY) + fast_total <= ceiling:
+            winners.append((sum(corners_of(drive, strength) for drive, strength in choice.items()), choice, driven))
+    most = max(count for count, _, _ in winners)
+    best = [(choice, driven) for count, choice, driven in winners if count == most]
+    assert len(best) == 1, f"the road map leaves {len(best)} best choices at {limit_pct} percent, not one"
+    return best[0][0], most
+
+
+FAST_TOTAL_S = sum(seconds_of(drive, FAST) for drive in FASTEST_WAY)
+FAST_CORNERS = sum(corners_of(drive, FAST) for drive in FASTEST_WAY)
+FAST_LEG_SECONDS = [None, *(seconds_of(drive, FAST) for drive in FASTEST_WAY)]
+CHOSEN, CHOSEN_CORNERS = best_choice(LIMIT_PCT)
+CHOSEN_TOTAL_S = sum(seconds_of(drive, CHOSEN[drive]) for drive in FASTEST_WAY)
+CHOSEN_TOTAL_KM = round(sum(metres_of(drive, CHOSEN[drive]) for drive in FASTEST_WAY) / 1000, 1)
+CHOSEN_LEG_SECONDS = [None, *(seconds_of(drive, CHOSEN[drive]) for drive in FASTEST_WAY)]
+CHOSEN_EXTRA_PCT = (CHOSEN_TOTAL_S - FAST_TOTAL_S) * 100 // FAST_TOTAL_S
+
+
+def check_the_script() -> None:
+    """The test's own data, checked before any scenario leans on it: every road really holds the corners it claims,
+    is as long as it says, keeps its two corner points within the 100 m a corner is gathered over and its corners
+    far enough apart to be read apart; the two ways round differ in time and in distance the way the feature needs;
+    and one road holds fewer corners than the one below it, so a planner cannot guess corners from the strength."""
+    for drive, roads in SCRIPT.items():
+        for strength, (road, metres, _, corners) in roads.items():
+            where = f"the road of {drive} at strength {strength}"
+            assert count_corners(road) == corners, f"{where} holds {count_corners(road)} corners, not {corners}"
+            assert road[0] == (round(drive[0][0], 6), round(drive[0][1], 6)), f"{where} does not leave its place"
+            assert road[-1] == (round(drive[1][0], 6), round(drive[1][1], 6)), f"{where} does not reach its place"
+            assert abs(road_length_m(road) - metres) <= 1, f"{where} is not the {metres} m the road map says"
+            steps = [great_circle_m(a, b) for a, b in itertools.pairwise(road)]
+            assert min(steps) <= CORNER_WINDOW_M, (
+                f"{where}: the two points of a corner lie {min(steps):.0f} m apart, more than the 100 m of road a "
+                "change of direction is gathered over"
+            )
+            apart = corners_apart_m(road)
+            assert not apart or min(apart) >= CORNERS_APART_M, f"{where} has corners {min(apart):.0f} m apart"
+    fastest, shortest = (
+        (sum(LEG_TABLE[leg][1] for leg in way), sum(LEG_TABLE[leg][0] for leg in way))
+        for way in (FASTEST_WAY, SHORTEST_WAY)
+    )
+    assert fastest[0] < shortest[0] and fastest[1] > shortest[1], "the quickest way round is also the shortest"
+    torino = SCRIPT[(AT_HOME, AT_BARDONECCHIA)]
+    assert torino[0.85][3] < torino[0.7][3] and torino[0.85][2] > torino[0.7][2], (
+        "no road holds fewer corners than the one below it, so counting corners from the strength would pass"
+    )
+    assert CHOSEN[(AT_BARDONECCHIA, ASSIETTA_IN)] == FAST, "the dearest road fits after all"
+    from_the_leg_table = best_choice(LIMIT_PCT, fast_total_s=sum(LEG_TABLE[leg][1] for leg in FASTEST_WAY))
+    assert from_the_leg_table[0] != CHOSEN, (
+        "a planner that measures the trip by the leg table instead of by the roads it drew would choose the same"
+    )
+
+
+check_the_script()
+
+
+# ------------------------------------------------------------------------------------------------ the script
 def road_map_document() -> dict[str, Any]:
     pairs = []
     for (origin, destination), (metres, seconds) in LEG_TABLE.items():
@@ -183,30 +394,23 @@ def road_map_document() -> dict[str, Any]:
             "distance_m": metres,
             "duration_s": seconds,
         }
-        drawn = DRAWN_ROADS.get((origin, destination))
+        drawn = SCRIPT.get((origin, destination))
         if drawn is not None:
             entry["roads"] = [
                 {
                     "strength": strength,
                     "distance_m": road_m,
                     "duration_s": road_s,
-                    "shape": zigzag(origin, destination, corners),
+                    "shape": [list(point) for point in road],
                 }
-                for strength, (road_m, road_s, corners) in sorted(drawn.items())
+                for strength, (road, road_m, road_s, _) in sorted(drawn.items())
             ]
         pairs.append(entry)
     return {"detour_factor": 1.3, "pairs": pairs}
 
 
-def drawn_shape(leg: tuple[tuple[float, float], tuple[float, float]], strength: float) -> list[tuple[float, float]]:
-    """The road the road map draws for that drive at that strength, as the map and the exported file hold it."""
-    drawn = DRAWN_ROADS[leg]
-    chosen = strength if strength in drawn else FAST
-    return [(point[0], point[1]) for point in zigzag(leg[0], leg[1], drawn[chosen][2])]
-
-
-def expected_roads(*, fast: bool = False) -> list[list[tuple[float, float]]]:
-    return [drawn_shape(leg, FAST if fast else CHOSEN[leg]) for leg in FASTEST_WAY]
+def expected_roads(*, fast: bool = False) -> list[list[Place]]:
+    return [road_of(drive, FAST if fast else CHOSEN[drive]) for drive in FASTEST_WAY]
 
 
 # ------------------------------------------------------------------------------------------------- the planner
@@ -254,7 +458,7 @@ def road_lines(world: PlannerWorld) -> list[dict[str, Any]]:
     return sorted(roads, key=lambda line: props(line)["stop"])
 
 
-def points_of(line: dict[str, Any]) -> list[tuple[float, float]]:
+def points_of(line: dict[str, Any]) -> list[Place]:
     return [(round(point[1], 6), round(point[0], 6)) for point in line["geometry"]["coordinates"]]
 
 
@@ -285,12 +489,8 @@ def given_marcos_trip(world: PlannerWorld) -> None:
             "its shape per strength, and answer it for that strength."
         ) from None
     require_success(world, f"create the trip {TRIP!r}")
-    for name, (lat, lon) in (
-        (HOME, AT_HOME),
-        (BARDONECCHIA, AT_BARDONECCHIA),
-        (MONCENISIO, AT_MONCENISIO),
-        (CUNEO, AT_CUNEO),
-    ):
+    places = ((HOME, AT_HOME), (BARDONECCHIA, AT_BARDONECCHIA), (MONCENISIO, AT_MONCENISIO), (CUNEO, AT_CUNEO))
+    for name, (lat, lon) in places:
         add_poi(world, name, lat, lon)
         require_success(world, f"add {name!r}")
     import_trail_files(world, ASSIETTA_FILE)
@@ -383,9 +583,6 @@ def then_the_trip_keeps_most_corners(world: PlannerWorld, percent: int) -> None:
     "the fastest way round, which is not the shortest"
 )
 def then_the_route_is_the_fastest_order(world: PlannerWorld) -> None:
-    fastest_m = sum(LEG_TABLE[leg][0] for leg in FASTEST_WAY)
-    shortest_m = sum(LEG_TABLE[leg][0] for leg in SHORTEST_WAY)
-    assert shortest_m < fastest_m, "the road map no longer makes the shortest way round a different one"
     shown = tuple(stop["name"] for stop in stops(world))
     assert shown == ROUTE, (
         f"WHAT: the stops come as {shown}.\nWHY: a Most corners plan visits everything in the order of the fastest "
@@ -394,10 +591,10 @@ def then_the_route_is_the_fastest_order(world: PlannerWorld) -> None:
     )
     trail = [stop for stop in stops(world) if stop["type"] == "track"]
     assert len(trail) == 1, f"the Assietta is driven {len(trail)} times, not once"
-    assert (round(trail[0]["entry"]["lat"], 6), round(trail[0]["exit"]["lat"], 6)) == (
-        ASSIETTA_IN[0],
-        ASSIETTA_OUT[0],
-    ), f"the Assietta is not driven in its own direction: {trail[0]['entry']} -> {trail[0]['exit']}"
+    driven = (round(trail[0]["entry"]["lat"], 6), round(trail[0]["exit"]["lat"], 6))
+    assert driven == (ASSIETTA_IN[0], ASSIETTA_OUT[0]), (
+        f"the Assietta is not driven in its own direction: {trail[0]['entry']} -> {trail[0]['exit']}"
+    )
 
 
 @then("the whole trip takes longer than the fastest way round, but no more than the extra driving time he allowed")
@@ -422,13 +619,12 @@ def then_the_trip_stays_within_the_limit(world: PlannerWorld) -> None:
 @then("the curvier road is driven out of Torino and into Cuneo, while the drive into the Assietta keeps its fast road")
 def then_the_extra_time_is_spent_where_it_buys_most(world: PlannerWorld) -> None:
     shown = [stop["leg_s"] for stop in stops(world)]
-    assert shown == list(LEG_SECONDS), (
-        "WHAT: the drives of the plan take "
-        f"{shown} seconds.\nWHY: at {LIMIT_PCT} percent the extra time pays for the great road out of Torino "
-        "(30 min more) and the cheap curvier road into Cuneo (3 min more) together, while the curviest road into "
-        f"the Assietta (40 min more) does not fit, so the drives must take {list(LEG_SECONDS)} seconds.\n"
-        "HOW: choose a road for each drive on its own, within one limit for the whole trip, and show each drive the "
-        "time of the road it was planned on."
+    assert shown == CHOSEN_LEG_SECONDS, (
+        f"WHAT: the drives of the plan take {shown} seconds.\nWHY: at {LIMIT_PCT} percent the extra time pays for "
+        "the great road out of Torino and the cheap curvier road into Cuneo together, while the curviest road into "
+        f"the Assietta does not fit, so the drives must take {CHOSEN_LEG_SECONDS} seconds.\nHOW: choose a road for "
+        "each drive on its own, within one limit for the whole trip, and show each drive the time of the road it "
+        "was planned on."
     )
     road_s = plan_run(world)["totals"]["road_s"]
     assert sum(second for second in shown if second) == road_s == CHOSEN_TOTAL_S, (
@@ -456,7 +652,7 @@ def then_the_result_says_the_extra_driving_time(world: PlannerWorld) -> None:
         f"{CHOSEN_TOTAL_S} s against the {FAST_TOTAL_S} s of the fastest way round, which is "
         f"{CHOSEN_EXTRA_PCT} percent more.\nHOW: show the chosen total against the fast total as whole percent."
     )
-    spoken = [line for line in said(world) if EXTRA_TIME_SAID.search(line)]
+    spoken = [line for line in said(world) if re.search(rf"\b{CHOSEN_EXTRA_PCT}\s?(%|percent)", line)]
     assert spoken, (
         f"WHAT: nothing the result says names the {CHOSEN_EXTRA_PCT} percent of extra driving time: "
         f"{said(world)}.\nWHY: Marco reads the result in words, and the extra driving time against the fastest route "
@@ -474,7 +670,6 @@ def then_the_result_counts_the_corners(world: PlannerWorld) -> None:
         "road map draws, where the road at 0.85 is straighter than the one at 0.7.\nHOW: count the corners of each "
         "drawn road, never guess them from the curvature strength."
     )
-    assert counted[0] > counted[1], "the plan drives no more corners than the fastest way round"
 
 
 @then("every drive on the map follows the road whose time the plan counted")
@@ -487,21 +682,22 @@ def then_the_map_follows_the_chosen_roads(world: PlannerWorld) -> None:
         "shows him; a straight line, or the fast road while the result claims the curvier one, sends him down "
         "another road.\nHOW: draw each drive through the road map of the strength that drive was planned on."
     )
-    assert drawn != expected_roads(fast=True), "the map shows the fast roads, not the curvier ones that were chosen"
 
 
 @then("the exported file holds those same roads")
 def then_the_exported_file_holds_the_same_roads(world: PlannerWorld) -> None:
     exported = list(gpx_tracks(exported_file(world)).values())
-    for road in expected_roads():
+    chosen, fast = expected_roads(), expected_roads(fast=True)
+    for road in chosen:
         assert road in exported, (
             "WHAT: a drive is missing from the exported file, or is exported on another road.\nWHY: the file is what "
             "Marco follows on the road; it must hold the same roads the map and the figures do.\nHOW: export each "
             "drive from the road map of the strength that drive was planned on."
         )
-    for fast_road in expected_roads(fast=True):
-        if fast_road not in expected_roads():
-            assert fast_road not in exported, "the exported file holds a fast road the plan did not choose"
+    for fast_road in fast:
+        assert fast_road in chosen or fast_road not in exported, (
+            "the exported file holds a fast road the plan did not choose"
+        )
 
 
 @then("the plan is the fastest way round and nothing is left to compare")
@@ -512,18 +708,13 @@ def then_the_plan_is_the_fastest_route(world: PlannerWorld) -> None:
         "on the fastest roads.\nHOW: always answer a choice; the fast road of every drive fits any limit."
     )
     figures = corner_figures(world)
-    assert (figures.get("extra_pct"), figures.get("bends"), figures.get("fastest_bends")) == (
-        0,
-        FAST_CORNERS,
-        FAST_CORNERS,
-    ), (
+    counted = (figures.get("extra_pct"), figures.get("bends"), figures.get("fastest_bends"))
+    assert counted == (0, FAST_CORNERS, FAST_CORNERS), (
         f"WHAT: the result says {figures}.\nWHY: with nothing to spend, the plan is the fastest way round, so it "
         f"costs no extra time and drives its {FAST_CORNERS} corners.\nHOW: choose the fast road on every drive."
     )
-    assert plan_run(world)["totals"]["road_s"] == FAST_TOTAL_S, "the plan is not the fastest way round"
-    assert [stop["leg_s"] for stop in stops(world)] == [None, 3_600, 1_800, 1_800, 1_800], (
-        "a drive of the plan is not on its fast road"
-    )
+    assert result["totals"]["road_s"] == FAST_TOTAL_S, "the plan is not the fastest way round"
+    assert [stop["leg_s"] for stop in stops(world)] == FAST_LEG_SECONDS, "a drive of the plan is not on its fast road"
 
 
 @then("the result says that no curvier route fits")
@@ -543,11 +734,12 @@ def then_the_result_says_no_curvier_route_fits(world: PlannerWorld) -> None:
 def then_shortest_time_is_unchanged(world: PlannerWorld) -> None:
     result = plan_run(world)
     shown = tuple(stop["name"] for stop in stops(world))
+    on_the_leg_table = sum(LEG_TABLE[leg][1] for leg in FASTEST_WAY)
     assert shown == ROUTE, f"a plan for Shortest time shows the stops as {shown}"
-    assert result["totals"]["road_s"] == sum(LEG_TABLE[leg][1] for leg in FASTEST_WAY), (
+    assert result["totals"]["road_s"] == on_the_leg_table, (
         f"WHAT: a plan for Shortest time drives {result['totals']['road_s']} s of road.\nWHY: it must answer the leg "
-        f"table, {sum(LEG_TABLE[leg][1] for leg in FASTEST_WAY)} s, exactly as it did before Most corners "
-        "existed.\nHOW: leave the goals for distance and time asking the road map what they ask today."
+        f"table, {on_the_leg_table} s, exactly as it did before Most corners existed.\nHOW: leave the goals for "
+        "distance and time asking the road map what they ask today."
     )
     assert result["provider_header"] == TIME_PROVIDER_HEADER, (
         f"a plan for Shortest time says it was made on {result['provider_header']!r}, not on the road map it has "
@@ -559,5 +751,5 @@ def then_shortest_time_is_unchanged(world: PlannerWorld) -> None:
 def then_the_result_says_nothing_about_corners(world: PlannerWorld) -> None:
     result = plan_run(world)
     assert result.get("corners") is None, f"a plan for Shortest time carries corner figures: {result.get('corners')}"
-    said_about_corners = [line for line in said(world) if NO_CURVIER_ROUTE.search(line) or "corner" in line.lower()]
-    assert said_about_corners == [], f"a plan for Shortest time says {said_about_corners}"
+    spoken = [line for line in said(world) if NO_CURVIER_ROUTE.search(line) or "corner" in line.lower()]
+    assert spoken == [], f"a plan for Shortest time says {spoken}"

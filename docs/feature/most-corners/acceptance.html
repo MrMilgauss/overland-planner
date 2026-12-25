@@ -192,63 +192,6 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>P3</p>
 
-<p>P4</p>
-
-<pre><code>With Most corners chosen and 25 percent more driving time allowed, the rider presses Plan on a trip of a Start, an End, two places and one GPX trail, where the road map draws, for each drive, a fast road and curvier ones that cost extra time.
-</code></pre>
-
-<pre><code>The stops come in the order of the fastest way round, which is not the shortest, with the trail driven once in its own direction; the whole trip drives more road seconds than the fastest way round and no more than a quarter above it; the great road out of Torino and the cheap curvier road into Cuneo are both taken while the dear road into the trail keeps its fast road; the drives add up to the trip total; and the place only an unpaved road reaches is an ordinary stop with nothing to check on the ground.
-</code></pre>
-
-<pre><code>Marco gets a curvier route that still visits everything, in the fastest sensible order, and the whole day is no more than a quarter longer than the quick way round.
-</code></pre>
-
-<h5>Disposition</h5>
-
-<p>Tested</p>
-
-<p>tests/acceptance/overland_route_planner_mvp/test_slice_most_corners.py</p>
-
-<p>tests/acceptance/overland_route_planner_mvp/test_slice_most_corners.py::test_the_curvier_plan_visits_everything_and_spends_the_extra_time_where_it_buys_most</p>
-
-<pre><code>A planner that keeps unpaved roads out: the offline road map has no surface in its script in this slice, so the unpaved place answers as any other place and only the ordinary confirmed leg is observable.
-</code></pre>
-
-<h6>Obligations</h6>
-
-
-
-<h5>Covers</h5>
-
-<p>P5</p>
-
-<pre><code>The rider reads the result of the Most corners plan he has just made with 25 percent more driving time allowed.
-</code></pre>
-
-<pre><code>The result gives the extra driving time as 22 whole percent of the fastest way round, says it in words, and counts 34 corners on the plan against 5 on the fastest way round, counted on the roads the road map draws and not guessed from the curvature asked for.
-</code></pre>
-
-<pre><code>Marco sees what the corners cost him in time and how many more corners he gets for it.
-</code></pre>
-
-<h5>Disposition</h5>
-
-<p>Tested</p>
-
-<p>tests/acceptance/overland_route_planner_mvp/test_slice_most_corners.py</p>
-
-<p>tests/acceptance/overland_route_planner_mvp/test_slice_most_corners.py::test_the_result_says_what_the_corners_cost_and_how_many</p>
-
-<pre><code>The sentence names the right percentage but in words the rider cannot place; only the figure and the words driving time are pinned.
-</code></pre>
-
-<h6>Obligations</h6>
-
-
-<h5>Covers</h5>
-
-<p>P3</p>
-
 <pre><code>The rider opens the map of his Most corners plan and exports it as a file.
 </code></pre>
 
@@ -351,6 +294,38 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 </code></pre>
 
 <p>the web unit tests of the Plan dialog and of the goal list, named by the design as updated by their owner</p>
+
+<h5>Covers</h5>
+
+<p>P3</p>
+
+<p>P4</p>
+
+<p>P5</p>
+
+<pre><code>With Most corners chosen and 25 percent more driving time allowed, the rider presses Plan on a trip of a Start, an End, two places and one GPX trail, where the road map draws, for each drive, a fast road and curvier ones that cost extra time.
+</code></pre>
+
+<pre><code>The stops come in the order of the fastest way round, which is not the shortest, with the trail driven once in its own direction; the trip drives 16,980 s of road against the 15,000 s of the fastest way round, inside the quarter allowed; the great road out of Torino (30 min more) and the cheap curvier road into Cuneo (3 min more) are both taken while the curviest road into the trail (63 min more) keeps its fast road, the drives adding up to the trip total; the place only an unpaved road reaches is an ordinary stop with nothing to check; and the result gives 13 whole percent of extra driving time, in words as well, with 46 corners against 12.
+</code></pre>
+
+<pre><code>Marco gets a curvier route that still visits everything, in the fastest sensible order, no more than a quarter longer than the quick way round, and he reads what the corners cost and how many he gains.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_most_corners.py</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_most_corners.py::test_the_curvier_plan_spends_the_extra_time_where_it_buys_most_and_says_what_it_cost</p>
+
+<pre><code>A planner that keeps unpaved roads out: the offline road map has no surface in its script in this slice, so the unpaved place answers as any other place and only the ordinary confirmed leg is observable.
+</code></pre>
+
+<h6>Obligations</h6>
+
+
 
 <h2>Expectations</h2>
 
