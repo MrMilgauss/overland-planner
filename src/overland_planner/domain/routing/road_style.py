@@ -84,6 +84,14 @@ class RoadStyle:
         object.__setattr__(self, "costing", costing)
         object.__setattr__(self, "curvature", float(curvature))
 
+    @classmethod
+    def stored(cls, curvature: float | None) -> RoadStyle:
+        """The style a stored run kept for one drive (D33): the default style when it kept none, the corner style of
+        that strength otherwise. One owner, so the map and the export read back exactly what the plan was drawn on."""
+        if curvature is None:
+            return DEFAULT_ROAD_STYLE
+        return cls(CORNER_COSTING, curvature)
+
     @property
     def profile(self) -> str:
         """The provider profile: what the known-roads store and the stored run keep a leg of this style under."""

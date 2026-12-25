@@ -232,7 +232,7 @@ class GpxExportService:
             if run.stops[row].kind == "retrace":
                 self._prove_retrace(run.id, run.stops[row], trail_points.get(run.stops[row].item_id))
         try:
-            shapes = {} if estimate else self._road_shapes_of(run, rows)
+            shapes = self._road_shapes_of(run, rows, strict=not estimate)
             builder = GpxDocumentBuilder(
                 trip_name,
                 made_at,
@@ -249,18 +249,21 @@ class GpxExportService:
         except StopWithoutPlaceError as error:
             raise self._refusal(run.id, str(error)) from error
 
-    def _road_shapes_of(self, run: PlanRunDetail, rows: range) -> dict[int, tuple[Coordinate, ...]]:
+    def _road_shapes_of(
+        self, run: PlanRunDetail, rows: range, *, strict: bool = True
+    ) -> dict[int, tuple[Coordinate, ...]]:
         """The shape of every road leg into `rows` by its row, or the refusal of the first kind of miss: the engine's
-        failure first."""
+        failure first. A plan of the offline road map is never refused for its road map (ADR-007 Decision 3, D268):
+        it takes the roads that map draws for it, and the straight line of any leg it misses."""
         try:
             legs = [leg for leg in road_legs(run.stops) if leg.row - 1 in rows]
         except ValueError as error:
             raise self._refusal(run.id, str(error)) from error
         shapes = self._road_shapes.of(run, legs)
         missing = {shape.missing for shape in shapes}
-        if "engine_failed" in missing:
+        if strict and "engine_failed" in missing:
             raise RoadShapesUnavailableError()
-        if missing - {None}:
+        if strict and missing - {None}:
             raise RoadMapChangedError()
         return _by_row(shapes)
 

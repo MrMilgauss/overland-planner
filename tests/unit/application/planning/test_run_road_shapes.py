@@ -2,17 +2,19 @@
 GPX export writes.
 
 Driving port: `RunRoadShapes.of` from the planning facade, with the legs `road_legs` reads from a run's stops. Driven
-ports: the road map (a double of the routing port's `route_shape` and `locate`, behind the process-wide `ShapeStore`)
-and its identity. Observable universe: the answer per leg (row, points, missing) and the road-map calls made.
-Test Budget: 8 behaviors (every leg answered at most 2 at a time; a held shape asks nothing; a compromise leg's straight
-links; legs between identical places; the first engine failure cancels the rest, nothing unanswered kept; identity
-unreadable; identity different; no road found) x 2 = 16; 8 used.
+ports: the road map of each style (a double of the routing port's `route_shape` and `locate`, behind one
+process-wide `ShapeStore` per style) and its identity. Observable universe: the answer per leg (row, points, missing)
+and the road-map calls made, with the style each was asked in.
+Test Budget: 10 behaviors (every leg answered at most 2 at a time; a held shape asks nothing; a compromise leg's
+straight links; legs between identical places; the first engine failure cancels the rest, nothing unanswered kept;
+identity unreadable; identity different; no road found; a leg planned at a strength drawn through that strength;
+another profile on the same road map is no change) x 2 = 20; 10 used.
 """
 
 from __future__ import annotations
 
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 import pytest
 from hypothesis import given, settings
@@ -27,6 +29,7 @@ from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.planning.plan_run import PlanStop
 from overland_planner.domain.routing.compromise import Access, Snap
 from overland_planner.domain.routing.road_shape import RoadShape
+from overland_planner.domain.routing.road_style import RoadStyle
 
 ROAD_MAP: RoadMapKey = ("engine-2026-11", "4x4.v1")
 
@@ -39,6 +42,38 @@ def bent(origin: Coordinate, destination: Coordinate) -> Coordinate:
     return Coordinate(
         (origin.latitude + destination.latitude) / 2 + 0.0001, (origin.longitude + destination.longitude) / 2
     )
+
+
+class Styled:
+    """One style of the road map (D27): the same engine, answering under the profile of that style and recording it."""
+
+    def __init__(self, engine: Engine, style: RoadStyle) -> None:
+        self._engine = engine
+        self._style = style
+        self.provider_id = engine.provider_id
+
+    @property
+    def profile(self) -> str:
+        return self._style.profile
+
+    def route_shape(self, origin: Coordinate, destination: Coordinate, *, access: Access = "legal") -> RoadShape:
+        self._engine.profiles.append(self._style.profile)
+        return self._engine.route_shape(origin, destination, access=access)
+
+    def locate(self, points: Sequence[Coordinate], access: Access, observer: object = None) -> Sequence[Snap | None]:
+        return self._engine.locate(points, access, observer)
+
+
+def stores(engine: Engine) -> Callable[[RoadStyle], ShapeStore]:
+    """One store per style over the one road map, as the composition root builds them."""
+    kept: dict[RoadStyle, ShapeStore] = {}
+
+    def of(style: RoadStyle) -> ShapeStore:
+        if style not in kept:
+            kept[style] = ShapeStore(engine if style.is_default else Styled(engine, style))
+        return kept[style]
+
+    return of
 
 
 class Engine:
@@ -63,6 +98,7 @@ class Engine:
         self._away = away or {}
         self._lock = threading.Lock()
         self.asked: list[tuple[Coordinate, Coordinate, Access]] = []
+        self.profiles: list[str] = []
         self.most_at_once = 0
         self._in_flight = 0
 
@@ -109,9 +145,19 @@ def place(number: int, where: Coordinate, *, compromise: bool = False) -> PlanSt
     )
 
 
-def run_of(stops: Sequence[PlanStop], road_map: RoadMapKey = ROAD_MAP) -> PlanRunDetail:
+def run_of(
+    stops: Sequence[PlanStop], road_map: RoadMapKey = ROAD_MAP, styles: tuple[float | None, ...] = ()
+) -> PlanRunDetail:
     return PlanRunDetail(
-        "run-1", "project-1", 4, "ready", None, tuple(stops), provider_id=road_map[0], profile=road_map[1]
+        "run-1",
+        "project-1",
+        4,
+        "ready",
+        None,
+        tuple(stops),
+        provider_id=road_map[0],
+        profile=road_map[1],
+        corner_styles=styles,
     )
 
 
@@ -122,7 +168,7 @@ def trip(places: int) -> tuple[PlanRunDetail, list[tuple[Coordinate, Coordinate]
 
 
 def answer(engine: Engine, run: PlanRunDetail, identity: RoadMapKey = ROAD_MAP) -> tuple[LegShape, ...]:
-    return RunRoadShapes(ShapeStore(engine), lambda: identity).of(run, road_legs(run.stops))
+    return RunRoadShapes(stores(engine), lambda: identity).of(run, road_legs(run.stops))
 
 
 def asked_legs(engine: Engine) -> list[tuple[Coordinate, Coordinate]]:
@@ -153,7 +199,7 @@ def test_every_road_leg_is_answered_in_one_pass_at_most_two_at_a_time(places: in
 def test_a_shape_already_held_asks_no_engine() -> None:
     run, _ = trip(4)
     engine = Engine()
-    store = RunRoadShapes(ShapeStore(engine), lambda: ROAD_MAP)
+    store = RunRoadShapes(stores(engine), lambda: ROAD_MAP)
     first = store.of(run, road_legs(run.stops))
     engine.asked.clear()
 
@@ -190,7 +236,7 @@ def test_legs_between_identical_places_are_answered_nothing_and_ask_nothing() ->
 def test_an_engine_failure_on_the_third_of_five_legs_cancels_the_rest_and_keeps_only_what_was_answered() -> None:
     run, legs = trip(6)
     engine = Engine(fail_from=3, legs=legs)
-    store = RunRoadShapes(ShapeStore(engine), lambda: ROAD_MAP)
+    store = RunRoadShapes(stores(engine), lambda: ROAD_MAP)
 
     shapes = store.of(run, road_legs(run.stops))
 
@@ -211,13 +257,13 @@ def test_identity_unreadable_503_not_409() -> None:
     def unreadable() -> RoadMapKey:
         raise ProviderUnreachable("the engine is down")
 
-    shapes = RunRoadShapes(ShapeStore(engine), unreadable).of(run, road_legs(run.stops))
+    shapes = RunRoadShapes(stores(engine), unreadable).of(run, road_legs(run.stops))
 
     assert [(shape.points, shape.missing) for shape in shapes] == [(straight(*leg), "engine_failed") for leg in legs]
     assert engine.asked == []
 
 
-@pytest.mark.parametrize("identity", [("engine-2026-12", ROAD_MAP[1]), (ROAD_MAP[0], "car.v1")])
+@pytest.mark.parametrize("identity", [("engine-2026-12", ROAD_MAP[1]), ("engine-2026-12", "car.v1")])
 def test_an_identity_read_and_different_is_road_map_changed(identity: RoadMapKey) -> None:
     run, legs = trip(3)
     engine = Engine()
@@ -241,3 +287,32 @@ def test_no_road_found_is_not_found(why: str) -> None:
         (2, straight(first, second), "not_found"),
         (3, (second, bent(second, at(3)), at(3)), None),
     ]
+
+
+def test_each_leg_is_drawn_through_the_store_of_the_style_it_was_planned_on() -> None:
+    """D34: a Most corners run kept a strength per stop; the road into that stop is drawn in that strength, and a leg
+    the plan drew on no style of its own is drawn in the default style."""
+    stops = [place(number, at(number)) for number in range(1, 4)]
+    engine = Engine()
+
+    shapes = RunRoadShapes(stores(engine), lambda: ROAD_MAP).of(
+        run_of(stops, styles=(None, 1.0, None)), road_legs(stops)
+    )
+
+    assert [shape.missing for shape in shapes] == [None, None]
+    assert engine.profiles == ["moto.c100.unpaved.v1"], "only the styled leg went through a styled store"
+    assert len(engine.asked) == 2, "both legs were drawn, each through one store"
+
+
+def test_a_run_planned_under_another_profile_of_the_same_road_map_is_no_change() -> None:
+    """D34: the profile is the style of each leg, so a corners run, whose own profile is its baseline style, is drawn
+    and not called a changed road map."""
+    run, legs = trip(3)
+    engine = Engine()
+
+    shapes = RunRoadShapes(stores(engine), lambda: ROAD_MAP).of(
+        run_of(run.stops, (ROAD_MAP[0], "moto.c50.unpaved.v1"), styles=(None, 0.5, 0.5)), road_legs(run.stops)
+    )
+
+    assert [shape.missing for shape in shapes] == [None] * len(legs)
+    assert engine.profiles == ["moto.c50.unpaved.v1"] * len(legs)

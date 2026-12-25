@@ -32,7 +32,9 @@ from overland_planner.application.ports.plan_job_log import PlanJobLogEntry
 from overland_planner.application.ports.plan_run_repository import NewPlanRun, RunStints
 from overland_planner.application.ports.probe import ProbeResult
 from overland_planner.domain.catalog.coordinate import Coordinate
+from overland_planner.domain.catalog.objective import Objective
 from overland_planner.domain.planning.consideration import ConsideredItem
+from overland_planner.domain.planning.corner_choice import CornerFigures
 from overland_planner.domain.planning.plan_run import RETRACE_REASON, PlanReport, PlanStop, RunWarning, Totals
 from overland_planner.domain.planning.stints import Stint, Stints
 from tests.common.catalog_fakes import RecordingEventLog
@@ -222,6 +224,46 @@ def test_a_run_reads_back_the_road_map_and_profile_it_stored_and_one_stored_befo
 
     assert stored is not None and before is not None
     assert [(run.provider_id, run.profile) for run in (stored, before)] == [("mock", "4x4.v1"), ("mock", None)]
+
+
+def test_a_most_corners_run_reads_back_as_corners_with_its_figures_and_the_style_of_each_drive(
+    database: SqliteDatabase,
+) -> None:
+    """D33, D34, D37: the goal, the figures and the strength of the road into each stop travel in the columns and the
+    JSON the row already has, so a corners run reads back as a corners run and not as a distance one."""
+    figures = CornerFigures(
+        limit_pct=25,
+        baseline_s=14_400,
+        extra_pct=13,
+        bends=46,
+        fastest_bends=12,
+        most_bends=52,
+        most_bends_s=18_000,
+        not_compared=0,
+        no_curvier_route=False,
+    )
+    stored_run = replace(
+        _run(_stops()),
+        objective="corners",
+        profile="moto.c50.unpaved.v1",
+        inputs={"included_item_ids": ["t1"], "corners": figures.stored(), "corner_styles": [None, 1.0, 0.5]},
+    )
+
+    with SqlAlchemyUnitOfWork(database) as work:
+        repository = SqlAlchemyPlanRunRepository(work.connection)
+        repository.add(stored_run)
+        repository.add(replace(_run(_stops()), id="r0", number=2, objective="time"))
+        work.commit()
+
+    with SqlAlchemyUnitOfWork(database) as work:
+        repository = SqlAlchemyPlanRunRepository(work.connection)
+        corners, other = repository.get("r1"), repository.get("r0")
+
+    assert corners is not None and other is not None
+    assert corners.objective is Objective.CORNERS
+    assert corners.corners == figures
+    assert corners.corner_styles == (None, 1.0, 0.5)
+    assert (other.objective, other.corners, other.corner_styles) == (Objective.TIME, None, ())
 
 
 def test_a_run_reads_back_the_roads_its_job_logged_and_one_with_no_counts_reads_none(database: SqliteDatabase) -> None:

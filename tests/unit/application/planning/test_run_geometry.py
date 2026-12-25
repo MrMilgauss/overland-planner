@@ -261,10 +261,11 @@ class Trip:
         )
 
     def service(self, engine: Engine, identity: RoadMapKey = ROAD_MAP) -> RunGeometryService:
+        shapes = ShapeStore(engine)  # one store per style; this harness drives one engine
         return RunGeometryService(
             PlanRunQueries(self.planning.unit_of_work),
             self.files,
-            ShapeStore(engine),
+            lambda _style: shapes,
             lambda: identity,
             self.events,
             FakeClock(),

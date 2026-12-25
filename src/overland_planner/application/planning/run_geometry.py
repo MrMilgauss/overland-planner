@@ -40,6 +40,7 @@ from overland_planner.application.routing.facade import RoadMapKey, ShapeStore
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.planning.plan_run import PlanStop
 from overland_planner.domain.routing.road_leg import RoadLevel
+from overland_planner.domain.routing.road_style import RoadStyle
 
 MAX_TRACK_POINTS = 1_500
 _MS_PER_S = 1000
@@ -105,7 +106,7 @@ class RunGeometryService:
         self,
         runs: PlanRunQueries,
         files: FileStore,
-        shapes: ShapeStore,
+        shapes: Callable[[RoadStyle], ShapeStore],
         road_map_identity: Callable[[], RoadMapKey],
         event_log: EventLog,
         clock: Clock,

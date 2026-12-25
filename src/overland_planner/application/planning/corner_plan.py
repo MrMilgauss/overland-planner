@@ -65,7 +65,10 @@ class CornerPlan:
         served = self._served_road_map()
         drawn = [self._variants_of(pair, legs, stop=stop, within_time=within_time) for pair in pairs]
         if self._served_road_map() != served:  # B4: the map under the plan is not the map it was measured on
-            drawn = [VariantSet.of((one.baseline,), LeftOutCause.ROAD_MAP_CHANGED) for one in drawn]
+            drawn = [
+                VariantSet.of((_from_the_table(pair, legs),), LeftOutCause.ROAD_MAP_CHANGED)
+                for pair in pairs  # every road drawn on the old map is dropped: the plan is the resolved route
+            ]
         baseline_s = sum(one.baseline.seconds for one in drawn)
         choice = CornerChoice.best(drawn, limit, baseline_s)
         chosen = dict(zip(pairs, choice.chosen, strict=True))

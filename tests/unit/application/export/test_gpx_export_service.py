@@ -226,13 +226,14 @@ class _Harness:
         self.catalog.projects[PROJECT] = Project.create(
             PROJECT, ProjectName(self.project_name), datetime(2026, 1, 1, tzinfo=UTC)
         )
+        self._shapes = ShapeStore(self.engine)  # one store per style; this harness drives one engine
         self.service = GpxExportService(
             PlanRunQueries(self.planning.unit_of_work),
             ProjectService(self.catalog.unit_of_work, FakeClock(), RecordingEventLog()),
             self.files,
             self.writer,
             self.log,
-            RunRoadShapes(ShapeStore(self.engine), self.serving),
+            RunRoadShapes(lambda _style: self._shapes, self.serving),
             FakeClock(),
         )
 
@@ -467,7 +468,7 @@ def test_inconsistent_file_logs_invariant_violation(
     [
         ("unreadable_file_with_its_own_hash", "canonical file v1"),
         ("stop_without_a_version", "no direction version"),
-        ("stop_without_a_place", "names no place"),
+        ("stop_without_a_place", "holds no place to draw"),  # the road legs are read first (D34)
         ("retrace_without_its_track", "retrace of track assietta: the run holds no such track"),
     ],
 )

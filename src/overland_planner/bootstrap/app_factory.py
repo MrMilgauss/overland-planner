@@ -342,7 +342,7 @@ class _Wiring:
                 geometry=RunGeometryService(
                     runs,
                     self._file_store,
-                    self._shape_store(),
+                    self._shape_store,
                     lambda: (provider.provider_id, provider.profile),
                     self._event_log,
                     self._clock,
@@ -390,7 +390,7 @@ class _Wiring:
         runs = PlanRunQueries(self._planning_unit_of_work)
         projects = ProjectService(self._catalog_unit_of_work, self._clock, self._event_log)
         provider = self._routing_provider
-        road_shapes = RunRoadShapes(self._shape_store(), lambda: (provider.provider_id, provider.profile))
+        road_shapes = RunRoadShapes(self._shape_store, lambda: (provider.provider_id, provider.profile))
         return export_routes(
             GpxExportService(
                 runs, projects, self._file_store, self._gpx_writer, self._event_log, road_shapes, self._clock

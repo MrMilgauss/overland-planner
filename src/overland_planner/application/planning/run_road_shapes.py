@@ -3,17 +3,18 @@ map draws and the GPX export writes.
 
 A road leg leads into each stop but the first and a retrace, between places that differ; a leg between identical
 places is no road leg, so it is answered nothing and asks nothing (the map and the file make its two identical points
-themselves). Shapes come from the process-wide `ShapeStore` (memory only, D350), all legs in one pass, at most two at a
-time, only while the road map's identity (read once) is the run's stored `provider_id` and `profile`. A compromise road
-(slice 06b, D462) is asked along the road it was found on: its places are located again (one legal and one permissive
-batch per call), its road part is asked at its own access between the points the sending rule picks, and a straight
-part joins each end sent more than `CONFIRMED_SNAP_M` from its place.
+themselves). Shapes come from the process-wide `ShapeStore` of the style each leg was planned on (memory only, D350,
+D34), all legs in one pass, at most two at a time, only while the road map, its identity read once, is the one the run
+was planned on. A Most corners leg is drawn through the store of its own strength and every other leg through the
+default style's. A compromise road (slice 06b, D462) is asked along the road it was found on: its places are located
+again (one legal and one permissive batch per call), its road part is asked at its own access between the points the
+sending rule picks, and a straight part joins each end sent more than `CONFIRMED_SNAP_M` from its place.
 
 Each leg answers its row, its points and what is `missing`: nothing; `engine_failed` when the road map raised (the
 identity read, the locating of compromise places, or the leg's shape; from the first failed shape on, the legs not yet
 asked are cancelled); `not_found` when the road map found no road, or a compromise place cannot be located again; or
-`road_map_changed` when the identity was read and is not the run's. A missing leg's points are the straight line
-between its places. Only shapes found are kept by the store.
+`road_map_changed` when the identity was read and its road map is not the run's. A missing leg's points are the
+straight line between its places. Only shapes found are kept by the store.
 """
 
 from __future__ import annotations
@@ -32,8 +33,16 @@ from overland_planner.domain.planning.compromise_words import Check, checks_of
 from overland_planner.domain.planning.plan_run import PlanStop
 from overland_planner.domain.routing.compromise import Access, NearestRoad, RoadLimits, Snap
 from overland_planner.domain.routing.road_shape import RoadShape
+from overland_planner.domain.routing.road_style import DEFAULT_ROAD_STYLE, RoadStyle
 
 _FETCHED_AT_ONCE = 2
+
+
+@dataclass(frozen=True)
+class _Served:
+    """The road map serving now, read once and found to be the one the run was planned on (D34)."""
+
+    provider_id: str
 
 
 @dataclass(frozen=True)
@@ -84,26 +93,27 @@ def road_legs(stops: Sequence[PlanStop]) -> list[RoadLeg]:
 
 
 class RunRoadShapes:
-    def __init__(self, shapes: ShapeStore, road_map_identity: Callable[[], RoadMapKey]) -> None:
-        self._shapes = shapes
+    def __init__(self, stores: Callable[[RoadStyle], ShapeStore], road_map_identity: Callable[[], RoadMapKey]) -> None:
+        self._stores = stores
         self._road_map_identity = road_map_identity
 
     def of(self, run: PlanRunDetail, legs: Sequence[RoadLeg]) -> tuple[LegShape, ...]:
         """Per road leg, in the order given, its shape or the straight line and why."""
-        road_map = self._same_road_map(run)
-        if isinstance(road_map, str):
-            return tuple(_straight(leg, road_map) for leg in legs)
+        served = self._served_road_map(run)
+        if not isinstance(served, _Served):
+            return tuple(_straight(leg, served) for leg in legs)
         if not legs:
             return ()
+        drawings = self._drawings(run, legs, served.provider_id)
         routes = self._routes(legs)
         answers: list[LegShape] = []
         failed = False
         with ThreadPoolExecutor(max_workers=_FETCHED_AT_ONCE) as pool:
             futures = [
-                pool.submit(self._shapes.shape, route.origin, route.destination, road_map=road_map, access=route.access)
+                pool.submit(store.shape, route.origin, route.destination, road_map=road_map, access=route.access)
                 if isinstance(route, _Route)
                 else None
-                for route in routes
+                for route, (store, road_map) in zip(routes, drawings, strict=True)
             ]
             for leg, route, future in zip(legs, routes, futures, strict=True):
                 if not isinstance(route, _Route) or future is None:
@@ -118,13 +128,23 @@ class RunRoadShapes:
                         answers.append(_straight(leg, "engine_failed"))
         return tuple(answers)
 
+    def _drawings(
+        self, run: PlanRunDetail, legs: Sequence[RoadLeg], served: str
+    ) -> list[tuple[ShapeStore, RoadMapKey]]:
+        """Per leg, the store to draw it through and the road map that store keeps it under (D34): the store of the
+        style the run kept for that drive, under the served road map and that style's own profile."""
+        held: dict[RoadStyle, tuple[ShapeStore, RoadMapKey]] = {}
+        for style in {RoadStyle.stored(_stored_style(run, leg)) for leg in legs}:
+            held[style] = (self._stores(style), (served, style.profile))
+        return [held[RoadStyle.stored(_stored_style(run, leg))] for leg in legs]
+
     def _routes(self, legs: Sequence[RoadLeg]) -> list[_Route | Missing]:
         """Per leg, what to ask: a Confirmed leg between its places; a compromise leg between its road points, its
         places located once for the call; why not when they cannot be located."""
         compromises = [leg for leg in legs if leg.into.has_compromise]
         if not compromises:
             return [_Route(leg.origin, leg.destination) for leg in legs]
-        classifier = self._shapes.point_classifier()
+        classifier = self._stores(DEFAULT_ROAD_STYLE).point_classifier()
         try:
             classifier.locate(end for leg in compromises for end in (leg.origin, leg.destination))
         except RoutingProviderError:
@@ -136,13 +156,21 @@ class RunRoadShapes:
             for leg in legs
         ]
 
-    def _same_road_map(self, run: PlanRunDetail) -> RoadMapKey | Missing:
-        """The road map's identity, read once, when it is the one the run was planned on; why not otherwise."""
+    def _served_road_map(self, run: PlanRunDetail) -> _Served | Missing:
+        """The road map served now, its identity read once, when it is the one the run was planned on; why not
+        otherwise. Only the road map is compared, never the profile beside it: the profile is the style of each leg,
+        and a Most corners run was planned on as many styles as it has strengths (D34)."""
         try:
-            identity = self._road_map_identity()
+            provider_id, _ = self._road_map_identity()
         except RoutingProviderError:
             return "engine_failed"
-        return identity if identity == (run.provider_id, run.profile) else "road_map_changed"
+        return _Served(provider_id) if provider_id == run.provider_id else "road_map_changed"
+
+
+def _stored_style(run: PlanRunDetail, leg: RoadLeg) -> float | None:
+    """The curvature strength the run kept for the road into this stop; nothing for a run of any other goal."""
+    kept = run.corner_styles
+    return kept[leg.row - 1] if 0 < leg.row <= len(kept) else None
 
 
 def _drawn(leg: RoadLeg, route: _Route, road: RoadShape) -> LegShape:
