@@ -197,6 +197,104 @@ A planner that keeps unpaved roads out: the offline road map has no surface in i
 
 
 
+### S2
+
+##### Covers
+
+P9
+
+```text
+On the page of a trip, the rider presses Plan the route and reads the dialog.
+```
+
+```text
+A sentence on screen above the goals asks what the planner should plan for, and that same sentence names the group of goals, so the question is in words and not only in the accessible name.
+```
+
+```text
+Marco reads what he is being asked before he picks a goal.
+```
+
+##### Disposition
+
+Tested
+
+tests\/e2e\/plan\-dialog\.spec\.ts
+
+The Plan dialog asks in words what the planner should plan for
+
+```text
+The sentence is on screen and names the goals but is worded differently from the one this test fixed; the wording is the design owner's to settle.
+```
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P9
+
+```text
+On the page of a trip that has a Start and no End, the rider opens the Plan dialog and looks at the button that starts the plan.
+```
+
+```text
+The button cannot be pressed, the dialog says on screen that an End must be set, the button itself carries that reason, and nothing is planned and nothing kept with the trip.
+```
+
+```text
+Marco learns that his End is missing before he asks for a plan, instead of being refused after he asks.
+```
+
+##### Disposition
+
+Tested
+
+tests\/e2e\/plan\-dialog\.spec\.ts
+
+The Plan dialog tells the rider an End is missing instead of letting him start a plan
+
+```text
+The reason is given in different words, or carried another way than as the button's own description; both are the design owner's to settle.
+```
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P9
+
+```text
+With the Plan dialog open, the rider taps beside it, on the screen behind it, and then presses the Escape key.
+```
+
+```text
+The tap beside the dialog leaves it open, Escape then closes it, nothing is planned, nothing is kept with the trip, and the trip can be planned afterwards as before.
+```
+
+```text
+Marco closes the dialog with Escape even after a stray tap beside it, and loses nothing by closing it.
+```
+
+##### Disposition
+
+Tested
+
+tests\/e2e\/plan\-dialog\.spec\.ts
+
+The Plan dialog closes on Escape after a tap beside it
+
+```text
+A dialog that closes on the tap itself would never reach the key; the test refuses that by requiring the dialog to stay open after the tap.
+```
+
+###### Obligations
+
+None.
+
 ## Expectations
 
 ### Rows
