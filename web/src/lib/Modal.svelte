@@ -2,7 +2,8 @@
   // The shell of the details and reverse dialogs (D399): a modal dialog over the page named by its title, a Close (×)
   // button, Escape to leave, the Tab key kept inside. One may open over another (the reverse dialog over the details):
   // the keys are read on the dialog itself, so only the one holding the focus answers. The focus goes to the first
-  // control when it opens and back to where it was when it goes.
+  // control when it opens and back to where it was when it goes, and a press beside the dialog keeps it there, so
+  // Escape still closes the dialog after a stray tap and still closes only the one on top.
   import { onMount, type Snippet } from 'svelte';
 
   let {
@@ -35,6 +36,13 @@
     return () => before?.focus?.();
   });
 
+  /** A press beside the dialog, on the backdrop itself, keeps the focus where it is: the browser would otherwise
+   * take it out of the dialog, and the Escape key, read on the dialog, would reach nothing. The press does nothing
+   * else, so a tap beside a dialog still leaves it open. */
+  function pressedBeside(event: MouseEvent): void {
+    if (event.target === event.currentTarget) event.preventDefault();
+  }
+
   function keydown(event: KeyboardEvent): void {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -56,7 +64,7 @@
   }
 </script>
 
-<div class="backdrop">
+<div class="backdrop" role="presentation" onmousedown={pressedBeside}>
   <div
     class="dialog"
     class:wide

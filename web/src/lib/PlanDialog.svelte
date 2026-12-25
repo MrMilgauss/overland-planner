@@ -9,6 +9,10 @@
   import { failureText, type Objective } from './api';
   import { OBJECTIVES } from './objectives';
 
+  // What the dialog asks and what it answers when the trip cannot be planned yet; the reason is in the words the
+  // trip page uses for a missing Start, which is the other anchor of the same family.
+  const QUESTION = 'What should the planner plan for?';
+  const NEEDS_AN_END = 'Set an End: press E on a place.';
   // What the planner reads as an extra-time limit (K13, D6): whole percent from 0 to 200, 50 when the trip never said.
   const LOWEST_PCT = 0;
   const HIGHEST_PCT = 200;
@@ -17,6 +21,7 @@
   let {
     objective,
     cornerExtraPct = DEFAULT_EXTRA_PCT,
+    hasEnd = true,
     onstart,
     onclose,
   }: {
@@ -24,6 +29,8 @@
     objective: Objective;
     /** The extra driving time the trip allows Most corners, as whole percent: the answer already in the box. */
     cornerExtraPct?: number;
+    /** Whether the trip has an End. Without one no plan can be made, so the dialog says so and starts nothing. */
+    hasEnd?: boolean;
     /** Keeps the chosen goal and, with Most corners, its extra time, then starts the plan; it rejects with the
      * planner's refusal. */
     onstart: (goal: Objective, cornerExtraPct: number) => Promise<void>;
@@ -43,6 +50,7 @@
     Number.isInteger(extra) && extra >= LOWEST_PCT && extra <= HIGHEST_PCT,
   );
   const asksExtra = $derived(chosen === 'corners');
+  const uid = $props.id(); // the question introduces the goals and the reason describes the blocked button
 
   // The dialog is left only when no plan is starting: a press that closed it mid-flight would take the planner's
   // refusal with it, and the reader would be left with no message and no plan.
@@ -51,7 +59,7 @@
   }
 
   async function start(): Promise<void> {
-    if (starting) return;
+    if (starting || !hasEnd) return;
     if (asksExtra && !extraIsWhole) {
       problem = `Give the extra driving time as a whole number of percent, from ${LOWEST_PCT} to ${HIGHEST_PCT}.`;
       return;
@@ -71,7 +79,8 @@
   {#if problem}
     <p role="alert">{problem}</p>
   {/if}
-  <div class="goals" role="radiogroup" aria-label="Plan for">
+  <p id={`${uid}-question`} class="question">{QUESTION}</p>
+  <div class="goals" role="radiogroup" aria-labelledby={`${uid}-question`}>
     {#each OBJECTIVES as [value, label] (value)}
       <label>
         <input
@@ -105,8 +114,17 @@
       </div>
     </div>
   {/if}
+  {#if !hasEnd}
+    <p id={`${uid}-blocked`} class="blocked">{NEEDS_AN_END}</p>
+  {/if}
   <div class="actions">
-    <button type="button" class="primary" disabled={starting} onclick={start}>
+    <button
+      type="button"
+      class="primary"
+      disabled={starting || !hasEnd}
+      aria-describedby={hasEnd ? undefined : `${uid}-blocked`}
+      onclick={start}
+    >
       Start planning
     </button>
     <button type="button" onclick={leave}>Cancel</button>
@@ -131,6 +149,13 @@
   .goals input {
     width: 1.25rem;
     height: 1.25rem;
+  }
+  .question {
+    margin: 0;
+  }
+  .blocked {
+    margin: 0;
+    color: var(--color-text-muted);
   }
   .extra {
     display: grid;

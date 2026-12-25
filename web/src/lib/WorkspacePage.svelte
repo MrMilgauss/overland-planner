@@ -85,6 +85,11 @@
   const objective = $derived<Objective>(project?.objective ?? 'distance');
   // The extra driving time the trip allows Most corners, as the planner answered it (50 percent until it says).
   const cornerExtra = $derived<number>(project?.corner_extra_pct ?? 50);
+  // Whether the trip has an End: without one the planner can make no plan, so the dialog says so instead of
+  // starting one (the Start is the trip page's own reason, beside "Plan the route").
+  const hasEnd = $derived(
+    items.some((item) => item.anchor === 'end' || item.anchor === 'start_end'),
+  );
 
   async function refresh(): Promise<void> {
     items = await listItems(projectId);
@@ -370,6 +375,7 @@
   <PlanDialog
     {objective}
     cornerExtraPct={cornerExtra}
+    {hasEnd}
     onstart={startPlanning}
     onclose={() => (planAsked = false)}
   />

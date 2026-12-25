@@ -395,9 +395,11 @@ describe('Workspace page: the dialog that asks what to plan for', () => {
   };
   const saved = (objective: string) => ({ ...PROJECT, objective });
 
-  /** The planner of a trip saved with `objective`, which accepts the plan and keeps solving it. */
+  /** The planner of a trip saved with `objective`, which accepts the plan and keeps solving it. The trip holds one
+   * place as its Start and its End, so the dialog has nothing to tell the rider and starts the plan he asks for;
+   * what the dialog says of a trip with no End is read by tests/e2e/plan-dialog.spec.ts. */
   function planner(objective: string, replies: Record<string, Reply | Reply[]> = {}): Call[] {
-    return stubPlanner([[]], {
+    return stubPlanner([[place('i1', 'Casa Marco', 'start_end')]], {
       'GET /api/projects/p1': { status: 200, body: saved(objective) },
       [RUNS]: ACCEPTED,
       'GET /api/plan-jobs/j1': SOLVING,
@@ -418,8 +420,9 @@ describe('Workspace page: the dialog that asks what to plan for', () => {
       call.body ? JSON.parse(String(call.body)) : null,
     ]);
 
+  // The goals of the dialog, not the trip list's own radio buttons behind it.
   const goals = () =>
-    screen
+    within(screen.getByRole('dialog'))
       .getAllByRole('radio')
       .map((radio) => [
         radio.getAttribute('aria-label') ?? radio.getAttribute('value'),
@@ -1427,8 +1430,9 @@ describe('Workspace page: the places of a trip the planner added a town to', () 
   it('takes the town out of the list when the owner joins that stint back and saves the stints', async () => {
     const calls = stubPlanner(
       [
-        [place('i1', 'Briancon'), place('i2', 'Lago del Moncenisio'), potes],
-        [place('i1', 'Briancon'), place('i2', 'Lago del Moncenisio')],
+        // Briancon is the Start and the End of this trip: without an End the dialog starts no plan.
+        [place('i1', 'Briancon', 'start_end'), place('i2', 'Lago del Moncenisio'), potes],
+        [place('i1', 'Briancon', 'start_end'), place('i2', 'Lago del Moncenisio')],
       ],
       {
         'GET /api/projects/p1/plan-runs': RUNS,
@@ -1462,8 +1466,9 @@ describe('Workspace page: the places of a trip the planner added a town to', () 
   it('takes the town the planner added out of the list when the owner plans the route again', async () => {
     const calls = stubPlanner(
       [
-        [place('i1', 'Briancon'), place('i2', 'Lago del Moncenisio'), potes],
-        [place('i1', 'Briancon'), place('i2', 'Lago del Moncenisio')],
+        // Briancon is the Start and the End of this trip: without an End the dialog starts no plan.
+        [place('i1', 'Briancon', 'start_end'), place('i2', 'Lago del Moncenisio'), potes],
+        [place('i1', 'Briancon', 'start_end'), place('i2', 'Lago del Moncenisio')],
       ],
       {
         'GET /api/projects/p1/plan-runs': [RUNS, PLANNED_AGAIN],
