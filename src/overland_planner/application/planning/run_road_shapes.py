@@ -133,10 +133,11 @@ class RunRoadShapes:
     ) -> list[tuple[ShapeStore, RoadMapKey]]:
         """Per leg, the store to draw it through and the road map that store keeps it under (D34): the store of the
         style the run kept for that drive, under the served road map and that style's own profile."""
+        styles = [RoadStyle.stored(_stored_style(run, leg), run.profile) for leg in legs]  # L12: the run's own surface
         held: dict[RoadStyle, tuple[ShapeStore, RoadMapKey]] = {}
-        for style in {RoadStyle.stored(_stored_style(run, leg)) for leg in legs}:
+        for style in set(styles):
             held[style] = (self._stores(style), (served, style.profile))
-        return [held[RoadStyle.stored(_stored_style(run, leg))] for leg in legs]
+        return [held[style] for style in styles]
 
     def _routes(self, legs: Sequence[RoadLeg]) -> list[_Route | Missing]:
         """Per leg, what to ask: a Confirmed leg between its places; a compromise leg between its road points, its
