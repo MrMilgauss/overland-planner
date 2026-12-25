@@ -16,6 +16,7 @@ from overland_planner.domain.catalog.item import CatalogItem, TrackItem
 from overland_planner.domain.catalog.project import DEFAULT_OFFROAD_SPEED, OffroadSpeed
 from overland_planner.domain.planning.run_messages import NotFullyOptimised
 from overland_planner.domain.routing.compromise import Compromise
+from overland_planner.domain.routing.leg_surface import LegSurface
 from overland_planner.domain.routing.road_leg import RoadLevel
 
 if TYPE_CHECKING:
@@ -69,6 +70,9 @@ class PlanStop:
     file is (ADR-009 Amendment 2). A compromise road leg (slice 06b, D457) stores its data, not words:
     `leg_closed_road` and its straight links `leg_link_from_m`/`leg_link_to_m` in metres, null on Confirmed legs and
     on runs stored before, with `leg_reason` its short code; `compromise_words.checks_of` forms the words.
+    `leg_surface` is what a Most corners plan with Paved only found about the road into the stop (D58): paved,
+    unpaved with its `leg_unpaved_m`, or not checked; null on every stop of a run stored before this slice, of a plan
+    with Unpaved allowed or for another goal, and on a stop no road with metres leads to.
     """
 
     item_id: str
@@ -95,6 +99,8 @@ class PlanStop:
     leg_closed_road: bool | None = None
     leg_link_from_m: int | None = None
     leg_link_to_m: int | None = None
+    leg_surface: LegSurface | None = None  # D58: the state of the road into this stop, null where none was read
+    leg_unpaved_m: int | None = None  # D58: its unpaved metres, there only when that state is unpaved
 
     @property
     def left_at(self) -> Coordinate | None:

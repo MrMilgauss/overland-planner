@@ -42,6 +42,8 @@ class PlanStopResource(BaseModel):
     check: CheckResource | None
     leg_link_from_m: int | None
     leg_link_to_m: int | None
+    leg_surface: str | None = None
+    leg_unpaved_m: int | None = None
     added_by_planner: bool = False
 
     @classmethod
@@ -67,5 +69,7 @@ class PlanStopResource(BaseModel):
             check=None if check is None else CheckResource(tag=check.tag, sentence=check.sentence),
             leg_link_from_m=stop.leg_link_from_m,
             leg_link_to_m=stop.leg_link_to_m,
+            leg_surface=None if stop.leg_surface is None else stop.leg_surface.value,
+            leg_unpaved_m=stop.leg_unpaved_m,
             added_by_planner=added_by_planner,
         )

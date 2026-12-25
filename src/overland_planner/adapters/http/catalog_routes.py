@@ -118,6 +118,7 @@ def catalog_routes(use_cases: CatalogUseCases, limits: UploadLimits) -> APIRoute
             loop_distance_m=body.loop_distance_m,
             jump_threshold_km=body.jump_threshold_km,
             corner_extra_pct=body.corner_extra_pct,
+            corner_surface=body.corner_surface,
         )
         return ProjectResource.of(project)
 

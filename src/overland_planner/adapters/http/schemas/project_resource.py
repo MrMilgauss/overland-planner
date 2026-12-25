@@ -16,6 +16,7 @@ class ProjectResource(BaseModel):
     loop_distance_m: int
     jump_threshold_km: float
     corner_extra_pct: int
+    corner_surface: str
 
     @classmethod
     def of(cls, project: Project) -> ProjectResource:
@@ -28,4 +29,5 @@ class ProjectResource(BaseModel):
             loop_distance_m=project.loop_distance.value,
             jump_threshold_km=project.jump_threshold.value,
             corner_extra_pct=project.corner_limit.percent,
+            corner_surface=project.corner_surface.value,
         )

@@ -2845,6 +2845,28 @@
             ],
             "title": "Leg S"
           },
+          "leg_surface": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leg Surface"
+          },
+          "leg_unpaved_m": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leg Unpaved M"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -3009,6 +3031,10 @@
             "title": "Corner Extra Pct",
             "type": "integer"
           },
+          "corner_surface": {
+            "title": "Corner Surface",
+            "type": "string"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -3046,13 +3072,14 @@
           "objective",
           "loop_distance_m",
           "jump_threshold_km",
-          "corner_extra_pct"
+          "corner_extra_pct",
+          "corner_surface"
         ],
         "title": "ProjectResource",
         "type": "object"
       },
       "ProjectUpdate": {
-        "description": "The project's settings, at least one: `objective` (`distance`, `time` or `corners`), the off-road speed, the\nloop distance (whole metres), the jump threshold (the screen's \"gap warning\", km) and `corner_extra_pct`, the most\nextra driving time Most corners may spend on the whole trip, as a whole percentage of the fastest route. Their\nrules (a known objective, a speed above 0 and finite, loop 10-2,000 m, gap 0.5-100 km, a limit of 0 to 200 whole\npercent, one at least given) are the domain's, not checked here.",
+        "description": "The project's settings, at least one: `objective` (`distance`, `time` or `corners`), the off-road speed, the\nloop distance (whole metres), the jump threshold (the screen's \"gap warning\", km) and `corner_extra_pct`, the most\nextra driving time Most corners may spend on the whole trip, as a whole percentage of the fastest route, and\n`corner_surface`, whether Most corners may use unpaved roads (`paved_only` or `unpaved_allowed`). Their rules (a\nknown objective, a speed above 0 and finite, loop 10-2,000 m, gap 0.5-100 km, a limit of 0 to 200 whole percent, a\nknown surface, one at least given) are the domain's, not checked here.",
         "properties": {
           "corner_extra_pct": {
             "anyOf": [
@@ -3064,6 +3091,17 @@
               }
             ],
             "title": "Corner Extra Pct"
+          },
+          "corner_surface": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corner Surface"
           },
           "jump_threshold_km": {
             "anyOf": [

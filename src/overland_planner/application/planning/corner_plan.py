@@ -25,7 +25,7 @@ from overland_planner.application.ports.routing_provider import RoutingProviderE
 from overland_planner.application.ports.tour_solver import NEVER_STOPPED, StopSignal
 from overland_planner.application.routing.facade import ShapeStore
 from overland_planner.domain.catalog.corner_limit import CornerLimit
-from overland_planner.domain.catalog.surface import DEFAULT_SURFACE, Surface
+from overland_planner.domain.catalog.surface import Surface
 from overland_planner.domain.planning.corner_choice import ChoiceOutcome, CornerChoice
 from overland_planner.domain.routing.bend_count import BendCount
 from overland_planner.domain.routing.leg_variant import LeftOutCause, LegVariant, VariantSet
@@ -38,12 +38,19 @@ _ALWAYS = lambda: True  # noqa: E731 - the drawing of a plan with no deadline of
 
 @dataclass(frozen=True)
 class CornerPlanOutcome:
-    """What the corners goal adds to a plan: the leg table of the roads chosen, the choice itself and the style each
-    drive was planned on."""
+    """What the corners goal adds to a plan: the leg table of the roads chosen, the choice itself and the road each
+    drive was planned on, which names its style and what was found of its surface."""
 
     legs: LegTable
     choice: ChoiceOutcome
-    styles: Mapping[RoadPair, RoadStyle]
+    roads: Mapping[RoadPair, LegVariant]
+
+    @property
+    def styles(self) -> Mapping[RoadPair, RoadStyle]:
+        """The style each drive was planned on (D33, D64): the style of the road chosen for it, and the baseline
+        style of the plan for a drive the leg table measured, which is the style that measured it. Every drive of a
+        corners plan names a motorcycle style, so the drawn map and the export never fall back to the 4x4 roads."""
+        return {pair: road.style for pair, road in self.roads.items()}
 
 
 class CornerPlan:
@@ -57,13 +64,13 @@ class CornerPlan:
         pairs: Sequence[RoadPair],
         legs: LegTable,
         limit: CornerLimit,
-        surface: Surface = DEFAULT_SURFACE,
+        surface: Surface,
         *,
         stop: StopSignal = NEVER_STOPPED,
         within_time: Callable[[], bool] = _ALWAYS,
     ) -> CornerPlanOutcome:
         """The roads of `pairs`, drawn at every strength of `surface`, counted and chosen within `limit`."""
-        drawing = _Drawing(self._stores, corner_styles(surface))
+        drawing = _Drawing(self._stores, corner_styles(surface), reads_surface=surface.reads_the_road)
         served = drawing.served_road_map()
         drawn = [drawing.variants_of(pair, legs, stop=stop, within_time=within_time) for pair in pairs]
         if drawing.served_road_map() != served:  # B4: the map under the plan is not the map it was measured on
@@ -74,15 +81,18 @@ class CornerPlan:
         baseline_s = sum(one.baseline.seconds for one in drawn)
         choice = CornerChoice.best(drawn, limit, baseline_s)
         chosen = dict(zip(pairs, choice.chosen, strict=True))
-        return CornerPlanOutcome(legs.merged_with(_table_of(chosen, legs)), choice, _styles_of(chosen))
+        return CornerPlanOutcome(legs.merged_with(_table_of(chosen, legs)), choice, chosen)
 
 
 class _Drawing:
     """The road maps of one plan: the stores of the four strengths of the surface that plan asks for."""
 
-    def __init__(self, stores: Callable[[RoadStyle], ShapeStore], styles: Sequence[RoadStyle]) -> None:
+    def __init__(
+        self, stores: Callable[[RoadStyle], ShapeStore], styles: Sequence[RoadStyle], *, reads_surface: bool
+    ) -> None:
         self._stores = stores
         self._styles = tuple(styles)
+        self._reads_surface = reads_surface
 
     def served_road_map(self) -> str:
         """The identity of the road map behind the styles; every style asks the same engine (D2)."""
@@ -102,17 +112,31 @@ class _Drawing:
         except RoutingProviderError:  # Y4: one failed look-up never fails a plan
             return VariantSet.of((from_the_table,), LeftOutCause.LOOKUP_FAILED)
         roads = [
-            LegVariant(style, shape.metres, shape.seconds, BendCount.of(shape))
+            LegVariant(
+                style,
+                shape.metres,
+                shape.seconds,
+                BendCount.of(shape),
+                unpaved_m=self._unpaved_metres(style, pair, shape),
+            )
             for style, shape in drawn
             if shape.available and shape.seconds > 0 and shape.metres > 0
         ]
         if not roads or roads[0].style != self._styles[0]:  # K11, B5: no baseline road to measure the others from
             return VariantSet.of((from_the_table,), LeftOutCause.UNDRAWABLE)
-        return VariantSet.of(roads)
+        return VariantSet.of(roads, reads_surface=self._reads_surface)
 
     def _drawn(self, style: RoadStyle, pair: RoadPair) -> RoadShape:
         store = self._stores(style)
         return store.shape(pair[0], pair[1], road_map=store.road_map)
+
+    def _unpaved_metres(self, style: RoadStyle, pair: RoadPair, shape: RoadShape) -> int | None:
+        """What the road map says of this road's surface (D49, D60); nothing at all for a plan that reads none, so a
+        plan with Unpaved allowed holds no surface fact and reads every road as it read it before this slice."""
+        if not self._reads_surface:
+            return None
+        store = self._stores(style)
+        return store.unpaved_metres(pair[0], pair[1], shape, road_map=store.road_map)
 
     def from_the_table(self, pair: RoadPair, legs: LegTable) -> LegVariant:
         """The road the leg table already holds, which stands on both sides of every comparison (D25, D48). Its
@@ -158,10 +182,3 @@ def _table_of(chosen: Mapping[RoadPair, LegVariant], legs: LegTable) -> LegTable
         for (origin, destination), variant in chosen.items()
         if variant.drawn
     )
-
-
-def _styles_of(chosen: Mapping[RoadPair, LegVariant]) -> dict[RoadPair, RoadStyle]:
-    """The style each drive was planned on (D33, D64): the style of the road chosen for it, and the baseline style
-    of the plan for a drive the leg table measured, which is the style that measured it. Every drive of a corners
-    plan names a motorcycle style, so the drawn map and the export never fall back to the roads of the 4x4."""
-    return {pair: variant.style for pair, variant in chosen.items()}

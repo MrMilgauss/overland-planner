@@ -45,6 +45,7 @@ from overland_planner.domain.planning.corner_choice import CornerFigures
 from overland_planner.domain.planning.plan_run import PlanReport, PlanRun, PlanStop, RunWarning, Totals
 from overland_planner.domain.planning.planned_town import PlannedTown, PlannedTowns, PlannedTownsRefusal
 from overland_planner.domain.planning.stints import Stint, Stints
+from overland_planner.domain.routing.leg_surface import LegSurface
 from overland_planner.domain.routing.road_leg import RoadLeg
 
 _STOP_FIELDS = tuple(field.name for field in fields(PlanStop))
@@ -65,6 +66,8 @@ _DRIVING_FIELDS = frozenset(
         "leg_closed_road",
         "leg_link_from_m",
         "leg_link_to_m",
+        "leg_surface",
+        "leg_unpaved_m",
     }
 )
 _COMPROMISE_KEYS = ("leg_closed_road", "leg_link_from_m", "leg_link_to_m")  # what slice 06b added to a stored stop
@@ -396,6 +399,8 @@ def _stop(stored: dict[str, Any]) -> PlanStop:
     if "visit_s" not in stored:
         values["visit_s"] = 0 if stored["kind"] == "poi" else None
     read: dict[str, Any] = {name: _point(value) if name in _POINT_FIELDS else value for name, value in values.items()}
+    if read["leg_surface"] is not None:  # D58: the state is stored as its own text
+        read["leg_surface"] = LegSurface(read["leg_surface"])
     return PlanStop(**read)
 
 

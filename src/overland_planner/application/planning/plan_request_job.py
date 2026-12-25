@@ -138,6 +138,8 @@ from overland_planner.domain.planning.run_messages import (
 from overland_planner.domain.planning.solver_model_builder import SolverModelBuilder
 from overland_planner.domain.planning.tour_model import TourModel
 from overland_planner.domain.routing.leg_key import e5
+from overland_planner.domain.routing.leg_surface import LegSurface
+from overland_planner.domain.routing.leg_variant import LegVariant
 from overland_planner.domain.routing.road_leg import LegTable, RoadPair
 from overland_planner.domain.routing.road_style import RoadStyle
 
@@ -376,6 +378,8 @@ class PlanRequestJob:
         broken_plan = guard.check_plan(stops, files)
         if broken_plan is not None:
             return self._store_violation(project, broken_plan, tour.reproducible)
+        if drawn is not None and project.snapshot.corner_surface.reads_the_road:
+            stops = _with_the_surface(stops, drawn.roads)  # D58: what was found about the road into each stop
         counts = model.counts_of_order(tour.order)  # the stored plan's, read from the model's real tables
         if counts is not None:
             progress.note(unconfirmed_legs=counts.unconfirmed_legs, retraces=counts.retraces)
@@ -706,6 +710,23 @@ def _retrace_hashes(files: dict[str, CanonicalFileEvidence], retraced: set[str])
     """The reversed points' hash of each retraced track whose file could be read as points."""
     found = {track_id: files[track_id].reversed_sha256 for track_id in retraced if track_id in files}
     return {track_id: sha256 for track_id, sha256 in found.items() if sha256 is not None}
+
+
+def _with_the_surface(stops: Sequence[PlanStop], roads: Mapping[RoadPair, LegVariant]) -> tuple[PlanStop, ...]:
+    """The stops with what the plan found about the road into each of them (D58): the state of the road really
+    driven, and its unpaved metres when it is unpaved. A stop no road with metres leads to keeps none, so the Start,
+    a drive between places at the same point and a drive with no road metres read exactly as they read today."""
+    by_row = {leg.row: roads.get((leg.origin, leg.destination)) for leg in road_legs(stops)}
+    written = []
+    for row, stop in enumerate(stops, start=1):
+        road = by_row.get(row)
+        if road is None or not stop.leg_km:
+            written.append(stop)
+            continue
+        surface = road.surface
+        unpaved_m = road.unpaved_m if surface is LegSurface.UNPAVED else None
+        written.append(replace(stop, leg_surface=surface, leg_unpaved_m=unpaved_m))
+    return tuple(written)
 
 
 def _styles_by_stop(stops: Sequence[PlanStop], styles: Mapping[RoadPair, RoadStyle]) -> tuple[float | None, ...]:

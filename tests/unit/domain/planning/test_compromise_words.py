@@ -4,16 +4,20 @@ or none.
 Driving port: `checks_of(stops)`, pure, over the stops as a run stores them. The kind of each link end comes from the
 rows around it: the to end is this row's trail start or place; the from end the previous row's trail end or place, or,
 after a trail driven back, that trail's start. Oracles are the owner's approved sentences, copied verbatim.
-Test Budget: 4 behaviors (a compromise leg's tag and sentence from its ends; a retrace reads "driven back"; a pre-06b
-Unconfirmed stop reads its stored text; a Confirmed row has none) x 2 = 8; 3 used.
+Test Budget: 5 behaviors (a compromise leg's tag and sentence from its ends; a retrace reads "driven back"; a pre-06b
+Unconfirmed stop reads its stored text; a Confirmed row has none; the surface of the road into a stop brings its own
+words or follows the check the stop already has) x 2 = 10; 4 used.
 """
 
 from __future__ import annotations
+
+from dataclasses import replace
 
 import pytest
 
 from overland_planner.domain.planning.compromise_words import Check, checks_of
 from overland_planner.domain.planning.plan_run import RETRACE_REASON, PlanStop
+from overland_planner.domain.routing.leg_surface import LegSurface
 
 CLOSED = "Uses a road closed to traffic (no access, closed or restricted)."
 DRIVEN_BACK = Check("driven back", "Drives the trail back the way it came. Check it can be driven in reverse.")
@@ -130,3 +134,53 @@ def test_a_retrace_reads_driven_back_an_older_unconfirmed_stop_its_stored_text_a
     row: PlanStop, check: Check | None
 ) -> None:
     assert checks_of([HOME, row]) == (None, check)
+
+
+UNPAVED_WORDS = (
+    "Uses an unpaved road: 4.0 km of it. The planner found no paved road into this stop within your extra driving time."
+)
+NOT_CHECKED_WORDS = "The surface of this road was not checked. It may be unpaved."
+
+
+def _surface_into(row: PlanStop, found: LegSurface | None, unpaved_m: int | None = None) -> PlanStop:
+    return replace(row, leg_surface=found, leg_unpaved_m=unpaved_m)
+
+
+@pytest.mark.parametrize(
+    ("row", "check"),
+    [
+        (_surface_into(TRAIL, None), None),
+        (_surface_into(TRAIL, LegSurface.PAVED), None),
+        (_surface_into(TRAIL, LegSurface.NOT_CHECKED), Check("surface not checked", NOT_CHECKED_WORDS)),
+        (_surface_into(TRAIL, LegSurface.UNPAVED, 3_960), Check("unpaved road", UNPAVED_WORDS)),
+        (
+            _surface_into(
+                PlanStop(
+                    item_id="p",
+                    name="Sauze d'Oulx",
+                    kind="poi",
+                    leg_km=12.0,
+                    leg_confidence="unconfirmed",
+                    leg_reason="A winter closure may still be in place.",
+                ),
+                LegSurface.NOT_CHECKED,
+            ),
+            Check("unconfirmed", f"A winter closure may still be in place. {NOT_CHECKED_WORDS}"),
+        ),
+        (
+            _surface_into(_leg_into("Lago Nero", closed=False, to_m=1200), LegSurface.UNPAVED, 4_000),
+            Check(
+                "1.2 km off road",
+                f"Lago Nero is 1.2 km from the nearest road. The last part is a straight line. {UNPAVED_WORDS}",
+            ),
+        ),
+        (
+            _surface_into(RETRACE, LegSurface.UNPAVED, 4_040),
+            Check(DRIVEN_BACK.tag, f"{DRIVEN_BACK.sentence} {UNPAVED_WORDS}"),
+        ),
+    ],
+)
+def test_the_surface_of_the_road_into_a_stop_brings_its_words_or_follows_the_check_the_stop_has(
+    row: PlanStop, check: Check | None
+) -> None:
+    assert checks_of([HOME, row])[1] == check

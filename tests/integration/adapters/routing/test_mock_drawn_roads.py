@@ -99,7 +99,15 @@ def test_the_same_road_map_read_in_another_style_keeps_its_identity_and_changes_
         ([{"strength": 1.5, "distance_m": 1, "duration_s": 1, "shape": FAST_ROAD}], "strength must be a number"),
         ([{"strength": 0.5, "distance_m": 0, "duration_s": 1, "shape": FAST_ROAD}], "whole numbers above 0"),
         ([{"strength": 0.5, "distance_m": 1, "duration_s": 1, "shape": [[45.0, 7.0]]}], "at least two"),
-        ([{"strength": 0.5, "distance_m": 1, "duration_s": 1}], "must have exactly strength"),
+        ([{"strength": 0.5, "distance_m": 1, "duration_s": 1}], "must have strength"),
+        (
+            [{"strength": 0.5, "distance_m": 1, "duration_s": 1, "shape": FAST_ROAD, "surface": "tarmac"}],
+            "surface must be paved or unpaved",
+        ),
+        (
+            [{"strength": 0.5, "distance_m": 1, "duration_s": 1, "shape": FAST_ROAD, "unpaved_m": -1}],
+            "unpaved_m must be a whole number",
+        ),
         ([], "must be a list of"),
     ],
 )

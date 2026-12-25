@@ -20,7 +20,7 @@ from overland_planner.application.ports.routing_provider import ProviderUnreacha
 from overland_planner.application.routing.facade import ShapeStore
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.corner_limit import CornerLimit
-from overland_planner.domain.catalog.surface import DEFAULT_SURFACE, Surface
+from overland_planner.domain.catalog.surface import Surface
 from overland_planner.domain.planning.run_messages import (
     NO_CURVIER_ROUTE_MESSAGE,
     NOT_COMPARED_MESSAGE,
@@ -32,7 +32,8 @@ from overland_planner.domain.routing.road_shape import RoadShape
 from overland_planner.domain.routing.road_style import RoadStyle, corner_styles
 
 LIMIT = CornerLimit.of(50)
-CORNER_STYLES = corner_styles(DEFAULT_SURFACE)  # the styles a plan of the default surface draws
+UNPAVED = Surface.UNPAVED_ALLOWED
+CORNER_STYLES = corner_styles(UNPAVED)  # the styles of a plan that may use unpaved roads
 BASELINE_CORNER_STYLE = CORNER_STYLES[0]
 
 
@@ -134,7 +135,7 @@ def test_a_failed_look_up_on_one_drive_never_fails_the_plan() -> None:
     pairs = order(3)
     road_map = RoadMap(fails=[pairs[1]])
 
-    outcome = CornerPlan(road_map).of(pairs, legs_of(pairs), LIMIT)
+    outcome = CornerPlan(road_map).of(pairs, legs_of(pairs), LIMIT, UNPAVED)
 
     figures = outcome.choice.figures
     assert figures.not_compared == 1, "the drive whose look-up failed is the one left out"
@@ -158,11 +159,11 @@ def test_a_plan_cut_short_is_still_made_from_the_drives_compared(why: str) -> No
 
     if why == "stop":
         stop.set()
-        outcome = CornerPlan(road_map).of(pairs, legs_of(pairs), LIMIT, stop=stop)
+        outcome = CornerPlan(road_map).of(pairs, legs_of(pairs), LIMIT, UNPAVED, stop=stop)
         assert road_map.asked == [], "a plan stopped before the first drive draws nothing"
         assert outcome.choice.figures.not_compared == len(pairs)
     else:
-        outcome = CornerPlan(road_map).of(pairs, legs_of(pairs), LIMIT, within_time=within_time)
+        outcome = CornerPlan(road_map).of(pairs, legs_of(pairs), LIMIT, UNPAVED, within_time=within_time)
         assert {pair for pair, _ in road_map.asked} == {pairs[0]}, "only the drive inside the deadline is drawn"
         assert outcome.choice.figures.not_compared == len(pairs) - 1
 
@@ -172,11 +173,11 @@ def test_a_plan_cut_short_is_still_made_from_the_drives_compared(why: str) -> No
 
 def test_a_road_map_that_moves_under_the_plan_leaves_every_drive_out() -> None:
     pairs = order(2)
-    steady = CornerPlan(RoadMap()).of(pairs, legs_of(pairs), LIMIT)
+    steady = CornerPlan(RoadMap()).of(pairs, legs_of(pairs), LIMIT, UNPAVED)
     assert steady.choice.figures.not_compared == 0, "a map that stays leaves nothing out"
     road_map = RoadMap(moves_after=3)
 
-    moved = CornerPlan(road_map).of(pairs, legs_of(pairs), LIMIT)
+    moved = CornerPlan(road_map).of(pairs, legs_of(pairs), LIMIT, UNPAVED)
 
     assert road_map.served[0] == "engine-2027-01", "the map moved while the roads were drawn"
     assert moved.choice.figures.not_compared == len(pairs)
@@ -188,8 +189,8 @@ def test_a_road_map_that_moves_under_the_plan_leaves_every_drive_out() -> None:
 
 def test_the_two_sentences_are_never_both_said() -> None:
     pairs = order(2)
-    left_out = CornerPlan(RoadMap(fails=[pairs[0]])).of(pairs, legs_of(pairs), LIMIT).choice.figures
-    no_curvier = CornerPlan(RoadMap()).of(pairs, legs_of(pairs), CornerLimit.of(0)).choice.figures
+    left_out = CornerPlan(RoadMap(fails=[pairs[0]])).of(pairs, legs_of(pairs), LIMIT, UNPAVED).choice.figures
+    no_curvier = CornerPlan(RoadMap()).of(pairs, legs_of(pairs), CornerLimit.of(0), UNPAVED).choice.figures
 
     said = [run_messages(None, corners=figures) for figures in (left_out, no_curvier)]
 

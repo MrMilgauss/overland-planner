@@ -13,11 +13,21 @@ Identical points are always 0 m and 0 s apart, and distinct points never are. `r
 straight line, always available and measuring nothing, without the latency or the faults.
 
 A pair may also carry `roads` (D26, most-corners), a drawn road per curvature strength:
-`[{strength, distance_m, duration_s, shape: [[lat, lon], ...]}]`. `route_shape` then answers the road of the
-strength of the style the road map was built for, with its metres and its seconds; a strength the pair does not
-list answers the baseline road, and a pair with no `roads` answers the straight line at every strength, so every
-road map file written before this feature keeps working. `for_style` answers the same road map read in another
+`[{strength, distance_m, duration_s, shape: [[lat, lon], ...], surface, unpaved_m}]`. `route_shape` then answers the
+road of the strength of the style the road map was built for, with its metres and its seconds; a strength the pair
+does not list answers the baseline road, and a pair with no `roads` answers the straight line at every strength, so
+every road map file written before this feature keeps working. `for_style` answers the same road map read in another
 style.
+
+A road may name the `surface` it belongs to, `paved` or `unpaved`, and then only a style of that surface is answered
+it; a road that names none belongs to both. `unpaved_m` is the unpaved metres the road map answers when it is asked
+the surface of that road; a road that names none is a road whose surface cannot be read, which the planner reads as
+not checked (D58, D65).
+
+A pair may carry `measures` (D65), the cell a motorcycle style of that strength answers:
+`[{strength, distance_m, duration_s}]`. A style the list does not name, and every plan for Shortest distance or
+Shortest time, answers the pair's own `distance_m` and `duration_s`, so every road map written before this slice
+keeps its meaning.
 
 The optional `latency: {answered_at_once_pairs, then_each_call_s}` (06-09, brought forward from slice 06a) slows the
 look-up: the pairs answered are counted over the road map's life, and once those answered before a matrix call have
@@ -63,7 +73,7 @@ import math
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TypeGuard, cast
 
@@ -78,6 +88,7 @@ from overland_planner.application.ports.routing_provider import (
     RoutingProviderError,
 )
 from overland_planner.domain.catalog.coordinate import MEAN_EARTH_RADIUS_M, Coordinate, CoordinateOutOfRangeError
+from overland_planner.domain.catalog.surface import Surface
 from overland_planner.domain.routing.compromise import CONFIRMED_SNAP_M, Access, Snap
 from overland_planner.domain.routing.road_leg import NOTHING_TO_DRIVE, OffNetwork, RoadMeasure, RoadPair
 from overland_planner.domain.routing.road_shape import RoadShape
@@ -95,8 +106,11 @@ _TORINO_SUSA_STRAIGHT_M = 50_554.67  # haversine, mean Earth radius
 _TORINO_SUSA_ROAD_M = 65_721  # x 1.3
 _KNOWN_PAIR_TOLERANCE_M = 1
 _KNOWN_PAIR_TOLERANCE_S = 1
-_PAIR_KEYS = frozenset({"from", "to", "distance_m", "duration_s", "level", "roads"})
+_PAIR_KEYS = frozenset({"from", "to", "distance_m", "duration_s", "level", "roads", "measures"})
 _ROAD_KEYS = frozenset({"strength", "distance_m", "duration_s", "shape"})
+_ROAD_SURFACE_KEYS = frozenset({"surface", "unpaved_m"})  # D65: what the road map knows of a road's surface
+_MEASURE_KEYS = frozenset({"strength", "distance_m", "duration_s"})
+_SURFACE_WORDS = {"paved": Surface.PAVED_ONLY, "unpaved": Surface.UNPAVED_ALLOWED}
 _PAIR_MANDATORY_KEYS = frozenset({"from", "to"})
 _UNCONFIRMED_PREFIX = "unconfirmed:"
 _TOP_LEVEL_KEYS = frozenset({"detour_factor", "pairs", "latency", "off_network", "faults", "points"})
@@ -153,12 +167,15 @@ class AwayFromTheRoad:
 
 @dataclass(frozen=True)
 class DrawnRoad:
-    """A road the map draws for one pair at one curvature strength: its shape, its metres and its seconds."""
+    """A road the map draws for one pair at one curvature strength: its shape, its metres, its seconds, the surface
+    it belongs to (none: both) and the unpaved metres the map answers for it (none: its surface cannot be read)."""
 
     strength: float
     metres: int
     seconds: int
     shape: tuple[Coordinate, ...]
+    surface: Surface | None = None
+    unpaved_m: int | None = None
 
 
 @dataclass(frozen=True)
@@ -174,7 +191,8 @@ class RoadMapScript:
     faults: RoadMapFaults | None = None
     closed: Mapping[RoadPair, RoadMeasure] = field(default_factory=dict)
     points: Mapping[Coordinate, AwayFromTheRoad] = field(default_factory=dict)
-    roads: Mapping[RoadPair, Mapping[float, DrawnRoad]] = field(default_factory=dict)
+    roads: Mapping[RoadPair, Sequence[DrawnRoad]] = field(default_factory=dict)
+    measures: Mapping[RoadPair, Mapping[float, RoadMeasure]] = field(default_factory=dict)
 
 
 def read_road_map(path: Path) -> RoadMapScript:
@@ -199,13 +217,16 @@ def _parse(document: object, sha256: str) -> RoadMapScript:
     if not isinstance(listed, list):
         raise ValueError("pairs must be a list")
     answers: dict[RoadPair, tuple[bool, RoadMeasure | None]] = {}
-    drawn: dict[RoadPair, Mapping[float, DrawnRoad]] = {}
+    drawn: dict[RoadPair, Sequence[DrawnRoad]] = {}
+    measured: dict[RoadPair, Mapping[float, RoadMeasure]] = {}
     for index, entry in enumerate(listed):
         pair, answer = _pair(index, entry)
         if answers.setdefault(pair, answer) != answer:
             raise ValueError(f"pairs[{index}] lists a pair again with different values or levels")
         if "roads" in entry:
             drawn[pair] = _roads(index, entry["roads"])
+        if "measures" in entry:
+            measured[pair] = _measures(index, entry["measures"])
     return RoadMapScript(
         float(detour_factor),
         {pair: measure for pair, (closed, measure) in answers.items() if not closed},
@@ -216,18 +237,42 @@ def _parse(document: object, sha256: str) -> RoadMapScript:
         {pair: measure for pair, (closed, measure) in answers.items() if closed and measure is not None},
         _points(document.get("points", [])),
         drawn,
+        measured,
     )
 
 
-def _roads(index: int, listed: object) -> dict[float, DrawnRoad]:
-    """The drawn roads of one pair, by curvature strength; a strength listed twice is refused."""
+def _measures(index: int, listed: object) -> dict[float, RoadMeasure]:
+    """The cell each curvature strength answers for one pair; a strength listed twice is refused (D65)."""
+    if not isinstance(listed, list) or not listed:
+        raise ValueError(f"pairs[{index}] measures must be a list of {{strength, distance_m, duration_s}}")
+    cells: dict[float, RoadMeasure] = {}
+    for place, entry in enumerate(listed):
+        where = f"pairs[{index}] measures[{place}]"
+        if not isinstance(entry, dict) or set(entry) != _MEASURE_KEYS:
+            raise ValueError(f"{where} must have exactly strength, distance_m and duration_s")
+        strength = entry["strength"]
+        if not _is_number(strength) or not 0.0 <= float(strength) <= 1.0:
+            raise ValueError(f"{where} strength must be a number from 0.0 to 1.0")
+        metres, seconds = entry["distance_m"], entry["duration_s"]
+        if not _is_whole(metres) or not _is_whole(seconds) or metres <= 0 or seconds <= 0:
+            raise ValueError(f"{where} distance_m and duration_s must be whole numbers above 0")
+        cell = RoadMeasure(metres, seconds)
+        if cells.setdefault(float(strength), cell) != cell:
+            raise ValueError(f"{where} lists the strength {strength} again with another cell")
+    return cells
+
+
+def _roads(index: int, listed: object) -> list[DrawnRoad]:
+    """The drawn roads of one pair; the same strength and surface listed twice with another road is refused."""
     if not isinstance(listed, list) or not listed:
         raise ValueError(f"pairs[{index}] roads must be a list of {{strength, distance_m, duration_s, shape}}")
-    roads: dict[float, DrawnRoad] = {}
+    roads: dict[tuple[float, Surface | None], DrawnRoad] = {}
     for place, entry in enumerate(listed):
         where = f"pairs[{index}] roads[{place}]"
-        if not isinstance(entry, dict) or set(entry) != _ROAD_KEYS:
-            raise ValueError(f"{where} must have exactly strength, distance_m, duration_s and shape")
+        if not isinstance(entry, dict) or not _ROAD_KEYS <= set(entry) <= _ROAD_KEYS | _ROAD_SURFACE_KEYS:
+            raise ValueError(
+                f"{where} must have strength, distance_m, duration_s and shape, and may have surface and unpaved_m"
+            )
         strength = entry["strength"]
         if not _is_number(strength) or not 0.0 <= float(strength) <= 1.0:
             raise ValueError(f"{where} strength must be a number from 0.0 to 1.0")
@@ -237,10 +282,35 @@ def _roads(index: int, listed: object) -> dict[float, DrawnRoad]:
         shape = entry["shape"]
         if not isinstance(shape, list) or len(shape) < _TWO_POINTS:
             raise ValueError(f"{where} shape must be a list of at least two [lat, lon] points")
-        road = DrawnRoad(float(strength), metres, seconds, tuple(_point(where, point) for point in shape))
-        if roads.setdefault(road.strength, road) != road:
+        road = DrawnRoad(
+            float(strength),
+            metres,
+            seconds,
+            tuple(_point(where, point) for point in shape),
+            _surface(where, entry.get("surface")),
+            _unpaved_m(where, entry.get("unpaved_m")),
+        )
+        if roads.setdefault((road.strength, road.surface), road) != road:
             raise ValueError(f"{where} lists the strength {road.strength} again with another road")
-    return roads
+    return list(roads.values())
+
+
+def _surface(where: str, value: object) -> Surface | None:
+    """The surface a drawn road belongs to; none at all for a road that names none, which belongs to both."""
+    if value is None:
+        return None
+    if not isinstance(value, str) or value not in _SURFACE_WORDS:
+        raise ValueError(f"{where} surface must be paved or unpaved")
+    return _SURFACE_WORDS[value]
+
+
+def _unpaved_m(where: str, value: object) -> int | None:
+    """The unpaved metres the road map answers for a road; none at all for a road whose surface cannot be read."""
+    if value is None:
+        return None
+    if not _is_whole(value) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{where} unpaved_m must be a whole number of metres, 0 or more")
+    return value
 
 
 def _points(listed: object) -> dict[Coordinate, AwayFromTheRoad]:
@@ -432,7 +502,8 @@ class MockRoutingProvider:
         self._detour_factor = detour_factor if script is None else script.detour_factor
         self._script = script
         self._pairs: Mapping[RoadPair, RoadMeasure | None] = {} if script is None else script.pairs
-        self._roads: Mapping[RoadPair, Mapping[float, DrawnRoad]] = {} if script is None else script.roads
+        self._roads: Mapping[RoadPair, Sequence[DrawnRoad]] = {} if script is None else script.roads
+        self._measures: Mapping[RoadPair, Mapping[float, RoadMeasure]] = {} if script is None else script.measures
         self._off_network = frozenset[Coordinate]() if script is None else script.off_network
         self._pace = _LookUpPace(None if script is None else script.latency)
         self._faults = _FaultCourse(None if script is None else script.faults)
@@ -491,12 +562,27 @@ class MockRoutingProvider:
             return RoadShape.straight_line(origin, destination)
         return RoadShape(drawn.shape, available=True, metres=drawn.metres, seconds=drawn.seconds)
 
+    def unpaved_metres(self, shape: Sequence[Coordinate], *, metres: int) -> int | None:
+        """The unpaved metres this road map answers for the road it drew with that shape (D65); nothing at all for a
+        road that names none, which is a road whose surface cannot be read, and for a shape it never drew."""
+        for roads in self._roads.values():
+            for road in roads:
+                if road.shape == tuple(shape):
+                    return road.unpaved_m
+        return None
+
     def _drawn_road(self, origin: Coordinate, destination: Coordinate) -> DrawnRoad | None:
-        """The road this pair holds at this style's strength; the baseline road for a strength it does not list."""
-        roads = self._roads.get((_matched(origin), _matched(destination)))
+        """The road this pair holds at this style's strength and surface; the baseline road of that surface for a
+        strength it does not list. A road that names no surface belongs to both (D65)."""
+        roads = [
+            road
+            for road in self._roads.get((_matched(origin), _matched(destination)), ())
+            if road.surface in (None, self._style.surface)
+        ]
         if not roads:
             return None
-        return roads.get(self._style.curvature, roads.get(BASELINE_STRENGTH))
+        by_strength = {road.strength: road for road in roads}
+        return by_strength.get(self._style.curvature, by_strength.get(BASELINE_STRENGTH))
 
     def locate(
         self, points: Sequence[Coordinate], access: Access, observer: RoutingObserver | None = None
@@ -549,6 +635,13 @@ class MockRoutingProvider:
         if named:
             return OffNetwork(frozenset(named))
         listed = (_matched(source), _matched(target))
+        styled = self._measures.get(listed, {})
+        if not self._style.is_default and self._style.curvature in styled:  # D65: a cell per strength
+            cell = styled[self._style.curvature]
+            listed_level = self._pairs.get(listed)  # the level and its reason stay the pair's own
+            if listed_level is None:
+                return cell
+            return replace(listed_level, distance_m=cell.distance_m, duration_s=cell.duration_s)
         if listed in self._pairs:
             return self._pairs[listed]
         if listed in self._closed:
