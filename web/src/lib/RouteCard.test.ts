@@ -602,4 +602,60 @@ describe('RouteCard: a Most corners route (D33)', () => {
     render(RouteCard, { props: { run: run(false), look: ready, exportUrl: '/x' } });
     expect(screen.queryByText(/Most corners/)).not.toBeInTheDocument();
   });
+
+  // Each note of the corner figures on its own line under that figures line (D68): the rider never reads the
+  // messages of a ready run on this page, so these sentences are the only ones that reach him.
+  const NO_CURVIER = 'No curvier route fits the extra driving time you allowed';
+  const MUCH_CURVIER = 'A much curvier route needs 29% more driving time than the fastest route.';
+  const NOT_COMPARED =
+    'Some roads could not be compared, so the plan may drive fewer corners than it could';
+
+  it.each([[NO_CURVIER], [MUCH_CURVIER], [NOT_COMPARED]])('shows the note %s', (note) => {
+    render(RouteCard, {
+      props: {
+        run: run(false, { corners: { ...corners, notes: [note] } }),
+        look: ready,
+        exportUrl: '/x',
+      },
+    });
+
+    expect(screen.getByText(note)).toBeInTheDocument();
+    expect(screen.getByText(line)).toBeInTheDocument();
+  });
+
+  it("shows every note in the planner's order, each on its own line under the figures", () => {
+    render(RouteCard, {
+      props: {
+        run: run(false, {
+          corners: { ...corners, notes: [NO_CURVIER, MUCH_CURVIER, NOT_COMPARED] },
+        }),
+        look: ready,
+        exportUrl: '/x',
+      },
+    });
+
+    const shown = screen
+      .getAllByText(/route fits|much curvier|could not be compared/)
+      .map((line) => line.textContent);
+    expect(shown).toEqual([NO_CURVIER, MUCH_CURVIER, NOT_COMPARED]);
+  });
+
+  it('shows no note for an empty list, for an answer without one, and for another goal', () => {
+    render(RouteCard, {
+      props: {
+        run: run(false, { corners: { ...corners, notes: [] } }),
+        look: ready,
+        exportUrl: '/x',
+      },
+    });
+    expect(screen.queryByText(/much curvier|route fits|could not be compared/)).toBeNull();
+
+    cleanup();
+    render(RouteCard, { props: { run: run(false, { corners }), look: ready, exportUrl: '/x' } });
+    expect(screen.queryByText(/much curvier|route fits|could not be compared/)).toBeNull();
+
+    cleanup();
+    render(RouteCard, { props: { run: run(false), look: ready, exportUrl: '/x' } });
+    expect(screen.queryByText(/much curvier|route fits|could not be compared/)).toBeNull();
+  });
 });

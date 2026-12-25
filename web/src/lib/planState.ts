@@ -122,6 +122,13 @@ export function cornersText(corners: Corners | null | undefined): string | undef
   return `Most corners · ${corners.extra_pct}% more driving time · ${bends}`;
 }
 
+/** What a Most corners route tells the rider about his extra-time limit, under the figures line (D68): the planner's
+ * own sentences, in its own order. Nothing at all for a route planned for another goal and for an answer older than
+ * the notes. */
+export function cornerNotes(corners: Corners | null | undefined): string[] {
+  return corners?.notes ?? [];
+}
+
 /** The look-up's counts of the poll (D353): `legs_new` found so far, `legs_cached` known without asking. */
 export interface LookUpCounts {
   legs_total?: number | null;

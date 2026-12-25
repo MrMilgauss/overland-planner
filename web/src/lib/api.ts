@@ -322,13 +322,17 @@ export interface PlanRunDetail extends PlanRun {
 }
 
 /** The corners of a Most corners run: the limit it was made to and the fastest route it was measured against, both as
- * the planner stored them; `extra_pct` is null for a trip that drives no road at all. */
+ * the planner stored them; `extra_pct` is null for a trip that drives no road at all. `notes` are the sentences the
+ * rider reads under the figures, in the planner's own words and order (D68): that no curvier route fits, the much
+ * curvier route his limit ruled out, and that some roads could not be compared; empty when none applies, and absent
+ * in an answer from a planner older than them. */
 export interface Corners {
   limit_pct: number;
   baseline_s: number;
   extra_pct: number | null;
   bends: number;
   fastest_bends: number;
+  notes?: string[];
 }
 
 /** A stint as stored: `starts_at` is the 0-based itinerary row of its first stop; no name reads as "Stint n". */

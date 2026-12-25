@@ -18,7 +18,7 @@
   import EarlierPlanNote from './EarlierPlanNote.svelte';
   import ExportDialog from './ExportDialog.svelte';
   import StatusBadge from './StatusBadge.svelte';
-  import { cornersText, type PlanLook } from './planState';
+  import { cornerNotes, cornersText, type PlanLook } from './planState';
   import { storedPlanWhen } from './planWhen';
   import { downloadGpx, failureText, type PlanRunDetail, type Stint } from './api';
   import { durationText } from './duration';
@@ -85,6 +85,8 @@
 
   // What a Most corners route cost and bought, under the parts of the totals (D33); nothing for any other goal.
   const corners = $derived(cornersText(run.corners));
+  // What the rider must read about his extra-time limit, each sentence on its own line under that figures line (D68).
+  const notes = $derived(cornerNotes(run.corners));
 
   let preparing = $state(false);
   let refusal = $state('');
@@ -120,6 +122,12 @@
   {#if refusal}
     <p role="alert">{refusal}</p>
   {/if}
+{/snippet}
+
+{#snippet cornerNoteLines()}
+  {#each notes as note (note)}
+    <p class="corner-note">{note}</p>
+  {/each}
 {/snippet}
 
 {#snippet status()}
@@ -160,12 +168,14 @@
       {#if corners}
         <p class="parts">{corners}</p>
       {/if}
+      {@render cornerNoteLines()}
     </div>
   {:else}
     <p class="headline">{@render status()}</p>
     {#if corners}
       <p class="parts">{corners}</p>
     {/if}
+    {@render cornerNoteLines()}
   {/if}
   {#if outOfDate && stoppedWithoutRun}
     <p class="stopped">
@@ -235,7 +245,9 @@
   .headline strong {
     font-size: var(--text-lg);
   }
+  /* Each sentence of the extra-time limit on its own line under the figures line (D68). */
   .parts,
+  .corner-note,
   .cleared {
     color: var(--color-text-muted);
     font-size: var(--text-sm);

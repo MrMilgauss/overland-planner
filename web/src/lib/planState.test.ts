@@ -3,6 +3,7 @@
 // bypass: no Hypothesis in the web stack (EXEMPT FROM PARADIGM); the order is pinned over every combination of facts.
 import { describe, expect, it } from 'vitest';
 import {
+  cornerNotes,
   cornersText,
   estimateMarker,
   failureLines,
@@ -345,5 +346,30 @@ describe('cornersText (most corners D33)', () => {
   it('says nothing of a route planned for another goal', () => {
     expect(cornersText(null)).toBeUndefined();
     expect(cornersText(undefined)).toBeUndefined();
+  });
+});
+
+describe('cornerNotes (most corners D68)', () => {
+  const figures = {
+    limit_pct: 25,
+    baseline_s: 14_400,
+    extra_pct: 13,
+    bends: 46,
+    fastest_bends: 12,
+  };
+  const notes = [
+    'No curvier route fits the extra driving time you allowed',
+    'A much curvier route needs 29% more driving time than the fastest route.',
+  ];
+
+  it("carries the planner's own sentences through, in its own order", () => {
+    expect(cornerNotes({ ...figures, notes })).toEqual(notes);
+  });
+
+  it('reads an empty list, a missing list and another goal as no note at all', () => {
+    expect(cornerNotes({ ...figures, notes: [] })).toEqual([]);
+    expect(cornerNotes(figures)).toEqual([]);
+    expect(cornerNotes(null)).toEqual([]);
+    expect(cornerNotes(undefined)).toEqual([]);
   });
 });
