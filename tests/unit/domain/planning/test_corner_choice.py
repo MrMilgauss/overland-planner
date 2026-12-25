@@ -210,3 +210,59 @@ def test_with_unpaved_allowed_the_choice_is_the_one_the_corners_alone_give(
     assert read_none.chosen == without_surface.chosen, "the roads chosen are the ones the corners alone give"
     assert read_none.paved_drives == 0, "a set built without reading the surface holds no surface fact at all"
     assert read_none.figures.not_compared == 0, "nothing is uncompared where no surface was read"
+
+
+# --------------------------------------------------------- the chooser answers the same with far fewer states kept
+def quickest_per_value_unpruned(legs: Sequence[VariantSet], ceiling_s: int) -> tuple[LegVariant, ...] | None:
+    """The chooser as it was before the dominated states were dropped, kept here as the reference of that change: it
+    keeps every pair of paved drives and corners the trip reaches, which is what made a 60-drive trip costly."""
+    roads = [sorted(leg.variants, key=lambda one: (one.style.curvature, one.seconds, one.bends)) for leg in legs]
+    layers: list[dict[tuple[int, int], tuple[int, tuple[int, int], int]]] = []
+    reached: dict[tuple[int, int], tuple[int, tuple[int, int], int]] = {(0, 0): (0, (0, 0), 0)}
+    for leg in roads:
+        nxt: dict[tuple[int, int], tuple[int, tuple[int, int], int]] = {}
+        for value, (seconds, _, _) in reached.items():
+            for index, road in enumerate(leg):
+                driven = seconds + road.seconds
+                if driven > ceiling_s:
+                    continue
+                reaching = (value[0] + (1 if road.surface.is_paved else 0), value[1] + road.bends)
+                standing = nxt.get(reaching)
+                if standing is None or (driven, index) < (standing[0], standing[2]):
+                    nxt[reaching] = (driven, value, index)
+        if not nxt:
+            return None
+        layers.append(nxt)
+        reached = nxt
+    value = max(reached)
+    taken: list[LegVariant] = []
+    for leg, layer in zip(reversed(roads), reversed(layers), strict=True):
+        _, before, index = layer[value]
+        taken.append(leg[index])
+        value = before
+    return tuple(reversed(taken))
+
+
+trip_sized_legs = st.lists(
+    st.lists(st.tuples(st.integers(1, 600), st.integers(0, 40), SURFACES), min_size=1, max_size=4),
+    min_size=1,
+    max_size=60,  # a trip of 60 drives, the largest the planner plans
+)
+
+
+@settings(max_examples=50, deadline=None)
+@given(drives=trip_sized_legs, percent=limits)
+def test_dropping_the_dominated_states_answers_exactly_what_keeping_them_all_answered(
+    drives: list[list[tuple[int, int, int | None]]], percent: int
+) -> None:
+    """The same roads, the same order, the same ties: a state another state beats on every term cannot lead anywhere
+    the other cannot lead as well, so dropping it changes no answer, only the work."""
+    offered = [VariantSet.of(surfaced(drive), reads_surface=True) for drive in drives]
+    baseline_s = sum(leg.baseline.seconds for leg in offered)
+    limit = CornerLimit.of(percent)
+
+    outcome = CornerChoice.best(offered, limit, baseline_s)
+
+    reference = quickest_per_value_unpruned(offered, limit.ceiling_s(baseline_s))
+    expected = tuple(leg.baseline for leg in offered) if reference is None else reference
+    assert outcome.chosen == expected

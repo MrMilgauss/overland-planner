@@ -18,12 +18,17 @@ is a percentage of the whole trip and never of a part of it (L9).
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 
 from overland_planner.domain.catalog.corner_limit import CornerLimit
 from overland_planner.domain.routing.leg_variant import LeftOutCause, LegVariant, VariantSet
 
+# One state of the search: the pair of paved drives and corners a part of the trip reaches, written as one number,
+# and the fewest seconds that reach it with the state it came from and the road taken into it.
+type _Layer = dict[int, tuple[int, int, int]]
+_NO_SECONDS = sys.maxsize  # no state kept yet with that many corners, so nothing is beaten by one
 _MUCH_CURVIER_PCT = 125  # D39: a route of exactly a quarter more corners is already much curvier
 
 
@@ -190,29 +195,98 @@ class CornerChoice:
         )
 
 
+def _offers_of(leg: Sequence[LegVariant], stride: int) -> list[tuple[int, int, int]]:
+    """The roads of one drive as the search reads them: what each adds to the state, its seconds and which road it
+    is. Two roads that add the same keep only the quicker one, and the lower strength of two equally quick ones: the
+    other can never be chosen over it on any trip, so the answer and its ties are the ones every road gives."""
+    best: dict[int, tuple[int, int]] = {}
+    for index, road in enumerate(leg):
+        adds = stride * road.surface.is_paved + road.bends
+        standing = best.get(adds)
+        if standing is None or road.seconds < standing[0]:
+            best[adds] = (road.seconds, index)
+    return [(adds, seconds, index) for adds, (seconds, index) in best.items()]
+
+
+def _undominated(states: _Layer, stride: int) -> _Layer:
+    """The states of one layer that no other state of it beats on all three terms at once (most paved drives, most
+    corners, fewest seconds). Read in order of paved drives and corners, a state is beaten exactly when a state
+    already kept, which has at least as many of both, needs no more seconds; `_FewestSeconds` answers that in one
+    look-up over the corners."""
+    beaten = _FewestSeconds(max(value % stride for value in states))
+    kept: _Layer = {}
+    for value in sorted(states, reverse=True):  # most paved drives first, then most corners
+        seconds = states[value][0]
+        corners = value % stride
+        if beaten.at_least(corners) <= seconds:
+            continue
+        kept[value] = states[value]
+        beaten.add(corners, seconds)
+    return kept
+
+
+class _FewestSeconds:
+    """The fewest seconds of the states kept so far, by corners: `at_least(corners)` answers the fewest seconds of
+    every state kept with that many corners or more. A tree over the corners, so a layer of many states is read in
+    one pass instead of being compared state by state."""
+
+    def __init__(self, most_corners: int) -> None:
+        self._size = most_corners + 1
+        self._fewest = [_NO_SECONDS] * (self._size + 1)
+
+    def add(self, corners: int, seconds: int) -> None:
+        index = self._size - corners
+        while index <= self._size:
+            if seconds < self._fewest[index]:
+                self._fewest[index] = seconds
+            index += index & -index
+
+    def at_least(self, corners: int) -> int:
+        index = self._size - corners
+        fewest = _NO_SECONDS
+        while index > 0:
+            if self._fewest[index] < fewest:
+                fewest = self._fewest[index]
+            index -= index & -index
+        return fewest
+
+
 def _quickest_per_value(legs: Sequence[VariantSet], ceiling_s: int) -> tuple[LegVariant, ...] | None:
     """For every pair of paved drives and corners the trip could reach, the quickest way of reaching it; then the
     best pair that still fits. `None` when no selection at all fits, which only a ceiling below the baseline total
-    can cause. The pairs reached stay few: a drive whose roads are all read the same way moves the paved count of
-    every candidate alike."""
+    can cause.
+
+    After each drive the states another state beats are dropped, and none of them can hold an answer: a state with at
+    least as many paved drives, at least as many corners and no more seconds reaches, over the same remaining roads,
+    a pair at least as good at no greater cost, so the state it beats leads nowhere it cannot lead itself. The answer
+    is the same one, ties included (the fewest seconds, then the lowest strengths), while a trip of 60 drives on
+    mixed surfaces keeps a fraction of the states it kept before.
+
+    A state is one number, the paved drives above the corners, so that the search compares and stores numbers instead
+    of pairs: `stride` is one more than every corner the trip could hold, so the greatest number is still the best
+    pair in the order of D12."""
     roads = [sorted(leg.variants, key=lambda one: (one.style.curvature, one.seconds, one.bends)) for leg in legs]
-    layers: list[dict[tuple[int, int], tuple[int, tuple[int, int], int]]] = []  # value -> (seconds, value before, road)
-    reached: dict[tuple[int, int], tuple[int, tuple[int, int], int]] = {(0, 0): (0, (0, 0), 0)}
+    stride = sum(max(road.bends for road in leg) for leg in roads) + 1
+    layers: list[_Layer] = []
+    reached: _Layer = {0: (0, 0, 0)}
     for leg in roads:
-        nxt: dict[tuple[int, int], tuple[int, tuple[int, int], int]] = {}
+        offers = _offers_of(leg, stride)
+        nxt: _Layer = {}
+        standing_at = nxt.get
         for value, (seconds, _, _) in reached.items():
-            for index, road in enumerate(leg):
-                driven = seconds + road.seconds
+            for adds, road_s, index in offers:
+                driven = seconds + road_s
                 if driven > ceiling_s:
                     continue
-                reaching = (value[0] + (1 if road.surface.is_paved else 0), value[1] + road.bends)
-                standing = nxt.get(reaching)
-                if standing is None or (driven, index) < (standing[0], standing[2]):
+                reaching = value + adds
+                standing = standing_at(reaching)
+                if standing is None or driven < standing[0] or (driven == standing[0] and index < standing[2]):
                     nxt[reaching] = (driven, value, index)
         if not nxt:
             return None
-        layers.append(nxt)
-        reached = nxt
+        kept = _undominated(nxt, stride)
+        layers.append(kept)
+        reached = kept
     value = max(reached)
     taken: list[LegVariant] = []
     for leg, layer in zip(reversed(roads), reversed(layers), strict=True):
