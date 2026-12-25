@@ -295,6 +295,237 @@ A dialog that closes on the tap itself would never reach the key; the test refus
 
 None.
 
+### S3
+
+##### Covers
+
+P6
+
+```text
+The rider builds a trip, reads it before he answers anything, and then asks for the most corners with unpaved roads allowed.
+```
+
+```text
+The trip he never answered uses paved roads only, and after his answer it keeps unpaved roads allowed.
+```
+
+```text
+The Plan dialog opens on the surface the rider chose last, and a trip he never asked about plans on paved roads.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\_surface\.py
+
+test\_the\_trip\_remembers\_the\_road\_surface\_marco\_chose
+
+```text
+The planner keeps the answer with the trip and then plans without it.
+```
+
+###### Obligations
+
+
+##### Covers
+
+P6
+
+```text
+The rider's screen sends the goal together with a road surface the planner cannot plan for.
+```
+
+```text
+The planner refuses the whole answer, and the trip still reads one of the two surfaces and the goal it had.
+```
+
+```text
+No trip is ever left standing on a surface nobody can plan for, and nothing of it is half changed.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\_surface\.py
+
+test\_a\_road\_surface\_the\_planner\_cannot\_plan\_for\_is\_refused
+
+```text
+The planner refuses every field of a trip it does not know, rather than this value.
+```
+
+###### Obligations
+
+
+##### Covers
+
+P6
+
+```text
+On a road map that answers the motorcycle roads and the 4x4 roads differently, draws a paved and a faster curvier gravel road on one drive, a gravel road of four kilometres with a curvier paved road beside it on another, a road of eighty metres of compacted track, a road it is unsure of and a curvier road whose surface it cannot read, the rider plans for the most corners with paved roads only and a ninth more driving time.
+```
+
+```text
+The route comes in the order the motorcycle roads give. The curvier paved road out of Torino is driven although the gravel road there is faster and curvier, and Pragelato is reached by its paved road although that road holds fewer corners. Each stop says what was found about the road into it: nothing for a paved road, four kilometres of unpaved road with the reason for the last one, and a plain warning where the surface was never checked. The result says that some roads could not be compared, and never that no curvier route fits, and the trail is driven in full.
+```
+
+```text
+The rider gets the curviest paved roads his extra time pays for, is told where the planner had to use an unpaved road and where it could not check, and his trail is driven whole.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\_surface\.py
+
+test\_with\_paved\_only\_the\_curviest\_paved\_roads\_that\_fit\_are\_driven
+
+```text
+The planner reads a road's surface once and remembers it for the whole plan, which this trip never asks twice.
+```
+
+###### Obligations
+
+
+
+
+
+
+
+
+##### Covers
+
+P6
+
+```text
+The rider opens the map of his paved-only plan and exports it.
+```
+
+```text
+Every drive drawn and exported is the road of the surface and the curvature the plan was measured on, and no road of the other surface is in the file.
+```
+
+```text
+What the rider follows on the road is the road the planner measured and promised him, never the gravel road under a stop that reads paved.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\_surface\.py
+
+test\_the\_map\_and\_the\_file\_of\_a\_paved\_only\_plan\_hold\_its\_own\_roads
+
+```text
+The planner redraws a leg from its curvature alone; only the one drive whose two surfaces are drawn differently catches it.
+```
+
+###### Obligations
+
+
+
+
+
+
+##### Covers
+
+P6
+
+```text
+The rider plans the same trip for the most corners with unpaved roads allowed.
+```
+
+```text
+The gravel road is driven where it holds more corners, the plan stays within the extra time, and no stop says anything at all about a road surface.
+```
+
+```text
+With unpaved roads allowed the rider gets the curviest roads of any surface, and the plan claims nothing about surfaces nobody looked at.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\_surface\.py
+
+test\_with\_unpaved\_allowed\_the\_gravel\_roads\_are\_driven\_where\_they\_are\_curvier
+
+```text
+The planner reads every surface and then ignores what it read, since nothing is left out here.
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P6
+
+```text
+The rider plans the same paved-only trip a second time, with every road of the first plan already known.
+```
+
+```text
+The second plan says exactly what the first said, stop by stop: the same roads, the same corners and the same words about each surface.
+```
+
+```text
+A plan the rider makes again tells him the same about every road, although nothing about a surface is kept with a known road.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\_surface\.py
+
+test\_the\_same\_trip\_planned\_again\_says\_the\_same\_about\_every\_road
+
+```text
+The planner keeps a surface with the known road and reads it again all the same.
+```
+
+###### Obligations
+
+
+##### Covers
+
+P6
+
+```text
+On the same road map, the rider plans the trip for the shortest time.
+```
+
+```text
+The route and its driving time are the ones the 4x4 roads give, no stop says anything about a surface, and the result says nothing about corners.
+```
+
+```text
+The goals the rider already had answer exactly as before, on the same roads and with the same words.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\_surface\.py
+
+test\_a\_plan\_for\_shortest\_time\_says\_nothing\_about\_the\_road\_surface
+
+```text
+The planner answers the 4x4 roads for every style; only the paved-only case catches that.
+```
+
+###### Obligations
+
+
+
 ## Expectations
 
 ### Rows

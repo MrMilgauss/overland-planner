@@ -143,6 +143,139 @@
 "stimulus": "F610",
 "user_result": "F612"
 }
+],
+"S3": [
+{
+"covers": [
+"P6"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L10"
+],
+"still_passes_if": "F796",
+"test": "test_the_trip_remembers_the_road_surface_marco_chose",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_surface.py"
+},
+"expected": "F794",
+"stimulus": "F793",
+"user_result": "F795"
+},
+{
+"covers": [
+"P6"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L10"
+],
+"still_passes_if": "F800",
+"test": "test_a_road_surface_the_planner_cannot_plan_for_is_refused",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_surface.py"
+},
+"expected": "F798",
+"stimulus": "F797",
+"user_result": "F799"
+},
+{
+"covers": [
+"P6"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L10",
+"L10/F750",
+"L11",
+"L11/F782",
+"L7",
+"L9",
+"L4"
+],
+"still_passes_if": "F804",
+"test": "test_with_paved_only_the_curviest_paved_roads_that_fit_are_driven",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_surface.py"
+},
+"expected": "F802",
+"stimulus": "F801",
+"user_result": "F803"
+},
+{
+"covers": [
+"P6"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L12",
+"L12/F787",
+"L12/F788",
+"L12/F790",
+"L12/F791"
+],
+"still_passes_if": "F808",
+"test": "test_the_map_and_the_file_of_a_paved_only_plan_hold_its_own_roads",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_surface.py"
+},
+"expected": "F806",
+"stimulus": "F805",
+"user_result": "F807"
+},
+{
+"covers": [
+"P6"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L10",
+"L11"
+],
+"still_passes_if": "F812",
+"test": "test_with_unpaved_allowed_the_gravel_roads_are_driven_where_they_are_curvier",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_surface.py"
+},
+"expected": "F810",
+"stimulus": "F809",
+"user_result": "F811"
+},
+{
+"covers": [
+"P6"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L10"
+],
+"still_passes_if": "F816",
+"test": "test_the_same_trip_planned_again_says_the_same_about_every_road",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_surface.py"
+},
+"expected": "F814",
+"stimulus": "F813",
+"user_result": "F815"
+},
+{
+"covers": [
+"P6"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L12",
+"L12/F789"
+],
+"still_passes_if": "F820",
+"test": "test_a_plan_for_shortest_time_says_nothing_about_the_road_surface",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_surface.py"
+},
+"expected": "F818",
+"stimulus": "F817",
+"user_result": "F819"
+}
 ]
 },
 "counters": {
@@ -150,7 +283,7 @@
 "C": 2,
 "D": 67,
 "E": 23,
-"F": 792,
+"F": 820,
 "K": 13,
 "L": 12,
 "P": 10,
@@ -2889,8 +3022,36 @@
 "F790": "a run profile that names no surface, as every run stored before this slice, rebuilds to the unpaved surface",
 "F791": "a rebuild from the strength alone is refused by the signature, so a Paved only run cannot be drawn through the unpaved store",
 "F792": "The corner styles are four strengths times two surfaces, plus the default style and the one legacy profile: a closed finite set of ten rebuilds, so a generator would add nothing. What the cases falsify: a rebuild that reads the strength only, which draws and exports a Paved only run through the unpaved store and shows gravel under a stop that says paved; a rebuild that answers the paved surface for a profile that names none, which redraws every earlier run on another road; a rebuild that answers a profile text the run was never planned under, which the road map key beside it would then disagree with.",
+"F793": "The rider builds a trip, reads it before he answers anything, and then asks for the most corners with unpaved roads allowed.",
+"F794": "The trip he never answered uses paved roads only, and after his answer it keeps unpaved roads allowed.",
+"F795": "The Plan dialog opens on the surface the rider chose last, and a trip he never asked about plans on paved roads.",
+"F796": "The planner keeps the answer with the trip and then plans without it.",
+"F797": "The rider's screen sends the goal together with a road surface the planner cannot plan for.",
+"F798": "The planner refuses the whole answer, and the trip still reads one of the two surfaces and the goal it had.",
+"F799": "No trip is ever left standing on a surface nobody can plan for, and nothing of it is half changed.",
 "F8": "With Most corners selected, the dialog asks Paved only or Unpaved allowed, and the planned roads follow the answer; GPX trails are driven in both cases.",
+"F800": "The planner refuses every field of a trip it does not know, rather than this value.",
+"F801": "On a road map that answers the motorcycle roads and the 4x4 roads differently, draws a paved and a faster curvier gravel road on one drive, a gravel road of four kilometres with a curvier paved road beside it on another, a road of eighty metres of compacted track, a road it is unsure of and a curvier road whose surface it cannot read, the rider plans for the most corners with paved roads only and a ninth more driving time.",
+"F802": "The route comes in the order the motorcycle roads give. The curvier paved road out of Torino is driven although the gravel road there is faster and curvier, and Pragelato is reached by its paved road although that road holds fewer corners. Each stop says what was found about the road into it: nothing for a paved road, four kilometres of unpaved road with the reason for the last one, and a plain warning where the surface was never checked. The result says that some roads could not be compared, and never that no curvier route fits, and the trail is driven in full.",
+"F803": "The rider gets the curviest paved roads his extra time pays for, is told where the planner had to use an unpaved road and where it could not check, and his trail is driven whole.",
+"F804": "The planner reads a road's surface once and remembers it for the whole plan, which this trip never asks twice.",
+"F805": "The rider opens the map of his paved-only plan and exports it.",
+"F806": "Every drive drawn and exported is the road of the surface and the curvature the plan was measured on, and no road of the other surface is in the file.",
+"F807": "What the rider follows on the road is the road the planner measured and promised him, never the gravel road under a stop that reads paved.",
+"F808": "The planner redraws a leg from its curvature alone; only the one drive whose two surfaces are drawn differently catches it.",
+"F809": "The rider plans the same trip for the most corners with unpaved roads allowed.",
+"F810": "The gravel road is driven where it holds more corners, the plan stays within the extra time, and no stop says anything at all about a road surface.",
+"F811": "With unpaved roads allowed the rider gets the curviest roads of any surface, and the plan claims nothing about surfaces nobody looked at.",
+"F812": "The planner reads every surface and then ignores what it read, since nothing is left out here.",
+"F813": "The rider plans the same paved-only trip a second time, with every road of the first plan already known.",
+"F814": "The second plan says exactly what the first said, stop by stop: the same roads, the same corners and the same words about each surface.",
+"F815": "A plan the rider makes again tells him the same about every road, although nothing about a surface is kept with a known road.",
+"F816": "The planner keeps a surface with the known road and reads it again all the same.",
+"F817": "On the same road map, the rider plans the trip for the shortest time.",
+"F818": "The route and its driving time are the ones the 4x4 roads give, no stop says anything about a surface, and the result says nothing about corners.",
+"F819": "The goals the rider already had answer exactly as before, on the same roads and with the same words.",
 "F82": "Which legs the extra time was spent on, and a leg left out because it could not be drawn from one whose variants were all dominated",
+"F820": "The planner answers the 4x4 roads for every style; only the paved-only case catches that.",
 "F83": "Two choices are equal when they take the same variant on every leg of the same order and show the same bends, the same total seconds, the same extra percent and the same sentence about the limit. The variants asked for, the variants dropped and the shapes drawn are not observable and do not separate two choices.",
 "F84": "A road has the same corners whichever way it is driven, and a point added on a straight between two shape points adds no corner: BendCount.of(shape) equals BendCount.of(reversed shape) and is unchanged by a collinear insertion.",
 "F85": "polylines of 2 to 400 points inside one degree of latitude and longitude, point spacing 5 m to 2 km",

@@ -38,7 +38,7 @@ from __future__ import annotations
 import itertools
 import math
 import re
-from typing import Any
+from typing import Any, NamedTuple
 
 import yaml
 from pytest_bdd import given, parsers, then, when
@@ -753,3 +753,645 @@ def then_the_result_says_nothing_about_corners(world: PlannerWorld) -> None:
     assert result.get("corners") is None, f"a plan for Shortest time carries corner figures: {result.get('corners')}"
     spoken = [line for line in said(world) if NO_CURVIER_ROUTE.search(line) or "corner" in line.lower()]
     assert spoken == [], f"a plan for Shortest time says {spoken}"
+
+
+# =========================================================== the road surface Marco chooses (Paved only / Unpaved)
+# The rider answers one more question for a Most corners plan: whether the planner may use unpaved roads. The trip
+# below is scripted so that each thing the choice must get right can be read off one plan:
+#
+#   out of Torino            a curvier paved road, and a curvier gravel road that is faster and holds more corners
+#   into the Assietta        a curvier road the road map answers no surface for
+#   into Pragelato           a gravel road of 4 km, and a curvier paved road that fits the limit with fewer corners
+#   into Sauze d'Oulx        an unconfirmed road, so the drive offers no road to compare at all
+#   into Lago del Moncenisio a road with 80 m of compacted track, which is a paved road to the rider
+#   into Cuneo               a gravel road of 4 km and no paved road at all
+#
+# The road map answers the drives of this trip one way for the motorcycle roads and another for the 4x4 roads, so a
+# plan made on the wrong roads visits the stops in the wrong order.
+#
+# PINs (the design names the facts, this oracle fixes the spelling):
+#
+# - The trip: `corner_surface` is `paved_only` or `unpaved_allowed`; a trip that never answered reads `paved_only`,
+#   and any other value is refused.
+# - The road map script: a pair may carry `measures`, `[{strength, distance_m, duration_s}]`, the cell a style of
+#   that curvature strength answers; a style the list does not name answers the pair's own `distance_m` and
+#   `duration_s`, so every road map written before this slice keeps its meaning. A drawn road of `roads` may carry
+#   `surface`, `paved` or `unpaved`, the surface of the style that road belongs to (a road that names none belongs to
+#   both), and `unpaved_m`, the unpaved metres the road map answers when it is asked the surface of that road; a road
+#   that names no `unpaved_m` is a road whose surface cannot be read.
+# - The result: each stop of a Paved only plan carries `leg_surface`, one of `paved`, `unpaved` and `not_checked`,
+#   and `leg_unpaved_m`, its unpaved metres when it is unpaved. Both are null on every stop of a plan made for
+#   another goal or with unpaved roads allowed, and on a stop no road leads to.
+
+SURFACE_TRIP = "Giro delle Valli Olimpiche"
+PRAGELATO = "Pragelato"
+SAUZE = "Sauze d'Oulx"
+AT_PRAGELATO = (45.014000, 6.940000)
+AT_SAUZE = (45.029000, 6.859000)
+
+PAVED_ONLY = "paved_only"
+UNPAVED_ALLOWED = "unpaved_allowed"
+SURFACE_WORDS = {"Paved only": PAVED_ONLY, "Unpaved allowed": UNPAVED_ALLOWED}
+PAVED = "paved"
+UNPAVED = "unpaved"
+NOT_CHECKED = "not_checked"
+PAVED_M = 200  # the most unpaved metres a road may hold and still be a paved road to the rider
+SURFACE_LIMIT_PCT = 11
+WINTER = "A winter closure may still be in place."  # the reason of the one road the road map is unsure of
+
+UNPAVED_SENTENCE = (
+    "Uses an unpaved road: 4.0 km of it. The planner found no paved road into this stop within your extra driving time."
+)
+NOT_CHECKED_SENTENCE = "The surface of this road was not checked. It may be unpaved."
+
+SURFACE_PLACES = (
+    (HOME, AT_HOME),
+    (BARDONECCHIA, AT_BARDONECCHIA),
+    (PRAGELATO, AT_PRAGELATO),
+    (SAUZE, AT_SAUZE),
+    (MONCENISIO, AT_MONCENISIO),
+    (CUNEO, AT_CUNEO),
+)
+# Each stop of the trip as the road map knows it: where it is reached and where it is left.
+SURFACE_STOPS: tuple[tuple[str, Place, Place], ...] = (
+    (BARDONECCHIA, AT_BARDONECCHIA, AT_BARDONECCHIA),
+    (ASSIETTA, ASSIETTA_IN, ASSIETTA_OUT),
+    (PRAGELATO, AT_PRAGELATO, AT_PRAGELATO),
+    (SAUZE, AT_SAUZE, AT_SAUZE),
+    (MONCENISIO, AT_MONCENISIO, AT_MONCENISIO),
+)
+ORDER_ON_THE_MOTORCYCLE_ROADS = (HOME, BARDONECCHIA, ASSIETTA, PRAGELATO, SAUZE, MONCENISIO, CUNEO)
+ORDER_ON_THE_4X4_ROADS = (HOME, BARDONECCHIA, ASSIETTA, SAUZE, PRAGELATO, MONCENISIO, CUNEO)
+
+
+ENDS: dict[str, tuple[Place, Place]] = {
+    name: (entry, leave)
+    for name, entry, leave in (*SURFACE_STOPS, (HOME, AT_HOME, AT_HOME), (CUNEO, AT_CUNEO, AT_CUNEO))
+}
+
+
+def _way_of(order: tuple[str, ...]) -> tuple[Drive, ...]:
+    """The drives of a route, from where each stop is left to where the next one is reached."""
+    return tuple((ENDS[one][1], ENDS[next_one][0]) for one, next_one in itertools.pairwise(order))
+
+
+SURFACE_WAY = _way_of(ORDER_ON_THE_MOTORCYCLE_ROADS)
+TIME_WAY = _way_of(ORDER_ON_THE_4X4_ROADS)
+
+# drive -> (what the 4x4 roads answer, what the motorcycle roads answer, the level of the road); every other drive
+# of these places is far too slow and far too long on every road, in either direction.
+SURFACE_CELLS: dict[Drive, tuple[tuple[int, int], tuple[int, int] | None, str | None]] = {
+    (AT_HOME, AT_BARDONECCHIA): ((81_000, 4_900), None, None),
+    (AT_BARDONECCHIA, ASSIETTA_IN): ((29_000, 1_850), None, None),
+    (ASSIETTA_OUT, AT_PRAGELATO): ((FAR, MUCH), (15_500, 2_450), None),
+    (AT_PRAGELATO, AT_SAUZE): ((FAR, MUCH), (12_000, 1_900), f"unconfirmed:{WINTER}"),
+    (AT_SAUZE, AT_MONCENISIO): ((FAR, MUCH), (29_500, 2_050), None),
+    (AT_MONCENISIO, AT_CUNEO): ((113_000, 6_100), None, None),
+    (ASSIETTA_OUT, AT_SAUZE): ((20_000, 2_300), (FAR, MUCH), None),
+    (AT_SAUZE, AT_PRAGELATO): ((10_000, 1_500), (FAR, MUCH), None),
+    (AT_PRAGELATO, AT_MONCENISIO): ((30_000, 3_000), (FAR, MUCH), None),
+}
+SURFACE_NODES = (AT_HOME, AT_BARDONECCHIA, AT_PRAGELATO, AT_SAUZE, AT_MONCENISIO, AT_CUNEO, ASSIETTA_IN, ASSIETTA_OUT)
+
+# drive -> the roads the map draws: (strength, the surface this road belongs to, about how long in metres, how long
+# it takes, how many corners it holds, the unpaved metres the map answers for it; None: it answers none).
+SURFACE_DRAWN: dict[Drive, tuple[tuple[float, str | None, int, int, int, int | None], ...]] = {
+    (AT_HOME, AT_BARDONECCHIA): (
+        (0.5, None, 79_000, 4_800, 3, 0),
+        (0.85, None, 83_000, 5_700, 25, 0),
+        (1.0, None, 85_000, 4_600, 40, 9_000),
+    ),
+    (AT_BARDONECCHIA, ASSIETTA_IN): ((0.5, None, 28_000, 1_800, 3, 0), (1.0, None, 36_000, 2_000, 30, None)),
+    (ASSIETTA_OUT, AT_PRAGELATO): (
+        (0.5, None, 15_000, 2_400, 8, 4_000),
+        (0.7, PAVED, 17_000, 2_700, 5, 0),
+        (0.7, UNPAVED, 19_000, 2_700, 5, 3_000),
+    ),
+    (AT_SAUZE, AT_MONCENISIO): ((0.5, None, 29_000, 2_000, 4, 80), (1.0, None, 39_000, 4_000, 50, 0)),
+    (AT_MONCENISIO, AT_CUNEO): ((0.5, None, 109_000, 6_000, 3, 4_000), (1.0, None, 115_000, 6_200, 20, 12_000)),
+}
+
+
+class Alternative(NamedTuple):
+    """One road of a drive: the style it belongs to, its shape, its figures and what the map says of its surface."""
+
+    strength: float
+    surface: str | None
+    shape: tuple[Place, ...]
+    metres: int
+    seconds: int
+    corners: int
+    unpaved_m: int | None
+
+    @property
+    def state(self) -> str:
+        """What the rider is told about the road he drives: not checked, paved, or unpaved with its metres."""
+        if self.unpaved_m is None:
+            return NOT_CHECKED
+        return PAVED if self.unpaved_m <= PAVED_M else UNPAVED
+
+
+def _alternative(drive: Drive, listed: tuple[float, str | None, int, int, int, int | None]) -> Alternative:
+    strength, surface, about_m, seconds, corners, unpaved_m = listed
+    road = drawn_road(drive[0], drive[1], corners, about_m)
+    return Alternative(strength, surface, tuple(road), round(road_length_m(road)), seconds, corners, unpaved_m)
+
+
+SURFACE_SCRIPT: dict[Drive, tuple[Alternative, ...]] = {
+    drive: tuple(_alternative(drive, listed) for listed in roads) for drive, roads in SURFACE_DRAWN.items()
+}
+
+
+def surface_cell(drive: Drive, *, motorcycle: bool) -> tuple[int, int]:
+    """What the road map answers for a drive, on the motorcycle roads or on the 4x4 ones."""
+    car, moto, _ = SURFACE_CELLS.get(drive, ((FAR, MUCH), None, None))
+    return moto if motorcycle and moto is not None else car
+
+
+def _options(drive: Drive, surface: str) -> tuple[Alternative, ...]:
+    """The roads of this drive a plan for that surface may take: its baseline, and the others that may be offered
+    beside it. A Paved only plan reads the surface of every road first and offers only the roads read as paved; a
+    drive the road map draws nothing for offers the road of the leg table alone."""
+    of_the_style = PAVED if surface == PAVED_ONLY else UNPAVED
+    drawn = [road for road in SURFACE_SCRIPT.get(drive, ()) if road.surface in (None, of_the_style)]
+    if not drawn:
+        metres, seconds = surface_cell(drive, motorcycle=True)
+        return (Alternative(FAST, None, (), metres, seconds, 0, None),)
+    baseline = next(road for road in drawn if road.strength == FAST)
+    others = [road for road in drawn if road.strength != FAST]
+    if surface == PAVED_ONLY:
+        others = [road for road in others if road.state == PAVED]
+    return (baseline, *others)
+
+
+def surface_best(surface: str, way: tuple[Drive, ...] = SURFACE_WAY) -> dict[Drive, Alternative]:
+    """The choice the planner must make for that surface: at most one road per drive, within the one limit of the
+    whole trip, the most drives on a road read as paved first, then the most corners, then the least driving time.
+    Worked out here by trying every combination, which is honest for a trip of six drives."""
+    baseline_s = sum(_options(drive, surface)[0].seconds for drive in way)
+    ceiling = baseline_s + baseline_s * SURFACE_LIMIT_PCT // 100
+    ranked: list[tuple[tuple[int, int, int], dict[Drive, Alternative]]] = []
+    for taken in itertools.product(*(_options(drive, surface) for drive in way)):
+        choice = dict(zip(way, taken, strict=True))
+        seconds = sum(road.seconds for road in taken)
+        if seconds > ceiling:
+            continue
+        paved = sum(1 for road in taken if road.state == PAVED) if surface == PAVED_ONLY else 0
+        ranked.append(((paved, sum(road.corners for road in taken), -seconds), choice))
+    best = max(value for value, _ in ranked)
+    winners = [choice for value, choice in ranked if value == best]
+    assert len(winners) == 1, f"the road map leaves {len(winners)} best plans for {surface}, not one"
+    return winners[0]
+
+
+PAVED_CHOICE = surface_best(PAVED_ONLY)
+UNPAVED_CHOICE = surface_best(UNPAVED_ALLOWED)
+SURFACE_BASELINE_S = sum(_options(drive, PAVED_ONLY)[0].seconds for drive in SURFACE_WAY)
+SURFACE_BASELINE_CORNERS = sum(_options(drive, PAVED_ONLY)[0].corners for drive in SURFACE_WAY)
+
+
+def surface_plan(choice: dict[Drive, Alternative]) -> dict[str, Any]:
+    """What the rider reads off a plan made on those roads: its driving time, its distance, its corners, the extra
+    time it cost, the seconds of each drive and what each stop says about the road into it."""
+    roads = [choice[drive] for drive in SURFACE_WAY]
+    seconds = sum(road.seconds for road in roads)
+    return {
+        "road_s": seconds,
+        "road_km": round(sum(road.metres for road in roads) / 1000, 1),
+        "corners": sum(road.corners for road in roads),
+        "extra_pct": (seconds - SURFACE_BASELINE_S) * 100 // SURFACE_BASELINE_S,
+        "leg_s": [None, *(road.seconds for road in roads)],
+        "states": {name: roads[index].state for index, name in enumerate(ORDER_ON_THE_MOTORCYCLE_ROADS[1:])},
+        "unpaved_m": {
+            name: (roads[index].unpaved_m if roads[index].state == UNPAVED else None)
+            for index, name in enumerate(ORDER_ON_THE_MOTORCYCLE_ROADS[1:])
+        },
+    }
+
+
+PAVED_PLAN = surface_plan(PAVED_CHOICE)
+UNPAVED_PLAN = surface_plan(UNPAVED_CHOICE)
+SURFACE_SENTENCES = {UNPAVED: UNPAVED_SENTENCE, NOT_CHECKED: NOT_CHECKED_SENTENCE, PAVED: None}
+
+
+def _cheapest_order(*, motorcycle: bool) -> tuple[str, ...]:
+    """The quickest way round these stops on those roads, found here by trying every order."""
+    ways = []
+    for middle in itertools.permutations(SURFACE_STOPS):
+        order = (HOME, *(name for name, _, _ in middle), CUNEO)
+        ways.append((sum(surface_cell(drive, motorcycle=motorcycle)[1] for drive in _way_of(order)), order))
+    best = min(ways)
+    assert sum(1 for seconds, _ in ways if seconds == best[0]) == 1, "the road map leaves two quickest ways round"
+    return best[1]
+
+
+def check_the_surface_script() -> None:
+    """The test's own data, checked before any scenario leans on it: every drawn road holds the corners it claims and
+    is as long as it says; the motorcycle roads and the 4x4 roads give different orders; the paved road into
+    Pragelato holds fewer corners than the gravel road it replaces; the gravel road out of Torino is faster than the
+    paved one and holds more corners, so a planner that drops the slower road before it looks at the surface loses
+    it; and the three states each appear once in the Paved only plan."""
+    for drive, roads in SURFACE_SCRIPT.items():
+        for road in roads:
+            where = f"the road of {drive} at strength {road.strength} ({road.surface or 'either surface'})"
+            assert count_corners(list(road.shape)) == road.corners, (
+                f"{where} holds {count_corners(list(road.shape))} corners, not {road.corners}"
+            )
+            assert abs(road_length_m(list(road.shape)) - road.metres) <= 1, f"{where} is not {road.metres} m long"
+            apart = corners_apart_m(list(road.shape))
+            assert not apart or min(apart) >= CORNERS_APART_M, f"{where} has corners {min(apart):.0f} m apart"
+    assert _cheapest_order(motorcycle=True) == ORDER_ON_THE_MOTORCYCLE_ROADS, "the motorcycle roads give another order"
+    assert _cheapest_order(motorcycle=False) == ORDER_ON_THE_4X4_ROADS, "the 4x4 roads give another order"
+    assert ORDER_ON_THE_MOTORCYCLE_ROADS != ORDER_ON_THE_4X4_ROADS, "both matrices give the same order"
+    out_of_torino = PAVED_CHOICE[(AT_HOME, AT_BARDONECCHIA)]
+    gravel = next(road for road in SURFACE_SCRIPT[(AT_HOME, AT_BARDONECCHIA)] if road.state == UNPAVED)
+    assert out_of_torino.strength == 0.85 and out_of_torino.state == PAVED, "the paved road out of Torino is not taken"
+    assert gravel.seconds <= out_of_torino.seconds and gravel.corners > out_of_torino.corners, (
+        "the gravel road out of Torino does not shadow the paved one, so dropping the slower road first would pass"
+    )
+    into_pragelato = PAVED_CHOICE[(ASSIETTA_OUT, AT_PRAGELATO)]
+    baseline = _options((ASSIETTA_OUT, AT_PRAGELATO), PAVED_ONLY)[0]
+    assert into_pragelato.state == PAVED and into_pragelato.corners < baseline.corners, (
+        "the paved road into Pragelato is not the one taken, or does not hold fewer corners than the gravel baseline"
+    )
+    assert set(PAVED_PLAN["states"].values()) == {PAVED, UNPAVED, NOT_CHECKED}, PAVED_PLAN["states"]
+    differing = [drive for drive in SURFACE_WAY if PAVED_CHOICE[drive] != UNPAVED_CHOICE[drive]]
+    assert len(differing) >= 2, "the two surfaces take the same roads everywhere"
+    assert f"{PAVED_PLAN['unpaved_m'][CUNEO] / 1000:.1f} km" in UNPAVED_SENTENCE, "the sentence names other metres"
+
+
+check_the_surface_script()
+
+
+def surface_road_map_document() -> dict[str, Any]:
+    """The road map of this trip: every drive of these stops, what each style measures for it, and the roads drawn."""
+    pairs = []
+    for origin, destination in itertools.permutations(SURFACE_NODES, 2):
+        drive = (origin, destination)
+        (metres, seconds), moto, level = SURFACE_CELLS.get(drive, ((FAR, MUCH), None, None))
+        entry: dict[str, Any] = {
+            "from": list(origin),
+            "to": list(destination),
+            "distance_m": metres,
+            "duration_s": seconds,
+        }
+        if level is not None:
+            entry["level"] = level
+        if moto is not None:
+            entry["measures"] = [{"strength": FAST, "distance_m": moto[0], "duration_s": moto[1]}]
+        drawn = SURFACE_SCRIPT.get(drive)
+        if drawn is not None:
+            entry["roads"] = [_drawn_entry(road) for road in drawn]
+        pairs.append(entry)
+    return {"detour_factor": 1.3, "pairs": pairs}
+
+
+def _drawn_entry(road: Alternative) -> dict[str, Any]:
+    entry: dict[str, Any] = {
+        "strength": road.strength,
+        "distance_m": road.metres,
+        "duration_s": road.seconds,
+        "shape": [list(point) for point in road.shape],
+    }
+    if road.surface is not None:
+        entry["surface"] = road.surface
+    if road.unpaved_m is not None:
+        entry["unpaved_m"] = road.unpaved_m
+    return entry
+
+
+def surface_shapes(choice: dict[Drive, Alternative]) -> list[list[Place]]:
+    return [list(choice[drive].shape) for drive in SURFACE_WAY]
+
+
+def stop_named(world: PlannerWorld, name: str) -> dict[str, Any]:
+    return next(stop for stop in stops(world) if stop["name"] == name)
+
+
+def surface_rows(world: PlannerWorld) -> dict[str, tuple[Any, Any, str]]:
+    """What each stop of the plan says about the road into it: its state, its unpaved metres and its sentence."""
+    rows = {}
+    for stop in stops(world)[1:]:
+        check = stop.get("check") or {}
+        rows[stop["name"]] = (stop.get("leg_surface"), stop.get("leg_unpaved_m"), check.get("sentence") or "")
+    return rows
+
+
+# --------------------------------------------------------------------------------------------------- Given
+@given("the road map draws paved and unpaved roads for Marco's trip and answers what it knows of each road's surface")
+def given_the_road_map_knows_the_surfaces(world: PlannerWorld) -> None:
+    path = world.tmp_path / "most-corners-surface-road-map.yaml"
+    path.write_text(yaml.safe_dump(surface_road_map_document(), sort_keys=False), encoding="utf-8")
+    world.environ["MOCK_PLAN"] = str(path)
+
+
+@given(
+    "Marco's trip runs from home in Torino to Cuneo, through Bardonecchia, the Assietta trail, Pragelato, "
+    "Sauze d'Oulx and Lago del Moncenisio"
+)
+def given_marcos_trip_over_both_surfaces(world: PlannerWorld) -> None:
+    """The trip as Marco builds it, read once before anything is planned, so what it answers before he chooses a
+    surface is what the Plan dialog would open on."""
+    try:
+        create_project(world, SURFACE_TRIP)
+    except StartupRefusedError as refused:
+        raise AssertionError(
+            f"WHAT: the planner refuses to start on a road map that knows the surface of a road ({refused!r}).\n"
+            "WHY: Marco cannot be given paved roads unless the road map can say which of its roads are paved, and "
+            "the roads a motorcycle is measured on cannot differ from the 4x4 ones unless it measures each style.\n"
+            "HOW: the offline road map must read `measures` on a pair, a cell per curvature strength, and `surface` "
+            "and `unpaved_m` on a drawn road, and answer the surface of the road it drew."
+        ) from None
+    require_success(world, f"create the trip {SURFACE_TRIP!r}")
+    for name, (lat, lon) in SURFACE_PLACES:
+        add_poi(world, name, lat, lon)
+        require_success(world, f"add {name!r}")
+    import_trail_files(world, ASSIETTA_FILE)
+    require_success(world, f"import {ASSIETTA_FILE}")
+    set_anchors(world, HOME, CUNEO)
+    require_success(world, "set home as Start and Cuneo as End")
+    world.scratch["trip_before_he_answered"] = trip(world)
+    trail = world.item_named(ASSIETTA)
+    for shown, scripted in ((trail["entry"], ASSIETTA_IN), (trail["exit"], ASSIETTA_OUT)):
+        assert (round(shown["lat"], 6), round(shown["lon"], 6)) == scripted, (
+            f"the Assietta is entered and left at {trail['entry']} -> {trail['exit']}, not where the road map was "
+            "scripted"
+        )
+
+
+@given(
+    parsers.re(
+        r"Marco has chosen Most corners with (?P<surface>Paved only|Unpaved allowed) and allows at most "
+        r"(?P<percent>\d+) percent more driving time"
+    ),
+    converters={"percent": int},
+)
+def given_marco_has_chosen_a_surface(world: PlannerWorld, surface: str, percent: int) -> None:
+    choose(world, objective="corners", corner_extra_pct=percent, corner_surface=SURFACE_WORDS[surface])
+    require_success(world, f"choose Most corners with {surface} and {percent} percent")
+
+
+# ---------------------------------------------------------------------------------------------------- When
+@when(
+    parsers.re(
+        r"Marco chooses Most corners with (?P<surface>Paved only|Unpaved allowed) and allows at most "
+        r"(?P<percent>\d+) percent more driving time"
+    ),
+    converters={"percent": int},
+)
+def when_marco_chooses_a_surface(world: PlannerWorld, surface: str, percent: int) -> None:
+    choose(world, objective="corners", corner_extra_pct=percent, corner_surface=SURFACE_WORDS[surface])
+
+
+@when("Marco's screen sends a road surface the planner does not know")
+def when_an_unknown_surface_is_sent(world: PlannerWorld) -> None:
+    """The surface travels with the goal, as the Plan dialog sends it, so what is refused is the surface itself and
+    not a request that asks for nothing."""
+    world.scratch["trip_before_the_bad_answer"] = trip(world)
+    choose(world, objective="corners", corner_surface="gravel roads only")
+
+
+@when("Marco plans the same trip again")
+def when_marco_plans_again(world: PlannerWorld) -> None:
+    world.scratch["first_run"] = {"rows": surface_rows(world), "stops": stops(world), "result": plan_run(world)}
+    press_calculate(world)
+    wait_for_plan(world)
+
+
+# ---------------------------------------------------------------------------------------------------- Then
+@then("the trip reads Paved only until he answers, and keeps Unpaved allowed afterwards")
+def then_the_trip_keeps_the_surface(world: PlannerWorld) -> None:
+    assert world.response is not None and world.response.status_code < 300, (
+        "WHAT: the planner refused the road surface Marco chose "
+        f"({world.response.status_code if world.response else 'nothing'} "
+        f"{world.response.text[:200] if world.response else ''}).\n"
+        "WHY: whether unpaved roads may be used is the rider's choice, kept with the trip like the goal and the "
+        "limit, so the Plan dialog opens on his last answer.\n"
+        "HOW: PATCH /api/projects/{id} must accept `corner_surface`."
+    )
+    before = world.scratch["trip_before_he_answered"].get("corner_surface")
+    assert before == PAVED_ONLY, (
+        f"WHAT: a trip that never answered reads {before!r}.\nWHY: the planner uses paved roads unless Marco says "
+        "otherwise, so a trip he never asked about must read Paved only.\nHOW: answer `paved_only` for a trip whose "
+        "settings hold no surface."
+    )
+    assert trip(world).get("corner_surface") == UNPAVED_ALLOWED, (
+        f"the trip keeps {trip(world).get('corner_surface')!r} after Marco allowed unpaved roads"
+    )
+
+
+@then("the planner refuses it and the trip keeps the surface it had")
+def then_an_unknown_surface_is_refused(world: PlannerWorld) -> None:
+    assert world.response is not None and world.response.status_code >= 400, (
+        "WHAT: the planner took a road surface it does not know "
+        f"({world.response.status_code if world.response else 'nothing'}).\n"
+        "WHY: a surface nobody can plan for would be kept with the trip and silently planned as something else.\n"
+        "HOW: refuse any value of `corner_surface` but `paved_only` and `unpaved_allowed`."
+    )
+    kept, before = trip(world), world.scratch["trip_before_the_bad_answer"]
+    assert kept.get("corner_surface") in (PAVED_ONLY, UNPAVED_ALLOWED), (
+        f"WHAT: after the refusal the trip reads {kept.get('corner_surface')!r} as its road surface.\nWHY: a trip "
+        "always stands on one of the two surfaces Marco can choose, whatever his screen sent.\nHOW: keep the surface "
+        "the trip had and answer it."
+    )
+    assert (kept.get("corner_surface"), kept.get("objective")) == (
+        before.get("corner_surface"),
+        before.get("objective"),
+    ), (
+        f"WHAT: the trip now reads {kept.get('objective')!r} and {kept.get('corner_surface')!r}, not the "
+        f"{before.get('objective')!r} and {before.get('corner_surface')!r} it had.\nWHY: a refused answer changes "
+        "nothing of the trip, so Marco's screen cannot half-change it.\nHOW: refuse the whole request."
+    )
+
+
+@then("the route visits the stops in the order the motorcycle roads give, not the order the 4x4 roads give")
+def then_the_route_follows_the_motorcycle_roads(world: PlannerWorld) -> None:
+    shown = tuple(stop["name"] for stop in stops(world))
+    assert shown == ORDER_ON_THE_MOTORCYCLE_ROADS, (
+        f"WHAT: the stops come as {shown}.\nWHY: a Most corners plan is ordered on the roads a motorcycle is "
+        f"measured on, which give {ORDER_ON_THE_MOTORCYCLE_ROADS}; the 4x4 roads give "
+        f"{ORDER_ON_THE_4X4_ROADS}.\nHOW: ask the road map for the order in the style the plan is drawn in."
+    )
+    trail = [stop for stop in stops(world) if stop["type"] == "track"]
+    assert len(trail) == 1 and (round(trail[0]["entry"]["lat"], 6), round(trail[0]["exit"]["lat"], 6)) == (
+        ASSIETTA_IN[0],
+        ASSIETTA_OUT[0],
+    ), f"the Assietta is not driven once in its own direction: {trail}"
+
+
+@then("the curvier paved road is driven out of Torino, although the gravel road there is faster and has more corners")
+def then_the_paved_road_survives_the_faster_gravel_one(world: PlannerWorld) -> None:
+    drive = (AT_HOME, AT_BARDONECCHIA)
+    wanted = PAVED_CHOICE[drive]
+    shown = stop_named(world, BARDONECCHIA)
+    assert shown["leg_s"] == wanted.seconds, (
+        f"WHAT: the drive out of Torino takes {shown['leg_s']} s, not the {wanted.seconds} s of the curvier paved "
+        "road.\nWHY: the gravel road of that drive is faster and holds more corners, so a planner that drops the "
+        "slower road before it looks at the surface loses the paved road and keeps the fast one.\nHOW: leave out the "
+        "roads Marco's surface forbids before dropping a road no better than another."
+    )
+
+
+@then("Pragelato is reached by the curvier paved road, although it has fewer corners than the gravel road")
+def then_the_paved_road_comes_before_the_corners(world: PlannerWorld) -> None:
+    wanted = PAVED_CHOICE[(ASSIETTA_OUT, AT_PRAGELATO)]
+    shown = stop_named(world, PRAGELATO)
+    assert shown["leg_s"] == wanted.seconds, (
+        f"WHAT: the drive into Pragelato takes {shown['leg_s']} s, not the {wanted.seconds} s of the curvier paved "
+        "road.\nWHY: the extra time Marco allows pays either for the paved road into Pragelato or for far more "
+        "corners elsewhere, and a paved drive comes before corners.\nHOW: count the drives on a road read as paved "
+        "before the corners, inside the one choice."
+    )
+
+
+@then("each stop says what was found about the road into it")
+def then_each_stop_says_what_was_found(world: PlannerWorld) -> None:
+    rows = surface_rows(world)
+    for name, state in PAVED_PLAN["states"].items():
+        found, metres, sentence = rows[name]
+        wanted_m = PAVED_PLAN["unpaved_m"][name]
+        assert (found, metres) == (state, wanted_m), (
+            f"WHAT: the road into {name} reads {found!r} with {metres!r} unpaved metres.\nWHY: the road the plan "
+            f"chose for that drive is {state}, and a stop must say what was found about the road really driven, "
+            f"never about a road the plan did not take.\nHOW: keep the state of the chosen road with the stop "
+            f"({state!r}, {wanted_m!r})."
+        )
+        wanted_sentence = SURFACE_SENTENCES[state]
+        if wanted_sentence is None:
+            assert not any(word in sentence for word in ("unpaved", "surface")), (
+                f"WHAT: {name} is reached by a paved road and still reads {sentence!r}.\nWHY: a paved road is what "
+                "the rider asked for, so it has nothing to tell him.\nHOW: say nothing for a paved road."
+            )
+        else:
+            assert wanted_sentence in sentence, (
+                f"WHAT: {name} reads {sentence!r}.\nWHY: the road into it is {state}, which the rider must be told "
+                f"in his own words.\nHOW: the stop must say {wanted_sentence!r}."
+            )
+
+
+@then("the result says that some roads could not be compared, and not that no curvier route fits")
+def then_the_result_says_roads_could_not_be_compared(world: PlannerWorld) -> None:
+    spoken = said(world)
+    assert any(COULD_NOT_COMPARE.search(line) for line in spoken), (
+        f"WHAT: nothing the result says tells Marco that some roads could not be compared: {spoken}.\nWHY: the road "
+        "map gave no surface for the curvier road into the Assietta, so that road was never offered and the rider "
+        "must know a road was left out.\nHOW: say it when a drive was left out because its roads could not be read."
+    )
+    assert not any(NO_CURVIER_ROUTE.search(line) for line in spoken), (
+        f"the result also says that no curvier route fits, although a curvier route was taken: {spoken}"
+    )
+
+
+@then(
+    parsers.re(r"the plan drives the roads of (?P<surface>Paved only|Unpaved allowed) within the extra time he allowed")
+)
+def then_the_plan_drives_the_roads_of_that_surface(world: PlannerWorld, surface: str) -> None:
+    wanted = PAVED_PLAN if SURFACE_WORDS[surface] == PAVED_ONLY else UNPAVED_PLAN
+    result = plan_run(world)
+    figures = corner_figures(world)
+    shown = [stop["leg_s"] for stop in stops(world)]
+    assert shown == wanted["leg_s"], (
+        f"WHAT: the drives of the plan take {shown} seconds.\nWHY: with {surface} the roads worth taking within the "
+        f"{SURFACE_LIMIT_PCT} percent are the ones that take {wanted['leg_s']} seconds.\nHOW: choose one road per "
+        "drive among the roads that surface allows, within one limit for the whole trip."
+    )
+    driven = (result["totals"]["road_s"], round(result["totals"]["road_km"], 1))
+    assert driven == (wanted["road_s"], wanted["road_km"]), (
+        f"the plan drives {result['totals']['road_s']} s and {result['totals']['road_km']} km, not "
+        f"{wanted['road_s']} s and {wanted['road_km']} km"
+    )
+    counted = (figures.get("baseline_s"), figures.get("limit_pct"), figures.get("extra_pct"), figures.get("bends"))
+    assert counted == (SURFACE_BASELINE_S, SURFACE_LIMIT_PCT, wanted["extra_pct"], wanted["corners"]), (
+        f"WHAT: the result says {figures}.\nWHY: the fastest way round these roads takes {SURFACE_BASELINE_S} s, and "
+        f"this plan costs {wanted['extra_pct']} percent more for {wanted['corners']} corners.\nHOW: measure the "
+        "extra time against the fast road of every drive and count the corners of the roads chosen."
+    )
+
+
+@then("no stop says anything about the road surface")
+def then_no_stop_says_anything_about_the_surface(world: PlannerWorld) -> None:
+    for name, (found, metres, sentence) in surface_rows(world).items():
+        assert (found, metres) == (None, None), (
+            f"WHAT: the road into {name} reads {found!r} with {metres!r} unpaved metres.\nWHY: nothing was asked "
+            "about the surface of these roads, so the plan must claim nothing about it.\nHOW: keep the two surface "
+            "fields empty unless the plan was made for paved roads only."
+        )
+        assert UNPAVED_SENTENCE not in sentence and NOT_CHECKED_SENTENCE not in sentence, (
+            f"{name} reads {sentence!r} although nothing was asked about the surface"
+        )
+
+
+@then(parsers.re(r"the map and the exported file follow the roads of (?P<surface>Paved only|Unpaved allowed)"))
+def then_the_map_and_the_file_follow_that_surface(world: PlannerWorld, surface: str) -> None:
+    choice = PAVED_CHOICE if SURFACE_WORDS[surface] == PAVED_ONLY else UNPAVED_CHOICE
+    wanted = surface_shapes(choice)
+    drawn = [points_of(line) for line in world.scratch["drives_on_the_map"]]
+    drawn_roads = [road for road in drawn if len(road) > 2]
+    assert drawn_roads == [road for road in wanted if len(road) > 2], (
+        f"WHAT: the drives on the map are not the roads this plan was measured on ({[len(d) for d in drawn]} points "
+        f"against {[len(w) for w in wanted]}).\nWHY: Marco rides what the map shows him; a plan measured on the "
+        f"roads of {surface} and drawn from the roads of the other surface sends him down a road he refused.\nHOW: "
+        "draw each drive through the road map of the strength and the surface that drive was planned on."
+    )
+    exported = list(gpx_tracks(exported_file(world)).values())
+    other = surface_shapes(UNPAVED_CHOICE if SURFACE_WORDS[surface] == PAVED_ONLY else PAVED_CHOICE)
+    for road in wanted:
+        assert len(road) <= 2 or road in exported, (
+            f"WHAT: a drive of the plan is missing from the exported file, or is exported on another road.\nWHY: the "
+            f"file is what Marco follows on the road, and it must hold the roads of {surface}.\nHOW: export each "
+            "drive from the road map of the style that drive was planned on."
+        )
+    for road in other:
+        assert road in wanted or road not in exported, (
+            f"the exported file holds a road of the other surface, which this plan never drove: {len(road)} points"
+        )
+
+
+@then("the trail is driven in full, in its own direction")
+def then_the_trail_is_driven_in_full(world: PlannerWorld) -> None:
+    trail = stop_named(world, ASSIETTA)
+    assert (round(trail["entry"]["lat"], 6), round(trail["entry"]["lon"], 6)) == ASSIETTA_IN, trail["entry"]
+    assert (round(trail["exit"]["lat"], 6), round(trail["exit"]["lon"], 6)) == ASSIETTA_OUT, trail["exit"]
+    assert trail["track_km"], f"the Assietta is driven without its own ground: {trail}"
+
+
+@then("the gravel road is driven where it holds more corners")
+def then_the_gravel_road_is_driven(world: PlannerWorld) -> None:
+    drive = (AT_HOME, AT_BARDONECCHIA)
+    wanted = UNPAVED_CHOICE[drive]
+    assert wanted.state == UNPAVED, "the road map no longer offers a gravel road out of Torino"
+    assert stop_named(world, BARDONECCHIA)["leg_s"] == wanted.seconds, (
+        f"WHAT: the drive out of Torino takes {stop_named(world, BARDONECCHIA)['leg_s']} s, not the "
+        f"{wanted.seconds} s of the gravel road.\nWHY: Marco allowed unpaved roads, and that road is both faster "
+        "and curvier than the paved one.\nHOW: read no surface at all when unpaved roads are allowed."
+    )
+
+
+@then("the plan says exactly what it said the first time, stop by stop")
+def then_the_second_plan_says_the_same(world: PlannerWorld) -> None:
+    first = world.scratch["first_run"]
+    assert surface_rows(world) == first["rows"], (
+        f"WHAT: the same trip planned twice says {surface_rows(world)} and said {first['rows']}.\nWHY: nothing about "
+        "a road's surface is remembered with that road, so every plan reads it again; a plan that reads it from what "
+        "it remembers says something else the second time.\nHOW: read the surface of the roads of every plan, and "
+        "keep what was found with the plan, not with the road."
+    )
+    assert [stop["leg_s"] for stop in stops(world)] == [stop["leg_s"] for stop in first["stops"]], (
+        "the second plan drives other roads than the first"
+    )
+    assert corner_figures(world) == first["result"]["corners"], "the second plan counts other corners than the first"
+
+
+@then("the route and its driving time are the ones the 4x4 roads give")
+def then_the_time_plan_follows_the_4x4_roads(world: PlannerWorld) -> None:
+    shown = tuple(stop["name"] for stop in stops(world))
+    on_the_4x4_roads = sum(surface_cell(drive, motorcycle=False)[1] for drive in TIME_WAY)
+    assert shown == ORDER_ON_THE_4X4_ROADS, (
+        f"WHAT: a plan for Shortest time visits {shown}.\nWHY: it is measured on the 4x4 roads, which give "
+        f"{ORDER_ON_THE_4X4_ROADS}.\nHOW: leave the goals for distance and time asking the road map what they ask "
+        "today."
+    )
+    assert plan_run(world)["totals"]["road_s"] == on_the_4x4_roads, (
+        f"a plan for Shortest time drives {plan_run(world)['totals']['road_s']} s of road, not the "
+        f"{on_the_4x4_roads} s of the 4x4 roads"
+    )

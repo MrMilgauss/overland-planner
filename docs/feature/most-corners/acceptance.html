@@ -413,6 +413,209 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>None.</p>
 
+<h3>S3</h3>
+
+<h5>Covers</h5>
+
+<p>P6</p>
+
+<pre><code>The rider builds a trip, reads it before he answers anything, and then asks for the most corners with unpaved roads allowed.
+</code></pre>
+
+<pre><code>The trip he never answered uses paved roads only, and after his answer it keeps unpaved roads allowed.
+</code></pre>
+
+<pre><code>The Plan dialog opens on the surface the rider chose last, and a trip he never asked about plans on paved roads.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_surface.py</p>
+
+<p>test_the_trip_remembers_the_road_surface_marco_chose</p>
+
+<pre><code>The planner keeps the answer with the trip and then plans without it.
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P6</p>
+
+<pre><code>The rider&#x27;s screen sends the goal together with a road surface the planner cannot plan for.
+</code></pre>
+
+<pre><code>The planner refuses the whole answer, and the trip still reads one of the two surfaces and the goal it had.
+</code></pre>
+
+<pre><code>No trip is ever left standing on a surface nobody can plan for, and nothing of it is half changed.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_surface.py</p>
+
+<p>test_a_road_surface_the_planner_cannot_plan_for_is_refused</p>
+
+<pre><code>The planner refuses every field of a trip it does not know, rather than this value.
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P6</p>
+
+<pre><code>On a road map that answers the motorcycle roads and the 4x4 roads differently, draws a paved and a faster curvier gravel road on one drive, a gravel road of four kilometres with a curvier paved road beside it on another, a road of eighty metres of compacted track, a road it is unsure of and a curvier road whose surface it cannot read, the rider plans for the most corners with paved roads only and a ninth more driving time.
+</code></pre>
+
+<pre><code>The route comes in the order the motorcycle roads give. The curvier paved road out of Torino is driven although the gravel road there is faster and curvier, and Pragelato is reached by its paved road although that road holds fewer corners. Each stop says what was found about the road into it: nothing for a paved road, four kilometres of unpaved road with the reason for the last one, and a plain warning where the surface was never checked. The result says that some roads could not be compared, and never that no curvier route fits, and the trail is driven in full.
+</code></pre>
+
+<pre><code>The rider gets the curviest paved roads his extra time pays for, is told where the planner had to use an unpaved road and where it could not check, and his trail is driven whole.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_surface.py</p>
+
+<p>test_with_paved_only_the_curviest_paved_roads_that_fit_are_driven</p>
+
+<pre><code>The planner reads a road&#x27;s surface once and remembers it for the whole plan, which this trip never asks twice.
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+
+
+
+
+
+
+<h5>Covers</h5>
+
+<p>P6</p>
+
+<pre><code>The rider opens the map of his paved-only plan and exports it.
+</code></pre>
+
+<pre><code>Every drive drawn and exported is the road of the surface and the curvature the plan was measured on, and no road of the other surface is in the file.
+</code></pre>
+
+<pre><code>What the rider follows on the road is the road the planner measured and promised him, never the gravel road under a stop that reads paved.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_surface.py</p>
+
+<p>test_the_map_and_the_file_of_a_paved_only_plan_hold_its_own_roads</p>
+
+<pre><code>The planner redraws a leg from its curvature alone; only the one drive whose two surfaces are drawn differently catches it.
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+
+
+
+
+<h5>Covers</h5>
+
+<p>P6</p>
+
+<pre><code>The rider plans the same trip for the most corners with unpaved roads allowed.
+</code></pre>
+
+<pre><code>The gravel road is driven where it holds more corners, the plan stays within the extra time, and no stop says anything at all about a road surface.
+</code></pre>
+
+<pre><code>With unpaved roads allowed the rider gets the curviest roads of any surface, and the plan claims nothing about surfaces nobody looked at.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_surface.py</p>
+
+<p>test_with_unpaved_allowed_the_gravel_roads_are_driven_where_they_are_curvier</p>
+
+<pre><code>The planner reads every surface and then ignores what it read, since nothing is left out here.
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+
+<h5>Covers</h5>
+
+<p>P6</p>
+
+<pre><code>The rider plans the same paved-only trip a second time, with every road of the first plan already known.
+</code></pre>
+
+<pre><code>The second plan says exactly what the first said, stop by stop: the same roads, the same corners and the same words about each surface.
+</code></pre>
+
+<pre><code>A plan the rider makes again tells him the same about every road, although nothing about a surface is kept with a known road.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_surface.py</p>
+
+<p>test_the_same_trip_planned_again_says_the_same_about_every_road</p>
+
+<pre><code>The planner keeps a surface with the known road and reads it again all the same.
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+<h5>Covers</h5>
+
+<p>P6</p>
+
+<pre><code>On the same road map, the rider plans the trip for the shortest time.
+</code></pre>
+
+<pre><code>The route and its driving time are the ones the 4x4 roads give, no stop says anything about a surface, and the result says nothing about corners.
+</code></pre>
+
+<pre><code>The goals the rider already had answer exactly as before, on the same roads and with the same words.
+</code></pre>
+
+<h5>Disposition</h5>
+
+<p>Tested</p>
+
+<p>tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_surface.py</p>
+
+<p>test_a_plan_for_shortest_time_says_nothing_about_the_road_surface</p>
+
+<pre><code>The planner answers the 4x4 roads for every style; only the paved-only case catches that.
+</code></pre>
+
+<h6>Obligations</h6>
+
+
+
 <h2>Expectations</h2>
 
 <h3>Rows</h3>
