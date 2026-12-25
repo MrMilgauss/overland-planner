@@ -8,6 +8,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 from overland_planner.domain.catalog.anchors import Anchors
+from overland_planner.domain.catalog.corner_limit import DEFAULT_CORNER_LIMIT, CornerLimit
 from overland_planner.domain.catalog.objective import Objective
 
 
@@ -110,6 +111,7 @@ class Project:
     objective: Objective = Objective.DISTANCE
     loop_distance: LoopDistance = DEFAULT_LOOP_DISTANCE
     jump_threshold: JumpThreshold = DEFAULT_JUMP_THRESHOLD
+    corner_limit: CornerLimit = DEFAULT_CORNER_LIMIT
 
     @classmethod
     def create(cls, project_id: str, name: ProjectName, created_at: datetime) -> Project:
@@ -131,10 +133,17 @@ class Project:
         """The project driving its tracks at `speed`: one more catalog change (earlier plan runs become Stale)."""
         return replace(self, offroad_speed=speed).revised()
 
-    def with_settings(self, objective: Objective | None, speed: OffroadSpeed | None) -> Project:
+    def with_settings(
+        self, objective: Objective | None, speed: OffroadSpeed | None, limit: CornerLimit | None = None
+    ) -> Project:
         """The project with the settings given (`None` keeps one): one more catalog change when any differs, else the
-        same project."""
-        changed = replace(self, objective=objective or self.objective, offroad_speed=speed or self.offroad_speed)
+        same project. The extra-time limit of Most corners is one of them, because it changes the route."""
+        changed = replace(
+            self,
+            objective=objective or self.objective,
+            offroad_speed=speed or self.offroad_speed,
+            corner_limit=limit or self.corner_limit,
+        )
         return self if changed == self else changed.revised()
 
     def with_import_rules(self, loop: LoopDistance | None, jump: JumpThreshold | None) -> Project:

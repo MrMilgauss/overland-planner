@@ -13,6 +13,7 @@ from collections.abc import Callable, Sequence
 from overland_planner.application.ports.clock import Clock
 from overland_planner.application.ports.event_log import EventLog
 from overland_planner.application.ports.repositories import CatalogUnitOfWork
+from overland_planner.domain.catalog.corner_limit import CornerLimit
 from overland_planner.domain.catalog.inclusion import InclusionChange
 from overland_planner.domain.catalog.item import CatalogItem, ItemType
 from overland_planner.domain.catalog.objective import Objective
@@ -122,20 +123,23 @@ class ProjectService:
         *,
         loop_distance_m: float | None = None,
         jump_threshold_km: float | None = None,
+        corner_extra_pct: float | None = None,
     ) -> Project:
         """Raises `ProjectNotFoundError`, `NothingToChangeError` for no setting, `ObjectiveUnknownError`,
-        `OffroadSpeedNotDrivableError` or `ImportRuleOutOfRangeError`; nothing changes then. One more revision when the
-        objective or speed differs, none otherwise: the import rules never raise it (D391). A change of the import
-        rules logs `project.import_rules.changed`."""
-        if all(v is None for v in (objective, offroad_speed_kmh, loop_distance_m, jump_threshold_km)):
+        `OffroadSpeedNotDrivableError`, `ImportRuleOutOfRangeError` or `CornerLimitOutOfRangeError`; nothing changes
+        then. One more revision when the objective, the speed or the extra-time limit differs, none otherwise: the
+        import rules never raise it (D391). A change of the import rules logs `project.import_rules.changed`."""
+        settings = (objective, offroad_speed_kmh, loop_distance_m, jump_threshold_km, corner_extra_pct)
+        if all(value is None for value in settings):
             raise NothingToChangeError()
         chosen = None if objective is None else Objective.parse(objective)
+        limit = None if corner_extra_pct is None else CornerLimit.of(corner_extra_pct)
         speed = None if offroad_speed_kmh is None else OffroadSpeed(offroad_speed_kmh)
         loop = None if loop_distance_m is None else LoopDistance(loop_distance_m)
         jump = None if jump_threshold_km is None else JumpThreshold(jump_threshold_km)
         with self._unit_of_work() as uow:
             before = existing_project(uow, project_id)
-            project = before.with_settings(chosen, speed).with_import_rules(loop, jump)
+            project = before.with_settings(chosen, speed, limit).with_import_rules(loop, jump)
             uow.projects.update(project)
             uow.commit()
         rules = (project.loop_distance, project.jump_threshold)

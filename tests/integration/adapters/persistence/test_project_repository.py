@@ -1,5 +1,6 @@
-"""`projects` on SQLite (slice 06a, D249; slices 07/08, D389, D401): the objective column of a project row, and its
-`settings` JSON holding the off-road speed, the loop distance and the jump threshold.
+"""`projects` on SQLite (slice 06a, D249; slices 07/08, D389, D401; most-corners, D37, D40): the objective column of
+a project row, and its `settings` JSON holding the off-road speed, the loop distance, the jump threshold and the
+extra-time limit of Most corners.
 
 Integration level: single examples on a real SQLite file at head in a workspace data folder; they verify the wiring.
 """
@@ -65,8 +66,13 @@ class _Silent:
 
 @pytest.mark.parametrize(
     ("stored", "read"),
-    [("distance", Objective.DISTANCE), ("time", Objective.TIME), ("min_time", Objective.DISTANCE)],
-    ids=["written before this step", "time", "a value no code writes"],
+    [
+        ("distance", Objective.DISTANCE),
+        ("time", Objective.TIME),
+        ("corners", Objective.CORNERS),
+        ("min_time", Objective.DISTANCE),
+    ],
+    ids=["written before this step", "time", "corners", "a value no code writes"],
 )
 def test_a_project_row_reads_its_objective_and_an_old_row_reads_distance(
     database: SqliteDatabase, stored: str, read: Objective
@@ -124,7 +130,12 @@ def test_the_trips_import_rules_survive_an_import_an_added_place_and_a_new_speed
     assert (project.loop_distance.value, project.jump_threshold.value, project.offroad_speed.kmh) == (100, 2.0, 20.0)
     with database.engine.connect() as connection:
         stored = connection.exec_driver_sql("SELECT settings FROM projects").scalar_one()
-    assert json.loads(stored) == {"offroad_speed_kmh": 20.0, "loop_distance_m": 100, "jump_threshold_km": 2.0}
+    assert json.loads(stored) == {
+        "offroad_speed_kmh": 20.0,
+        "loop_distance_m": 100,
+        "jump_threshold_km": 2.0,
+        "corner_extra_pct": 50,
+    }
 
 
 @pytest.mark.parametrize(
@@ -152,6 +163,50 @@ def test_an_invalid_stored_import_rule_reads_the_default_with_one_warning_each(
         {"project_id": "p1", "field": "jump_threshold_km"},
     ]
     assert log.levels_of("catalog.settings.invalid") == ["warning", "warning"]
+
+
+@pytest.mark.parametrize(
+    ("stored", "read"),
+    [({}, 50), ({"corner_extra_pct": 0}, 0), ({"corner_extra_pct": 125}, 125)],
+    ids=["written before Most corners", "no extra time at all", "a limit of its own"],
+)
+def test_a_trip_reads_its_extra_time_limit_and_one_written_before_most_corners_reads_50_percent(
+    database: SqliteDatabase, stored: dict[str, object], read: int
+) -> None:
+    # bypass: three stored settings JSONs; D6 fixes the default and D37 adds no migration for it.
+    with database.engine.begin() as connection:
+        connection.execute(
+            insert(projects).values(
+                id="p1", name="Trip", objective="corners", settings=stored, revision=1, created_at=CREATED
+            )
+        )
+        project = SqlAlchemyProjectRepository(connection, _Silent()).get("p1")  # type: ignore[arg-type]
+
+    assert project is not None
+    assert project.corner_limit.percent == read
+
+
+def test_a_stored_extra_time_limit_outside_its_range_reads_50_percent_with_one_warning(
+    database: SqliteDatabase,
+) -> None:
+    # bypass: only an edit of the database stores such a value; the trip still opens and a PATCH can repair it.
+    log = RecordingEventLog()
+    with database.engine.begin() as connection:
+        connection.execute(
+            insert(projects).values(
+                id="p1",
+                name="Trip",
+                objective="corners",
+                settings={"corner_extra_pct": 400},
+                revision=1,
+                created_at=CREATED,
+            )
+        )
+        project = SqlAlchemyProjectRepository(connection, log).get("p1")
+
+    assert project is not None
+    assert project.corner_limit.percent == 50
+    assert log.fields_of("catalog.settings.invalid") == [{"project_id": "p1", "field": "corner_extra_pct"}]
 
 
 TRIP_TABLES = (

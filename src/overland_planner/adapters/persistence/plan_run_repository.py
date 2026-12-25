@@ -310,7 +310,7 @@ def _read(row: RowMapping) -> PlanRunDetail:
         items_planned=_items_planned(row["inputs"]),
         provider_id=row["provider_id"],
         profile=row["profile"],
-        objective=Objective.TIME if row["objective"] == Objective.TIME else Objective.DISTANCE,
+        objective=Objective.stored(row["objective"]),
         legs_new=row.get("legs_new"),
         legs_cached=row.get("legs_cached"),
         created_at=read_utc(row["created_at"]),

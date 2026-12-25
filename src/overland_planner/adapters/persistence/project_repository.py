@@ -1,6 +1,6 @@
 """`ProjectRepository` on SQLAlchemy Core, bound to the connection of one `SqlAlchemyUnitOfWork`. The objective is the
-`objective` column: `time` reads as time, any other stored value (every row before slice 06a says `distance`) as
-distance."""
+`objective` column, read as one of the three the planner knows (D40); any other stored value (every row before slice
+06a says `distance`) reads as distance."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from sqlalchemy import Connection, delete, func, select
 from overland_planner.adapters.persistence.tables import plan_runs, projects
 from overland_planner.application.ports.event_log import EventLog
 from overland_planner.domain.catalog.anchors import Anchors
+from overland_planner.domain.catalog.corner_limit import DEFAULT_CORNER_LIMIT, CornerLimit
 from overland_planner.domain.catalog.objective import Objective
 from overland_planner.domain.catalog.project import (
     DEFAULT_JUMP_THRESHOLD,
@@ -30,6 +31,7 @@ from overland_planner.domain.catalog.project import (
 _OFFROAD_SPEED_KEY = "offroad_speed_kmh"
 _LOOP_DISTANCE_KEY = "loop_distance_m"
 _JUMP_THRESHOLD_KEY = "jump_threshold_km"
+_CORNER_LIMIT_KEY = "corner_extra_pct"  # D37: a trip written before Most corners has no such key and reads +50 %
 
 
 class SqlAlchemyProjectRepository:
@@ -90,11 +92,12 @@ class SqlAlchemyProjectRepository:
             created_at=row["created_at"],
             anchors=Anchors(start_item_id=row["start_item_id"], end_item_id=row["end_item_id"]),
             offroad_speed=self._setting(project_id, settings, _OFFROAD_SPEED_KEY, OffroadSpeed, DEFAULT_OFFROAD_SPEED),
-            objective=Objective.TIME if row["objective"] == Objective.TIME else Objective.DISTANCE,
+            objective=Objective.stored(row["objective"]),
             loop_distance=self._setting(project_id, settings, _LOOP_DISTANCE_KEY, LoopDistance, DEFAULT_LOOP_DISTANCE),
             jump_threshold=self._setting(
                 project_id, settings, _JUMP_THRESHOLD_KEY, JumpThreshold, DEFAULT_JUMP_THRESHOLD
             ),
+            corner_limit=self._setting(project_id, settings, _CORNER_LIMIT_KEY, CornerLimit.of, DEFAULT_CORNER_LIMIT),
         )
 
     def _setting[T](
@@ -117,4 +120,5 @@ def _settings(project: Project) -> dict[str, Any]:
         _OFFROAD_SPEED_KEY: project.offroad_speed.kmh,
         _LOOP_DISTANCE_KEY: project.loop_distance.value,
         _JUMP_THRESHOLD_KEY: project.jump_threshold.value,
+        _CORNER_LIMIT_KEY: project.corner_limit.percent,
     }

@@ -8,9 +8,9 @@ Each arc is what the retrace rule says (`arc_kind`, ADR-017): a road from the ex
 track t back to its entry then the road entry(t) -> entry(j), or no arc. The solver minimises one integer cost per arc
 that orders plans lexicographically (FR-5.8, ruled 2026-11-10): fewest Unconfirmed legs, a retrace counting one, then
 fewest retraces, then the road measure only: W1 * Unconfirmed + W2 * retraces + c, c the arc's road metres for the
-objective `distance` and its road seconds for `time` (for a retrace, entry(t) -> entry(j) only, no track length and
-no penalty). A Confirmed arc costs its plain measure (metres for `distance`, so that model is today's, cell for
-cell). The real tables travel with the model, so an order is described with no weight in it.
+objective `distance` and its road seconds for `time` and for `corners` (for a retrace, entry(t) -> entry(j) only,
+no track length and no penalty). A Confirmed arc costs its plain measure (metres for `distance`, so that model is
+today's, cell for cell). The real tables travel with the model, so an order is described with no weight in it.
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ class _Arc:
     retraces: int
 
     def road(self, objective: Objective) -> int:
-        return self.road_s if objective is Objective.TIME else self.road_m
+        return self.road_s if objective.costs_road_seconds else self.road_m
 
 
 class SolverModelBuilder:

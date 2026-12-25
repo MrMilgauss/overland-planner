@@ -107,15 +107,17 @@ def catalog_routes(use_cases: CatalogUseCases, limits: UploadLimits) -> APIRoute
 
     @router.patch("/{project_id}")
     def update_project(project_id: str, body: ProjectUpdate) -> ProjectResource:
-        """Sets the objective, the off-road speed (one more revision when one differs) and the import rules (never a
-        revision raise, D391); an unknown objective, a speed of 0 or less or not finite, a loop distance outside 10 to
-        2,000 m, a gap warning outside 0.5 to 100 km, or a body naming none answers 422 and nothing changes."""
+        """Sets the objective, the off-road speed and the extra-time limit of Most corners (one more revision when
+        one differs) and the import rules (never a revision raise, D391); an unknown objective, a speed of 0 or less or
+        not finite, a loop distance outside 10 to 2,000 m, a gap warning outside 0.5 to 100 km, an extra-time limit
+        outside 0 to 200 whole percent, or a body naming none answers 422 and nothing changes."""
         project = catalog.update_settings(
             project_id,
             body.objective,
             body.offroad_speed_kmh,
             loop_distance_m=body.loop_distance_m,
             jump_threshold_km=body.jump_threshold_km,
+            corner_extra_pct=body.corner_extra_pct,
         )
         return ProjectResource.of(project)
 

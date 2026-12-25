@@ -93,10 +93,11 @@ def test_a_new_project_drives_off_road_at_15_kmh(name: str) -> None:
 
 
 def test_the_objectives_are_labelled_in_the_words_marco_reads() -> None:
-    # bypass: the two labels are a fixed vocabulary of the product (feature text), not a rule over inputs.
+    # bypass: the three labels are a fixed vocabulary of the product (feature text), not a rule over inputs.
     assert {objective.value: objective.label for objective in Objective} == {
         "distance": "minimise road distance",
         "time": "minimise road time",
+        "corners": "maximise road corners",
     }
 
 

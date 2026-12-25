@@ -13,8 +13,8 @@ from overland_planner.domain.catalog.objective import Objective
 @dataclass(frozen=True)
 class TourCounts:
     """An order as the planner reports it (FR-5.8): the road measure of the model's objective (metres for `distance`,
-    seconds for `time`), Unconfirmed legs (a retrace counting one), retraces. No weight is in it, and no retraced
-    track's metres: those are off-road (07-06)."""
+    seconds for `time` and for `corners`), Unconfirmed legs (a retrace counting one), retraces. No weight is in it,
+    and no retraced track's metres: those are off-road (07-06)."""
 
     road: int
     unconfirmed_legs: int
@@ -46,8 +46,8 @@ class LexicographicWeights:
 class TourModel:
     """Plain data for the solver's child process. `arc_m[a][b]` is `None` where no arc runs from node a to node b;
     the child reads only the nodes and `arc_m` (its name stays: the cells are metres for the objective `distance` and
-    seconds for `time`). A built model also carries the real tables, the weights and its objective; a model without
-    them (written by hand) is a plain matrix of metres."""
+    seconds for `time` and for `corners`). A built model also carries the real tables, the weights and its
+    objective; a model without them (written by hand) is a plain matrix of metres."""
 
     node_item_ids: tuple[str, ...]
     start_node: int
@@ -61,7 +61,7 @@ class TourModel:
         """The tour through `nodes` read from the real tables; `None` for a plain model or an arc that does not run."""
         if self.real is None:
             return None
-        table = self.real.road_s if self.objective is Objective.TIME else self.real.road_m
+        table = self.real.road_s if self.objective.costs_road_seconds else self.real.road_m
         road = [table[a][b] for a, b in pairwise(nodes)]
         if None in road:
             return None
