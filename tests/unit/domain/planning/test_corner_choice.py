@@ -1,24 +1,28 @@
-"""The choice of one road per drive within one limit for the whole trip (D12, L4, L7, L9, C2).
+"""The choice of one road per drive within one limit for the whole trip (D12, L4, L7, L9, L11, C2).
 
-Test Budget: 4 behaviors (the most corners the limit pays for; the whole trip never above the ceiling; a plan is
-always made; the sentence matches what happened) x 2 = 8; 6 used. The best choice is worked out here by trying every
-combination of roads, which is only honest for a handful of drives; the trip-sized cases check the ceiling and the
-sentences instead.
+Test Budget: 5 behaviors (the most corners the limit pays for; the four-term order with the surfaces read; the whole
+trip never above the ceiling; a plan is always made; the sentence matches what happened) x 2 = 10; 8 used. The best
+choice is worked out here by trying every combination of roads, which is only honest for a handful of drives (L11
+bounds its enumeration to 8); the trip-sized cases check the ceiling and the sentences instead.
 """
 
 from __future__ import annotations
 
 import itertools
 from collections.abc import Sequence
+from dataclasses import replace
 
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from overland_planner.domain.catalog.corner_limit import CornerLimit
+from overland_planner.domain.catalog.surface import DEFAULT_SURFACE
 from overland_planner.domain.planning.corner_choice import CornerChoice, CornerFigures
+from overland_planner.domain.routing.leg_surface import UNPAVED_THRESHOLD_M
 from overland_planner.domain.routing.leg_variant import LeftOutCause, LegVariant, VariantSet
-from overland_planner.domain.routing.road_style import CORNER_STYLES
+from overland_planner.domain.routing.road_style import corner_styles
 
+CORNER_STYLES = corner_styles(DEFAULT_SURFACE)
 BASELINE_STYLE = CORNER_STYLES[0]
 
 
@@ -126,3 +130,83 @@ def test_the_curviest_roads_of_every_drive_are_answered_whatever_the_limit() -> 
     legs = [VariantSet.of(roads([(100, 1), (130, 9)])), VariantSet.of(roads([(50, 2), (52, 7)]))]
     outcome = CornerChoice.best(legs, CornerLimit.of(0), 150)
     assert (outcome.most_bends, outcome.most_bends_s) == (16, 182)
+
+
+# ------------------------------------------------------------------ L11: the four-term order, the surfaces read
+
+PAVED_M = 0
+UNPAVED_M = UNPAVED_THRESHOLD_M + 1_000
+# the three surface states a road can be read as: paved, unpaved with its metres, and a road nobody could read
+SURFACES = st.sampled_from([PAVED_M, UNPAVED_M, None])
+surfaced_legs = st.lists(
+    st.lists(st.tuples(st.integers(1, 60), st.integers(0, 6), SURFACES), min_size=1, max_size=3),
+    min_size=1,
+    max_size=8,  # L11: the enumeration this is checked against is bounded to 8 drives
+)
+
+
+def surfaced(drive: Sequence[tuple[int, int, int | None]]) -> list[LegVariant]:
+    """The roads of one drive, the first the baseline, each at the next strength, with what was read of its surface."""
+    return [
+        LegVariant(CORNER_STYLES[min(index, len(CORNER_STYLES) - 1)], seconds * 10, seconds, bends, unpaved_m=unpaved_m)
+        for index, (seconds, bends, unpaved_m) in enumerate(drive)
+    ]
+
+
+def best_of_the_four_terms(
+    legs: Sequence[Sequence[LegVariant]], limit: CornerLimit, baseline_s: int
+) -> tuple[int, int, int]:
+    """The best candidate of the order of D12 over every combination: the most drives on a road read as paved, then
+    the most corners, then the least driving time."""
+    ranked = [
+        (
+            sum(1 for road in taken if road.surface.is_paved),
+            sum(road.bends for road in taken),
+            -sum(road.seconds for road in taken),
+        )
+        for taken in itertools.product(*legs)
+        if limit.fits(sum(road.seconds for road in taken), baseline_s)
+    ]
+    return max(ranked)
+
+
+@settings(max_examples=200, deadline=None)
+@given(drives=surfaced_legs, percent=limits)
+def test_the_choice_answers_the_best_of_the_four_terms(
+    drives: list[list[tuple[int, int, int | None]]], percent: int
+) -> None:
+    """L11: a road read as paved is chosen over an unpaved or unread one even with fewer corners whenever it fits."""
+    legs = [surfaced(drive) for drive in drives]
+    offered = [VariantSet.of(leg, reads_surface=True) for leg in legs]
+    baseline_s = sum(leg[0].seconds for leg in legs)
+    limit = CornerLimit.of(percent)
+
+    outcome = CornerChoice.best(offered, limit, baseline_s)
+
+    kept = [list(one.variants) for one in offered]
+    assert (outcome.paved_drives, outcome.bends, -outcome.road_s) == best_of_the_four_terms(kept, limit, baseline_s)
+    for one, chosen in zip(offered, outcome.chosen, strict=True):
+        assert one.baseline in one.variants, "L10: no drive ever loses its baseline"
+        assert chosen is one.baseline or chosen.surface.is_paved, (
+            "L10: the road chosen is the baseline of that drive or a road read as paved"
+        )
+
+
+@settings(max_examples=100, deadline=None)
+@given(drives=surfaced_legs, percent=limits)
+def test_with_unpaved_allowed_the_choice_is_the_one_the_corners_alone_give(
+    drives: list[list[tuple[int, int, int | None]]], percent: int
+) -> None:
+    """L10: where no surface is read the plan is the plan the same inputs gave before this feature."""
+    legs = [surfaced(drive) for drive in drives]
+    baseline_s = sum(leg[0].seconds for leg in legs)
+    limit = CornerLimit.of(percent)
+
+    read_none = CornerChoice.best([VariantSet.of(leg) for leg in legs], limit, baseline_s)
+    without_surface = CornerChoice.best(
+        [VariantSet.of([replace(road, unpaved_m=None) for road in leg]) for leg in legs], limit, baseline_s
+    )
+
+    assert read_none.chosen == without_surface.chosen, "the roads chosen are the ones the corners alone give"
+    assert read_none.paved_drives == 0, "a set built without reading the surface holds no surface fact at all"
+    assert read_none.figures.not_compared == 0, "nothing is uncompared where no surface was read"

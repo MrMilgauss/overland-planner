@@ -6,14 +6,22 @@ measured from: it is never dropped. Of the others the set keeps only those worth
 engine drew twice and a road with no more corners than one that is no slower. A drive the planner could not compare
 holds its baseline alone and says why, and its road stands on both sides of every comparison, so it can never move the
 extra time (D25).
+
+Where a plan reads the surface of its roads, that read decides before the corners do (D49, L10). The surface filter
+runs first, because dominance would drop a paved road for an unpaved one that is no slower and holds more corners:
+with a baseline read as paved only roads read as paved are offered beside it; with a baseline read as unpaved or not
+checked a road read as paved is offered too, and a road read as unpaved is not; and a curvier road whose surface
+could not be read is not offered at all and leaves its drive counted among those whose roads could not all be
+compared (D45). The baseline is never dropped by either filter, so a drive whose only road is unpaved keeps it.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 
+from overland_planner.domain.routing.leg_surface import LegSurface
 from overland_planner.domain.routing.road_style import RoadStyle
 
 
@@ -37,6 +45,12 @@ class LegVariant:
     seconds: int
     bends: int
     drawn: bool = True  # D25: false for the road the leg table already holds, which no style drew
+    unpaved_m: int | None = None  # D58: the unpaved metres the engine answered, nothing when nobody read them
+
+    @property
+    def surface(self) -> LegSurface:
+        """What is known about this road's surface (D58): a road nobody read is not checked."""
+        return LegSurface.of(self.unpaved_m)
 
 
 @dataclass(frozen=True)
@@ -45,17 +59,30 @@ class VariantSet:
 
     variants: tuple[LegVariant, ...]
     left_out: LeftOutCause | None = None
+    unread: bool = False  # D45, D49: a curvier road of this drive could not be read, so it was never offered
 
     @classmethod
-    def of(cls, variants: Sequence[LegVariant], left_out: LeftOutCause | None = None) -> VariantSet:
-        """The set of `variants`, the first of them the baseline, without the roads that are not worth asking for."""
+    def of(
+        cls, variants: Sequence[LegVariant], left_out: LeftOutCause | None = None, *, reads_surface: bool = False
+    ) -> VariantSet:
+        """The set of `variants`, the first of them the baseline, without the roads that are not worth asking for.
+        A plan that reads the surface (`reads_surface`) drops the roads its surface answer forbids first (D49)."""
+        if not reads_surface:  # a plan that reads no surface holds no surface fact at all (L10)
+            variants = [replace(one, unpaved_m=None) for one in variants]
         baseline, *others = variants
+        unread = False
+        if reads_surface:
+            unread = any(one.surface is LegSurface.NOT_CHECKED for one in others)
+            others = [one for one in others if one.surface.is_paved]
         kept = [baseline]
         for variant in sorted(others, key=lambda one: (one.seconds, -one.bends, one.style.curvature)):
-            if any(one.seconds <= variant.seconds and one.bends >= variant.bends for one in kept):
+            # D24: a road read as paved is never dropped for a road read as unpaved or not read, whatever their
+            # corners and seconds, because the surface decides before the corners do.
+            dominating = [one for one in kept if not (variant.surface.is_paved and not one.surface.is_paved)]
+            if any(one.seconds <= variant.seconds and one.bends >= variant.bends for one in dominating):
                 continue
             kept.append(variant)
-        return cls(tuple(kept), left_out)
+        return cls(tuple(kept), left_out, unread)
 
     @property
     def baseline(self) -> LegVariant:
@@ -76,3 +103,9 @@ class VariantSet:
     def compared(self) -> bool:
         """Whether this drive took part in the choice at all (D45)."""
         return self.left_out is None
+
+    @property
+    def all_compared(self) -> bool:
+        """Whether every road this drive offered could be compared: a drive left out, and one whose curvier road the
+        planner could not read, both leave roads uncompared (D44, D45, D49)."""
+        return self.compared and not self.unread

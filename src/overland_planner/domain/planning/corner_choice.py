@@ -1,11 +1,14 @@
 """The choice of one road per drive of a fixed order, within the extra time the rider allowed (D12, D21, C2).
 
 One limit for the whole trip, spent drive by drive: take at most one road per drive, hold the road driving time of the
-whole trip at or below the fastest route and the limit of it, and drive as many corners as that pays for. The choice is
-exact: for every number of corners the trip could drive, the quickest way of driving them is kept, and the answer is the
-most corners whose quickest way still fits the limit. Corners are whole numbers of a drawn road, so no rounding and no
-quantising enter the choice. Ties are fixed so that a plan is reproducible: most corners, then least driving time, then
-the straightest roads.
+whole trip at or below the fastest route and the limit of it, and drive the best roads that pays for. A candidate is
+valued by four terms, each deciding before the next (D12, L11, ADR-033): the most drives on a road read as paved, then
+the most corners, then the least driving time, then the lowest strengths. The choice is exact: for every pair of a
+paved-drive count and a corner count the trip could reach, the quickest way of reaching it is kept, and the answer is
+the best pair whose quickest way still fits the limit. Both leading terms are sums of per-drive terms, which is what
+keeps one pass exact. Corners and paved drives are whole numbers of a drawn road, so no rounding and no quantising
+enter the choice. Where no surface is read, which is every Unpaved allowed plan, every candidate ties on the first
+term and the answer is the one the corners alone give.
 
 Every drive keeps its baseline road at any limit, so a plan is always made (L7); a drive left out of the choice keeps
 its baseline road and the plan is made from the rest (D44). Totals are whole-trip totals: one entry per drive of the
@@ -82,6 +85,7 @@ class ChoiceOutcome:
     left_out: tuple[LeftOutCause, ...]
     most_bends: int
     most_bends_s: int
+    unread: int = 0  # D45, D49: drives whose curvier roads could not be read, so not all their roads were compared
 
     @property
     def road_s(self) -> int:
@@ -92,6 +96,12 @@ class ChoiceOutcome:
     def bends(self) -> int:
         """The corners the plan drives."""
         return sum(variant.bends for variant in self.chosen)
+
+    @property
+    def paved_drives(self) -> int:
+        """How many drives of the plan are on a road read as paved, counted on the road chosen for each drive and
+        never on the baseline of a drive whose paved road was chosen (L11)."""
+        return sum(1 for variant in self.chosen if variant.surface.is_paved)
 
     @property
     def fastest_bends(self) -> int:
@@ -119,14 +129,15 @@ class ChoiceOutcome:
             fastest_bends=self.fastest_bends,
             most_bends=self.most_bends,
             most_bends_s=self.most_bends_s,
-            not_compared=len(self.left_out),
+            not_compared=len(self.left_out) + self.unread,
             no_curvier_route=self.no_curvier_route,
         )
 
     @property
     def some_not_compared(self) -> bool:
-        """Whether any drive was left out of the choice, for any of the four causes (D44, D45)."""
-        return bool(self.left_out)
+        """Whether any road of any drive went uncompared: a drive left out of the choice, for any of the four causes,
+        and a drive whose curvier road the planner could not read (D44, D45, D49)."""
+        return bool(self.left_out) or self.unread > 0
 
     @property
     def no_curvier_route(self) -> bool:
@@ -143,9 +154,10 @@ class CornerChoice:
         baseline = tuple(leg.baseline for leg in legs)
         left_out = tuple(leg.left_out for leg in legs if leg.left_out is not None)
         curviest = tuple(leg.most_bends for leg in legs)
+        unread = sum(1 for leg in legs if leg.unread)
         if not legs:
             return ChoiceOutcome((), (), limit, baseline_s, left_out, 0, 0)
-        picked = _quickest_per_corner_count(legs, limit.ceiling_s(baseline_s))
+        picked = _quickest_per_value(legs, limit.ceiling_s(baseline_s))
         chosen = picked if picked is not None else baseline
         return ChoiceOutcome(
             chosen=chosen,
@@ -155,34 +167,37 @@ class CornerChoice:
             left_out=left_out,
             most_bends=sum(variant.bends for variant in curviest),
             most_bends_s=sum(variant.seconds for variant in curviest),
+            unread=unread,
         )
 
 
-def _quickest_per_corner_count(legs: Sequence[VariantSet], ceiling_s: int) -> tuple[LegVariant, ...] | None:
-    """For every number of corners the trip could drive, the quickest way of driving it; then the most corners that
-    still fits. `None` when no selection at all fits, which only a ceiling below the baseline total can cause."""
+def _quickest_per_value(legs: Sequence[VariantSet], ceiling_s: int) -> tuple[LegVariant, ...] | None:
+    """For every pair of paved drives and corners the trip could reach, the quickest way of reaching it; then the
+    best pair that still fits. `None` when no selection at all fits, which only a ceiling below the baseline total
+    can cause. The pairs reached stay few: a drive whose roads are all read the same way moves the paved count of
+    every candidate alike."""
     roads = [sorted(leg.variants, key=lambda one: (one.style.curvature, one.seconds, one.bends)) for leg in legs]
-    layers: list[dict[int, tuple[int, int, int]]] = []  # corners -> (seconds, the corners before, the road taken)
-    reached: dict[int, tuple[int, int, int]] = {0: (0, 0, 0)}
+    layers: list[dict[tuple[int, int], tuple[int, tuple[int, int], int]]] = []  # value -> (seconds, value before, road)
+    reached: dict[tuple[int, int], tuple[int, tuple[int, int], int]] = {(0, 0): (0, (0, 0), 0)}
     for leg in roads:
-        nxt: dict[int, tuple[int, int, int]] = {}
-        for bends, (seconds, _, _) in reached.items():
+        nxt: dict[tuple[int, int], tuple[int, tuple[int, int], int]] = {}
+        for value, (seconds, _, _) in reached.items():
             for index, road in enumerate(leg):
                 driven = seconds + road.seconds
                 if driven > ceiling_s:
                     continue
-                corners = bends + road.bends
-                standing = nxt.get(corners)
+                reaching = (value[0] + (1 if road.surface.is_paved else 0), value[1] + road.bends)
+                standing = nxt.get(reaching)
                 if standing is None or (driven, index) < (standing[0], standing[2]):
-                    nxt[corners] = (driven, bends, index)
+                    nxt[reaching] = (driven, value, index)
         if not nxt:
             return None
         layers.append(nxt)
         reached = nxt
-    corners = max(reached)
+    value = max(reached)
     taken: list[LegVariant] = []
     for leg, layer in zip(reversed(roads), reversed(layers), strict=True):
-        _, before, index = layer[corners]
+        _, before, index = layer[value]
         taken.append(leg[index])
-        corners = before
+        value = before
     return tuple(reversed(taken))
