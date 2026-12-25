@@ -42,6 +42,7 @@ LEVEL_KEYS = ("confidence", "reason", "leg_confidence", "leg_reason")  # 07-06
 SHOWN_STOP_KEYS = {
     *{"name", "type", "leg_km", "entry", "exit", "visit_s", *COLUMNS, *LEVEL_KEYS},  # visit_s: D392
     *{"check", "leg_link_from_m", "leg_link_to_m"},  # the words and the straight parts (D457)
+    *{"leg_surface", "leg_unpaved_m"},  # what a Paved only plan found about the road into the stop (D58)
     "added_by_planner",  # the mark of a town the planner added (slice closest town, D40)
 }
 STORED_STOP_KEYS = {
@@ -61,6 +62,8 @@ STORED_STOP_KEYS = {
     "leg_closed_road",  # a compromise leg's data, null on a Confirmed leg (D457)
     "leg_link_from_m",
     "leg_link_to_m",
+    "leg_surface",  # the state of the road into the stop and its unpaved metres (D58), null for any other plan
+    "leg_unpaved_m",
     *COLUMNS,
 }
 
