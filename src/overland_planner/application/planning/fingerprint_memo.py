@@ -5,7 +5,8 @@ stored itinerary without its retrace rows (the assembler derives those again, as
 a run stored before the memo (fingerprint null), is never a source. The plan job still judges a reused order with the
 guard and recomputes the totals (ADR-009, ADR-014). The source is returned whole (its id, number, order and run flags):
 a memo hit names it and inherits its `reproducible` flag and its "not fully optimised" label (ADR-014 section 5, D74).
-`solver_identity` is the `identity` of the wired `TourSolver`, passed in by the composition root.
+`solver_identity` is the `identity` of the wired `TourSolver`, passed in by the composition root. The memo builds
+the solve settings itself, so it is the only path by which a road style reaches the fingerprint (D35).
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
 from overland_planner.domain.planning.run_messages import NotFullyOptimised
 from overland_planner.domain.planning.solve_settings import SolveSettings
 from overland_planner.domain.planning.tour_model import TourModel
+from overland_planner.domain.routing.road_style import RoadStyle
 
 
 @dataclass(frozen=True)
@@ -36,9 +38,20 @@ class FingerprintMemo:
     solver_identity: str
 
     def fingerprint(
-        self, snapshot: ProjectSnapshot, model: TourModel, *, objective: str, provider_id: str, budget: int
+        self,
+        snapshot: ProjectSnapshot,
+        model: TourModel,
+        *,
+        objective: str,
+        provider_id: str,
+        budget: int,
+        road_style: RoadStyle | None = None,
     ) -> Fingerprint:
-        settings = SolveSettings(objective, provider_id, budget, self.solver_identity)
+        """The key of this solve. A plan asked in a road style of its own carries that style's profile, so it never
+        shares a memo with a plan for Shortest distance or Shortest time; the default style carries nothing, which
+        keeps those plans on the unchanged fp2 value (D35)."""
+        styled = None if road_style is None or road_style.is_default else road_style.profile
+        settings = SolveSettings(objective, provider_id, budget, self.solver_identity, styled)
         return Fingerprint.of(snapshot, model, settings)
 
     def source(self, uow: PlanningUnitOfWork, project_id: str, fingerprint: Fingerprint) -> MemoSource | None:

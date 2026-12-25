@@ -26,7 +26,11 @@ from overland_planner.domain.catalog.objective import Objective
 from overland_planner.domain.catalog.poi import PoiItem
 from overland_planner.domain.catalog.project import OffroadSpeed
 from overland_planner.domain.planning import fingerprint as fingerprint_module
-from overland_planner.domain.planning.fingerprint import FINGERPRINT_SCHEME, Fingerprint
+from overland_planner.domain.planning.fingerprint import (
+    FINGERPRINT_SCHEME,
+    STYLED_FINGERPRINT_SCHEME,
+    Fingerprint,
+)
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
 from overland_planner.domain.planning.solve_settings import SolveSettings
 from overland_planner.domain.planning.solver_model_builder import SolverModelBuilder
@@ -280,3 +284,18 @@ def test_the_two_objectives_never_share_a_fingerprint_for_a_model_whose_metres_a
     )
 
     assert distance != time
+
+
+@given(trip=trips())
+@settings(max_examples=25, deadline=None)
+def test_a_plan_in_a_road_style_of_its_own_takes_the_fp3_scheme_and_a_plan_without_one_stays_fp2(trip: Trip) -> None:
+    """D35 and ADR-028: only a styled plan carries its style, so no plan for distance or time re-solves."""
+    snapshot, model, solve = _inputs_of(trip)
+
+    plain = Fingerprint.of(snapshot, model, solve)
+    styled = Fingerprint.of(snapshot, model, replace(solve, road_style="moto.c50.unpaved.v1"))
+    stronger = Fingerprint.of(snapshot, model, replace(solve, road_style="moto.c100.unpaved.v1"))
+
+    assert plain.value.startswith(f"{FINGERPRINT_SCHEME}:")
+    assert styled.value.startswith(f"{STYLED_FINGERPRINT_SCHEME}:")
+    assert len({plain.value, styled.value, stronger.value}) == 3, "each style keys its own solve"
