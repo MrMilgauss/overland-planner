@@ -15,7 +15,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from overland_planner.domain.catalog.corner_limit import CornerLimit
-from overland_planner.domain.planning.corner_choice import CornerChoice
+from overland_planner.domain.planning.corner_choice import CornerChoice, CornerFigures
 from overland_planner.domain.routing.leg_variant import LeftOutCause, LegVariant, VariantSet
 from overland_planner.domain.routing.road_style import CORNER_STYLES
 
@@ -98,6 +98,19 @@ def test_a_drive_left_out_is_never_told_that_no_curvier_route_fits() -> None:
     outcome = CornerChoice.best(legs, CornerLimit.of(0), 150)
     assert (outcome.no_curvier_route, outcome.some_not_compared) == (False, True)
     assert outcome.left_out == (LeftOutCause.LOOKUP_FAILED,)
+
+
+def test_a_plan_drawn_slightly_faster_than_its_baseline_costs_no_extra_time_at_all() -> None:
+    """A curvier road can be drawn a little faster than the baseline road of the same drive; the plan then costs no
+    extra time, never less than none, so the rider never reads a negative percentage."""
+    curvier_and_quicker = VariantSet.of(roads([(10_600, 380), (10_480, 383)]))
+    outcome = CornerChoice.best([curvier_and_quicker], CornerLimit.of(0), 10_600)
+
+    assert outcome.road_s < 10_600, "the chosen road is the quicker, curvier one"
+    assert (outcome.bends, outcome.fastest_bends) == (383, 380)
+    assert outcome.extra_pct == 0
+    assert outcome.figures.extra_pct == 0
+    assert CornerFigures.of_stored(outcome.figures.stored()) == outcome.figures, "a stored run reads back the same"
 
 
 def test_a_trip_that_drives_no_road_at_all_keeps_its_baseline_and_says_no_extra_time() -> None:

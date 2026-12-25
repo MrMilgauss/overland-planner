@@ -100,11 +100,13 @@ class ChoiceOutcome:
 
     @property
     def extra_pct(self) -> int | None:
-        """How much longer than the fastest route the trip takes, as whole percent rounded down; nothing at all when
-        the trip drives no road at all (Y8)."""
+        """How much longer than the fastest route the trip takes, as whole percent rounded down, and never below
+        zero; nothing at all when the trip drives no road at all (Y8). A curvier road can be drawn slightly faster
+        than the baseline road of the same drive, and rounding down would then report the plan as shorter than the
+        fastest route, which no rider can act on: such a plan costs no extra time at all."""
         if self.baseline_s <= 0:
             return None
-        return (self.road_s - self.baseline_s) * 100 // self.baseline_s
+        return max(0, (self.road_s - self.baseline_s) * 100 // self.baseline_s)
 
     @property
     def figures(self) -> CornerFigures:
