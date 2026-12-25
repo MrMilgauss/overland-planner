@@ -53,6 +53,13 @@ def test_the_same_trip_planned_again_says_the_same_about_every_road() -> None:
 
 
 @solver_child
+@scenario(FEATURE, "After a paved-only plan, the same trip with unpaved roads allowed is planned on them")
+def test_after_a_paved_only_plan_the_unpaved_plan_is_planned_on_unpaved_roads() -> None:
+    """Nothing about a surface is kept with a known road, so the second plan of the same trip is the plan its own
+    answer gives and claims nothing about any surface."""
+
+
+@solver_child
 @scenario(FEATURE, "A plan for Shortest time says nothing about the road surface")
 def test_a_plan_for_shortest_time_says_nothing_about_the_road_surface() -> None:
     """The other goals keep the roads and the answers they have always had."""

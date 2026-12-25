@@ -198,9 +198,9 @@
 "test": "test_with_paved_only_the_curviest_paved_roads_that_fit_are_driven",
 "test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_surface.py"
 },
-"expected": "F802",
-"stimulus": "F801",
-"user_result": "F803"
+"expected": "F836",
+"stimulus": "F835",
+"user_result": "F837"
 },
 {
 "covers": [
@@ -275,6 +275,36 @@
 "expected": "F818",
 "stimulus": "F817",
 "user_result": "F819"
+},
+{
+"covers": [
+"P6"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L10"
+],
+"still_passes_if": "F841",
+"test": "test_after_a_paved_only_plan_the_unpaved_plan_is_planned_on_unpaved_roads",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_surface.py"
+},
+"expected": "F839",
+"stimulus": "F838",
+"user_result": "F840"
+},
+{
+"covers": [
+"P6"
+],
+"disposition": {
+"kind": "NotTested",
+"owner": "the build, in the unit tests of the stop words of compromise_words.py and the existing compromise-leg acceptance scenarios",
+"reason": "F845"
+},
+"expected": "F843",
+"stimulus": "F842",
+"user_result": "F844"
 }
 ]
 },
@@ -283,7 +313,7 @@
 "C": 2,
 "D": 67,
 "E": 23,
-"F": 834,
+"F": 845,
 "K": 13,
 "L": 12,
 "P": 10,
@@ -3017,9 +3047,6 @@
 "F799": "No trip is ever left standing on a surface nobody can plan for, and nothing of it is half changed.",
 "F8": "With Most corners selected, the dialog asks Paved only or Unpaved allowed, and the planned roads follow the answer; GPX trails are driven in both cases.",
 "F800": "The planner refuses every field of a trip it does not know, rather than this value.",
-"F801": "On a road map that answers the motorcycle roads and the 4x4 roads differently, draws a paved and a faster curvier gravel road on one drive, a gravel road of four kilometres with a curvier paved road beside it on another, a road of eighty metres of compacted track, a road it is unsure of and a curvier road whose surface it cannot read, the rider plans for the most corners with paved roads only and a ninth more driving time.",
-"F802": "The route comes in the order the motorcycle roads give. The curvier paved road out of Torino is driven although the gravel road there is faster and curvier, and Pragelato is reached by its paved road although that road holds fewer corners. Each stop says what was found about the road into it: nothing for a paved road, four kilometres of unpaved road with the reason for the last one, and a plain warning where the surface was never checked. The result says that some roads could not be compared, and never that no curvier route fits, and the trail is driven in full.",
-"F803": "The rider gets the curviest paved roads his extra time pays for, is told where the planner had to use an unpaved road and where it could not check, and his trail is driven whole.",
 "F804": "The planner reads a road's surface once and remembers it for the whole plan, which this trip never asks twice.",
 "F805": "The rider opens the map of his paved-only plan and exports it.",
 "F806": "Every drive drawn and exported is the road of the surface and the curvature the plan was measured on, and no road of the other surface is in the file.",
@@ -3053,7 +3080,18 @@
 "F832": "A planner that sends exclude_unpaved for the motorcycle costing fails: the engine ignores it and the two surface runs are identical. A planner that sends use_trails 0 and trusts it fails: the gravel road is drawn and the run claims a surface nobody read. A planner that orders the corners plan on the 4x4 matrix fails: the stops come in the other order. A planner that filters the surface after dominance fails: the curvier paved road was already dropped for the faster gravel one, so the drive keeps the baseline and the result claims no curvier route fits. A planner that chooses by the most bends and only then prefers paved fails: the stop behind 4 km of gravel says unpaved although a paved road fitted the limit. A planner that reads the state of the baseline instead of the chosen road fails: a stop driven on a paved road says unpaved. A planner that leaves a drive with no variants silent fails: the off-road link reads paved. A planner that replaces the check a stop already has with a surface tag fails: the compromise warning of the off-road link disappears. A planner that answers null for a drive whose road metres nobody read fails: the off-road link reads null instead of not_checked, and a rider sees no warning at all. A planner that calls 80 m of compacted track unpaved fails: a stop carries a warning the rider did not earn. A planner that reads an unanswered surface as paved fails: the drive with no surface is offered and the run claims Paved only. A planner that rebuilds the style of a stored leg from its strength alone fails: the Paved only run is drawn and exported through the unpaved store, so its map lines and its GPX file show the gravel road under stops that read paved. A planner that stores the state with the known road fails: the second run says something else, or the Unpaved allowed run inherits a state. A planner that applies the surface to the GPX trail fails: the trail is dropped or cut.\n",
 "F833": "Two sentences and their tags, written from the stop's own leg_surface and leg_unpaved_m: the unpaved one names the length and says the planner found no paved road within the extra time, the other says the surface was not checked. The one check a stop answers is kept: _check_of at line 39 still answers driven back, then the compromise, then the unconfirmed reason, and the surface sentence is appended to that check's sentence after one space, keeping its tag; only a stop with no other check carries a surface tag of its own. A stop read as paved adds nothing, the closed-road sentence at line 52 is unchanged and still comes only from a leg found with access ignored, and a stop of a run with no surface at all reads exactly as today.\n",
 "F834": "for a trip of at most 8 drives the test enumerates every candidate outside the chooser, keeps those within the ceiling and compares the four-part value of the best with the value of the answer; above 8 drives no enumeration is possible, so the test checks the answer against the properties it recomputes itself, at most one variant per leg, the ceiling, and that no swap of one drive to another of its variants reaches a better four-part value; the values are computed by the test from the generated bends, seconds, strengths and surface states, never by the chooser\n",
+"F835": "On a road map that answers the motorcycle roads and the 4x4 roads differently, draws a paved and a faster curvier gravel road on one drive, a gravel road of four kilometres with a curvier paved road beside it on another, a road of eighty metres of compacted track, a road it is unsure of for the winter, a road it draws nothing at all for and a curvier road whose surface it cannot read, the rider plans for the most corners with paved roads only and a ninth more driving time.",
+"F836": "The route comes in the order the motorcycle roads give. The curvier paved road out of Torino is driven although the gravel road there is faster and curvier, and Pragelato is reached by its paved road although that road holds fewer corners. Each stop answers one note about the road into it: nothing at all for a paved road; for the unpaved road into Cuneo the tag of an unpaved road and the sentence that names its four kilometres and that no paved road was found inside the extra time; for the road nobody could compare into Novalesa the tag of a surface not checked and that sentence alone; and for the road the map is unsure of into Sauze d'Oulx its own tag and its winter warning with the surface sentence after it, both kept. The result says that some roads could not be compared, and never that no curvier route fits, and the trail is driven in full.",
+"F837": "The rider gets the curviest paved roads his extra time pays for, is told in one note per stop where the planner had to use an unpaved road and where it could not check, loses no warning he had before, and his trail is driven whole.",
+"F838": "With every road of a finished paved-only plan already known to the planner, the rider allows unpaved roads and plans the same trip again.",
+"F839": "The second plan is the one unpaved roads give, on the gravel roads where they hold more corners, and every stop answers null for both surface fields and keeps only the note it had before this slice.",
 "F84": "A road has the same corners whichever way it is driven, and a point added on a straight between two shape points adds no corner: BendCount.of(shape) equals BendCount.of(reversed shape) and is unchanged by a collinear insertion.",
+"F840": "Changing the answer changes the roads: nothing of an earlier plan's surfaces clings to the roads the planner already knows.",
+"F841": "The planner keeps a surface with the known road and reads it again all the same; only a build that trusts what it kept fails here.",
+"F842": "A paved-only plan reaches a place that no road quite reaches, so the drive into it is bridged with a straight part and offers no road to compare.",
+"F843": "The stop keeps the tag and the sentence of its straight part, the surface sentence follows it, and its surface reads not checked and never null.",
+"F844": "A place reached across open ground is still told that nobody checked the surface of the road to it.",
+"F845": "The offline road map cannot script a place away from the road cheaply: it needs the distance-to-the-road machinery of the compromise slice, whose straight parts also enter the distances and times this oracle pins, and the same public state, a drive with no road to compare at all, is already observed on the road the road map draws nothing for. The build must cover it where those words are written: a unit test of the stop words over a stop that has both a compromise and an unread surface, beside the existing compromise-leg scenarios that already drive a place away from the road.",
 "F85": "polylines of 2 to 400 points inside one degree of latitude and longitude, point spacing 5 m to 2 km",
 "F86": "a straight line",
 "F87": "a hairpin of about 180 degrees",

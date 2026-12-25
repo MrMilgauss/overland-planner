@@ -54,6 +54,15 @@ Feature: The rider decides whether unpaved roads are used
     When Marco plans the same trip again
     Then the plan says exactly what it said the first time, stop by stop
 
+  Scenario: After a paved-only plan, the same trip with unpaved roads allowed is planned on them
+    Given the road map draws paved and unpaved roads for Marco's trip and answers what it knows of each road's surface
+    And Marco's trip runs from home in Torino to Cuneo, through Bardonecchia, the Assietta trail, Pragelato, Sauze d'Oulx and Lago del Moncenisio
+    And Marco has chosen Most corners with Paved only and allows at most 11 percent more driving time
+    And Marco has pressed Plan
+    When Marco allows unpaved roads and plans the same trip again
+    Then the plan drives the roads of Unpaved allowed within the extra time he allowed
+    And no stop says anything about the road surface
+
   Scenario: A plan for Shortest time says nothing about the road surface
     Given the road map draws paved and unpaved roads for Marco's trip and answers what it knows of each road's surface
     And Marco's trip runs from home in Torino to Cuneo, through Bardonecchia, the Assietta trail, Pragelato, Sauze d'Oulx and Lago del Moncenisio

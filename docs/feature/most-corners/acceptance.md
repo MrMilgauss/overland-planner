@@ -364,15 +364,15 @@ The planner refuses every field of a trip it does not know, rather than this val
 P6
 
 ```text
-On a road map that answers the motorcycle roads and the 4x4 roads differently, draws a paved and a faster curvier gravel road on one drive, a gravel road of four kilometres with a curvier paved road beside it on another, a road of eighty metres of compacted track, a road it is unsure of and a curvier road whose surface it cannot read, the rider plans for the most corners with paved roads only and a ninth more driving time.
+On a road map that answers the motorcycle roads and the 4x4 roads differently, draws a paved and a faster curvier gravel road on one drive, a gravel road of four kilometres with a curvier paved road beside it on another, a road of eighty metres of compacted track, a road it is unsure of for the winter, a road it draws nothing at all for and a curvier road whose surface it cannot read, the rider plans for the most corners with paved roads only and a ninth more driving time.
 ```
 
 ```text
-The route comes in the order the motorcycle roads give. The curvier paved road out of Torino is driven although the gravel road there is faster and curvier, and Pragelato is reached by its paved road although that road holds fewer corners. Each stop says what was found about the road into it: nothing for a paved road, four kilometres of unpaved road with the reason for the last one, and a plain warning where the surface was never checked. The result says that some roads could not be compared, and never that no curvier route fits, and the trail is driven in full.
+The route comes in the order the motorcycle roads give. The curvier paved road out of Torino is driven although the gravel road there is faster and curvier, and Pragelato is reached by its paved road although that road holds fewer corners. Each stop answers one note about the road into it: nothing at all for a paved road; for the unpaved road into Cuneo the tag of an unpaved road and the sentence that names its four kilometres and that no paved road was found inside the extra time; for the road nobody could compare into Novalesa the tag of a surface not checked and that sentence alone; and for the road the map is unsure of into Sauze d'Oulx its own tag and its winter warning with the surface sentence after it, both kept. The result says that some roads could not be compared, and never that no curvier route fits, and the trail is driven in full.
 ```
 
 ```text
-The rider gets the curviest paved roads his extra time pays for, is told where the planner had to use an unpaved road and where it could not check, and his trail is driven whole.
+The rider gets the curviest paved roads his extra time pays for, is told in one note per stop where the planner had to use an unpaved road and where it could not check, loses no warning he had before, and his trail is driven whole.
 ```
 
 ##### Disposition
@@ -525,6 +525,63 @@ The planner answers the 4x4 roads for every style; only the paved-only case catc
 ###### Obligations
 
 
+
+##### Covers
+
+P6
+
+```text
+With every road of a finished paved-only plan already known to the planner, the rider allows unpaved roads and plans the same trip again.
+```
+
+```text
+The second plan is the one unpaved roads give, on the gravel roads where they hold more corners, and every stop answers null for both surface fields and keeps only the note it had before this slice.
+```
+
+```text
+Changing the answer changes the roads: nothing of an earlier plan's surfaces clings to the roads the planner already knows.
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\_surface\.py
+
+test\_after\_a\_paved\_only\_plan\_the\_unpaved\_plan\_is\_planned\_on\_unpaved\_roads
+
+```text
+The planner keeps a surface with the known road and reads it again all the same; only a build that trusts what it kept fails here.
+```
+
+###### Obligations
+
+
+##### Covers
+
+P6
+
+```text
+A paved-only plan reaches a place that no road quite reaches, so the drive into it is bridged with a straight part and offers no road to compare.
+```
+
+```text
+The stop keeps the tag and the sentence of its straight part, the surface sentence follows it, and its surface reads not checked and never null.
+```
+
+```text
+A place reached across open ground is still told that nobody checked the surface of the road to it.
+```
+
+##### Disposition
+
+NotTested
+
+```text
+The offline road map cannot script a place away from the road cheaply: it needs the distance-to-the-road machinery of the compromise slice, whose straight parts also enter the distances and times this oracle pins, and the same public state, a drive with no road to compare at all, is already observed on the road the road map draws nothing for. The build must cover it where those words are written: a unit test of the stop words over a stop that has both a compromise and an unread surface, beside the existing compromise-leg scenarios that already drive a place away from the road.
+```
+
+the build\, in the unit tests of the stop words of compromise\_words\.py and the existing compromise\-leg acceptance scenarios
 
 ## Expectations
 
