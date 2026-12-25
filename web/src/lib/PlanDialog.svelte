@@ -119,7 +119,7 @@
     display: grid;
     gap: var(--space-2);
   }
-  label {
+  .goals label {
     display: flex;
     gap: var(--space-2);
     align-items: center;
@@ -128,7 +128,7 @@
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
   }
-  input {
+  .goals input {
     width: 1.25rem;
     height: 1.25rem;
   }
