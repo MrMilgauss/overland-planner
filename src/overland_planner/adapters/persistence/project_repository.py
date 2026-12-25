@@ -24,6 +24,7 @@ from overland_planner.domain.catalog.project import (
     Project,
     ProjectName,
 )
+from overland_planner.domain.catalog.surface import DEFAULT_SURFACE, Surface
 
 # `projects.settings` (brief §9, JSON since 0001): a project written before slice 02 has `{}` and drives 15 km/h; one
 # written before slices 07/08 has no import rules and reads 200 m and 5 km (D389). `update` rewrites the whole JSON
@@ -32,6 +33,7 @@ _OFFROAD_SPEED_KEY = "offroad_speed_kmh"
 _LOOP_DISTANCE_KEY = "loop_distance_m"
 _JUMP_THRESHOLD_KEY = "jump_threshold_km"
 _CORNER_LIMIT_KEY = "corner_extra_pct"  # D37: a trip written before Most corners has no such key and reads +50 %
+_CORNER_SURFACE_KEY = "corner_surface"  # D37: a trip written before the surface question reads Paved only
 
 
 class SqlAlchemyProjectRepository:
@@ -98,7 +100,24 @@ class SqlAlchemyProjectRepository:
                 project_id, settings, _JUMP_THRESHOLD_KEY, JumpThreshold, DEFAULT_JUMP_THRESHOLD
             ),
             corner_limit=self._setting(project_id, settings, _CORNER_LIMIT_KEY, CornerLimit.of, DEFAULT_CORNER_LIMIT),
+            corner_surface=self._chosen(project_id, settings, _CORNER_SURFACE_KEY, Surface.parse, DEFAULT_SURFACE),
         )
+
+    def _chosen[T](
+        self, project_id: str, settings: dict[str, Any], key: str, make: Callable[[str], T], default: T
+    ) -> T:
+        """A setting stored as one of a few texts (the road surface): the choice it names, or the default with the
+        same warning a number outside its rule raises."""
+        stored = settings.get(key)
+        if stored is None:
+            return default
+        if isinstance(stored, str):
+            try:
+                return make(stored)
+            except ValueError:  # the choice's own rule refused it
+                pass
+        self._event_log.warning("catalog.settings.invalid", project_id=project_id, field=key)
+        return default
 
     def _setting[T](
         self, project_id: str, settings: dict[str, Any], key: str, make: Callable[[float], T], default: T
@@ -121,4 +140,5 @@ def _settings(project: Project) -> dict[str, Any]:
         _LOOP_DISTANCE_KEY: project.loop_distance.value,
         _JUMP_THRESHOLD_KEY: project.jump_threshold.value,
         _CORNER_LIMIT_KEY: project.corner_limit.percent,
+        _CORNER_SURFACE_KEY: project.corner_surface.value,
     }

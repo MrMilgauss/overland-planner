@@ -40,17 +40,13 @@ from overland_planner.application.ports.tour_solver import (
 from overland_planner.application.routing.facade import LegResolver, ShapeStore
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.poi import PoiItem
+from overland_planner.domain.catalog.surface import DEFAULT_SURFACE
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
 from overland_planner.domain.planning.tour_model import TourModel
 from overland_planner.domain.routing.compromise import Snap
 from overland_planner.domain.routing.road_leg import RoadMeasure
 from overland_planner.domain.routing.road_shape import RoadShape
-from overland_planner.domain.routing.road_style import (
-    BASELINE_CORNER_STYLE,
-    CORNER_STYLES,
-    DEFAULT_ROAD_STYLE,
-    RoadStyle,
-)
+from overland_planner.domain.routing.road_style import DEFAULT_ROAD_STYLE, RoadStyle, corner_styles
 from tests.common.catalog_fakes import InMemoryFileStore, RecordingEventLog
 from tests.common.fakes import FakeClock
 from tests.unit.application.planning.planning_doubles import InMemoryPlanning
@@ -91,6 +87,8 @@ MOTO_S: Mapping[tuple[Coordinate, Coordinate], int] = {
     (PASS, LAKE): 100,
     (LAKE, AWAY): 100,
 }
+CORNER_STYLES = corner_styles(DEFAULT_SURFACE)  # the styles of a trip that never answered the surface question
+BASELINE_CORNER_STYLE = CORNER_STYLES[0]
 UNDRAWABLE = (LAKE, AWAY)  # the last drive of the motorcycle order: no road is drawn, so it has no variants (D25)
 
 

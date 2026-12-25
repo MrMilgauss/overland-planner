@@ -43,6 +43,7 @@ class SqlAlchemyProjectSnapshotReader:
             project.offroad_speed,
             warnings,
             project.corner_limit,
+            project.corner_surface,
         )
 
     def stamp(self, project_id: str) -> ProjectStamp:

@@ -283,6 +283,7 @@ class PlanRequestJob:
                 pairs,
                 legs,
                 project.snapshot.corner_limit,
+                project.snapshot.corner_surface,
                 stop=progress.stop_signal(),
                 within_time=lambda: self.clock.monotonic() < deadline_s,
             )
@@ -429,7 +430,7 @@ class PlanRequestJob:
         the baseline motorcycle style and keeps its legs under that profile, because a road time measured under the
         4x4 costing cannot be compared with one measured under the motorcycle costing; every other goal keeps the
         default style and sends request for request what it sends today (L8)."""
-        return self.legs.for_style(RoadStyle.of_goal(project.goal))
+        return self.legs.for_style(RoadStyle.of_goal(project.goal, project.snapshot.corner_surface))
 
     def _resolve_legs(
         self, project: _PlannedProject, progress: PlanJobProgress, asked: LegResolver
@@ -503,7 +504,8 @@ class PlanRequestJob:
             objective=project.stamp.objective,
             provider_id=project.provider_id,
             budget=self.budget,
-            road_style=RoadStyle.of_goal(project.goal),  # a plan in its own style keys on its own memo (D35)
+            # a plan in its own style, surface included, keys on its own memo (D35, D57)
+            road_style=RoadStyle.of_goal(project.goal, project.snapshot.corner_surface),
         )
         source = None
         if not project.ignore_memo:

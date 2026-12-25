@@ -20,6 +20,7 @@ from overland_planner.application.ports.routing_provider import ProviderUnreacha
 from overland_planner.application.routing.facade import ShapeStore
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.corner_limit import CornerLimit
+from overland_planner.domain.catalog.surface import DEFAULT_SURFACE, Surface
 from overland_planner.domain.planning.run_messages import (
     NO_CURVIER_ROUTE_MESSAGE,
     NOT_COMPARED_MESSAGE,
@@ -28,9 +29,11 @@ from overland_planner.domain.planning.run_messages import (
 from overland_planner.domain.routing.compromise import Access, Snap
 from overland_planner.domain.routing.road_leg import LegTable, RoadLeg, RoadPair
 from overland_planner.domain.routing.road_shape import RoadShape
-from overland_planner.domain.routing.road_style import BASELINE_CORNER_STYLE, CORNER_STYLES, RoadStyle
+from overland_planner.domain.routing.road_style import RoadStyle, corner_styles
 
 LIMIT = CornerLimit.of(50)
+CORNER_STYLES = corner_styles(DEFAULT_SURFACE)  # the styles a plan of the default surface draws
+BASELINE_CORNER_STYLE = CORNER_STYLES[0]
 
 
 def at(index: int) -> Coordinate:
@@ -84,7 +87,7 @@ class Engine:
             self._served[0] = "engine-2027-01"  # B4: the map moves under the drawing
         if (origin, destination) in self._fails:
             raise ProviderUnreachable("the engine is down")
-        steps = CORNER_STYLES.index(self._style)
+        steps = corner_styles(self._style.surface).index(self._style)
         return RoadShape(
             road(origin, destination, 1 + steps),
             available=True,
@@ -106,7 +109,9 @@ class RoadMap:
         self.asked: list[tuple[RoadPair, RoadStyle]] = []
         self.served = ["engine-2026-12"]
         self._stores = {
-            style: ShapeStore(Engine(style, self.asked, self.served, fails, moves_after)) for style in CORNER_STYLES
+            style: ShapeStore(Engine(style, self.asked, self.served, fails, moves_after))
+            for surface in Surface
+            for style in corner_styles(surface)
         }
 
     def __call__(self, style: RoadStyle) -> ShapeStore:

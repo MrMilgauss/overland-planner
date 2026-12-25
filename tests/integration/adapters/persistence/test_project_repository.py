@@ -131,6 +131,7 @@ def test_the_trips_import_rules_survive_an_import_an_added_place_and_a_new_speed
     with database.engine.connect() as connection:
         stored = connection.exec_driver_sql("SELECT settings FROM projects").scalar_one()
     assert json.loads(stored) == {
+        "corner_surface": "paved_only",
         "offroad_speed_kmh": 20.0,
         "loop_distance_m": 100,
         "jump_threshold_km": 2.0,

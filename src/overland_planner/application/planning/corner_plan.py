@@ -25,12 +25,13 @@ from overland_planner.application.ports.routing_provider import RoutingProviderE
 from overland_planner.application.ports.tour_solver import NEVER_STOPPED, StopSignal
 from overland_planner.application.routing.facade import ShapeStore
 from overland_planner.domain.catalog.corner_limit import CornerLimit
+from overland_planner.domain.catalog.surface import DEFAULT_SURFACE, Surface
 from overland_planner.domain.planning.corner_choice import ChoiceOutcome, CornerChoice
 from overland_planner.domain.routing.bend_count import BendCount
 from overland_planner.domain.routing.leg_variant import LeftOutCause, LegVariant, VariantSet
 from overland_planner.domain.routing.road_leg import LegTable, RoadLeg, RoadPair
 from overland_planner.domain.routing.road_shape import RoadShape
-from overland_planner.domain.routing.road_style import CORNER_STYLES, RoadStyle
+from overland_planner.domain.routing.road_style import RoadStyle, corner_styles
 
 _ALWAYS = lambda: True  # noqa: E731 - the drawing of a plan with no deadline of its own
 
@@ -48,25 +49,26 @@ class CornerPlanOutcome:
 class CornerPlan:
     """Draws and counts the roads of each drive of an order, then calls the chooser."""
 
-    def __init__(self, stores: Callable[[RoadStyle], ShapeStore], styles: Sequence[RoadStyle] = CORNER_STYLES) -> None:
+    def __init__(self, stores: Callable[[RoadStyle], ShapeStore]) -> None:
         self._stores = stores
-        self._styles = tuple(styles)
 
     def of(
         self,
         pairs: Sequence[RoadPair],
         legs: LegTable,
         limit: CornerLimit,
+        surface: Surface = DEFAULT_SURFACE,
         *,
         stop: StopSignal = NEVER_STOPPED,
         within_time: Callable[[], bool] = _ALWAYS,
     ) -> CornerPlanOutcome:
-        """The roads of `pairs`, drawn at every strength, counted and chosen within `limit`."""
-        served = self._served_road_map()
-        drawn = [self._variants_of(pair, legs, stop=stop, within_time=within_time) for pair in pairs]
-        if self._served_road_map() != served:  # B4: the map under the plan is not the map it was measured on
+        """The roads of `pairs`, drawn at every strength of `surface`, counted and chosen within `limit`."""
+        drawing = _Drawing(self._stores, corner_styles(surface))
+        served = drawing.served_road_map()
+        drawn = [drawing.variants_of(pair, legs, stop=stop, within_time=within_time) for pair in pairs]
+        if drawing.served_road_map() != served:  # B4: the map under the plan is not the map it was measured on
             drawn = [
-                VariantSet.of((self._from_the_table(pair, legs),), LeftOutCause.ROAD_MAP_CHANGED)
+                VariantSet.of((drawing.from_the_table(pair, legs),), LeftOutCause.ROAD_MAP_CHANGED)
                 for pair in pairs  # every road drawn on the old map is dropped: the plan is the resolved route
             ]
         baseline_s = sum(one.baseline.seconds for one in drawn)
@@ -74,15 +76,23 @@ class CornerPlan:
         chosen = dict(zip(pairs, choice.chosen, strict=True))
         return CornerPlanOutcome(legs.merged_with(_table_of(chosen, legs)), choice, _styles_of(chosen))
 
-    def _served_road_map(self) -> str:
+
+class _Drawing:
+    """The road maps of one plan: the stores of the four strengths of the surface that plan asks for."""
+
+    def __init__(self, stores: Callable[[RoadStyle], ShapeStore], styles: Sequence[RoadStyle]) -> None:
+        self._stores = stores
+        self._styles = tuple(styles)
+
+    def served_road_map(self) -> str:
         """The identity of the road map behind the styles; every style asks the same engine (D2)."""
         return self._stores(self._styles[0]).road_map[0]
 
-    def _variants_of(
+    def variants_of(
         self, pair: RoadPair, legs: LegTable, *, stop: StopSignal, within_time: Callable[[], bool]
     ) -> VariantSet:
         """The roads this drive offers, or its baseline alone and why it was left out of the choice."""
-        from_the_table = self._from_the_table(pair, legs)
+        from_the_table = self.from_the_table(pair, legs)
         if not _a_candidate(pair, legs):
             return VariantSet.of((from_the_table,))  # D25: no candidate, and so never left out either
         if stop.is_set() or not within_time():
@@ -104,7 +114,7 @@ class CornerPlan:
         store = self._stores(style)
         return store.shape(pair[0], pair[1], road_map=store.road_map)
 
-    def _from_the_table(self, pair: RoadPair, legs: LegTable) -> LegVariant:
+    def from_the_table(self, pair: RoadPair, legs: LegTable) -> LegVariant:
         """The road the leg table already holds, which stands on both sides of every comparison (D25, D48). Its
         corners are not counted, so they move neither figure, and it names the baseline style of this plan, the
         style its seconds were measured on, so the map and the export draw it from that road map too (D64)."""

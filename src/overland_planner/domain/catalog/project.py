@@ -10,6 +10,7 @@ from datetime import datetime
 from overland_planner.domain.catalog.anchors import Anchors
 from overland_planner.domain.catalog.corner_limit import DEFAULT_CORNER_LIMIT, CornerLimit
 from overland_planner.domain.catalog.objective import Objective
+from overland_planner.domain.catalog.surface import DEFAULT_SURFACE, Surface
 
 
 class ProjectNameRequiredError(ValueError):
@@ -112,6 +113,7 @@ class Project:
     loop_distance: LoopDistance = DEFAULT_LOOP_DISTANCE
     jump_threshold: JumpThreshold = DEFAULT_JUMP_THRESHOLD
     corner_limit: CornerLimit = DEFAULT_CORNER_LIMIT
+    corner_surface: Surface = DEFAULT_SURFACE  # D41: a trip that never answered is planned on paved roads
 
     @classmethod
     def create(cls, project_id: str, name: ProjectName, created_at: datetime) -> Project:
@@ -134,15 +136,21 @@ class Project:
         return replace(self, offroad_speed=speed).revised()
 
     def with_settings(
-        self, objective: Objective | None, speed: OffroadSpeed | None, limit: CornerLimit | None = None
+        self,
+        objective: Objective | None,
+        speed: OffroadSpeed | None,
+        limit: CornerLimit | None = None,
+        surface: Surface | None = None,
     ) -> Project:
         """The project with the settings given (`None` keeps one): one more catalog change when any differs, else the
-        same project. The extra-time limit of Most corners is one of them, because it changes the route."""
+        same project. The extra-time limit of Most corners is one of them, because it changes the route, and so is
+        the road surface it may use."""
         changed = replace(
             self,
             objective=objective or self.objective,
             offroad_speed=speed or self.offroad_speed,
             corner_limit=limit or self.corner_limit,
+            corner_surface=surface or self.corner_surface,
         )
         return self if changed == self else changed.revised()
 
