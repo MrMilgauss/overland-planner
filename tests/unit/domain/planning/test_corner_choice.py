@@ -39,7 +39,7 @@ def best_by_hand(legs: Sequence[Sequence[LegVariant]], limit: CornerLimit, basel
     fitting = [
         (sum(road.bends for road in taken), sum(road.seconds for road in taken))
         for taken in itertools.product(*legs)
-        if limit.fits(sum(road.seconds for road in taken), baseline_s)
+        if sum(road.seconds for road in taken) <= limit.ceiling_s(baseline_s)
     ]
     most = max(bends for bends, _ in fitting)
     return most, min(seconds for bends, seconds in fitting if bends == most)
@@ -82,7 +82,7 @@ def test_a_trip_sized_plan_is_made_and_never_above_the_ceiling(
     limit = CornerLimit.of(percent)
     outcome = CornerChoice.best(legs, limit, baseline_s)
     assert len(outcome.chosen) == len(legs)
-    assert limit.fits(outcome.road_s, baseline_s)
+    assert outcome.road_s <= limit.ceiling_s(baseline_s)
     assert outcome.bends >= outcome.fastest_bends
 
 
@@ -165,7 +165,7 @@ def best_of_the_four_terms(
             -sum(road.seconds for road in taken),
         )
         for taken in itertools.product(*legs)
-        if limit.fits(sum(road.seconds for road in taken), baseline_s)
+        if sum(road.seconds for road in taken) <= limit.ceiling_s(baseline_s)
     ]
     return max(ranked)
 

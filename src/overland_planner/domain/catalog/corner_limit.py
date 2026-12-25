@@ -42,9 +42,5 @@ class CornerLimit:
         """The most road driving time the whole trip may take, measured from the fastest route."""
         return baseline_s + baseline_s * self.percent // 100
 
-    def fits(self, road_s: int, baseline_s: int) -> bool:
-        """Whether a whole trip of `road_s` of road driving stays within the limit of `baseline_s`."""
-        return road_s <= self.ceiling_s(baseline_s)
-
 
 DEFAULT_CORNER_LIMIT = CornerLimit.of(DEFAULT_PCT)
