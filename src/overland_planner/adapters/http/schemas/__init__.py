@@ -1,7 +1,7 @@
 """HTTP request/response bodies (brief §5, D130): snake_case fields, ids as strings.
 
-The two bodies of a trip live in their own modules beside this one and are re-exported here, so every reader of
-the package keeps one import.
+The two bodies of a trip and the body of one itinerary stop live in their own modules beside this one and are
+re-exported here, so every reader of the package keeps one import.
 """
 
 from __future__ import annotations
@@ -41,10 +41,10 @@ from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.item import ItemType, TrackItem
 from overland_planner.domain.catalog.poi import AnchorRole
 from overland_planner.domain.catalog.track_orientation import TrackOrientation, Turning
-from overland_planner.domain.planning.compromise_words import Check, checks_of
+from overland_planner.domain.planning.compromise_words import checks_of
 from overland_planner.domain.planning.consideration import ConsideredItem, ConsideredStatus
 from overland_planner.domain.planning.corner_choice import CornerFigures
-from overland_planner.domain.planning.plan_run import PlanReport, PlanRunStatus, PlanStop, StopKind, Totals
+from overland_planner.domain.planning.plan_run import PlanReport, PlanRunStatus, StopKind, Totals
 from overland_planner.domain.planning.run_comparison import Change
 from overland_planner.domain.planning.run_messages import NotFullyOptimised
 from overland_planner.domain.planning.stints import Stint
@@ -742,65 +742,6 @@ class CheckResource(BaseModel):
     sentence: str
 
 
-class PlanStopResource(BaseModel):
-    """One stop of the itinerary (FR-6.1): the first has no road leg; a track shows its entry and exit (HC-1), its
-    length and off-road time, a POI none. Km and seconds are unrounded; a run stored before them shows them null.
-    A retrace is its own row, `type` "retrace", right after its track, with its own `confidence` and `reason`; a stop
-    reached by road shows the `leg_confidence` of that road and, when Unconfirmed, its `leg_reason`. A track's
-    `offroad_s` is the owner's own time when set, its retrace's always the time of its length (D392, D401); a place's
-    `visit_s` is its visit (0 at the Start and the End, and on a run stored before visits), null on a track or a
-    retrace. `check` is what the row asks to check on the ground, a short `tag` and its `sentence` (D457), null when
-    nothing; `leg_link_from_m`/`leg_link_to_m` the straight parts of a compromise road in metres, included in
-    `leg_km`/`leg_s`, null without one and on a run stored before slice 06b. `added_by_planner` marks a town the
-    planner added at a stint cut (D11, D37): false on every stop Marco entered himself."""
-
-    name: str
-    type: StopKind
-    leg_km: float | None
-    entry: PointResource | None
-    exit: PointResource | None
-    leg_s: int | None
-    track_km: float | None
-    offroad_s: float | None
-    cumulative_km: float | None
-    cumulative_s: float | None
-    confidence: RoadLevel | None
-    reason: str | None
-    leg_confidence: RoadLevel | None
-    leg_reason: str | None
-    visit_s: int | None
-    check: CheckResource | None
-    leg_link_from_m: int | None
-    leg_link_to_m: int | None
-    added_by_planner: bool = False
-
-    @classmethod
-    def of(cls, stop: PlanStop, check: Check | None = None, *, added_by_planner: bool = False) -> PlanStopResource:
-        entry = None if stop.entry is None else PointResource.of(stop.entry)
-        exit_ = None if stop.exit is None else PointResource.of(stop.exit)
-        return cls(
-            name=stop.name,
-            type=stop.kind,
-            leg_km=stop.leg_km,
-            entry=entry,
-            exit=exit_,
-            leg_s=stop.leg_s,
-            track_km=stop.track_km,
-            offroad_s=stop.offroad_s,
-            cumulative_km=stop.cumulative_km,
-            cumulative_s=stop.cumulative_s,
-            confidence=stop.confidence,
-            reason=stop.reason,
-            leg_confidence=stop.leg_confidence,
-            leg_reason=stop.leg_reason,
-            visit_s=stop.visit_s,
-            check=None if check is None else CheckResource(tag=check.tag, sentence=check.sentence),
-            leg_link_from_m=stop.leg_link_from_m,
-            leg_link_to_m=stop.leg_link_to_m,
-            added_by_planner=added_by_planner,
-        )
-
-
 class TotalsResource(BaseModel):
     """The plan's road, off-road and total driving (FR-6.2), in km and seconds, unrounded: rounding is the web's.
     `stop_s` is the time spent at the places (D392), included in `total_s`; 0 on a run stored before visits."""
@@ -1038,6 +979,13 @@ class CornersResource(BaseModel):
             bends=figures.bends,
             fastest_bends=figures.fastest_bends,
         )
+
+
+# The stop shape lives in its own module and is re-exported here, so every reader of the package keeps one import;
+# it is read once `CheckResource` and `PointResource` above exist, which is why this import is not at the top.
+from overland_planner.adapters.http.schemas.plan_stop_resource import (  # noqa: E402 - reads the shapes defined above
+    PlanStopResource as PlanStopResource,
+)
 
 
 class PlanRunDetailResource(BaseModel):
