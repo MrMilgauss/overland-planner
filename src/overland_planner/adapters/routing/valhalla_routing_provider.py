@@ -215,12 +215,7 @@ class ValhallaRoutingProvider:
             raise ProviderRejected("the routing engine's route answer cannot be read") from unreadable
         if len(points) < _TWO_POINTS:  # an empty or one-point shape is no road to draw
             return RoadShape.straight_line(origin, destination, available=False)
-        try:  # a road it drew is a road it measured (D26)
-            drawn_m = round(float(leg["summary"]["length"]) * _METRES_PER_KM)
-            drawn_s = round(float(leg["summary"]["time"]))
-        except (ValueError, KeyError, TypeError) as unreadable:
-            raise ProviderRejected("the routing engine's route answer carries no measured road") from unreadable
-        return RoadShape(points, available=True, metres=drawn_m, seconds=drawn_s)
+        return RoadShape(points, available=True, **_measure(leg))
 
     def locate(
         self, points: Sequence[Coordinate], access: Access, observer: RoutingObserver | None = None
@@ -497,3 +492,16 @@ def _metres(distance: object) -> float:
     if isinstance(distance, bool) or not isinstance(distance, int | float):
         raise TypeError("an edge has no distance")
     return float(distance)
+
+
+def _measure(leg: dict[str, Any]) -> dict[str, int]:
+    """The metres and seconds of a drawn road, as its summary reports them (D26); nothing at all when the answer
+    carries no readable summary, which is a road drawn but not measured, never an engine failure: a goal that needs
+    the measure leaves that drive out of its choice and says so."""
+    try:
+        return {
+            "metres": round(float(leg["summary"]["length"]) * _METRES_PER_KM),
+            "seconds": round(float(leg["summary"]["time"])),
+        }
+    except (ValueError, KeyError, TypeError):
+        return {"metres": 0, "seconds": 0}

@@ -2,9 +2,10 @@
 replayed through respx, and against a scripted engine behind the httpx transport seam. No live engine, no network.
 
 Expected figures come from the recordings and the written rules, not from the adapter's own arithmetic.
-Test Budget: 5 behaviors (the recorded /route request is posted and its polyline6 shape decoded; no path and no
+Test Budget: 6 behaviors (the recorded /route request is posted and its polyline6 shape decoded; no path and no
 suitable edges answer the straight line, not available; a failure that may pass is retried with the matrix's waits and a
-refusal is a typed rejection; never more than two calls in flight; identical points ask nothing) x 2 = 10; 6 used.
+refusal is a typed rejection; never more than two calls in flight; identical points ask nothing; a drawn road is
+measured from its summary, and an answer without one is drawn but measures nothing) x 2 = 12; 8 used.
 """
 
 from __future__ import annotations
@@ -163,3 +164,45 @@ def test_a_road_asked_with_access_ignored_is_the_recorded_question_and_its_shape
     (asked,) = engine.asked("route")
     assert {key: asked.get(key) for key in recorded["request"]} == recorded["request"]
     assert shape.available and len(shape.points) > 2
+
+
+def _answered(response: dict[str, object]) -> RoadShape:
+    """The adapter's answer to one scripted /route reply."""
+    router = respx.mock(base_url=REPLAY_URL, assert_all_called=False)
+    router.get("/status").respond(json=recording("status")["response"])
+    router.post("/route").respond(200, json=response)
+    with router:
+        return provider().route_shape(TORINO, SUSA)
+
+
+def test_a_drawn_road_is_measured_by_the_metres_and_seconds_of_its_summary() -> None:
+    """D26: one answer carries the road and its measure, so the plan and the map read the same road."""
+    recorded = recording("route_torino_susa_4x4v1")["response"]
+    summary = recorded["trip"]["legs"][0]["summary"]
+
+    shape = _answered(recorded)
+
+    assert shape.available
+    assert (shape.metres, shape.seconds) == (round(summary["length"] * 1000), round(summary["time"]))
+
+
+@pytest.mark.parametrize(
+    "spoil",
+    [
+        pytest.param(lambda leg: leg.pop("summary"), id="no summary at all"),
+        pytest.param(lambda leg: leg["summary"].pop("length"), id="no length"),
+        pytest.param(lambda leg: leg["summary"].update(time="soon"), id="a time that is no number"),
+    ],
+)
+def test_an_answer_whose_summary_cannot_be_read_is_a_road_drawn_but_measured_as_nothing(
+    spoil: object,
+) -> None:
+    """A road the engine drew without a readable measure is no engine failure: it is drawn, measuring nothing, and a
+    goal that needs the measure leaves that drive out of its choice and says so."""
+    recorded = recording("route_torino_susa_4x4v1")["response"]
+    spoil(recorded["trip"]["legs"][0])  # type: ignore[operator]
+
+    shape = _answered(recorded)
+
+    assert shape.available and len(shape.points) > 1
+    assert (shape.metres, shape.seconds) == (0, 0)
