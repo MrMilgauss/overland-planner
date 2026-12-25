@@ -1,0 +1,16 @@
+"""What a solve depends on besides its model (ADR-014 section 5): the inputs the fingerprint hashes beside the
+canonical model. Pure domain."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class SolveSettings:
+    """What the solve depends on besides the model."""
+
+    objective: str
+    provider_id: str
+    budget: int
+    solver_identity: str

@@ -13,9 +13,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from overland_planner.application.ports.plan_run_repository import PlanningUnitOfWork
-from overland_planner.domain.planning.fingerprint import Fingerprint, SolveSettings
+from overland_planner.domain.planning.fingerprint import Fingerprint
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
 from overland_planner.domain.planning.run_messages import NotFullyOptimised
+from overland_planner.domain.planning.solve_settings import SolveSettings
 from overland_planner.domain.planning.tour_model import TourModel
 
 

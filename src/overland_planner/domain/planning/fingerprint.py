@@ -19,20 +19,11 @@ from dataclasses import asdict, dataclass
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.item import CatalogItem, TrackItem
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
+from overland_planner.domain.planning.solve_settings import SolveSettings
 from overland_planner.domain.planning.tour_model import TourModel
 
 FINGERPRINT_SCHEME = "fp2"
 _COORDINATE_DECIMALS = 6  # about 0.1 m
-
-
-@dataclass(frozen=True)
-class SolveSettings:
-    """What the solve depends on besides the model."""
-
-    objective: str
-    provider_id: str
-    budget: int
-    solver_identity: str
 
 
 @dataclass(frozen=True)
