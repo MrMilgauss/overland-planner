@@ -343,6 +343,29 @@ test("On an empty trip the Add dialog shows its three ways in full at every widt
   }
 });
 
+/** Every control of a dialog on a phone (D264): at least 44 px high, reachable in the viewport once scrolled to,
+ * and nothing scrolling sideways. A radio is measured by its label, the row the thumb lands on. */
+async function everyControlIsATouchTarget(
+  page: Page,
+  controls: Locator[],
+): Promise<void> {
+  for (const control of controls) {
+    await control.scrollIntoViewIfNeeded();
+    const box = (await control.boundingBox())!;
+    expect(
+      box.height >= 44,
+      `${(await control.innerText()) || (await control.getAttribute("id"))} is ${box.height} px high at 390 px`,
+    ).toBe(true);
+    await expect(control).toBeInViewport({ ratio: 1 });
+  }
+  const sideways = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth >
+      document.documentElement.clientWidth,
+  );
+  expect(sideways, "nothing scrolls sideways at 390 px").toBe(false);
+}
+
 test("The dialog that asks what to plan for is answered by keyboard and fits a phone", async ({
   page,
 }, testInfo) => {
@@ -363,27 +386,33 @@ test("The dialog that asks what to plan for is answered by keyboard and fits a p
   await expect(time).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await expect(distance).toBeChecked();
-  // Every control of the dialog is a touch target on a phone (D264): the two goals, Start planning, Cancel and ✕.
+  // Every control of the dialog is a touch target on a phone (D264): the three goals, Start planning, Cancel and ✕.
   const controls = [
     ...(await dialog.locator("label").all()),
     ...(await dialog.getByRole("button").all()),
   ];
-  expect(controls.length).toBe(5);
-  for (const control of controls) {
-    const box = (await control.boundingBox())!;
-    expect(
-      box.height >= 44,
-      `${await control.innerText()} is ${box.height} px high at 390 px`,
-    ).toBe(true);
-    await expect(control).toBeInViewport({ ratio: 1 });
-  }
-  const sideways = await page.evaluate(
-    () =>
-      document.documentElement.scrollWidth >
-      document.documentElement.clientWidth,
-  );
-  expect(sideways, "nothing scrolls sideways at 390 px").toBe(false);
+  expect(
+    controls.length,
+    "the goals and the buttons of the dialog: three goals, Start planning, Cancel and ✕",
+  ).toBe(6);
+  await everyControlIsATouchTarget(page, controls);
 
+  // Most corners asks two more questions, and its controls are touch targets too: the three goals, the field for the
+  // rider's own limit, the two road surfaces and the same three buttons. The dialog offers no ready-made limit to
+  // press, so there is none to measure.
+  await dialog.getByRole("radio", { name: "Most corners" }).check();
+  const withTheLimit = [
+    ...(await dialog.locator("label:has(input)").all()),
+    ...(await dialog.getByRole("spinbutton").all()),
+    ...(await dialog.getByRole("button").all()),
+  ];
+  expect(
+    withTheLimit.length,
+    "the controls of a Most corners plan: three goals, the extra-time field, two road surfaces, and three buttons",
+  ).toBe(9);
+  await everyControlIsATouchTarget(page, withTheLimit);
+
+  await dialog.getByRole("radio", { name: "Shortest distance" }).check();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
