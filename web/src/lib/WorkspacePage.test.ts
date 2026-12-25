@@ -510,11 +510,16 @@ describe('Workspace page: the dialog that asks what to plan for', () => {
       screen.getByLabelText('How much longer than the fastest route may the whole trip take?'),
       { target: { value: '25' } },
     );
+    await fireEvent.click(screen.getByRole('radio', { name: 'Unpaved allowed' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Start planning' }));
 
     await vi.waitFor(() =>
       expect(written(calls)).toEqual([
-        ['PATCH', '/api/projects/p1', { objective: 'corners', corner_extra_pct: 25 }],
+        [
+          'PATCH',
+          '/api/projects/p1',
+          { objective: 'corners', corner_extra_pct: 25, corner_surface: 'unpaved_allowed' },
+        ],
         ['POST', '/api/projects/p1/plan-runs', null],
       ]),
     );

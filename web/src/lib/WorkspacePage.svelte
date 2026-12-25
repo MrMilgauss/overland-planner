@@ -40,6 +40,7 @@
     setItemIncluded,
     setItemsIncluded,
     setObjective,
+    type CornerSurface,
     type ImportOutcome,
     type NewPlace,
     type Objective,
@@ -85,6 +86,8 @@
   const objective = $derived<Objective>(project?.objective ?? 'distance');
   // The extra driving time the trip allows Most corners, as the planner answered it (50 percent until it says).
   const cornerExtra = $derived<number>(project?.corner_extra_pct ?? 50);
+  // Whether unpaved roads may be used, as the planner answered it (paved only until the trip says).
+  const cornerSurface = $derived<CornerSurface>(project?.corner_surface ?? 'paved_only');
   // Whether the trip has an End: without one the planner can make no plan, so the dialog says so instead of
   // starting one (the Start is the trip page's own reason, beside "Plan the route").
   const hasEnd = $derived(
@@ -285,14 +288,21 @@
   /** Start planning, from the dialog: the planner takes the goal only now, and only when it is another one; a refusal
    * is rejected to the dialog, which shows it and stays open, so the trip keeps the goal it had and no plan is asked
    * for. Once the goal is kept the dialog goes and the panel asks for the plan. */
-  async function startPlanning(choice: Objective, cornerExtraPct: number): Promise<void> {
+  async function startPlanning(
+    choice: Objective,
+    cornerExtraPct: number,
+    surface: CornerSurface,
+  ): Promise<void> {
     problem = '';
-    const limitChanged = choice === 'corners' && cornerExtraPct !== cornerExtra;
-    if (choice !== objective || limitChanged) {
+    const asksCorners = choice === 'corners';
+    const cornerChanged =
+      asksCorners && (cornerExtraPct !== cornerExtra || surface !== cornerSurface);
+    if (choice !== objective || cornerChanged) {
       project = await setObjective(
         projectId,
         choice,
-        choice === 'corners' ? cornerExtraPct : undefined,
+        asksCorners ? cornerExtraPct : undefined,
+        asksCorners ? surface : undefined,
       );
     }
     planAsked = false;
@@ -375,6 +385,7 @@
   <PlanDialog
     {objective}
     cornerExtraPct={cornerExtra}
+    {cornerSurface}
     {hasEnd}
     onstart={startPlanning}
     onclose={() => (planAsked = false)}

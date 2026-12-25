@@ -5,6 +5,9 @@ import type { MapConfig, RunGeometry } from './runMap';
 
 export type Objective = 'distance' | 'time' | 'corners';
 
+/** Whether Most corners may use unpaved roads (D58); a trip that never answered reads `paved_only`. */
+export type CornerSurface = 'paved_only' | 'unpaved_allowed';
+
 export interface Project {
   id: string;
   name: string;
@@ -13,6 +16,8 @@ export interface Project {
   /** The extra driving time Most corners may spend on the whole trip, as whole percent (D6); absent in an answer
    * older than it. */
   corner_extra_pct?: number;
+  /** Whether Most corners may send Marco down unpaved roads; absent in an answer older than it. */
+  corner_surface?: CornerSurface;
   /** The trip settings (D389, D409); the screen says "gap warning" for `jump_threshold_km`. */
   offroad_speed_kmh?: number;
   loop_distance_m?: number;
@@ -165,7 +170,14 @@ export interface PlanStop {
   /** The straight parts of a compromise road into the stop, in metres (slice 06b); null or absent when none. */
   leg_link_from_m?: number | null;
   leg_link_to_m?: number | null;
+  /** What a Most corners plan with Paved only found about the road into the stop (D58): `paved`, `unpaved` with its
+   * whole metres, or `not_checked`; null or absent for every other plan and for a stop no road leads to. */
+  leg_surface?: LegSurface | null;
+  leg_unpaved_m?: number | null;
 }
+
+/** The three states a plan keeps for the road into a stop; only `paved` says nothing to the rider. */
+export type LegSurface = 'paved' | 'unpaved' | 'not_checked';
 
 export interface StopCheck {
   tag: string;
@@ -535,15 +547,19 @@ export function mergeTracks(projectId: string, itemIds: string[]): Promise<Item>
   );
 }
 
-/** Changes the project's objective, and with Most corners the extra driving time it may spend; the planner answers
- * the project as it now is. */
+/** Changes the project's objective, and with Most corners the extra driving time it may spend and whether unpaved
+ * roads may be used; the planner answers the project as it now is. */
 export function setObjective(
   projectId: string,
   objective: Objective,
   cornerExtraPct?: number,
+  cornerSurface?: CornerSurface,
 ): Promise<Project> {
-  const body =
-    cornerExtraPct === undefined ? { objective } : { objective, corner_extra_pct: cornerExtraPct };
+  const body = {
+    objective,
+    ...(cornerExtraPct === undefined ? {} : { corner_extra_pct: cornerExtraPct }),
+    ...(cornerSurface === undefined ? {} : { corner_surface: cornerSurface }),
+  };
   return call(
     `/api/projects/${encodeURIComponent(projectId)}`,
     json('PATCH', body),

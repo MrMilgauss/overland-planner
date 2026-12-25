@@ -6,7 +6,7 @@
   // a refusal of the planner always reaches the reader.
   import { untrack } from 'svelte';
   import Modal from './Modal.svelte';
-  import { failureText, type Objective } from './api';
+  import { failureText, type CornerSurface, type Objective } from './api';
   import { OBJECTIVES } from './objectives';
 
   // What the dialog asks and what it answers when the trip cannot be planned yet; the reason is in the words the
@@ -17,10 +17,18 @@
   const LOWEST_PCT = 0;
   const HIGHEST_PCT = 200;
   const DEFAULT_EXTRA_PCT = 50;
+  // The surface question, asked for Most corners alone (D58). Paved only is what a trip that never answered shows,
+  // and the answers say what the planner does, never what it can promise about a road.
+  const SURFACE_QUESTION = 'May the planner use unpaved roads?';
+  const SURFACES: ReadonlyArray<[CornerSurface, string, string]> = [
+    ['paved_only', 'Paved only', 'Paved roads wherever the planner finds one.'],
+    ['unpaved_allowed', 'Unpaved allowed', 'Gravel and dirt roads may be used.'],
+  ];
 
   let {
     objective,
     cornerExtraPct = DEFAULT_EXTRA_PCT,
+    cornerSurface = 'paved_only',
     hasEnd = true,
     onstart,
     onclose,
@@ -29,11 +37,13 @@
     objective: Objective;
     /** The extra driving time the trip allows Most corners, as whole percent: the answer already in the box. */
     cornerExtraPct?: number;
+    /** Whether the trip lets Most corners use unpaved roads: the answer already chosen. */
+    cornerSurface?: CornerSurface;
     /** Whether the trip has an End. Without one no plan can be made, so the dialog says so and starts nothing. */
     hasEnd?: boolean;
     /** Keeps the chosen goal and, with Most corners, its extra time, then starts the plan; it rejects with the
      * planner's refusal. */
-    onstart: (goal: Objective, cornerExtraPct: number) => Promise<void>;
+    onstart: (goal: Objective, cornerExtraPct: number, surface: CornerSurface) => Promise<void>;
     onclose: () => void;
   } = $props();
 
@@ -41,6 +51,7 @@
   // that was left behind never comes back.
   let chosen = $state<Objective>(untrack(() => objective));
   let extra = $state<number>(untrack(() => cornerExtraPct));
+  let surface = $state<CornerSurface>(untrack(() => cornerSurface));
   let starting = $state(false); // the press is under way: a second one starts no second plan
   let problem = $state('');
 
@@ -67,7 +78,7 @@
     starting = true;
     problem = '';
     try {
-      await onstart(chosen, extra);
+      await onstart(chosen, extra, surface);
     } catch (error) {
       problem = failureText(error);
       starting = false;
@@ -112,6 +123,17 @@
         />
         <span>% more driving time</span>
       </div>
+    </div>
+  {/if}
+  {#if asksExtra}
+    <div class="extra" role="radiogroup" aria-labelledby={`${uid}-surface`}>
+      <p id={`${uid}-surface`} class="question">{SURFACE_QUESTION}</p>
+      {#each SURFACES as [value, label, says] (value)}
+        <label class="surface">
+          <input type="radio" name="plan-surface" {value} aria-label={label} bind:group={surface} />
+          <span>{label}<small>{says}</small></span>
+        </label>
+      {/each}
     </div>
   {/if}
   {#if !hasEnd}
@@ -165,6 +187,23 @@
     display: flex;
     gap: var(--space-2);
     align-items: center;
+  }
+  .surface {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+    min-height: 2.75rem;
+    padding: 0 var(--space-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+  }
+  .surface input {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  .surface small {
+    display: block;
+    color: var(--color-text-muted);
   }
   .percent input {
     width: 5rem;
