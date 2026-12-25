@@ -1,0 +1,16 @@
+"""The body of a trip settings change (brief §5, D130): the settings Marco may change, at least one of them."""
+
+from __future__ import annotations
+
+from pydantic import BaseModel
+
+
+class ProjectUpdate(BaseModel):
+    """The project's settings, at least one: `objective` (`distance` or `time`), the off-road speed, the loop distance
+    (whole metres) and the jump threshold (the screen's "gap warning", km). Their rules (a known objective, a speed
+    above 0 and finite, loop 10-2,000 m, gap 0.5-100 km, one at least given) are the domain's, not checked here."""
+
+    offroad_speed_kmh: float | None = None
+    objective: str | None = None
+    loop_distance_m: float | None = None
+    jump_threshold_km: float | None = None

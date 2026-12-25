@@ -1,4 +1,8 @@
-"""HTTP request/response bodies (brief §5, D130): snake_case fields, ids as strings."""
+"""HTTP request/response bodies (brief §5, D130): snake_case fields, ids as strings.
+
+The two bodies of a trip live in their own modules beside this one and are re-exported here, so every reader of
+the package keeps one import.
+"""
 
 from __future__ import annotations
 
@@ -7,6 +11,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, StrictBool
 
+from overland_planner.adapters.http.schemas.project_resource import ProjectResource as ProjectResource
+from overland_planner.adapters.http.schemas.project_update import ProjectUpdate as ProjectUpdate
 from overland_planner.application.catalog.facade import ImportOutcome, ItemDetails, ItemView, RefusedFile
 from overland_planner.application.planning.facade import (
     HistoryRow,
@@ -34,7 +40,6 @@ from overland_planner.application.routing.facade import KnownRoads
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.item import ItemType, TrackItem
 from overland_planner.domain.catalog.poi import AnchorRole
-from overland_planner.domain.catalog.project import Project
 from overland_planner.domain.catalog.track_orientation import TrackOrientation, Turning
 from overland_planner.domain.planning.compromise_words import Check, checks_of
 from overland_planner.domain.planning.consideration import ConsideredItem, ConsideredStatus
@@ -372,17 +377,6 @@ class ProjectCreate(BaseModel):
     name: str
 
 
-class ProjectUpdate(BaseModel):
-    """The project's settings, at least one: `objective` (`distance` or `time`), the off-road speed, the loop distance
-    (whole metres) and the jump threshold (the screen's "gap warning", km). Their rules (a known objective, a speed
-    above 0 and finite, loop 10-2,000 m, gap 0.5-100 km, one at least given) are the domain's, not checked here."""
-
-    offroad_speed_kmh: float | None = None
-    objective: str | None = None
-    loop_distance_m: float | None = None
-    jump_threshold_km: float | None = None
-
-
 class ItemDetailsChange(BaseModel):
     """The details Marco changed, any of them (D390): a field absent is unchanged, `null` clears it (a name cannot be
     cleared; a cleared visit time is 0). The rules are the domain's (the refusal is the rule's sentence), so numbers
@@ -440,28 +434,6 @@ class ItemsInclusion(BaseModel):
 
     item_ids: list[str] = Field(min_length=1, max_length=1000)
     included: StrictBool
-
-
-class ProjectResource(BaseModel):
-    id: str
-    name: str
-    revision: int
-    offroad_speed_kmh: float
-    objective: str
-    loop_distance_m: int
-    jump_threshold_km: float
-
-    @classmethod
-    def of(cls, project: Project) -> ProjectResource:
-        return cls(
-            id=project.id,
-            name=project.name.value,
-            revision=project.revision,
-            offroad_speed_kmh=project.offroad_speed.kmh,
-            objective=project.objective.value,
-            loop_distance_m=project.loop_distance.value,
-            jump_threshold_km=project.jump_threshold.value,
-        )
 
 
 class PointResource(BaseModel):
