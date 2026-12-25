@@ -730,7 +730,9 @@ def _with_the_surface(stops: Sequence[PlanStop], roads: Mapping[RoadPair, LegVar
 
 
 def _styles_by_stop(stops: Sequence[PlanStop], styles: Mapping[RoadPair, RoadStyle]) -> tuple[float | None, ...]:
-    """The curvature strength of the road into each stop, in stop order (D33): nothing for the first stop and for a
-    drive the leg table measured."""
+    """The curvature strength of the road into each stop, in stop order (D33): nothing for the first stop, which no
+    road leads to, and nothing for a plan of any other goal, which carries no styles at all. Every drive of a corners
+    plan keeps a strength, the baseline 0.5 for a drive the leg table measured and for one left out of the choice
+    (D64), so the map and the export draw it through the store it was planned on."""
     by_row = {leg.row: styles.get((leg.origin, leg.destination)) for leg in road_legs(stops)}
     return tuple(None if by_row.get(row) is None else by_row[row].curvature for row in range(1, len(stops) + 1))  # type: ignore[union-attr]
