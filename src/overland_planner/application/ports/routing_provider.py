@@ -86,3 +86,13 @@ class Restyleable(Protocol):
     road and says so."""
 
     def for_style(self, style: RoadStyle) -> RoutingProvider: ...
+
+
+@runtime_checkable
+class SurfaceReader(Protocol):
+    """A road map that can read the surface of a road it drew (D60): the whole unpaved metres of that shape, or
+    nothing at all when no answer can be read, which the planner reads as a road not checked (D58). A road map that
+    cannot read a surface answers nothing for every road, so a Paved only plan over it offers no curvier road and
+    says that its roads could not be compared."""
+
+    def unpaved_metres(self, shape: Sequence[Coordinate], *, metres: int) -> int | None: ...

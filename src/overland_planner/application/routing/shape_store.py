@@ -10,13 +10,18 @@ provider's road map (D27): one store is built per style, and a plan that draws f
 
 A compromise road's shape is asked at its own access between the road points it was found with (D462): the caller
 locates its places with a `point_classifier`, a fresh one per opened run, so each place is located once per run.
+
+The store also keeps what the road map says about the surface of the road it drew (D47, D60): the unpaved metres of
+that road, kept beside it under the same key, so one plan reads one road once. A road map that cannot read a surface,
+and an answer that cannot be read, leave the road not checked; such an answer is never kept, so the next plan reads
+it again, as no surface fact is ever remembered with a leg (D47).
 """
 
 from __future__ import annotations
 
 import threading
 
-from overland_planner.application.ports.routing_provider import RoutingProvider
+from overland_planner.application.ports.routing_provider import RoutingProvider, SurfaceReader
 from overland_planner.application.routing.point_classifier import PointClassifier
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.routing.compromise import Access, RoadLimits
@@ -30,6 +35,7 @@ class ShapeStore:
         self._provider = provider
         self._limits = limits if limits is not None else RoadLimits()
         self._kept: dict[tuple[RoadMapKey, Access, RoadPair], RoadShape] = {}
+        self._surfaces: dict[tuple[RoadMapKey, Access, RoadPair], int] = {}
         self._lock = threading.Lock()
 
     @property
@@ -49,6 +55,30 @@ class ShapeStore:
         if found.available:
             with self._lock:
                 self._kept[key] = found
+        return found
+
+    def unpaved_metres(
+        self,
+        origin: Coordinate,
+        destination: Coordinate,
+        road: RoadShape,
+        *,
+        road_map: RoadMapKey,
+        access: Access = "legal",
+    ) -> int | None:
+        """The unpaved metres of the road this store drew between the two places, or nothing at all when they cannot
+        be read, which the planner reads as a road not checked (D58, D60)."""
+        if not road.available or road.metres <= 0 or not isinstance(self._provider, SurfaceReader):
+            return None
+        key = (road_map, access, (origin, destination))
+        with self._lock:
+            held = self._surfaces.get(key)
+        if held is not None:
+            return held
+        found = self._provider.unpaved_metres(road.points, metres=road.metres)
+        if found is not None:
+            with self._lock:
+                self._surfaces[key] = found
         return found
 
     def point_classifier(self) -> PointClassifier:

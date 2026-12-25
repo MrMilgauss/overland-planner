@@ -44,7 +44,7 @@ import pytest
 import respx
 
 from overland_planner.domain.routing.polyline import decode_polyline6
-from tests.contract.routing_port.recordings import REPLAY_URL, REPO, recording
+from tests.contract.routing_port.recordings import FIXTURES, REPLAY_URL, REPO, recording
 
 MEASURES = frozenset({"time", "distance", "length"})
 TOLERANCE = 0.05
@@ -287,6 +287,46 @@ def test_an_expectation_without_a_live_engine_is_refused() -> None:
 
     assert refused.returncode != 0
     assert "--expect-tileset-modified needs --valhalla-url" in refused.stdout + refused.stderr
+
+
+# T4, the motorcycle costing and the surface of a drawn road, recorded against Valhalla 3.9.3 on the Pi. The engine
+# is reached from the Pi alone, so these recordings are taken by the host; until a file is there its check skips and
+# says which recording is missing, and nothing here invents an answer the engine never gave.
+SURFACE_QUESTIONS = (
+    "route_moto_c50_unpaved_torino_susa",  # the four strengths with use_trails 0.5, the value Unpaved allowed sends
+    "route_moto_c70_unpaved_torino_susa",
+    "route_moto_c85_unpaved_torino_susa",
+    "route_moto_c100_unpaved_torino_susa",
+    "matrix_moto_c50_unpaved_confirmed",  # one matrix cell and one located point of that same costing
+    "locate_moto_c50_unpaved_torino",
+    "route_moto_c50_paved_torino_susa",  # the same drawn route with use_trails 0, the value Paved only sends
+    "route_moto_c70_paved_torino_susa",
+    "route_moto_c85_paved_torino_susa",
+    "route_moto_c100_paved_torino_susa",
+    "trace_attributes_edge_walk_all_paved",  # the surface of a shape the recorded route calls hold
+    "trace_attributes_edge_walk_with_unpaved_metres",
+    "trace_attributes_edge_walk_443_teruel_cuenca",  # error 443 ...
+    "trace_attributes_map_snap_teruel_cuenca",  # ... and the map_snap answer for that same shape
+    "trace_attributes_map_snap_154_over_200_km",  # error 154: the planner reads the road as not checked
+)
+
+
+@pytest.mark.parametrize("name", SURFACE_QUESTIONS)
+def test_the_engine_answers_the_recorded_surface_question_as_recorded(engine: Engine, name: str) -> None:
+    """T4: the motorcycle costing of both surfaces and the surface read of a drawn road, answer for answer."""
+    if not (FIXTURES / f"{name}.json").is_file():
+        pytest.skip(f"the recording {name}.json has not been taken on the engine yet (T4)")
+    recorded = recording(name)
+    request = recorded["request"]
+
+    answer = engine.client.post(recorded["endpoint"], json=request)
+
+    assert answer.status_code == recorded["status"]
+    assert differences(recorded["response"], answer.json(), exact=engine.exact) == []
+    options = request.get("costing_options", {}).get("motorcycle")
+    if options is not None:
+        assert "exclude_unpaved" not in options, "the motorcycle costing does not read that flag, so none is sent"
+        assert options.get("use_trails") in (0, 0.0, 0.5), "a motorcycle style sends use_trails 0 or 0.5 (D61)"
 
 
 @pytest.mark.parametrize("name", RECORDED_QUESTIONS)

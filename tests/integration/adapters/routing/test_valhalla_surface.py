@@ -1,0 +1,156 @@
+"""The Valhalla adapter's surface read of a drawn road (D60, D61), against a scripted engine behind the httpx
+transport seam. No live engine, no network. The recorded answers of the real engine are the shared contract test T4.
+
+Expected figures come from the written rules, not from the adapter's own arithmetic.
+- One /trace_attributes call with shape_match edge_walk; on error 443, and only then, one more with map_snap; any
+  other refusal, any unreadable answer and any engine failure leave the road not checked.
+- An answer counts only when its edges cover the drawn length within the larger of 100 m and half a percent and
+  every edge states a surface. The unpaved metres are the summed length of the edges at or worse than compacted.
+- The request body carries the style's own costing options: use_trails 0.5 for Unpaved allowed and 0 for Paved only,
+  and never exclude_unpaved, which the motorcycle costing does not read.
+Test Budget: 5 behaviors (the two match modes and when the second is asked; the unpaved metres summed; a short
+coverage and a missing surface leave it not checked; a failure never fails the plan; the request body of each
+surface) x 2 = 10; 7 used.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import httpx
+import pytest
+
+from overland_planner.application.ports.routing_provider import SurfaceReader
+from overland_planner.domain.catalog.coordinate import Coordinate
+from overland_planner.domain.catalog.surface import Surface
+from overland_planner.domain.routing.road_style import corner_styles
+from tests.integration.adapters.routing.test_valhalla_routing_provider import provider
+
+TORINO = Coordinate(45.0703, 7.6869)
+SUSA = Coordinate(45.137, 7.05)
+SHAPE = (TORINO, Coordinate(45.1, 7.4), SUSA)
+DRAWN_M = 50_000
+
+
+class _Engine(httpx.BaseTransport):
+    """A scripted engine: each /trace_attributes call answers the next scripted answer, and every request is kept."""
+
+    def __init__(self, *answers: tuple[int, dict[str, Any]]) -> None:
+        self._answers = list(answers)
+        self.asked: list[dict[str, Any]] = []
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path != "/trace_attributes":
+            return httpx.Response(200, json={"version": "3.9.1", "tileset_last_modified": 1}, request=request)
+        self.asked.append(json.loads(request.content))
+        status, body = self._answers.pop(0)
+        return httpx.Response(status, json=body, request=request)
+
+
+def edges(*lengths_and_surfaces: tuple[float, str]) -> dict[str, Any]:
+    return {"edges": [{"length": length, "surface": surface} for length, surface in lengths_and_surfaces]}
+
+
+def refusal(code: int) -> dict[str, Any]:
+    return {"error_code": code, "error": f"scripted refusal {code}"}
+
+
+def surface_reader(engine: _Engine, surface: Surface = Surface.UNPAVED_ALLOWED) -> SurfaceReader:
+    styled = provider(transport=engine).for_style(corner_styles(surface)[3])
+    assert isinstance(styled, SurfaceReader), "the adapter reads the surface of a road it drew"
+    return styled
+
+
+def test_an_edge_walk_answer_is_summed_into_the_unpaved_metres() -> None:
+    engine = _Engine((200, edges((30.0, "paved"), (12.0, "gravel"), (8.0, "compacted"))))
+
+    read = surface_reader(engine).unpaved_metres(SHAPE, metres=DRAWN_M)
+
+    assert read == 20_000, "the edges at or worse than compacted are the unpaved metres"
+    assert [asked["shape_match"] for asked in engine.asked] == ["edge_walk"], "one call, edge by edge"
+    assert engine.asked[0]["shape"] == [{"lat": point.latitude, "lon": point.longitude} for point in SHAPE]
+
+
+def test_only_error_443_is_asked_again_with_map_snap() -> None:
+    engine = _Engine((400, refusal(443)), (200, edges((50.0, "paved_rough"))))
+
+    read = surface_reader(engine).unpaved_metres(SHAPE, metres=DRAWN_M)
+
+    assert read == 0, "the second answer is read: this road holds no unpaved metre"
+    assert [asked["shape_match"] for asked in engine.asked] == ["edge_walk", "map_snap"]
+
+
+@pytest.mark.parametrize("code", [154, 400])
+def test_any_other_refusal_leaves_the_road_not_checked(code: int) -> None:
+    engine = _Engine((400, refusal(code)))
+
+    assert surface_reader(engine).unpaved_metres(SHAPE, metres=DRAWN_M) is None
+    assert [asked["shape_match"] for asked in engine.asked] == ["edge_walk"], "map_snap is asked after 443 alone"
+
+
+def test_a_map_snap_refusal_after_443_leaves_the_road_not_checked() -> None:
+    engine = _Engine((400, refusal(443)), (400, refusal(154)))
+
+    assert surface_reader(engine).unpaved_metres(SHAPE, metres=DRAWN_M) is None
+    assert len(engine.asked) == 2, "the shape is never asked a third time"
+
+
+@pytest.mark.parametrize(
+    ("answer", "why"),
+    [
+        (edges((30.0, "paved"), (19.0, "gravel")), "the edges fall 1 km short of the drawn road"),
+        (edges((30.0, "paved"), (21.0, "gravel")), "the edges run 1 km beyond the drawn road"),
+        ({"edges": [{"length": 50.0}]}, "an edge states no surface"),
+        ({"edges": []}, "no edge at all was matched"),
+        ({"trip": {}}, "the answer holds no edges"),
+    ],
+)
+def test_an_answer_that_does_not_cover_the_road_leaves_it_not_checked(answer: dict[str, Any], why: str) -> None:
+    engine = _Engine((200, answer))
+
+    assert surface_reader(engine).unpaved_metres(SHAPE, metres=DRAWN_M) is None, why
+
+
+def test_the_tolerance_is_the_larger_of_100_m_and_half_a_percent() -> None:
+    short_trip = _Engine((200, edges((1.0, "paved"), (0.08, "gravel"))))
+    long_trip = _Engine((200, edges((99.8, "paved"), (0.2, "gravel"))))
+
+    assert short_trip and surface_reader(short_trip).unpaved_metres(SHAPE, metres=1_000) == 80, (
+        "80 m over a 1 km road is inside the 100 m floor"
+    )
+    assert surface_reader(long_trip).unpaved_metres(SHAPE, metres=100_000) == 200, (
+        "200 m over a 100 km road is inside the half percent"
+    )
+
+
+def test_a_failing_engine_never_fails_the_plan() -> None:
+    class _Down(httpx.BaseTransport):
+        def handle_request(self, request: httpx.Request) -> httpx.Response:
+            raise httpx.ConnectError("the engine is down", request=request)
+
+    styled = provider(transport=_Down()).for_style(corner_styles(Surface.PAVED_ONLY)[0])
+    assert isinstance(styled, SurfaceReader)
+
+    assert styled.unpaved_metres(SHAPE, metres=DRAWN_M) is None, "the surface of a road never fails a plan"
+
+
+@pytest.mark.parametrize(("surface", "use_trails"), [(Surface.PAVED_ONLY, 0.0), (Surface.UNPAVED_ALLOWED, 0.5)])
+def test_the_request_carries_the_costing_options_of_its_surface(surface: Surface, use_trails: float) -> None:
+    engine = _Engine((200, edges((50.0, "paved"))))
+
+    surface_reader(engine, surface).unpaved_metres(SHAPE, metres=DRAWN_M)
+
+    options = engine.asked[0]["costing_options"]["motorcycle"]
+    assert engine.asked[0]["costing"] == "motorcycle"
+    assert options["use_trails"] == use_trails
+    assert "exclude_unpaved" not in options, "the motorcycle costing never reads that flag"
+
+
+def test_a_road_with_no_shape_or_no_length_is_never_asked() -> None:
+    engine = _Engine()
+    reader = surface_reader(engine)
+
+    assert reader.unpaved_metres((TORINO,), metres=DRAWN_M) is None
+    assert reader.unpaved_metres(SHAPE, metres=0) is None
+    assert engine.asked == [], "a road the engine never drew is never read"

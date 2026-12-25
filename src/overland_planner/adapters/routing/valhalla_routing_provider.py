@@ -70,6 +70,12 @@ PROBE_READ_TIMEOUT_S = 10
 PROBE_SLOT_WAIT_S = 10.0
 _UNCONNECTED_REGIONS = 170
 _NO_ROAD_ERRORS = frozenset({442, 171})  # no path found; no suitable edges near a place
+_NO_EDGE_WALK = 443  # the drawn shape cannot be walked edge by edge: the one error map_snap is tried after (D60)
+_EDGE_WALK, _MAP_SNAP = "edge_walk", "map_snap"
+# The engine's own rule for an unpaved road: a surface at or worse than compacted (D60).
+_UNPAVED_SURFACES = frozenset({"compacted", "dirt", "gravel", "path", "impassable"})
+_COVERAGE_FLOOR_M = 100  # D60: the edges must cover the drawn length within the larger of this and half a percent
+_COVERAGE_SHARE = 0.005
 _BACKOFF_S = (0.5, 1.0, 2.0)
 _PROBE_PLACES = [Coordinate(45.0703, 7.6869), Coordinate(45.1370, 7.0500)]  # Torino, Susa
 _Cells = list[list[RoadCell]]
@@ -221,6 +227,51 @@ class ValhallaRoutingProvider:
         self, points: Sequence[Coordinate], access: Access, observer: RoutingObserver | None = None
     ) -> Sequence[Snap | None]:
         return self._post_locate(points, access, observer)
+
+    def unpaved_metres(self, shape: Sequence[Coordinate], *, metres: int) -> int | None:
+        """The whole unpaved metres of a road this engine drew, or nothing at all when no answer can be read (D60).
+
+        One /trace_attributes call with shape_match edge_walk; when, and only when, it answers error 443, one more
+        call for the same shape with map_snap. Anything else leaves the road not checked, an engine failure included,
+        because the surface of a road never fails a plan. An answer counts only when its edges cover the drawn length
+        within the larger of 100 m and half a percent and every edge states a surface.
+        """
+        if len(shape) < _TWO_POINTS or metres <= 0:
+            return None
+        edges = self._traced(shape, _EDGE_WALK)
+        if isinstance(edges, _Refused):
+            edges = self._traced(shape, _MAP_SNAP)
+        if edges is None or isinstance(edges, _Refused):
+            return None
+        return _unpaved_of(edges, metres)
+
+    def _traced(self, shape: Sequence[Coordinate], match: str) -> list[dict[str, Any]] | _Refused | None:
+        """The edges the engine matched to `shape`; `_REFUSED_EDGE_WALK` for the one error map_snap is tried after,
+        and nothing at all for every other answer it cannot read."""
+        try:
+            answer = self._call(
+                "POST",
+                "/trace_attributes",
+                None,
+                json={
+                    # the shape of a road already drawn: its points are the engine's own, so none is snapped again
+                    "shape": [{"lat": point.latitude, "lon": point.longitude} for point in shape],
+                    "costing": self._style.costing,
+                    "costing_options": self._style.costing_options(LEGAL),
+                    "shape_match": match,
+                    "units": "kilometers",
+                    "filters": {"attributes": ["edge.surface", "edge.length"], "action": "include"},
+                },
+            )
+        except RoutingProviderError:  # the surface of a road never fails a plan (D60)
+            return None
+        if answer.status_code != httpx.codes.OK:
+            return _REFUSED_EDGE_WALK if _error_code(answer) == _NO_EDGE_WALK and match == _EDGE_WALK else None
+        try:
+            edges = answer.json()["edges"]
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return None
+        return edges if isinstance(edges, list) else None
 
     def _post_locate(
         self,
@@ -446,6 +497,29 @@ def _read_cell(cell: dict[str, Any], source: Coordinate, target: Coordinate) -> 
 
 class _Unsnappable(ProviderRejected):
     """Error 170: one place of the call is in no connected region; the whole call failed."""
+
+
+class _Refused:
+    """The one refusal that is answered again with another match mode (D60)."""
+
+
+_REFUSED_EDGE_WALK = _Refused()
+
+
+def _unpaved_of(edges: Sequence[dict[str, Any]], metres: int) -> int | None:
+    """The unpaved metres of the matched edges, or nothing at all when they do not cover the drawn length or one of
+    them states no surface (D60)."""
+    try:
+        lengths = [round(float(edge["length"]) * _METRES_PER_KM) for edge in edges]
+        surfaces = [str(edge["surface"]) for edge in edges]
+    except (ValueError, KeyError, TypeError):
+        return None
+    if not edges:
+        return None
+    tolerance = max(_COVERAGE_FLOOR_M, round(metres * _COVERAGE_SHARE))
+    if abs(sum(lengths) - metres) > tolerance:
+        return None
+    return sum(length for length, surface in zip(lengths, surfaces, strict=True) if surface in _UNPAVED_SURFACES)
 
 
 def _error_code(answer: httpx.Response) -> object:
