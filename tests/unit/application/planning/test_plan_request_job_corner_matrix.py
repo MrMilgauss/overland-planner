@@ -11,8 +11,8 @@ by car the shortest trip visits the lake first, by motorcycle the pass first. A 
 costing cannot be compared with one measured under the motorcycle costing (D25), so a Most corners plan asks its
 matrix in the baseline motorcycle style, keeps that profile with the run, and its baseline seconds are that style's.
 A plan for distance or time keeps the 4x4 style and sends exactly the requests it sends today.
-Test Budget: 2 behaviors (the corners plan's order, profile and baseline on the motorcycle matrix; a time plan of the
-same trip left on the 4x4 matrix) x 2 = 4; 3 tests used.
+Test Budget: 3 behaviors (the corners plan's order, profile and baseline on the motorcycle matrix; a time plan of the
+same trip left on the 4x4 matrix; what each stop keeps of the road into it) x 2 = 6; 4 tests used.
 """
 
 from __future__ import annotations
@@ -44,6 +44,7 @@ from overland_planner.domain.catalog.surface import DEFAULT_SURFACE
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
 from overland_planner.domain.planning.tour_model import TourModel
 from overland_planner.domain.routing.compromise import Snap
+from overland_planner.domain.routing.leg_surface import LegSurface
 from overland_planner.domain.routing.road_leg import RoadMeasure
 from overland_planner.domain.routing.road_shape import RoadShape
 from overland_planner.domain.routing.road_style import DEFAULT_ROAD_STYLE, RoadStyle, corner_styles
@@ -90,6 +91,8 @@ MOTO_S: Mapping[tuple[Coordinate, Coordinate], int] = {
 CORNER_STYLES = corner_styles(DEFAULT_SURFACE)  # the styles of a trip that never answered the surface question
 BASELINE_CORNER_STYLE = CORNER_STYLES[0]
 UNDRAWABLE = (LAKE, AWAY)  # the last drive of the motorcycle order: no road is drawn, so it has no variants (D25)
+# What the road map reads of the surface of each road it draws (D60); a pair it does not name cannot be read at all.
+UNPAVED_M: Mapping[tuple[Coordinate, Coordinate], int] = {(HOME, PASS): 0, (PASS, LAKE): 5_000}
 
 
 class _Engine:
@@ -141,6 +144,10 @@ class _Engine:
             metres=measure.distance_m,
             seconds=measure.duration_s + 60 * steps,
         )
+
+    def unpaved_metres(self, shape: Sequence[Coordinate], *, metres: int) -> int | None:
+        """The unpaved metres of the road just drawn, read from its ends; nothing at all for a road nobody can read."""
+        return UNPAVED_M.get((shape[0], shape[-1]))
 
     def _measure(self, source: Coordinate, target: Coordinate) -> RoadMeasure | None:
         if source == target:
@@ -244,6 +251,19 @@ def test_a_corners_plan_measures_its_baseline_in_motorcycle_seconds() -> None:
     # home -> pass and pass -> lake are drawn at the baseline strength, lake -> away has no road drawn and keeps the
     # seconds the motorcycle matrix answered for it (D25).
     assert figures["baseline_s"] == MOTO_S[HOME, PASS] + MOTO_S[LAKE, PASS] + MOTO_S[UNDRAWABLE]
+
+
+def test_each_stop_of_a_corners_plan_keeps_what_the_plan_found_about_the_road_into_it() -> None:
+    """D58: the state of the road really driven is kept with the stop it leads to, and its unpaved metres only when
+    it is unpaved. The Start has no road into it; the drive the map could not draw was never read."""
+    run, _ = _planned("corners")
+
+    assert [(stop.item_id, stop.leg_surface, stop.leg_unpaved_m) for stop in run.stops] == [
+        ("home", None, None),
+        ("pass", LegSurface.PAVED, None),
+        ("lake", LegSurface.UNPAVED, 5_000),
+        ("away", LegSurface.NOT_CHECKED, None),
+    ]
 
 
 def test_a_time_plan_of_the_same_trip_stays_on_the_4x4_matrix() -> None:

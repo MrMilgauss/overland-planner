@@ -3,14 +3,16 @@
 Driving port: `ShapeStore` from the routing facade. Driven port: `RoutingProvider`, here the offline road map behind a
 spy that counts the shapes asked. Observable universe: `road_map.shapes_asked`, the pairs asked with their counts, and
 `answers`, the shapes the store handed back.
-Test Budget: 3 behaviors (an available shape is asked of the road map once per road map, profile and pair, whoever
+Test Budget: 5 behaviors (an available shape is asked of the road map once per road map, profile and pair, whoever
 asks again; a shape that is not available is never kept, so it is asked again; a shape is kept per access, a compromise
-road's shape asked at its own access, D462) x 2 = 6; 3 used.
+road's shape asked at its own access, D462; the surface of a road read once per road map, access and pair, an answer
+that cannot be read never kept, D47 and D60; the legal access is the one the caller does not name) x 2 = 10; 7 used.
 """
 
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Sequence
 
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -27,6 +29,7 @@ points = st.builds(
 )
 pairs = st.lists(st.tuples(points, points), min_size=1, max_size=8)
 UNIVERSE = {"road_map.shapes_asked", "answers"}
+ROAD_M = 4_000  # the metres a surface-reading road map draws, a quarter of them unpaved
 
 
 class _SpyRoadMap(MockRoutingProvider):
@@ -101,3 +104,105 @@ def test_a_shape_is_kept_per_access(wanted: list[tuple[Coordinate, Coordinate]])
                 store.shape(origin, destination, road_map=road_map, access=access)
 
     assert spy.asked_at == Counter({(*pair, access): 1 for pair in set(wanted) for access in accesses})
+
+
+class _SurfaceReadingRoadMap(_SpyRoadMap):
+    """A road map that reads the surface of the roads it draws (D60): the unpaved metres of a pair, counted per
+    shape asked, and nothing at all for a pair it cannot read."""
+
+    def __init__(self, unread: tuple[Coordinate, Coordinate] | None = None) -> None:
+        super().__init__(available=True)
+        self.surfaces_asked: Counter[tuple[Coordinate, ...]] = Counter()
+        self._unread = unread
+
+    def route_shape(self, origin: Coordinate, destination: Coordinate, *, access: Access = "legal") -> RoadShape:
+        drawn = super().route_shape(origin, destination, access=access)
+        return RoadShape(drawn.points, available=drawn.available, metres=ROAD_M, seconds=600)
+
+    def unpaved_metres(self, shape: Sequence[Coordinate], *, metres: int) -> int | None:
+        self.surfaces_asked[tuple(shape)] += 1
+        if self._unread is not None and (shape[0], shape[-1]) == self._unread:
+            return None
+        return metres // 4
+
+
+def _road(store: ShapeStore, pair: tuple[Coordinate, Coordinate], road_map: RoadMapKey) -> RoadShape:
+    return store.shape(pair[0], pair[1], road_map=road_map)
+
+
+def test_the_surface_of_a_road_is_read_once_per_road_map_and_pair_whoever_asks_again() -> None:
+    """D47, D60: one plan reads one road once; the answer is kept beside the road under the same key and is given
+    back to every later asker, so the rider's plan never pays for the same surface twice."""
+    road_map_a: RoadMapKey = ("road-map-a", "profile-1")
+    road_map_b: RoadMapKey = ("road-map-b", "profile-1")
+    engine = _SurfaceReadingRoadMap()
+    store = ShapeStore(engine)
+    pair = (Coordinate(45.0, 7.0), Coordinate(45.1, 7.0))
+    drawn = _road(store, pair, road_map_a)
+
+    answers = [
+        store.unpaved_metres(pair[0], pair[1], drawn, road_map=road_map_a),
+        store.unpaved_metres(pair[0], pair[1], drawn, road_map=road_map_a),
+        store.unpaved_metres(pair[0], pair[1], drawn, road_map=road_map_a, access="permissive"),
+        store.unpaved_metres(pair[0], pair[1], drawn, road_map=road_map_b),
+    ]
+
+    assert answers == [ROAD_M // 4] * 4
+    assert engine.surfaces_asked == Counter({tuple(drawn.points): 3}), (
+        "once for the road map and access it was first asked at, once for the other access and once for the other map"
+    )
+
+
+def test_an_answer_that_cannot_be_read_is_never_kept_so_the_next_plan_reads_the_road_again() -> None:
+    """D47: no surface fact is ever remembered with a leg, so a road the map could not read this time is read again,
+    and the rider is told it is not checked meanwhile."""
+    road_map: RoadMapKey = ("road-map-a", "profile-1")
+    pair = (Coordinate(45.0, 7.0), Coordinate(45.1, 7.0))
+    engine = _SurfaceReadingRoadMap(unread=pair)
+    store = ShapeStore(engine)
+    drawn = _road(store, pair, road_map)
+
+    answers = [store.unpaved_metres(pair[0], pair[1], drawn, road_map=road_map) for _ in range(3)]
+
+    assert answers == [None, None, None]
+    assert engine.surfaces_asked == Counter({tuple(drawn.points): 3})
+
+
+def test_a_road_with_nothing_to_read_leaves_the_rider_told_it_is_not_checked() -> None:
+    """D58, D60: a road the map could not draw, a road of no metres at all and a road map that cannot read a surface
+    are all answered as nothing at all, and none of them is ever asked about."""
+    road_map: RoadMapKey = ("road-map-a", "profile-1")
+    pair = (Coordinate(45.0, 7.0), Coordinate(45.1, 7.0))
+    engine = _SurfaceReadingRoadMap()
+    store = ShapeStore(engine)
+    drawn = _road(store, pair, road_map)
+
+    unreadable = [
+        store.unpaved_metres(pair[0], pair[1], RoadShape(drawn.points, available=False), road_map=road_map),
+        store.unpaved_metres(pair[0], pair[1], RoadShape(drawn.points, available=True, metres=0), road_map=road_map),
+        ShapeStore(_SpyRoadMap(available=True)).unpaved_metres(pair[0], pair[1], drawn, road_map=road_map),
+    ]
+
+    assert unreadable == [None, None, None]
+    assert engine.surfaces_asked == Counter(), "nothing was asked of the road map about any of them"
+
+
+def test_a_road_and_its_surface_are_asked_at_the_legal_access_unless_another_is_named() -> None:
+    """D462: the access the caller does not name is the legal one, so a road asked plainly and a road asked for the
+    legal access are the same road, drawn once and read once."""
+    road_map: RoadMapKey = ("road-map-a", "profile-1")
+    pair = (Coordinate(45.0, 7.0), Coordinate(45.1, 7.0))
+    engine = _SurfaceReadingRoadMap()
+    store = ShapeStore(engine)
+
+    plainly = store.shape(pair[0], pair[1], road_map=road_map)
+    legally = store.shape(pair[0], pair[1], road_map=road_map, access="legal")
+    read = [
+        store.unpaved_metres(pair[0], pair[1], plainly, road_map=road_map),
+        store.unpaved_metres(pair[0], pair[1], legally, road_map=road_map, access="legal"),
+    ]
+
+    assert plainly == legally
+    assert engine.asked_at == Counter({(*pair, "legal"): 1})
+    assert read == [ROAD_M // 4] * 2
+    assert engine.surfaces_asked == Counter({tuple(plainly.points): 1})

@@ -1,7 +1,8 @@
 """The choice of one road per drive within one limit for the whole trip (D12, L4, L7, L9, L11, C2).
 
-Test Budget: 5 behaviors (the most corners the limit pays for; the four-term order with the surfaces read; the whole
-trip never above the ceiling; a plan is always made; the sentence matches what happened) x 2 = 10; 8 used. The best
+Test Budget: 7 behaviors (the most corners the limit pays for; the four-term order with the surfaces read; the whole
+trip never above the ceiling; a plan is always made; the sentence matches what happened; the figures a run keeps and
+is read back with; a drive whose curvier road could not be read) x 2 = 14; 14 used. The best
 choice is worked out here by trying every combination of roads, which is only honest for a handful of drives (L11
 bounds its enumeration to 8); the trip-sized cases check the ceiling and the sentences instead.
 """
@@ -266,3 +267,101 @@ def test_dropping_the_dominated_states_answers_exactly_what_keeping_them_all_ans
     reference = quickest_per_value_unpruned(offered, limit.ceiling_s(baseline_s))
     expected = tuple(leg.baseline for leg in offered) if reference is None else reference
     assert outcome.chosen == expected
+
+
+# ------------------------------------------------------------- D37: the figures a run keeps and is read back with
+
+WRITTEN = CornerFigures(
+    limit_pct=75,
+    baseline_s=4_000,
+    extra_pct=42,
+    bends=61,
+    fastest_bends=17,
+    most_bends=93,
+    most_bends_s=9_100,
+    not_compared=3,
+    no_curvier_route=False,
+)
+
+
+def test_a_run_keeps_every_figure_under_its_own_name_and_is_read_back_whole() -> None:
+    """D37: what a corners run writes into its inputs, each figure under its own name, and the same figures read back
+    from it; a figure kept under another name, or read from another name, would reach the rider as nothing."""
+    kept = WRITTEN.stored()
+
+    assert kept == {
+        "limit_pct": 75,
+        "baseline_s": 4_000,
+        "extra_pct": 42,
+        "bends": 61,
+        "fastest_bends": 17,
+        "most_bends": 93,
+        "most_bends_s": 9_100,
+        "not_compared": 3,
+        "no_curvier_route": False,
+    }
+    assert CornerFigures.of_stored(kept) == WRITTEN
+
+
+def test_a_run_that_never_asked_for_most_corners_carries_no_figures_at_all() -> None:
+    """A plan of another goal, and anything that is no figures at all, is read back as nothing to say."""
+    assert [CornerFigures.of_stored(stored) for stored in (None, {}, {"objective": "time"}, [], "corners")] == [
+        None
+    ] * 5
+
+
+def test_a_run_written_before_a_figure_existed_is_read_back_with_that_figure_at_nothing() -> None:
+    """A run of an older planner carries the limit and the fastest route alone: every figure added since reads as
+    nothing driven and nothing left out, never as a run that cannot be read at all."""
+    older = {"limit_pct": 50, "baseline_s": 3_600, "extra_pct": None}
+
+    assert CornerFigures.of_stored(older) == CornerFigures(
+        limit_pct=50,
+        baseline_s=3_600,
+        extra_pct=None,
+        bends=0,
+        fastest_bends=0,
+        most_bends=0,
+        most_bends_s=0,
+        not_compared=0,
+        no_curvier_route=False,
+    )
+
+
+def test_a_trip_with_no_drive_at_all_is_a_plan_with_nothing_to_say() -> None:
+    """A trip of one stop drives nothing: no road is chosen, no corner is driven and no curvier route is named."""
+    limit = CornerLimit.of(50)
+
+    outcome = CornerChoice.best([], limit, 0)
+
+    assert (outcome.chosen, outcome.baseline, outcome.left_out) == ((), (), ())
+    assert (outcome.limit, outcome.baseline_s) == (limit, 0)
+    assert (outcome.most_bends, outcome.most_bends_s, outcome.unread) == (0, 0, 0)
+    assert outcome.figures.much_curvier_pct is None
+
+
+def test_a_drive_whose_curvier_road_could_not_be_read_is_counted_once_among_those_not_compared() -> None:
+    """D45, D49: a drive is counted once however many of its roads went unread, and a drive whose roads were all read
+    is not counted at all."""
+    unread = [
+        VariantSet.of(surfaced([(100, 1, PAVED_M), (130, 9, None), (140, 9, None)]), reads_surface=True),
+        VariantSet.of(surfaced([(100, 1, PAVED_M), (130, 9, None)]), reads_surface=True),
+        VariantSet.of(surfaced([(50, 2, PAVED_M), (52, 7, PAVED_M)]), reads_surface=True),
+    ]
+
+    outcome = CornerChoice.best(unread, CornerLimit.of(50), 250)
+
+    assert [leg.unread for leg in unread] == [True, True, False]
+    assert (outcome.unread, outcome.figures.not_compared) == (2, 2)
+    assert outcome.some_not_compared and not outcome.no_curvier_route
+
+
+def test_a_ceiling_below_the_roads_as_drawn_keeps_every_drive_on_its_baseline_road() -> None:
+    """L7: a plan is always made. The leg table measured this trip faster than the road map draws it, so at no extra
+    time at all not one drawn road fits, and every drive keeps the road the table holds."""
+    legs = [VariantSet.of(roads([(100, 1), (130, 9)])), VariantSet.of(roads([(50, 2), (52, 7)]))]
+
+    outcome = CornerChoice.best(legs, CornerLimit.of(0), 100)  # the table says 100 s, the drawn baselines take 150
+
+    assert outcome.chosen == outcome.baseline
+    assert outcome.road_s == 150 and outcome.extra_pct == 50

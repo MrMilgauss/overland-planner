@@ -4,14 +4,16 @@ Driving port: `CornerPlan.of` from the planning facade, with the pairs of a solv
 answered. Driven port: the road map of each style (a double of the routing port behind the process-wide `ShapeStore`),
 one store per style as the composition root builds them. Observable universe: the leg table answered, the figures and
 the sentences the rider reads, and the roads each store was asked for.
-Test Budget: 5 behaviors (a drive left out by a failed look-up; by Stop; by the deadline; by a changed road map; the
-sentences of a left-out drive against those of a trip with no curvier route) x 2 = 10; 5 used.
+Test Budget: 9 behaviors (a drive left out by a failed look-up; by Stop; by the deadline; by a changed road map; the
+sentences of a left-out drive against those of a trip with no curvier route; only a Paved only plan reads the surface;
+a road the map cannot draw; a drive the ladder did not answer plainly; the leg table the plan answers) x 2 = 18;
+10 used.
 """
 
 from __future__ import annotations
 
 import threading
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 import pytest
 
@@ -26,7 +28,9 @@ from overland_planner.domain.planning.run_messages import (
     NOT_COMPARED_MESSAGE,
     run_messages,
 )
-from overland_planner.domain.routing.compromise import Access, Snap
+from overland_planner.domain.routing.compromise import Access, Compromise, Snap
+from overland_planner.domain.routing.leg_surface import LegSurface
+from overland_planner.domain.routing.leg_variant import LeftOutCause, LegVariant
 from overland_planner.domain.routing.road_leg import LegTable, RoadLeg, RoadPair
 from overland_planner.domain.routing.road_shape import RoadShape
 from overland_planner.domain.routing.road_style import RoadStyle, corner_styles
@@ -196,3 +200,189 @@ def test_the_two_sentences_are_never_both_said() -> None:
 
     assert NOT_COMPARED_MESSAGE in said[0] and NO_CURVIER_ROUTE_MESSAGE not in said[0]
     assert NO_CURVIER_ROUTE_MESSAGE in said[1] and NOT_COMPARED_MESSAGE not in said[1]
+
+
+# ------------------------------------------- D25, D44, D49, D58: what each drive offers and what the table answers
+
+PAVED = Surface.PAVED_ONLY
+PAVED_STYLES = corner_styles(PAVED)
+PAVED_BASELINE_STYLE = PAVED_STYLES[0]
+
+
+class SurfaceReadingEngine(Engine):
+    """A road map that also reads the surface of the roads it draws (D60): the unpaved metres `unpaved` names for a
+    pair, and nothing at all for a pair it does not name. Records the shapes it was asked about."""
+
+    def __init__(
+        self,
+        style: RoadStyle,
+        asked: list[tuple[RoadPair, RoadStyle]],
+        served: list[str],
+        unpaved: Mapping[RoadPair, int],
+        read: list[RoadPair],
+        undrawable: Sequence[RoadPair] = (),
+        no_metres: Sequence[RoadPair] = (),
+    ) -> None:
+        super().__init__(style, asked, served)
+        self._unpaved = unpaved
+        self._read = read
+        self._undrawable = set(undrawable)
+        self._no_metres = set(no_metres)
+
+    def route_shape(self, origin: Coordinate, destination: Coordinate, *, access: Access = "legal") -> RoadShape:
+        drawn = super().route_shape(origin, destination, access=access)
+        if (origin, destination) in self._undrawable:
+            return RoadShape(drawn.points, available=False)
+        if (origin, destination) in self._no_metres:
+            return RoadShape(drawn.points, available=True, metres=0, seconds=0)
+        return drawn
+
+    def unpaved_metres(self, shape: Sequence[Coordinate], *, metres: int) -> int | None:
+        pair = (shape[0], shape[-1])
+        self._read.append(pair)
+        return self._unpaved.get(pair)
+
+
+class SurfaceReadingRoadMap(RoadMap):
+    """The stores of the four strengths over a road map that reads surfaces."""
+
+    def __init__(
+        self,
+        unpaved: Mapping[RoadPair, int] | None = None,
+        undrawable: Sequence[RoadPair] = (),
+        no_metres: Sequence[RoadPair] = (),
+    ) -> None:
+        super().__init__()
+        self.read: list[RoadPair] = []
+        self._stores = {
+            style: ShapeStore(
+                SurfaceReadingEngine(
+                    style, self.asked, self.served, dict(unpaved or {}), self.read, undrawable, no_metres
+                )
+            )
+            for surface in Surface
+            for style in corner_styles(surface)
+        }
+
+
+def test_only_a_paved_only_plan_reads_the_surface_of_the_roads_it_draws() -> None:
+    """D49, D58: a Paved only plan keeps with each drive what the road map said of its road; a plan that may use
+    unpaved roads asks nothing about any surface and holds no surface fact at all (L10)."""
+    pairs = order(2)
+    unpaved = {pairs[0]: 0, pairs[1]: 5_000}
+
+    paved_plan = CornerPlan(SurfaceReadingRoadMap(unpaved)).of(pairs, legs_of(pairs), LIMIT, PAVED)
+    unpaved_map = SurfaceReadingRoadMap(unpaved)
+    unpaved_plan = CornerPlan(unpaved_map).of(pairs, legs_of(pairs), LIMIT, UNPAVED)
+
+    assert [paved_plan.roads[pair].surface for pair in pairs] == [LegSurface.PAVED, LegSurface.UNPAVED]
+    assert [paved_plan.roads[pair].unpaved_m for pair in pairs] == [0, 5_000]
+    assert [unpaved_plan.roads[pair].unpaved_m for pair in pairs] == [None, None]
+    assert unpaved_map.read == [], "a plan that reads no surface asks the road map about none"
+
+
+@pytest.mark.parametrize("cannot", ["no road at all", "no metres and no seconds"])
+def test_a_drive_whose_road_the_map_cannot_draw_keeps_the_road_the_table_holds(cannot: str) -> None:
+    """D44, K11: a road the map answers as unavailable, and a road it draws with no metres and no seconds at all,
+    are both no road to drive; that drive is left out of the choice, keeps the leg table's road with the baseline
+    style, and counts its corners as none, while the drives that were compared still take a road."""
+    pairs = order(3)
+    cannot_draw = {"no road at all": {"undrawable": [pairs[1]]}, "no metres and no seconds": {"no_metres": [pairs[1]]}}
+    road_map = SurfaceReadingRoadMap(**cannot_draw[cannot])  # type: ignore[arg-type]
+
+    outcome = CornerPlan(road_map).of(pairs, legs_of(pairs), LIMIT, PAVED)
+
+    assert outcome.choice.left_out == (LeftOutCause.UNDRAWABLE,)
+    assert outcome.roads[pairs[1]] == LegVariant(PAVED_BASELINE_STYLE, 10_000, 600, 0, drawn=False)
+    assert [outcome.roads[pair].drawn for pair in pairs] == [True, False, True], (
+        "the drives that were compared still drive a road the map drew"
+    )
+    assert outcome.styles[pairs[1]] == PAVED_BASELINE_STYLE
+
+
+@pytest.mark.parametrize("ladder", ["unconfirmed", "a compromise", "no road", "the same place"])
+def test_a_drive_the_ladder_did_not_answer_plainly_is_no_candidate_and_is_never_left_out(ladder: str) -> None:
+    """D25: an Unconfirmed road, a compromise road, a drive with no road at all and a drive between two places at one
+    point are measured by the leg table on both sides of every comparison, so they are no candidate at all; none of
+    them is told to the rider as a drive whose roads could not be compared (D45), and the road map is never asked to
+    draw one."""
+    pairs = order(2)
+    plain = RoadLeg(origin=pairs[0][0], destination=pairs[0][1], distance_m=10_000, duration_s=600)
+    second = pairs[1]
+    here = pairs[0][1]
+    laddered = {
+        "unconfirmed": [
+            plain,
+            RoadLeg(
+                origin=second[0],
+                destination=second[1],
+                distance_m=9_000,
+                duration_s=500,
+                level="unconfirmed",
+                reason="unconfirmed_road",
+            ),
+        ],
+        "a compromise": [
+            plain,
+            RoadLeg(
+                origin=second[0],
+                destination=second[1],
+                distance_m=9_000,
+                duration_s=500,
+                compromise=Compromise(True, 0, 0),
+            ),
+        ],
+        "no road": [plain],
+        "the same place": [plain, RoadLeg(origin=here, destination=here, distance_m=0, duration_s=0)],
+    }
+    drives = [pairs[0], (here, here) if ladder == "the same place" else second]
+    legs = LegTable(laddered[ladder], no_road=[second] if ladder == "no road" else ())
+    road_map = SurfaceReadingRoadMap({drives[0]: 0})  # every road of the plain drive is read, and read as paved
+
+    outcome = CornerPlan(road_map).of(drives, legs, LIMIT, PAVED)
+
+    assert outcome.choice.left_out == (), "a drive that is no candidate is never left out of the choice"
+    assert outcome.choice.figures.not_compared == 0
+    assert outcome.roads[drives[1]].drawn is False, "it keeps the road the leg table holds, drawn by no style"
+    assert {pair for pair, _ in road_map.asked} == {drives[0]}, "only the plain Confirmed drive was drawn"
+
+
+def test_the_table_the_plan_answers_holds_the_chosen_roads_and_what_the_ladder_said() -> None:
+    """The chosen road of every drive comes back as a leg table laid over the resolved one, so the stops, the totals
+    and the exported file read the road each drive was planned on, with the ladder's answer for that drive kept."""
+    pairs = order(2)
+    compromise = Compromise(True, 30, 0)
+    legs = LegTable(
+        [
+            RoadLeg(origin=pairs[0][0], destination=pairs[0][1], distance_m=10_000, duration_s=600),
+            RoadLeg(
+                origin=pairs[1][0],
+                destination=pairs[1][1],
+                distance_m=9_000,
+                duration_s=500,
+                level="unconfirmed",
+                reason="closed_road",
+                compromise=compromise,
+            ),
+        ]
+    )
+
+    outcome = CornerPlan(SurfaceReadingRoadMap()).of(pairs, legs, LIMIT, PAVED)
+
+    chosen = outcome.roads[pairs[0]]
+    answered = outcome.legs
+    assert (answered.distance_m(*pairs[0]), answered.duration_s(*pairs[0])) == (chosen.metres, chosen.seconds)
+    assert (answered.level(*pairs[0]), answered.reason(*pairs[0]), answered.compromise(*pairs[0])) == (
+        "confirmed",
+        None,
+        None,
+    )
+    assert (answered.level(*pairs[1]), answered.reason(*pairs[1]), answered.compromise(*pairs[1])) == (
+        "unconfirmed",
+        "closed_road",
+        compromise,
+    )
+    assert (answered.distance_m(*pairs[1]), answered.duration_s(*pairs[1])) == (
+        legs.distance_m(*pairs[1]),
+        legs.duration_s(*pairs[1]),
+    ), "a drive the ladder did not answer plainly keeps the road the table holds, its links included"
