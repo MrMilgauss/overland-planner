@@ -544,6 +544,58 @@
 "expected": "F914",
 "stimulus": "F913",
 "user_result": "F915"
+},
+{
+"covers": [
+"P7"
+],
+"disposition": {
+"kind": "NotTested",
+"owner": "the build, in the unit tests of the run sentences at tests/unit/domain/planning/test_run_messages.py",
+"reason": "F963"
+},
+"expected": "F961",
+"stimulus": "F960",
+"user_result": "F962"
+},
+{
+"covers": [
+"P7"
+],
+"disposition": {
+"kind": "NotTested",
+"owner": "the build, in the unit tests of the run sentences at tests/unit/domain/planning/test_run_messages.py",
+"reason": "F967"
+},
+"expected": "F965",
+"stimulus": "F964",
+"user_result": "F966"
+},
+{
+"covers": [
+"P7"
+],
+"disposition": {
+"kind": "NotTested",
+"owner": "the build, in the unit tests of the run sentences at tests/unit/domain/planning/test_run_messages.py",
+"reason": "F971"
+},
+"expected": "F969",
+"stimulus": "F968",
+"user_result": "F970"
+},
+{
+"covers": [
+"P7"
+],
+"disposition": {
+"kind": "NotTested",
+"owner": "the build, in the unit tests of the run queries at tests/unit/application/planning/test_plan_run_queries.py",
+"reason": "F975"
+},
+"expected": "F973",
+"stimulus": "F972",
+"user_result": "F974"
 }
 ]
 },
@@ -552,7 +604,7 @@
 "C": 2,
 "D": 68,
 "E": 23,
-"F": 959,
+"F": 975,
 "K": 13,
 "L": 12,
 "P": 10,
@@ -3571,7 +3623,23 @@
 "F958": "A planner that says only that a curvier route exists, without its extra time, fails. A planner that reports nothing at exactly 25 percent more bends fails, which a threshold written as more than a quarter would do. A planner that rounds the percentage down fails on a route needing 28.4 percent, which it would report as 28. A planner that estimates the extra time from the strength instead of the measured selection the run stored fails. A planner that caps the figure at the 200 percent a rider may set fails on the route needing three times the time. A planner that says nothing for a plan with no corner at all fails. A planner that puts the sentence in messages only fails: the page hides them, so the rider reads nothing. A planner that replaces the figures line or the no-curvier sentence with the much-curvier one fails: a rider loses what the plan cost and bought, and a trip with no curvier route inside the limit and a much curvier one outside it must read both. A planner that answers the much-curvier note but leaves messages without its line fails: the two channels disagree. A planner that answers the notes in another order, or one sentence holding two, fails. A planner that answers a note for a run with no corners block fails.\n",
 "F959": "The much-curvier sentence is added as a line, after the figures or no-curvier line and before the not-compared line, and the same words are answered as the ordered notes beside the lines; no existing line changes or moves, so every message test of S1 holds for a run with no ruled-out route, and the run stores figures and no wording. The four pure outcomes of D68 are pinned here and in the unit test of the read path, not in the acceptance oracle.",
 "F96": "the golden order of I1 unchanged",
-"F97": "a trip whose objective is distance resolves its legs at profile 4x4.v1"
+"F960": "The sentences of a run are composed for a Most corners plan whose figures hold no corners at all, because no drive of the trip was driven on a road the map drew",
+"F961": "The much curvier sentence is not said, and the other sentences of the run are the ones that plan always gave",
+"F962": "A rider whose trip drives no measured road reads nothing about a route that was never there",
+"F963": "No road map of a whole trip leaves a plan with no corners at all without also leaving it nothing to plan, so the planner's oracle cannot reach this case; the build observes it where the sentences are composed",
+"F964": "The sentences of a run are composed for a plan whose much curvier route needs more than 200 percent more driving time than the fastest route",
+"F965": "The figure is said as measured, rounded up, with no cap at the highest limit the dialog takes",
+"F966": "Marco is told the true cost of the route, even when it is more than he could ask for, instead of a figure that would buy him nothing",
+"F967": "A trip whose curviest roads cost more than three times the fastest route is a road map built for one figure alone, and the planner's oracle would pin the cap in the figures it already pins; the build observes it where the sentence is composed",
+"F968": "The sentences of a run are composed for a plan to which all three sentences of the limit apply at once",
+"F969": "The notes read no curvier route fits, then the much curvier route, then the roads that could not be compared, and the lines of the messages keep their own order",
+"F97": "a trip whose objective is distance resolves its legs at profile 4x4.v1",
+"F970": "Marco reads the sentences about his limit in the same order every time, whichever of them apply",
+"F971": "No one road map leaves all three sentences at once on a trip the planner's oracle can also pin for its figures, so the order of the full list cannot be observed through the planner; the build observes it where the sentences are composed",
+"F972": "The result of a run that holds no corner figures at all, as every plan for Shortest distance and Shortest time does, is read",
+"F973": "There is no list of sentences to show, because there is no corners block to carry one, and nothing about corners reaches the page",
+"F974": "A rider who planned for time or distance reads nothing about corners on his result",
+"F975": "The planner's oracle already pins that a plan for Shortest time carries no corner figures at all, in the scenarios of the first slice, so what is left is that the reading of a run answers no notes where it answers no figures; the build observes it where the result is read"
 },
 "product": {
 "decisions": [

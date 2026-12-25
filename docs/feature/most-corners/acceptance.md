@@ -1033,6 +1033,110 @@ The planner's oracle can observe which sentences the result carries, not where t
 
 the web unit test of the route card\, which the design names as a target of this slice
 
+##### Covers
+
+P7
+
+```text
+The sentences of a run are composed for a Most corners plan whose figures hold no corners at all, because no drive of the trip was driven on a road the map drew
+```
+
+```text
+The much curvier sentence is not said, and the other sentences of the run are the ones that plan always gave
+```
+
+```text
+A rider whose trip drives no measured road reads nothing about a route that was never there
+```
+
+##### Disposition
+
+NotTested
+
+```text
+No road map of a whole trip leaves a plan with no corners at all without also leaving it nothing to plan, so the planner's oracle cannot reach this case; the build observes it where the sentences are composed
+```
+
+the build\, in the unit tests of the run sentences at tests\/unit\/domain\/planning\/test\_run\_messages\.py
+
+##### Covers
+
+P7
+
+```text
+The sentences of a run are composed for a plan whose much curvier route needs more than 200 percent more driving time than the fastest route
+```
+
+```text
+The figure is said as measured, rounded up, with no cap at the highest limit the dialog takes
+```
+
+```text
+Marco is told the true cost of the route, even when it is more than he could ask for, instead of a figure that would buy him nothing
+```
+
+##### Disposition
+
+NotTested
+
+```text
+A trip whose curviest roads cost more than three times the fastest route is a road map built for one figure alone, and the planner's oracle would pin the cap in the figures it already pins; the build observes it where the sentence is composed
+```
+
+the build\, in the unit tests of the run sentences at tests\/unit\/domain\/planning\/test\_run\_messages\.py
+
+##### Covers
+
+P7
+
+```text
+The sentences of a run are composed for a plan to which all three sentences of the limit apply at once
+```
+
+```text
+The notes read no curvier route fits, then the much curvier route, then the roads that could not be compared, and the lines of the messages keep their own order
+```
+
+```text
+Marco reads the sentences about his limit in the same order every time, whichever of them apply
+```
+
+##### Disposition
+
+NotTested
+
+```text
+No one road map leaves all three sentences at once on a trip the planner's oracle can also pin for its figures, so the order of the full list cannot be observed through the planner; the build observes it where the sentences are composed
+```
+
+the build\, in the unit tests of the run sentences at tests\/unit\/domain\/planning\/test\_run\_messages\.py
+
+##### Covers
+
+P7
+
+```text
+The result of a run that holds no corner figures at all, as every plan for Shortest distance and Shortest time does, is read
+```
+
+```text
+There is no list of sentences to show, because there is no corners block to carry one, and nothing about corners reaches the page
+```
+
+```text
+A rider who planned for time or distance reads nothing about corners on his result
+```
+
+##### Disposition
+
+NotTested
+
+```text
+The planner's oracle already pins that a plan for Shortest time carries no corner figures at all, in the scenarios of the first slice, so what is left is that the reading of a run answers no notes where it answers no figures; the build observes it where the result is read
+```
+
+the build\, in the unit tests of the run queries at tests\/unit\/application\/planning\/test\_plan\_run\_queries\.py
+
 ## Expectations
 
 ### Rows
