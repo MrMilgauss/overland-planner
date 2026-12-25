@@ -3,6 +3,7 @@
 // bypass: no Hypothesis in the web stack (EXEMPT FROM PARADIGM); the order is pinned over every combination of facts.
 import { describe, expect, it } from 'vitest';
 import {
+  cornersText,
   estimateMarker,
   failureLines,
   lookingUpLine,
@@ -317,5 +318,32 @@ describe('storedFailureSentences (D499, D504, D513 2)', () => {
 
   it('tells nothing of a run with no failure', () => {
     expect(storedFailureSentences(null)).toEqual([]);
+  });
+});
+
+describe('cornersText (most corners D33)', () => {
+  it.each([
+    [
+      'what the extra time bought',
+      { limit_pct: 25, baseline_s: 14_400, extra_pct: 13, bends: 46, fastest_bends: 12 },
+      'Most corners · 13% more driving time · 46 corners instead of 12',
+    ],
+    [
+      'the corners alone when the trip drives no road',
+      { limit_pct: 25, baseline_s: 0, extra_pct: null, bends: 0, fastest_bends: 0 },
+      'Most corners · 0 corners instead of 0',
+    ],
+    [
+      'no extra time at the limit 0',
+      { limit_pct: 0, baseline_s: 14_400, extra_pct: 0, bends: 12, fastest_bends: 12 },
+      'Most corners · 0% more driving time · 12 corners instead of 12',
+    ],
+  ])('says %s', (_case, corners, line) => {
+    expect(cornersText(corners)).toBe(line);
+  });
+
+  it('says nothing of a route planned for another goal', () => {
+    expect(cornersText(null)).toBeUndefined();
+    expect(cornersText(undefined)).toBeUndefined();
   });
 });

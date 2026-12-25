@@ -274,6 +274,7 @@ describe('Plan panel: calculating', () => {
     ['computing_legs', 'Looking up roads'],
     ['waiting_for_optimizer', 'Waiting for the optimizer'],
     ['solving', 'Solving'],
+    ['drawing_roads', 'Drawing the roads'],
     ['finalising', 'Finalising'],
   ])('shows the running state %s as %s, with the planning phase open', async (state, text) => {
     stubPlanner({

@@ -18,7 +18,7 @@
   import EarlierPlanNote from './EarlierPlanNote.svelte';
   import ExportDialog from './ExportDialog.svelte';
   import StatusBadge from './StatusBadge.svelte';
-  import type { PlanLook } from './planState';
+  import { cornersText, type PlanLook } from './planState';
   import { storedPlanWhen } from './planWhen';
   import { downloadGpx, failureText, type PlanRunDetail, type Stint } from './api';
   import { durationText } from './duration';
@@ -82,6 +82,9 @@
     if (stints.length > 0) line.push(stintsText(stints.length));
     return line.join(' · ');
   });
+
+  // What a Most corners route cost and bought, under the parts of the totals (D33); nothing for any other goal.
+  const corners = $derived(cornersText(run.corners));
 
   let preparing = $state(false);
   let refusal = $state('');
@@ -154,9 +157,15 @@
         {@render status()}
       </p>
       <p class="parts">{parts}</p>
+      {#if corners}
+        <p class="parts">{corners}</p>
+      {/if}
     </div>
   {:else}
     <p class="headline">{@render status()}</p>
+    {#if corners}
+      <p class="parts">{corners}</p>
+    {/if}
   {/if}
   {#if outOfDate && stoppedWithoutRun}
     <p class="stopped">

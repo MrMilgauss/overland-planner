@@ -6,6 +6,7 @@ import type { Objective } from './api';
 const WORDS: Record<Objective, string> = {
   distance: 'Shortest distance',
   time: 'Shortest time',
+  corners: 'Most corners',
 };
 
 /** The goals in the order they are offered, each with its words. */

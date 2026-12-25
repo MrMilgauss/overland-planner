@@ -1,7 +1,7 @@
 // The one status of the trip's plan (D266, D284 words), chosen from what the panel knows, in this order: Loading,
 // Planning…, Couldn't plan, Out of date, plan again, Route ready, then No plan yet, or no status at all when the runs are
 // unreadable. Pure, so that the rules are tested without a DOM.
-import type { PlanRunDetail, RunFailure } from './api';
+import type { Corners, PlanRunDetail, RunFailure } from './api';
 
 export type PlanStateName =
   'loading' | 'planning' | 'failed' | 'stale' | 'success' | 'empty' | 'unknown';
@@ -111,6 +111,16 @@ export function estimateMarker(estimate: boolean | undefined): EstimateMarker | 
 
 /** A count as the screens write it: en-GB thousands separators (4,210). */
 export const countText = (n: number): string => n.toLocaleString('en-GB');
+
+/** What a Most corners route shows of its corners (D33): the extra driving time it cost and the corners it bought
+ * against the fastest route. A trip that drives no road at all has no extra time to show, so it names the corners
+ * alone. Nothing at all for a route planned for another goal. */
+export function cornersText(corners: Corners | null | undefined): string | undefined {
+  if (!corners) return undefined;
+  const bends = `${countText(corners.bends)} corners instead of ${countText(corners.fastest_bends)}`;
+  if (corners.extra_pct === null) return `Most corners · ${bends}`;
+  return `Most corners · ${corners.extra_pct}% more driving time · ${bends}`;
+}
 
 /** The look-up's counts of the poll (D353): `legs_new` found so far, `legs_cached` known without asking. */
 export interface LookUpCounts {

@@ -83,6 +83,8 @@
   >();
 
   const objective = $derived<Objective>(project?.objective ?? 'distance');
+  // The extra driving time the trip allows Most corners, as the planner answered it (50 percent until it says).
+  const cornerExtra = $derived<number>(project?.corner_extra_pct ?? 50);
 
   async function refresh(): Promise<void> {
     items = await listItems(projectId);
@@ -278,9 +280,16 @@
   /** Start planning, from the dialog: the planner takes the goal only now, and only when it is another one; a refusal
    * is rejected to the dialog, which shows it and stays open, so the trip keeps the goal it had and no plan is asked
    * for. Once the goal is kept the dialog goes and the panel asks for the plan. */
-  async function startPlanning(choice: Objective): Promise<void> {
+  async function startPlanning(choice: Objective, cornerExtraPct: number): Promise<void> {
     problem = '';
-    if (choice !== objective) project = await setObjective(projectId, choice);
+    const limitChanged = choice === 'corners' && cornerExtraPct !== cornerExtra;
+    if (choice !== objective || limitChanged) {
+      project = await setObjective(
+        projectId,
+        choice,
+        choice === 'corners' ? cornerExtraPct : undefined,
+      );
+    }
     planAsked = false;
     await panel?.plan();
   }
@@ -358,7 +367,12 @@
 </div>
 
 {#if planAsked}
-  <PlanDialog {objective} onstart={startPlanning} onclose={() => (planAsked = false)} />
+  <PlanDialog
+    {objective}
+    cornerExtraPct={cornerExtra}
+    onstart={startPlanning}
+    onclose={() => (planAsked = false)}
+  />
 {/if}
 
 {#snippet trip()}

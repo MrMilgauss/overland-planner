@@ -567,3 +567,39 @@ describe('RouteCard of an earlier plan (D503, D504)', () => {
     expect(api.listExportFiles).toHaveBeenCalledWith('r7');
   });
 });
+
+describe('RouteCard: a Most corners route (D33)', () => {
+  const corners = {
+    limit_pct: 25,
+    baseline_s: 14_400,
+    extra_pct: 13,
+    bends: 46,
+    fastest_bends: 12,
+  };
+  const line = 'Most corners · 13% more driving time · 46 corners instead of 12';
+
+  it('says under the totals what the extra driving time bought', () => {
+    const totals = {
+      total_km: 420,
+      total_s: 16_980,
+      road_km: 400,
+      road_s: 16_980,
+      offroad_km: 20,
+      offroad_s: 0,
+    };
+    render(RouteCard, {
+      props: { run: run(false, { corners, totals }), look: ready, exportUrl: '/x' },
+    });
+
+    expect(screen.getByRole('group', { name: 'Totals' })).toHaveTextContent(line);
+  });
+
+  it('says it of a run stored without its totals too, and nothing at all for another goal', () => {
+    render(RouteCard, { props: { run: run(false, { corners }), look: ready, exportUrl: '/x' } });
+    expect(screen.getByText(line)).toBeInTheDocument();
+
+    cleanup();
+    render(RouteCard, { props: { run: run(false), look: ready, exportUrl: '/x' } });
+    expect(screen.queryByText(/Most corners/)).not.toBeInTheDocument();
+  });
+});

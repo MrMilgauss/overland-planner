@@ -3,13 +3,16 @@
 
 import type { MapConfig, RunGeometry } from './runMap';
 
-export type Objective = 'distance' | 'time';
+export type Objective = 'distance' | 'time' | 'corners';
 
 export interface Project {
   id: string;
   name: string;
   /** Absent in an answer older than the objective. */
   objective?: Objective;
+  /** The extra driving time Most corners may spend on the whole trip, as whole percent (D6); absent in an answer
+   * older than it. */
+  corner_extra_pct?: number;
   /** The trip settings (D389, D409); the screen says "gap warning" for `jump_threshold_km`. */
   offroad_speed_kmh?: number;
   loop_distance_m?: number;
@@ -294,6 +297,8 @@ export interface PlanRunDetail extends PlanRun {
   estimate: boolean;
   objective?: Objective | null;
   objective_label?: string | null;
+  /** What a Most corners run says about its corners (D33); null for a run made for any other goal. */
+  corners?: Corners | null;
   /** The roads its plan looked up and those it already knew (D353); null for a run stored before they were counted. */
   legs_new?: number | null;
   legs_cached?: number | null;
@@ -302,6 +307,16 @@ export interface PlanRunDetail extends PlanRun {
   /** What changed since the trip's ready run before (D498); null for a failed run, the first route, or a run stored
    * before totals; absent in an older answer. */
   changes?: RunChanges | null;
+}
+
+/** The corners of a Most corners run: the limit it was made to and the fastest route it was measured against, both as
+ * the planner stored them; `extra_pct` is null for a trip that drives no road at all. */
+export interface Corners {
+  limit_pct: number;
+  baseline_s: number;
+  extra_pct: number | null;
+  bends: number;
+  fastest_bends: number;
 }
 
 /** A stint as stored: `starts_at` is the 0-based itinerary row of its first stop; no name reads as "Stint n". */
@@ -321,6 +336,7 @@ export type PlanJobState =
   | 'computing_legs'
   | 'waiting_for_optimizer'
   | 'solving'
+  | 'drawing_roads'
   | 'finalising'
   | 'done'
   | 'failed'
@@ -519,11 +535,18 @@ export function mergeTracks(projectId: string, itemIds: string[]): Promise<Item>
   );
 }
 
-/** Changes the project's objective; the planner answers the project as it now is. */
-export function setObjective(projectId: string, objective: Objective): Promise<Project> {
+/** Changes the project's objective, and with Most corners the extra driving time it may spend; the planner answers
+ * the project as it now is. */
+export function setObjective(
+  projectId: string,
+  objective: Objective,
+  cornerExtraPct?: number,
+): Promise<Project> {
+  const body =
+    cornerExtraPct === undefined ? { objective } : { objective, corner_extra_pct: cornerExtraPct };
   return call(
     `/api/projects/${encodeURIComponent(projectId)}`,
-    json('PATCH', { objective }),
+    json('PATCH', body),
     GENERIC_WRITE_FAILURE,
   );
 }

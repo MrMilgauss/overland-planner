@@ -437,6 +437,7 @@ describe('Workspace page: the dialog that asks what to plan for', () => {
     expect(goals()).toEqual([
       ['Shortest distance', true],
       ['Shortest time', false],
+      ['Most corners', false],
     ]);
     expect(within(dialog).getByRole('button', { name: 'Start planning' })).toBeEnabled();
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeEnabled();
@@ -454,6 +455,7 @@ describe('Workspace page: the dialog that asks what to plan for', () => {
     expect(goals()).toEqual([
       ['Shortest distance', false],
       ['Shortest time', true],
+      ['Most corners', false],
     ]);
     expect(written(calls)).toEqual([]);
   });
@@ -490,6 +492,32 @@ describe('Workspace page: the dialog that asks what to plan for', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('keeps Most corners with the extra driving time the dialog asked for, then plans', async () => {
+    const calls = planner('time', {
+      'PATCH /api/projects/p1': {
+        status: 200,
+        body: { ...saved('corners'), corner_extra_pct: 25, revision: 2 },
+      },
+    });
+    render(WorkspacePage, { props: { projectId: 'p1' } });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Plan the route' }));
+
+    await fireEvent.click(screen.getByRole('radio', { name: 'Most corners' }));
+    await fireEvent.input(
+      screen.getByLabelText('How much longer than the fastest route may the whole trip take?'),
+      { target: { value: '25' } },
+    );
+    await fireEvent.click(screen.getByRole('button', { name: 'Start planning' }));
+
+    await vi.waitFor(() =>
+      expect(written(calls)).toEqual([
+        ['PATCH', '/api/projects/p1', { objective: 'corners', corner_extra_pct: 25 }],
+        ['POST', '/api/projects/p1/plan-runs', null],
+      ]),
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('keeps the dialog open with the planner words when the goal is not taken', async () => {
     const calls = planner('distance', {
       'PATCH /api/projects/p1': {
@@ -510,6 +538,7 @@ describe('Workspace page: the dialog that asks what to plan for', () => {
     expect(goals()).toEqual([
       ['Shortest distance', false],
       ['Shortest time', true],
+      ['Most corners', false],
     ]);
   });
 

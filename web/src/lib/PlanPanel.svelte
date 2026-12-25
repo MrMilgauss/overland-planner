@@ -72,6 +72,7 @@
     queued: 'Queued',
     waiting_for_optimizer: 'Waiting for the optimizer',
     solving: 'Solving',
+    drawing_roads: 'Drawing the roads',
     finalising: 'Finalising',
   };
   const PHASE_NAMES = {
