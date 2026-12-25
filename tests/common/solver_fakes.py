@@ -41,7 +41,7 @@ from overland_planner.application.ports.tour_solver import (
     TourOutcome,
     ignore_incumbents,
 )
-from overland_planner.domain.planning.solver_model_builder import TourModel
+from overland_planner.domain.planning.tour_model import TourModel
 from tests.common.fakes import FakeClock
 
 MAX_HOLD_S = 60.0  # a plan job that blocks the request itself fails the scenario instead of hanging the suite

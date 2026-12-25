@@ -68,7 +68,7 @@ from overland_planner.application.ports.tour_solver import (
     ignore_incumbents,
 )
 from overland_planner.domain.planning.run_messages import NotFullyOptimised
-from overland_planner.domain.planning.solver_model_builder import TourModel
+from overland_planner.domain.planning.tour_model import TourModel
 
 PROBE_TIMEOUT_S = 30.0  # bounds a hung child; a cold first import of OR-Tools took over 10 s once on the Mac
 _PROBE_SOLUTION_LIMIT = 100

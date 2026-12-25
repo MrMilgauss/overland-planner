@@ -19,7 +19,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from overland_planner.domain.planning.reachability import unreachable_item_ids
-from overland_planner.domain.planning.solver_model_builder import TourModel
+from overland_planner.domain.planning.tour_model import TourModel
 from tests.common.state_delta import assert_state_delta, set_to
 
 UNIVERSE = {"unreachable"}

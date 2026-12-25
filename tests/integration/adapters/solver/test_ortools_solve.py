@@ -37,7 +37,7 @@ from overland_planner.application.ports.tour_solver import (
     TourOptimizerFailed,
     TourTimedOut,
 )
-from overland_planner.domain.planning.solver_model_builder import TourModel
+from overland_planner.domain.planning.tour_model import TourModel
 from tests.common.fakes import FakeClock
 from tests.common.workspace import workspace_data_dir
 
@@ -511,7 +511,7 @@ from overland_planner.adapters.clock.system_clock import SystemClock
 from overland_planner.adapters.solver.ortools_tour_solver import OrToolsTourSolver
 from overland_planner.application.ports.tour_solver import SolveLimits
 from overland_planner.bootstrap.app_factory import create_app
-from overland_planner.domain.planning.solver_model_builder import TourModel
+from overland_planner.domain.planning.tour_model import TourModel
 
 
 def ortools_loaded():

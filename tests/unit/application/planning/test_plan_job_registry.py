@@ -79,7 +79,8 @@ from overland_planner.application.routing.known_roads_service import KnownRoadsS
 from overland_planner.domain.catalog.item import CatalogItem, TrackItem
 from overland_planner.domain.catalog.poi import PoiItem
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
-from overland_planner.domain.planning.solver_model_builder import SolverModelBuilder, TourModel
+from overland_planner.domain.planning.solver_model_builder import SolverModelBuilder
+from overland_planner.domain.planning.tour_model import TourModel
 from tests.common.catalog_fakes import InMemoryFileStore, RecordingEventLog
 from tests.common.fakes import FakeClock, InMemoryLegStore
 from tests.common.predicates import gained

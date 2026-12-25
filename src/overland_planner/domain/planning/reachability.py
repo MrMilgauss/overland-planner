@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 
-from overland_planner.domain.planning.solver_model_builder import TourModel
+from overland_planner.domain.planning.tour_model import TourModel
 
 
 def unreachable_item_ids(model: TourModel, *, start_far: bool = False, end_far: bool = False) -> tuple[str, ...]:

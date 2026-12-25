@@ -32,7 +32,8 @@ from overland_planner.domain.catalog.item import CatalogItem, TrackItem
 from overland_planner.domain.catalog.objective import Objective
 from overland_planner.domain.catalog.poi import PoiItem
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
-from overland_planner.domain.planning.solver_model_builder import ArcTables, SolverModelBuilder, TourCounts, TourModel
+from overland_planner.domain.planning.solver_model_builder import SolverModelBuilder
+from overland_planner.domain.planning.tour_model import ArcTables, TourCounts, TourModel
 from overland_planner.domain.routing.road_leg import LegTable, RoadLeg, RoadPair
 from tests.common.state_delta import assert_state_delta, set_to
 from tests.unit.domain.planning.trips import (

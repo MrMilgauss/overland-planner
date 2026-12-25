@@ -28,12 +28,8 @@ from overland_planner.domain.catalog.project import OffroadSpeed
 from overland_planner.domain.planning import fingerprint as fingerprint_module
 from overland_planner.domain.planning.fingerprint import FINGERPRINT_SCHEME, Fingerprint, SolveSettings
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
-from overland_planner.domain.planning.solver_model_builder import (
-    ArcTables,
-    LexicographicWeights,
-    SolverModelBuilder,
-    TourModel,
-)
+from overland_planner.domain.planning.solver_model_builder import SolverModelBuilder
+from overland_planner.domain.planning.tour_model import ArcTables, LexicographicWeights, TourModel
 from overland_planner.domain.routing.road_leg import LegTable, RoadLeg
 from tests.common.state_delta import assert_state_delta, unchanged
 from tests.unit.domain.planning.trips import PROJECT, Trip, trips

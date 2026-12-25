@@ -27,7 +27,7 @@ from typing import ClassVar, Literal, Protocol
 from overland_planner.application.ports.clock import Clock
 from overland_planner.application.ports.probe import Probeable
 from overland_planner.domain.planning.run_messages import NotFullyOptimised
-from overland_planner.domain.planning.solver_model_builder import TourModel
+from overland_planner.domain.planning.tour_model import TourModel
 
 TourEnding = Literal["budget"] | NotFullyOptimised
 DEFAULT_FEASIBILITY_LIMIT_S = 600

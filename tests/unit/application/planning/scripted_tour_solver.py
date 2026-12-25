@@ -27,7 +27,7 @@ from overland_planner.application.ports.tour_solver import (
     TourStopped,
     ignore_incumbents,
 )
-from overland_planner.domain.planning.solver_model_builder import TourModel
+from overland_planner.domain.planning.tour_model import TourModel
 from tests.common.fakes import FakeClock
 from tests.unit.application.planning.planning_doubles import Gate
 

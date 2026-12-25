@@ -1,7 +1,8 @@
 """RoutingProvider on a self-hosted Valhalla (ADR-013 sections 2 to 6 and Amendment 4).
 
 Identity: `provider_id` is `valhalla:<version>:<tileset_last_modified>` from `/status`, read on first use and again
-after every probe; `profile` is `4x4.v1`, the `auto` costing with the options below.
+after every probe; `profile` and the costing come from the `RoadStyle` the provider is built with, the 4x4 one
+unless another is given (D1).
 
 Matrix: a question posts `/sources_to_targets` with each place carrying `search_cutoff = snap_m`. The engine answers
 `distance` in km and `time` in whole seconds per cell; a null cell is no road at any level (`None`). The distance reads
@@ -56,28 +57,8 @@ from overland_planner.domain.routing.compromise import NEAREST_ROAD_SEARCH_M, Ac
 from overland_planner.domain.routing.polyline import decode_polyline6
 from overland_planner.domain.routing.road_leg import OffNetwork, RoadMeasure
 from overland_planner.domain.routing.road_shape import RoadShape
+from overland_planner.domain.routing.road_style import DEFAULT_ROAD_STYLE, LEGAL, RoadStyle
 
-PROFILE = "4x4.v1"
-COSTING = "auto"
-LEGAL: Access = "legal"
-COSTING_OPTIONS: dict[str, dict[str, Any]] = {
-    "auto": {
-        "use_tracks": 1.0,
-        "exclude_unpaved": False,
-        "use_highways": 0.5,
-        "use_tolls": 0.5,
-        "use_ferry": 0.5,
-        "country_crossing_cost": 0,
-        "country_crossing_penalty": 0,
-        "ignore_oneways": False,
-    }
-}
-_ACCESS_IGNORED = {
-    "ignore_access": True,
-    "ignore_closures": True,
-    "ignore_restrictions": True,
-    "ignore_non_vehicular_restrictions": True,
-}
 _METRES_PER_KM = 1000
 _TWO_POINTS = 2
 _CONNECT_TIMEOUT_S = 2
@@ -101,6 +82,7 @@ class ValhallaRoutingProvider:
         max_matrix_pairs: int,
         concurrency: int,
         snap_m: int,
+        style: RoadStyle = DEFAULT_ROAD_STYLE,
         search_m: int = NEAREST_ROAD_SEARCH_M,
         probe_slot_wait_s: float = PROBE_SLOT_WAIT_S,
         transport: httpx.BaseTransport | None = None,
@@ -108,6 +90,7 @@ class ValhallaRoutingProvider:
         jitter: Callable[[], float] = lambda: random.uniform(0.0, 0.25),  # noqa: S311 - jitter, not a secret,
     ) -> None:
         self._expected_version = expected_version
+        self._style = style
         self._max_pairs = max_matrix_pairs
         self._snap_m = snap_m
         self._search_m = search_m
@@ -138,7 +121,7 @@ class ValhallaRoutingProvider:
 
     @property
     def profile(self) -> str:
-        return PROFILE
+        return self._style.profile
 
     def served_epoch(self) -> int | None:
         """The map date the engine reports now: an uncached `/status` read, one attempt, never raising (D301, D314).
@@ -203,8 +186,8 @@ class ValhallaRoutingProvider:
             None,
             json={
                 "locations": [self._place(origin), self._place(destination)],
-                "costing": COSTING,
-                "costing_options": _costing_options(access),
+                "costing": self._style.costing,
+                "costing_options": self._style.costing_options(access),
                 "units": "kilometers",
                 "directions_type": "none",
             },
@@ -239,8 +222,8 @@ class ValhallaRoutingProvider:
         timeout = _probe_timeout() if probing else httpx.Timeout(_OTHER_READ_TIMEOUT_S, connect=_CONNECT_TIMEOUT_S)
         question = {
             "locations": [self._place(point, self._search_m) for point in points],
-            "costing": COSTING,
-            "costing_options": _costing_options(access),
+            "costing": self._style.costing,
+            "costing_options": self._style.costing_options(access),
             "verbose": True,
         }
         answer = self._call("POST", "/locate", observer, retry=retry, probing=probing, json=question, timeout=timeout)
@@ -320,8 +303,8 @@ class ValhallaRoutingProvider:
         return {
             "sources": [self._place(place) for place in sources],
             "targets": [self._place(place) for place in targets],
-            "costing": COSTING,
-            "costing_options": _costing_options(access),
+            "costing": self._style.costing,
+            "costing_options": self._style.costing_options(access),
         }
 
     def _post_matrix(
@@ -402,8 +385,8 @@ class ValhallaRoutingProvider:
     ) -> set[Coordinate]:
         question = {
             "locations": [self._place(place) for place in places],
-            "costing": COSTING,
-            "costing_options": _costing_options(access),
+            "costing": self._style.costing,
+            "costing_options": self._style.costing_options(access),
             "verbose": True,
         }
         answer = self._call(
@@ -480,13 +463,6 @@ def _degraded(reason: str) -> ProbeResult:
 
 def _positive(measure: Any) -> bool:
     return isinstance(measure, int | float) and measure > 0
-
-
-def _costing_options(access: Access) -> dict[str, dict[str, Any]]:
-    """The 4x4 costing; access ignored adds the four `ignore_*` options of the recordings (D455)."""
-    if access == LEGAL:
-        return COSTING_OPTIONS
-    return {COSTING: {**COSTING_OPTIONS[COSTING], **_ACCESS_IGNORED}}
 
 
 def _nearest(edges: list[dict[str, Any]], access: Access) -> Snap | None:

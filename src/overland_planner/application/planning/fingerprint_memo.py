@@ -16,7 +16,7 @@ from overland_planner.application.ports.plan_run_repository import PlanningUnitO
 from overland_planner.domain.planning.fingerprint import Fingerprint, SolveSettings
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
 from overland_planner.domain.planning.run_messages import NotFullyOptimised
-from overland_planner.domain.planning.solver_model_builder import TourModel
+from overland_planner.domain.planning.tour_model import TourModel
 
 
 @dataclass(frozen=True)

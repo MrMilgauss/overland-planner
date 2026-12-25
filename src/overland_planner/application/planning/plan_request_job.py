@@ -132,7 +132,8 @@ from overland_planner.domain.planning.run_messages import (
     job_message,
     project_notices,
 )
-from overland_planner.domain.planning.solver_model_builder import SolverModelBuilder, TourModel
+from overland_planner.domain.planning.solver_model_builder import SolverModelBuilder
+from overland_planner.domain.planning.tour_model import TourModel
 from overland_planner.domain.routing.leg_key import e5
 from overland_planner.domain.routing.road_leg import LegTable
 

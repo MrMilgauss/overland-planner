@@ -33,7 +33,7 @@ from overland_planner.adapters.solver.ortools_tour_solver import (
 )
 from overland_planner.adapters.solver.tour_child import FINAL, INCUMBENT
 from overland_planner.application.ports.tour_solver import Incumbent, SolveLimits, TourOutcome
-from overland_planner.domain.planning.solver_model_builder import TourModel
+from overland_planner.domain.planning.tour_model import TourModel
 from tests.common.fakes import FakeClock
 from tests.common.state_delta import assert_state_delta, set_to
 

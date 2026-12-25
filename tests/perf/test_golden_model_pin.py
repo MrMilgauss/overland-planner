@@ -21,7 +21,8 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from overland_planner.adapters.routing.mock_routing_provider import MockRoutingProvider, read_road_map
-from overland_planner.domain.planning.solver_model_builder import SolverModelBuilder, TourModel
+from overland_planner.domain.planning.solver_model_builder import SolverModelBuilder
+from overland_planner.domain.planning.tour_model import TourModel
 from overland_planner.domain.routing.road_leg import LegTable, RoadLeg
 from tests.perf.golden_instances import COMMITTED, I1_DENSE, I2_SPARSE, committed_trip
 from tests.perf.reference_search import i1_model

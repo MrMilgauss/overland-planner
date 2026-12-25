@@ -26,7 +26,7 @@ from overland_planner.application.planning.facade import PlanJobRegistry, PlanJo
 from overland_planner.application.routing.facade import LegResolver
 from overland_planner.domain.catalog.poi import PoiItem
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
-from overland_planner.domain.planning.solver_model_builder import TourModel
+from overland_planner.domain.planning.tour_model import TourModel
 from tests.common.catalog_fakes import InMemoryFileStore, RecordingEventLog
 from tests.common.fakes import FakeClock
 from tests.unit.application.planning.planning_doubles import InMemoryPlanning, RecordingRoadMap, known_job

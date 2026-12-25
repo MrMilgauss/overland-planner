@@ -11,7 +11,7 @@ from __future__ import annotations
 import gc
 
 from overland_planner.adapters.solver.tour_child import run_tour_child
-from overland_planner.domain.planning.solver_model_builder import TourModel
+from overland_planner.domain.planning.tour_model import TourModel
 from tests.common.solver_fakes import _CapturedAnswer
 
 SOLVES = 200

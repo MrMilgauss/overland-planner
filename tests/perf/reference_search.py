@@ -36,7 +36,8 @@ from overland_planner.domain.catalog.poi import PoiItem
 from overland_planner.domain.planning.plan_run import Totals
 from overland_planner.domain.planning.plan_run_assembler import PlanRunAssembler
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
-from overland_planner.domain.planning.solver_model_builder import SolverModelBuilder, TourModel
+from overland_planner.domain.planning.solver_model_builder import SolverModelBuilder
+from overland_planner.domain.planning.tour_model import TourModel
 from overland_planner.domain.routing.road_leg import LegTable, RoadLeg
 from tests.perf.golden_instances import COMMITTED, I1_DENSE, TripData, committed_trip
 
