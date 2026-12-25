@@ -7,7 +7,7 @@ Feature: A curvier route within the extra driving time the rider allows
   Scenario: Marco asks for the most corners and the trip keeps his extra-time limit
     Given Marco's trip runs from home in Torino to Cuneo, through Bardonecchia, the Assietta trail and Lago del Moncenisio, which only an unpaved road reaches
     When Marco chooses Most corners and allows at most 25 percent more driving time
-    Then the trip keeps Most corners and the 25 percent, and asks him nothing about the road surface
+    Then the trip keeps Most corners and the 25 percent
 
   Scenario: The curvier plan visits everything in the fastest order, spends the extra time where it buys the most corners, and says what it cost
     Given the road map draws, for every drive of Marco's trip, a fast road and curvier ones that cost extra time

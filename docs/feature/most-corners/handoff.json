@@ -9,12 +9,12 @@
 "disposition": {
 "kind": "Tested",
 "still_passes_if": "F575",
-"test": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners.py::test_the_trip_keeps_most_corners_and_the_extra_time_limit",
+"test": "test_the_trip_keeps_most_corners_and_the_extra_time_limit",
 "test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners.py"
 },
-"expected": "F573",
-"stimulus": "F572",
-"user_result": "F574"
+"expected": "F822",
+"stimulus": "F821",
+"user_result": "F823"
 },
 {
 "covers": [
@@ -73,9 +73,9 @@
 "disposition": {
 "kind": "NotTested",
 "owner": "the web unit tests of the Plan dialog and of the goal list, named by the design as updated by their owner",
-"reason": "F599"
+"reason": "F825"
 },
-"expected": "F597",
+"expected": "F824",
 "stimulus": "F596",
 "user_result": "F598"
 },
@@ -283,7 +283,7 @@
 "C": 2,
 "D": 67,
 "E": 23,
-"F": 820,
+"F": 825,
 "K": 13,
 "L": 12,
 "P": 10,
@@ -2856,9 +2856,6 @@
 "F566": "Regenerated in the same change as the two trip shapes, so the contract test reads the surface field.",
 "F568": "The surface travels with the limit the panel already passes and sends; the figures and sentences it shows are unchanged.",
 "F57": "The goal gains the value corners and the trip gains its limit and surface; the generated document is regenerated in the same change.",
-"F572": "The rider opens his trip and asks the planner for the most corners, allowing at most 25 percent more driving time than the fastest way round.",
-"F573": "The trip keeps Most corners and the 25 percent, so the Plan dialog opens on them next time, and the trip carries no road-surface setting at all.",
-"F574": "Marco's trip remembers that he wants the corners and how much extra time he will spend on them, and is never asked about the road surface.",
 "F575": "The planner stores the goal and the limit but never uses either when it plans; the plan itself is checked by the other cases.",
 "F576": "With Most corners chosen and 25 percent more driving time allowed, the rider presses Plan on a trip of a Start, an End, two places and one GPX trail, where the road map draws, for each drive, a fast road and curvier ones that cost extra time.",
 "F579": "A planner that keeps unpaved roads out: the offline road map has no surface in its script in this slice, so the unpaved place answers as any other place and only the ordinary confirmed leg is observable.",
@@ -2877,9 +2874,7 @@
 "F594": "Marco's old way of planning gives him the same route and the same driving time as it always has.",
 "F595": "The plan is re-solved instead of reused: the value that makes a solve reusable is not a public observation, and its byte-for-byte equality belongs to the declared unit and golden commands.",
 "F596": "The rider presses Plan and reads the dialog on screen: the three goals it offers, which one is selected, and the extra-time question it adds under Most corners.",
-"F597": "The dialog offers Most corners beside Shortest distance and Shortest time, opens on the trip's last choice, asks for the most extra driving time only under Most corners, and asks nothing about the road surface.",
 "F598": "Marco sees the third goal and is asked, in the dialog, how much extra driving time he will spend on corners.",
-"F599": "What the dialog composes on screen is the web's own; no planner port answers it. The planner-side facts it reads and keeps are covered by the first case.",
 "F6": "The road driving time of the whole trip in a Most corners plan is never more than the fastest route's plus the limit; the limit applies to the whole trip, not to each drive between stops.",
 "F60": "The reader takes the keys it knows; a run stored before the change carries no style, no limit and no corner figures and is shown as the plan for time or distance it was.",
 "F600": "The stops come in the order of the fastest way round, which is not the shortest, with the trail driven once in its own direction; the trip drives 16,980 s of road against the 15,000 s of the fastest way round, inside the quarter allowed; the great road out of Torino (30 min more) and the cheap curvier road into Cuneo (3 min more) are both taken while the curviest road into the trail (63 min more) keeps its fast road, the drives adding up to the trip total; the place only an unpaved road reaches is an ordinary stop with nothing to check; and the result gives 13 whole percent of extra driving time, in words as well, with 46 corners against 12.",
@@ -3052,6 +3047,11 @@
 "F819": "The goals the rider already had answer exactly as before, on the same roads and with the same words.",
 "F82": "Which legs the extra time was spent on, and a leg left out because it could not be drawn from one whose variants were all dominated",
 "F820": "The planner answers the 4x4 roads for every style; only the paved-only case catches that.",
+"F821": "The rider opens his trip and asks the planner for the most corners, allowing at most 25 percent more driving time than the fastest way round, on the one surface this slice plans for, unpaved roads allowed.",
+"F822": "The trip keeps Most corners and the 25 percent, so the Plan dialog opens on them next time.",
+"F823": "Marco's trip remembers that he wants the corners and how much extra time he will spend on them. S3 brings the setting for the road surface, so this case no longer says the trip carries none.",
+"F824": "The dialog offers Most corners beside Shortest distance and Shortest time, opens on the trip's last choice, and asks for the most extra driving time only under Most corners.",
+"F825": "What the dialog composes on screen is the web's own; no planner port answers it. The planner-side facts it reads and keeps are covered by the first case. S3 brings the setting for the road surface, so this case no longer says the dialog asks nothing about it.",
 "F83": "Two choices are equal when they take the same variant on every leg of the same order and show the same bends, the same total seconds, the same extra percent and the same sentence about the limit. The variants asked for, the variants dropped and the shapes drawn are not observable and do not separate two choices.",
 "F84": "A road has the same corners whichever way it is driven, and a point added on a straight between two shape points adds no corner: BendCount.of(shape) equals BendCount.of(reversed shape) and is unchanged by a collinear insertion.",
 "F85": "polylines of 2 to 400 points inside one degree of latitude and longitude, point spacing 5 m to 2 km",

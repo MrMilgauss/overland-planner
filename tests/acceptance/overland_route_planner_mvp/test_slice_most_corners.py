@@ -20,7 +20,7 @@ solver_child = pytest.mark.solver_child
 
 @scenario(FEATURE, "Marco asks for the most corners and the trip keeps his extra-time limit")
 def test_the_trip_keeps_most_corners_and_the_extra_time_limit() -> None:
-    """The goal and the limit are kept with the trip, and no road surface is ever asked about."""
+    """The goal and the limit are kept with the trip, so the dialog opens on them next time."""
 
 
 @solver_child

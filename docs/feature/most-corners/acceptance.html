@@ -164,13 +164,13 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>P2</p>
 
-<pre><code>The rider opens his trip and asks the planner for the most corners, allowing at most 25 percent more driving time than the fastest way round.
+<pre><code>The rider opens his trip and asks the planner for the most corners, allowing at most 25 percent more driving time than the fastest way round, on the one surface this slice plans for, unpaved roads allowed.
 </code></pre>
 
-<pre><code>The trip keeps Most corners and the 25 percent, so the Plan dialog opens on them next time, and the trip carries no road-surface setting at all.
+<pre><code>The trip keeps Most corners and the 25 percent, so the Plan dialog opens on them next time.
 </code></pre>
 
-<pre><code>Marco&#x27;s trip remembers that he wants the corners and how much extra time he will spend on them, and is never asked about the road surface.
+<pre><code>Marco&#x27;s trip remembers that he wants the corners and how much extra time he will spend on them. S3 brings the setting for the road surface, so this case no longer says the trip carries none.
 </code></pre>
 
 <h5>Disposition</h5>
@@ -179,7 +179,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>tests/acceptance/overland_route_planner_mvp/test_slice_most_corners.py</p>
 
-<p>tests/acceptance/overland_route_planner_mvp/test_slice_most_corners.py::test_the_trip_keeps_most_corners_and_the_extra_time_limit</p>
+<p>test_the_trip_keeps_most_corners_and_the_extra_time_limit</p>
 
 <pre><code>The planner stores the goal and the limit but never uses either when it plans; the plan itself is checked by the other cases.
 </code></pre>
@@ -280,7 +280,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <pre><code>The rider presses Plan and reads the dialog on screen: the three goals it offers, which one is selected, and the extra-time question it adds under Most corners.
 </code></pre>
 
-<pre><code>The dialog offers Most corners beside Shortest distance and Shortest time, opens on the trip&#x27;s last choice, asks for the most extra driving time only under Most corners, and asks nothing about the road surface.
+<pre><code>The dialog offers Most corners beside Shortest distance and Shortest time, opens on the trip&#x27;s last choice, and asks for the most extra driving time only under Most corners.
 </code></pre>
 
 <pre><code>Marco sees the third goal and is asked, in the dialog, how much extra driving time he will spend on corners.
@@ -290,7 +290,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <p>NotTested</p>
 
-<pre><code>What the dialog composes on screen is the web&#x27;s own; no planner port answers it. The planner-side facts it reads and keeps are covered by the first case.
+<pre><code>What the dialog composes on screen is the web&#x27;s own; no planner port answers it. The planner-side facts it reads and keeps are covered by the first case. S3 brings the setting for the road surface, so this case no longer says the dialog asks nothing about it.
 </code></pre>
 
 <p>the web unit tests of the Plan dialog and of the goal list, named by the design as updated by their owner</p>

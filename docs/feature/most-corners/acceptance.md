@@ -11,15 +11,15 @@ P1
 P2
 
 ```text
-The rider opens his trip and asks the planner for the most corners, allowing at most 25 percent more driving time than the fastest way round.
+The rider opens his trip and asks the planner for the most corners, allowing at most 25 percent more driving time than the fastest way round, on the one surface this slice plans for, unpaved roads allowed.
 ```
 
 ```text
-The trip keeps Most corners and the 25 percent, so the Plan dialog opens on them next time, and the trip carries no road-surface setting at all.
+The trip keeps Most corners and the 25 percent, so the Plan dialog opens on them next time.
 ```
 
 ```text
-Marco's trip remembers that he wants the corners and how much extra time he will spend on them, and is never asked about the road surface.
+Marco's trip remembers that he wants the corners and how much extra time he will spend on them. S3 brings the setting for the road surface, so this case no longer says the trip carries none.
 ```
 
 ##### Disposition
@@ -28,7 +28,7 @@ Tested
 
 tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\.py
 
-tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\.py\:\:test\_the\_trip\_keeps\_most\_corners\_and\_the\_extra\_time\_limit
+test\_the\_trip\_keeps\_most\_corners\_and\_the\_extra\_time\_limit
 
 ```text
 The planner stores the goal and the limit but never uses either when it plans; the plan itself is checked by the other cases.
@@ -144,7 +144,7 @@ The rider presses Plan and reads the dialog on screen: the three goals it offers
 ```
 
 ```text
-The dialog offers Most corners beside Shortest distance and Shortest time, opens on the trip's last choice, asks for the most extra driving time only under Most corners, and asks nothing about the road surface.
+The dialog offers Most corners beside Shortest distance and Shortest time, opens on the trip's last choice, and asks for the most extra driving time only under Most corners.
 ```
 
 ```text
@@ -156,7 +156,7 @@ Marco sees the third goal and is asked, in the dialog, how much extra driving ti
 NotTested
 
 ```text
-What the dialog composes on screen is the web's own; no planner port answers it. The planner-side facts it reads and keeps are covered by the first case.
+What the dialog composes on screen is the web's own; no planner port answers it. The planner-side facts it reads and keeps are covered by the first case. S3 brings the setting for the road surface, so this case no longer says the dialog asks nothing about it.
 ```
 
 the web unit tests of the Plan dialog and of the goal list\, named by the design as updated by their owner

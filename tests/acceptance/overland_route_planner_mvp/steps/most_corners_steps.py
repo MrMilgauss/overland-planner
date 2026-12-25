@@ -24,7 +24,8 @@ PINs (the design names the facts, this oracle fixes the spelling, confirmed by t
   starts from), 0.7, 0.85 and 1.0. A strength the entry does not list answers the 0.5 road; a pair with no `roads`
   answers the straight line at every strength, so every road map file written before this feature keeps working.
 - The trip: `objective` takes the value `corners`, and `corner_extra_pct` is the most extra driving time the rider
-  allows, a whole percentage. The trip carries no surface setting at all in this slice.
+  allows, a whole percentage. Every trip of this slice plans with unpaved roads allowed, the one surface it is
+  about, so it sends `corner_surface` with the goal; the rider's choice between the two surfaces is another slice.
 - The result of a plan run: `corners` carries `{limit_pct, baseline_s, extra_pct, bends, fastest_bends}`, and is null
   for a plan that was not made for corners. `baseline_s` is the driving time of the fast road on every drive, which is
   what the extra time is measured against; `bends` and `fastest_bends` are the corners of the plan and of that fast
@@ -510,13 +511,13 @@ def given_marcos_trip(world: PlannerWorld) -> None:
     converters={"percent": int},
 )
 def given_marco_has_chosen_most_corners(world: PlannerWorld, percent: int) -> None:
-    choose(world, objective="corners", corner_extra_pct=percent)
+    choose(world, objective="corners", corner_extra_pct=percent, corner_surface=UNPAVED_ALLOWED)
     require_success(world, f"choose Most corners with {percent} percent")
 
 
 @given("Marco has chosen Most corners and allows no extra driving time at all")
 def given_marco_allows_no_extra_time(world: PlannerWorld) -> None:
-    choose(world, objective="corners", corner_extra_pct=0)
+    choose(world, objective="corners", corner_extra_pct=0, corner_surface=UNPAVED_ALLOWED)
     require_success(world, "choose Most corners with no extra driving time")
 
 
@@ -538,7 +539,7 @@ def given_marco_has_pressed_plan(world: PlannerWorld) -> None:
     converters={"percent": int},
 )
 def when_marco_chooses_most_corners(world: PlannerWorld, percent: int) -> None:
-    choose(world, objective="corners", corner_extra_pct=percent)
+    choose(world, objective="corners", corner_extra_pct=percent, corner_surface=UNPAVED_ALLOWED)
 
 
 @when("Marco presses Plan")
@@ -555,9 +556,7 @@ def when_marco_opens_the_map_and_exports(world: PlannerWorld) -> None:
 
 # ---------------------------------------------------------------------------------------------------- Then
 @then(
-    parsers.re(
-        r"the trip keeps Most corners and the (?P<percent>\d+) percent, and asks him nothing about the road surface"
-    ),
+    parsers.re(r"the trip keeps Most corners and the (?P<percent>\d+) percent"),
     converters={"percent": int},
 )
 def then_the_trip_keeps_most_corners(world: PlannerWorld, percent: int) -> None:
@@ -574,8 +573,6 @@ def then_the_trip_keeps_most_corners(world: PlannerWorld, percent: int) -> None:
         f"the trip keeps {kept.get('objective')!r} and {kept.get('corner_extra_pct')!r}: the dialog would open on "
         "another goal and another limit next time"
     )
-    surface = [key for key in kept if "surface" in key]
-    assert surface == [], f"the trip carries a road-surface setting {surface}, which this slice never asks Marco about"
 
 
 @then(
