@@ -306,6 +306,231 @@
 "stimulus": "F842",
 "user_result": "F844"
 }
+],
+"S4": [
+{
+"covers": [
+"P7"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F852",
+"test": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_ruled_out.py::test_marco_reads_what_a_higher_limit_would_give_him",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_ruled_out.py"
+},
+"expected": "F850",
+"stimulus": "F849",
+"user_result": "F851"
+},
+{
+"covers": [
+"P7"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L7"
+],
+"still_passes_if": "F856",
+"test": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_ruled_out.py::test_with_no_extra_time_marco_still_reads_what_a_curvier_route_would_cost",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_ruled_out.py"
+},
+"expected": "F854",
+"stimulus": "F853",
+"user_result": "F855"
+},
+{
+"covers": [
+"P7"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L4",
+"L9"
+],
+"still_passes_if": "F860",
+"test": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_ruled_out.py::test_marco_allows_the_time_the_result_named_and_gets_that_route",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_ruled_out.py"
+},
+"expected": "F858",
+"stimulus": "F857",
+"user_result": "F859"
+},
+{
+"covers": [
+"P7"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F864",
+"test": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_ruled_out.py::test_a_route_with_only_a_fifth_more_corners_is_not_worth_telling_about",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_ruled_out.py"
+},
+"expected": "F862",
+"stimulus": "F861",
+"user_result": "F863"
+},
+{
+"covers": [
+"P7"
+],
+"disposition": {
+"kind": "Tested",
+"still_passes_if": "F868",
+"test": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_ruled_out.py::test_with_paved_only_there_is_no_curvier_route_to_tell_about",
+"test_path": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_ruled_out.py"
+},
+"expected": "F866",
+"stimulus": "F865",
+"user_result": "F867"
+},
+{
+"covers": [
+"P7"
+],
+"disposition": {
+"kind": "NotTested",
+"owner": "the web unit tests of the result panel, named by the design as a target of this slice",
+"reason": "F872"
+},
+"expected": "F870",
+"stimulus": "F869",
+"user_result": "F871"
+},
+{
+"covers": [
+"P7"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L1",
+"L1/F86",
+"L1/F87",
+"L1/F88",
+"L1/F89"
+],
+"still_passes_if": "F876",
+"test": "test_a_road_holds_the_same_corners_whichever_way_it_is_driven",
+"test_path": "tests/unit/domain/routing/test_bend_count.py"
+},
+"expected": "F874",
+"stimulus": "F873",
+"user_result": "F875"
+},
+{
+"covers": [
+"P7"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L4/F109",
+"L4/F110",
+"L4/F111",
+"L7/F362",
+"L7/F363",
+"L7/F364",
+"L7/F126",
+"L9/F483",
+"L9/F484"
+],
+"still_passes_if": "F880",
+"test": "test_a_trip_sized_plan_is_made_and_never_above_the_ceiling",
+"test_path": "tests/unit/domain/planning/test_corner_choice.py"
+},
+"expected": "F878",
+"stimulus": "F877",
+"user_result": "F879"
+},
+{
+"covers": [
+"P7"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L8/F94",
+"L8/F95"
+],
+"still_passes_if": "F884",
+"test": "tests/perf/test_golden_model_pin.py::test_the_production_models_of_i1_and_i2_match_their_recorded_pins",
+"test_path": "tests/perf/test_golden_model_pin.py"
+},
+"expected": "F882",
+"stimulus": "F881",
+"user_result": "F883"
+},
+{
+"covers": [
+"P7"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L8/F96"
+],
+"still_passes_if": "F888",
+"test": "tests/golden/test_golden_order.py::test_the_reference_projects_plan_to_their_committed_golden_order",
+"test_path": "tests/golden/test_golden_order.py"
+},
+"expected": "F886",
+"stimulus": "F885",
+"user_result": "F887"
+},
+{
+"covers": [
+"P7"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"L8/F368",
+"L8/F97"
+],
+"still_passes_if": "F892",
+"test": "tests/unit/domain/planning/test_fingerprint.py::test_a_plan_in_a_road_style_of_its_own_takes_the_fp3_scheme_and_a_plan_without_one_stays_fp2",
+"test_path": "tests/unit/domain/planning/test_fingerprint.py"
+},
+"expected": "F890",
+"stimulus": "F889",
+"user_result": "F891"
+},
+{
+"covers": [
+"P7"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"T3"
+],
+"still_passes_if": "F896",
+"test": "tests/ci/test_repo_hygiene.py::test_import_contracts_hold",
+"test_path": "tests/ci/test_repo_hygiene.py"
+},
+"expected": "F894",
+"stimulus": "F893",
+"user_result": "F895"
+},
+{
+"covers": [
+"P7"
+],
+"disposition": {
+"kind": "Tested",
+"obligations": [
+"T4"
+],
+"still_passes_if": "F900",
+"test": "tests/contract/routing_port/test_engine_recordings.py::test_the_engine_answers_the_recorded_surface_question_as_recorded",
+"test_path": "tests/contract/routing_port/test_engine_recordings.py"
+},
+"expected": "F898",
+"stimulus": "F897",
+"user_result": "F899"
+}
 ]
 },
 "counters": {
@@ -313,7 +538,7 @@
 "C": 2,
 "D": 67,
 "E": 23,
-"F": 848,
+"F": 900,
 "K": 13,
 "L": 12,
 "P": 10,
@@ -3092,13 +3317,65 @@
 "F846": "On a road map that answers the motorcycle roads and the 4x4 roads differently, draws a paved and a faster curvier gravel road on one drive, a gravel road of four kilometres with a curvier paved road beside it on another, a road of eighty metres of compacted track, a road it draws nothing at all for, a curvier road whose surface it cannot read, and, into Sauze d'Oulx, nothing but roads it is unsure of for the winter, whichever way round the planner goes, the rider plans for the most corners with paved roads only and a ninth more driving time.",
 "F847": "The route and its driving time are the ones the 4x4 roads give, the result says nothing about corners, and no stop says anything about a surface: the stop behind the winter road keeps that warning alone, with no surface sentence after it.",
 "F848": "The goals the rider already had answer exactly as before, on the same roads, with the same warnings and no new words.",
+"F849": "Marco plans his trip for Most corners and allows at most 10 percent more driving time, against a road map whose curviest roads on every drive make up a route of 50 corners against the 40 the limit allows, needing 16,050 s where the fastest route needs 12,500 s",
 "F85": "polylines of 2 to 400 points inside one degree of latitude and longitude, point spacing 5 m to 2 km",
+"F850": "The result says, in words, that a much curvier route was ruled out and needs 29 percent more driving time than the fastest route, which is 28.4 percent rounded up, and it still says what the extra time he allowed bought: 8 percent more driving time, 40 corners instead of 15",
+"F851": "Marco reads that a far curvier route is there and exactly how much extra time it needs, so he can decide whether to allow it",
+"F852": "The planner names a route it measured on the strongest road of every drive instead of on the road with the most corners: into Cuneo the curviest road is the one at 0.85, so that planner answers 30 percent, which this scenario refuses; it would still pass if the planner measured the right route and rounded a whole percentage, which the next scenarios and the 28.4 percent of this road map rule out",
+"F853": "The same trip and road map planned with no extra driving time allowed at all, so every drive keeps its fast road",
+"F854": "The plan is the fastest route, 12,500 s for 15 corners at 0 percent more; the result says that no curvier route fits the extra driving time allowed, and beside it that a much curvier route needs 29 percent more driving time than the fastest route; the two sentences neither repeat nor contradict each other, and nothing says roads could not be compared",
+"F855": "Marco, who allowed nothing, still learns what a curvier route would cost him, instead of only being told that nothing fitted",
+"F856": "The planner says the new sentence instead of the no-curvier-route one, or says the no-curvier-route sentence for a plan that did take a curvier road somewhere; the first is refused here, the second by the first scenario of this slice and by the plans of the earlier slices",
+"F857": "The same trip and road map planned again at exactly the 29 percent the result named",
+"F858": "The much curvier route is the plan: 16,050 s, 50 corners, 28 percent more driving time, each drive on the road the route names, within the ceiling the limit sets; and the result says nothing at all about a route that was ruled out",
+"F859": "The figure Marco was given is the limit that really buys the route, so raising the limit to it gives him that route and no sentence sends him round the dialog again",
 "F86": "a straight line",
+"F860": "The planner rounds the figure down to 28: this scenario passes at 29 percent whatever the rounding, and only the first scenario of this slice, where the sentence must read 29, refuses it",
+"F861": "The same trip at 10 percent against a road map whose curviest roads make up a route of 48 corners against the 40 the limit allows, a fifth more, needing the same 16,050 s",
+"F862": "The plan is the same 40-corner plan at 8 percent more driving time, and the result says nothing about a route that was ruled out, although that route costs exactly as much extra time as the one that is named in the first scenario",
+"F863": "Marco is not sent back to the dialog for a route that would hardly be curvier than the one he already has",
+"F864": "The planner weighs the threshold in corners against the fastest route instead of against the plan taken: 48 corners against the 15 of the fastest route is far more than a quarter, so that planner would speak here and fails this scenario; a planner that reads more than a quarter instead of at least a quarter still passes here and fails the first scenario, where the route holds exactly a quarter more",
+"F865": "The same trip and road map, where every curvier road is unpaved and every fast road is paved, planned with Paved only at 10 percent and then planned again with unpaved roads allowed in the same world",
+"F866": "The Paved only plan says that no curvier route fits and says nothing about a much curvier route, because no paved road of this map is curvier; the plan with unpaved roads allowed then says that a much curvier route needs 29 percent more driving time than the fastest route",
+"F867": "A rider who asked for paved roads is never told about a route he would not drive, and the same rider who allows unpaved roads is told about it",
+"F868": "The planner measures the ruled-out route on every road it drew and only hides the sentence when the plan is Paved only: it would pass both halves here and fail only where a Paved only plan has a curvier paved road of its own, which this road map does not hold",
+"F869": "Marco reads the result of a Most corners plan on the result page of the web app",
 "F87": "a hairpin of about 180 degrees",
+"F870": "The sentence about the much curvier route is shown with the other result figures, in the place and the type the page gives the other sentences of a run",
+"F871": "Marco reads the sentence on the screen he plans from, not only in the answer of the planner",
+"F872": "The result page takes every sentence of a run from the same list this oracle reads at the planner, so what is left to check is how the page shows it, which the oracle of a planner cannot observe",
+"F873": "A drawn road is read for its corners: the same road driven the other way, the same road with a point added on a straight between two of its points, a straight line, a hairpin of about 180 degrees, a long gentle curve of many small direction changes inside 100 m, and two points at the same place",
+"F874": "A road holds the same corners whichever way it is driven and gains none from a point on a straight; the straight line and the gentle curve hold no corner, the hairpin holds one, and repeated points add none",
+"F875": "The corners Marco is told of, in the plan and in the route that was ruled out, are the corners of the roads themselves, so the same road never counts twice or differently",
+"F876": "A counter that gathers a change of direction over more than 100 m of road: the generated roads and the four named shapes refuse it",
+"F877": "Trips of 1 to 60 drives, each with 1 to 4 roads or none at all, limits from 0 to 200 percent, a fastest total of 0, a drive whose every curvier road is slower than the whole budget, drives left out because they could not be drawn, every drive left out, one drive left out while a curvier road was taken elsewhere, and a trip of a single drive with a single road",
+"F878": "A plan is always answered and never above the ceiling the limit sets; with nothing to spend it is the fastest route; the no-curvier-route sentence appears exactly when every comparable drive was compared and kept its fast road, the could-not-be-compared sentence exactly when one was left out; and both totals sum one entry per drive of the order, the drawn seconds of a drive with roads and the measured seconds of a drive without",
+"F879": "Whatever Marco's trip and limit, he gets a plan, the extra time he reads is a share of the whole trip, and the sentence he reads matches what really happened",
 "F88": "a long gentle curve of many small direction changes inside 100 m",
+"F880": "A chooser that leaves a drive without roads out of both totals: the generated trips with such drives refuse it",
+"F881": "The two committed reference trips, a dense one and a sparse one, are turned into their solver models after this feature",
+"F882": "Each model matches its recorded pin, cell for cell",
+"F883": "A trip Marco plans for Shortest distance or Shortest time is planned exactly as it was before the corners goal existed",
+"F884": "A model that changed in a part no pin covers: the recorded pin is the whole model, so it would be refused",
+"F885": "The reference trips are planned and their order compared with the committed golden order",
+"F886": "The order of the dense reference trip is unchanged",
+"F887": "The route Marco already knows for his old trips comes back the same",
+"F888": "An order that changed only for a trip the golden set does not hold",
+"F889": "A trip for Shortest distance and a trip for Shortest time are fingerprinted, and the roads of a distance trip are resolved",
 "F89": "two points at the same place",
+"F890": "Both fingerprints are the pinned values, byte for byte, and the distance trip resolves its drives at the 4x4 profile",
+"F891": "A plan Marco made before this feature is still recognised as the same plan, so his history and his reused plans stay as they were",
+"F892": "A fingerprint that takes the new road style into a plan that has none: the pinned values refuse it",
+"F893": "The modules of this feature are read by the repository's import contracts",
+"F894": "The domain imports no adapter and no application module, the application imports no adapter, and the catalog and routing directions hold",
+"F895": "The planner keeps the shape that lets the corners goal be changed without touching what Marco already relies on",
+"F896": "A crossing inside a module the contracts do not name",
+"F897": "The recorded answers of the routing engine for the motorcycle costing at each strength and for the surface of a drawn road are read back through the real provider",
+"F898": "Each answer gives the measure, the drawn road with its metres and seconds, the located point or the unpaved metres the recording holds, the first surface error makes the provider ask the other way once, and a strength the engine rejects is refused instead of answered neutrally",
+"F899": "What Marco is told about corners and surfaces is what the engine on his own planner really answers",
 "F9": "When the limit rules out a much curvier route, the result says so and says how much extra time that route needs.",
 "F90": "Hypothesis shrinking to the fewest points",
+"F900": "A provider that answers a neutral value where the engine rejects the request, on a strength no recording holds",
 "F91": "the count of the reversed polyline and of the collinear-inserted polyline, each taken by the same reading of a separately built shape",
 "F92": "a count that differs between a road and the same road reversed, or that rises when a collinear point is inserted",
 "F94": "the committed I1 dense instance, model sha256 unchanged against golden_model_pins.json",

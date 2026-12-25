@@ -583,6 +583,424 @@ The offline road map cannot script a place away from the road cheaply: it needs 
 
 the build\, in the unit tests of the stop words of compromise\_words\.py and the existing compromise\-leg acceptance scenarios
 
+### S4
+
+##### Covers
+
+P7
+
+```text
+Marco plans his trip for Most corners and allows at most 10 percent more driving time, against a road map whose curviest roads on every drive make up a route of 50 corners against the 40 the limit allows, needing 16,050 s where the fastest route needs 12,500 s
+```
+
+```text
+The result says, in words, that a much curvier route was ruled out and needs 29 percent more driving time than the fastest route, which is 28.4 percent rounded up, and it still says what the extra time he allowed bought: 8 percent more driving time, 40 corners instead of 15
+```
+
+```text
+Marco reads that a far curvier route is there and exactly how much extra time it needs, so he can decide whether to allow it
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\_ruled\_out\.py
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\_ruled\_out\.py\:\:test\_marco\_reads\_what\_a\_higher\_limit\_would\_give\_him
+
+```text
+The planner names a route it measured on the strongest road of every drive instead of on the road with the most corners: into Cuneo the curviest road is the one at 0.85, so that planner answers 30 percent, which this scenario refuses; it would still pass if the planner measured the right route and rounded a whole percentage, which the next scenarios and the 28.4 percent of this road map rule out
+```
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P7
+
+```text
+The same trip and road map planned with no extra driving time allowed at all, so every drive keeps its fast road
+```
+
+```text
+The plan is the fastest route, 12,500 s for 15 corners at 0 percent more; the result says that no curvier route fits the extra driving time allowed, and beside it that a much curvier route needs 29 percent more driving time than the fastest route; the two sentences neither repeat nor contradict each other, and nothing says roads could not be compared
+```
+
+```text
+Marco, who allowed nothing, still learns what a curvier route would cost him, instead of only being told that nothing fitted
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\_ruled\_out\.py
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\_ruled\_out\.py\:\:test\_with\_no\_extra\_time\_marco\_still\_reads\_what\_a\_curvier\_route\_would\_cost
+
+```text
+The planner says the new sentence instead of the no-curvier-route one, or says the no-curvier-route sentence for a plan that did take a curvier road somewhere; the first is refused here, the second by the first scenario of this slice and by the plans of the earlier slices
+```
+
+###### Obligations
+
+
+##### Covers
+
+P7
+
+```text
+The same trip and road map planned again at exactly the 29 percent the result named
+```
+
+```text
+The much curvier route is the plan: 16,050 s, 50 corners, 28 percent more driving time, each drive on the road the route names, within the ceiling the limit sets; and the result says nothing at all about a route that was ruled out
+```
+
+```text
+The figure Marco was given is the limit that really buys the route, so raising the limit to it gives him that route and no sentence sends him round the dialog again
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\_ruled\_out\.py
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\_ruled\_out\.py\:\:test\_marco\_allows\_the\_time\_the\_result\_named\_and\_gets\_that\_route
+
+```text
+The planner rounds the figure down to 28: this scenario passes at 29 percent whatever the rounding, and only the first scenario of this slice, where the sentence must read 29, refuses it
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P7
+
+```text
+The same trip at 10 percent against a road map whose curviest roads make up a route of 48 corners against the 40 the limit allows, a fifth more, needing the same 16,050 s
+```
+
+```text
+The plan is the same 40-corner plan at 8 percent more driving time, and the result says nothing about a route that was ruled out, although that route costs exactly as much extra time as the one that is named in the first scenario
+```
+
+```text
+Marco is not sent back to the dialog for a route that would hardly be curvier than the one he already has
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\_ruled\_out\.py
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\_ruled\_out\.py\:\:test\_a\_route\_with\_only\_a\_fifth\_more\_corners\_is\_not\_worth\_telling\_about
+
+```text
+The planner weighs the threshold in corners against the fastest route instead of against the plan taken: 48 corners against the 15 of the fastest route is far more than a quarter, so that planner would speak here and fails this scenario; a planner that reads more than a quarter instead of at least a quarter still passes here and fails the first scenario, where the route holds exactly a quarter more
+```
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P7
+
+```text
+The same trip and road map, where every curvier road is unpaved and every fast road is paved, planned with Paved only at 10 percent and then planned again with unpaved roads allowed in the same world
+```
+
+```text
+The Paved only plan says that no curvier route fits and says nothing about a much curvier route, because no paved road of this map is curvier; the plan with unpaved roads allowed then says that a much curvier route needs 29 percent more driving time than the fastest route
+```
+
+```text
+A rider who asked for paved roads is never told about a route he would not drive, and the same rider who allows unpaved roads is told about it
+```
+
+##### Disposition
+
+Tested
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\_ruled\_out\.py
+
+tests\/acceptance\/overland\_route\_planner\_mvp\/test\_slice\_most\_corners\_ruled\_out\.py\:\:test\_with\_paved\_only\_there\_is\_no\_curvier\_route\_to\_tell\_about
+
+```text
+The planner measures the ruled-out route on every road it drew and only hides the sentence when the plan is Paved only: it would pass both halves here and fail only where a Paved only plan has a curvier paved road of its own, which this road map does not hold
+```
+
+###### Obligations
+
+None.
+
+##### Covers
+
+P7
+
+```text
+Marco reads the result of a Most corners plan on the result page of the web app
+```
+
+```text
+The sentence about the much curvier route is shown with the other result figures, in the place and the type the page gives the other sentences of a run
+```
+
+```text
+Marco reads the sentence on the screen he plans from, not only in the answer of the planner
+```
+
+##### Disposition
+
+NotTested
+
+```text
+The result page takes every sentence of a run from the same list this oracle reads at the planner, so what is left to check is how the page shows it, which the oracle of a planner cannot observe
+```
+
+the web unit tests of the result panel\, named by the design as a target of this slice
+
+##### Covers
+
+P7
+
+```text
+A drawn road is read for its corners: the same road driven the other way, the same road with a point added on a straight between two of its points, a straight line, a hairpin of about 180 degrees, a long gentle curve of many small direction changes inside 100 m, and two points at the same place
+```
+
+```text
+A road holds the same corners whichever way it is driven and gains none from a point on a straight; the straight line and the gentle curve hold no corner, the hairpin holds one, and repeated points add none
+```
+
+```text
+The corners Marco is told of, in the plan and in the route that was ruled out, are the corners of the roads themselves, so the same road never counts twice or differently
+```
+
+##### Disposition
+
+Tested
+
+tests\/unit\/domain\/routing\/test\_bend\_count\.py
+
+test\_a\_road\_holds\_the\_same\_corners\_whichever\_way\_it\_is\_driven
+
+```text
+A counter that gathers a change of direction over more than 100 m of road: the generated roads and the four named shapes refuse it
+```
+
+###### Obligations
+
+
+
+
+
+
+##### Covers
+
+P7
+
+```text
+Trips of 1 to 60 drives, each with 1 to 4 roads or none at all, limits from 0 to 200 percent, a fastest total of 0, a drive whose every curvier road is slower than the whole budget, drives left out because they could not be drawn, every drive left out, one drive left out while a curvier road was taken elsewhere, and a trip of a single drive with a single road
+```
+
+```text
+A plan is always answered and never above the ceiling the limit sets; with nothing to spend it is the fastest route; the no-curvier-route sentence appears exactly when every comparable drive was compared and kept its fast road, the could-not-be-compared sentence exactly when one was left out; and both totals sum one entry per drive of the order, the drawn seconds of a drive with roads and the measured seconds of a drive without
+```
+
+```text
+Whatever Marco's trip and limit, he gets a plan, the extra time he reads is a share of the whole trip, and the sentence he reads matches what really happened
+```
+
+##### Disposition
+
+Tested
+
+tests\/unit\/domain\/planning\/test\_corner\_choice\.py
+
+test\_a\_trip\_sized\_plan\_is\_made\_and\_never\_above\_the\_ceiling
+
+```text
+A chooser that leaves a drive without roads out of both totals: the generated trips with such drives refuse it
+```
+
+###### Obligations
+
+
+
+
+
+
+
+
+
+
+##### Covers
+
+P7
+
+```text
+The two committed reference trips, a dense one and a sparse one, are turned into their solver models after this feature
+```
+
+```text
+Each model matches its recorded pin, cell for cell
+```
+
+```text
+A trip Marco plans for Shortest distance or Shortest time is planned exactly as it was before the corners goal existed
+```
+
+##### Disposition
+
+Tested
+
+tests\/perf\/test\_golden\_model\_pin\.py
+
+tests\/perf\/test\_golden\_model\_pin\.py\:\:test\_the\_production\_models\_of\_i1\_and\_i2\_match\_their\_recorded\_pins
+
+```text
+A model that changed in a part no pin covers: the recorded pin is the whole model, so it would be refused
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P7
+
+```text
+The reference trips are planned and their order compared with the committed golden order
+```
+
+```text
+The order of the dense reference trip is unchanged
+```
+
+```text
+The route Marco already knows for his old trips comes back the same
+```
+
+##### Disposition
+
+Tested
+
+tests\/golden\/test\_golden\_order\.py
+
+tests\/golden\/test\_golden\_order\.py\:\:test\_the\_reference\_projects\_plan\_to\_their\_committed\_golden\_order
+
+```text
+An order that changed only for a trip the golden set does not hold
+```
+
+###### Obligations
+
+
+##### Covers
+
+P7
+
+```text
+A trip for Shortest distance and a trip for Shortest time are fingerprinted, and the roads of a distance trip are resolved
+```
+
+```text
+Both fingerprints are the pinned values, byte for byte, and the distance trip resolves its drives at the 4x4 profile
+```
+
+```text
+A plan Marco made before this feature is still recognised as the same plan, so his history and his reused plans stay as they were
+```
+
+##### Disposition
+
+Tested
+
+tests\/unit\/domain\/planning\/test\_fingerprint\.py
+
+tests\/unit\/domain\/planning\/test\_fingerprint\.py\:\:test\_a\_plan\_in\_a\_road\_style\_of\_its\_own\_takes\_the\_fp3\_scheme\_and\_a\_plan\_without\_one\_stays\_fp2
+
+```text
+A fingerprint that takes the new road style into a plan that has none: the pinned values refuse it
+```
+
+###### Obligations
+
+
+
+##### Covers
+
+P7
+
+```text
+The modules of this feature are read by the repository's import contracts
+```
+
+```text
+The domain imports no adapter and no application module, the application imports no adapter, and the catalog and routing directions hold
+```
+
+```text
+The planner keeps the shape that lets the corners goal be changed without touching what Marco already relies on
+```
+
+##### Disposition
+
+Tested
+
+tests\/ci\/test\_repo\_hygiene\.py
+
+tests\/ci\/test\_repo\_hygiene\.py\:\:test\_import\_contracts\_hold
+
+```text
+A crossing inside a module the contracts do not name
+```
+
+###### Obligations
+
+
+##### Covers
+
+P7
+
+```text
+The recorded answers of the routing engine for the motorcycle costing at each strength and for the surface of a drawn road are read back through the real provider
+```
+
+```text
+Each answer gives the measure, the drawn road with its metres and seconds, the located point or the unpaved metres the recording holds, the first surface error makes the provider ask the other way once, and a strength the engine rejects is refused instead of answered neutrally
+```
+
+```text
+What Marco is told about corners and surfaces is what the engine on his own planner really answers
+```
+
+##### Disposition
+
+Tested
+
+tests\/contract\/routing\_port\/test\_engine\_recordings\.py
+
+tests\/contract\/routing\_port\/test\_engine\_recordings\.py\:\:test\_the\_engine\_answers\_the\_recorded\_surface\_question\_as\_recorded
+
+```text
+A provider that answers a neutral value where the engine rejects the request, on a strength no recording holds
+```
+
+###### Obligations
+
+
 ## Expectations
 
 ### Rows
