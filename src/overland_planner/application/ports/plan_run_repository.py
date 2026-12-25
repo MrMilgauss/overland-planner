@@ -10,6 +10,7 @@ from typing import Protocol
 from overland_planner.application.ports.project_snapshot_reader import ProjectSnapshotReader
 from overland_planner.application.ports.unit_of_work import UnitOfWork
 from overland_planner.domain.catalog.objective import Objective
+from overland_planner.domain.planning.corner_choice import CornerFigures
 from overland_planner.domain.planning.plan_run import PlanReport, PlanRun, PlanRunStatus, PlanStop, Totals
 from overland_planner.domain.planning.planned_town import PlannedTown, PlannedTowns
 from overland_planner.domain.planning.run_comparison import RunComparison
@@ -76,6 +77,8 @@ class PlanRunDetail:
     objective: Objective = Objective.DISTANCE
     provider_id: str | None = None
     profile: str | None = None
+    corners: CornerFigures | None = None  # D33: the figures of a Most corners run; none for any other goal
+    corner_styles: tuple[float | None, ...] = ()  # the strength of the road into each stop, in stop order
     provider_header: str = ""
     estimate: bool = False
     legs_new: int | None = None

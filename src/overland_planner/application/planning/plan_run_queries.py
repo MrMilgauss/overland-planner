@@ -142,6 +142,7 @@ def _shown(detail: PlanRunDetail, *, reused_from: int | None) -> PlanRunDetail:
         run_time_ms=detail.run_time_ms,
         reused_from=reused_from,
         items=() if detail.report is None else detail.report.items,
+        corners=detail.corners,
     )
     memo_hit = detail.memo_hit if detail.run_time_ms is None else detail.memo_source_run_id is not None
     header = "" if detail.provider_id is None else provider_header(detail.provider_id, detail.profile)

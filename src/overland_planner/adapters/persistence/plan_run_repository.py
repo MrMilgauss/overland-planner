@@ -41,6 +41,7 @@ from overland_planner.application.ports.plan_run_repository import HistoryRun, N
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.objective import Objective
 from overland_planner.domain.planning.consideration import ConsideredItem
+from overland_planner.domain.planning.corner_choice import CornerFigures
 from overland_planner.domain.planning.plan_run import PlanReport, PlanRun, PlanStop, RunWarning, Totals
 from overland_planner.domain.planning.planned_town import PlannedTown, PlannedTowns, PlannedTownsRefusal
 from overland_planner.domain.planning.stints import Stint, Stints
@@ -308,6 +309,8 @@ def _read(row: RowMapping) -> PlanRunDetail:
         run_time_ms=row["run_time_ms"],
         memo_source_run_id=row["memo_source_run_id"],
         items_planned=_items_planned(row["inputs"]),
+        corners=CornerFigures.of_stored((row["inputs"] or {}).get("corners")),
+        corner_styles=_corner_styles(row["inputs"]),
         provider_id=row["provider_id"],
         profile=row["profile"],
         objective=Objective.stored(row["objective"]),
@@ -316,6 +319,14 @@ def _read(row: RowMapping) -> PlanRunDetail:
         created_at=read_utc(row["created_at"]),
         before_06b=_before_06b(row["itinerary"]),
     )
+
+
+def _corner_styles(inputs: dict[str, Any] | None) -> tuple[float | None, ...]:
+    """The curvature strength of the road into each stop (D33); nothing at all for a run of any other goal."""
+    stored = (inputs or {}).get("corner_styles")
+    if not isinstance(stored, list):
+        return ()
+    return tuple(None if one is None else float(one) for one in stored)
 
 
 def _before_06b(itinerary: dict[str, Any] | None) -> bool:

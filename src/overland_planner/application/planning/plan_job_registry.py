@@ -79,6 +79,7 @@ PlanJobState = Literal[
     "computing_legs",
     "waiting_for_optimizer",
     "solving",
+    "drawing_roads",
     "finalising",
     "done",
     "failed",
@@ -172,6 +173,10 @@ class PlanJobProgress(Protocol):
     def solver_slot(self) -> AbstractContextManager[StopSignal | None]:
         """Holds the one solver slot while in `solving`, waiting for it first if another job has it; answers the stop
         signal of the solve it holds (`None`: none)."""
+        ...
+
+    def stop_signal(self) -> StopSignal:
+        """The job's own stop signal, for the work it does outside the solver slot (D43)."""
         ...
 
 
@@ -361,6 +366,10 @@ class _Job:
             yield self._stop
         finally:
             self._slot.release()
+
+    def stop_signal(self) -> StopSignal:
+        """The job's own stop signal: the drawing of the roads obeys it outside the solver slot (D43)."""
+        return self._stop
 
     def _waited(self, seconds: float) -> None:
         self.solver_wait_s = seconds

@@ -92,6 +92,7 @@ from overland_planner.application.catalog.facade import (
 from overland_planner.application.export.facade import GpxExportService
 from overland_planner.application.planning.facade import (
     ClosestTownService,
+    CornerPlan,
     FingerprintMemo,
     PlanJobRegistry,
     PlanRequestJob,
@@ -111,7 +112,7 @@ from overland_planner.application.platform.facade import (
 from overland_planner.application.ports.clock import Clock
 from overland_planner.application.ports.event_log import EventLog
 from overland_planner.application.ports.host import MountTable
-from overland_planner.application.ports.routing_provider import RoutingProvider, RoutingProviderError
+from overland_planner.application.ports.routing_provider import Restyleable, RoutingProvider, RoutingProviderError
 from overland_planner.application.ports.served_map import ServedMap
 from overland_planner.application.ports.tour_solver import SolveLimits, TourSolver
 from overland_planner.application.roadmap.facade import CoverageService, PlaceSearchService, RoadMapService
@@ -119,6 +120,7 @@ from overland_planner.application.routing.facade import KnownRoadsService, LegRe
 from overland_planner.bootstrap.registry import ProbeRegistry
 from overland_planner.bootstrap.settings import InvalidSettingsError, Settings
 from overland_planner.bootstrap.startup import StartupGate
+from overland_planner.domain.routing.road_style import DEFAULT_ROAD_STYLE, RoadStyle
 
 _USER_AGENT_WHO = "(household trip planner; +https://github.com/MrMilgauss/overland-planner)"  # D307: no contact detail
 
@@ -165,7 +167,7 @@ class _Wiring:
             search_m=settings.nearest_road_search_m,
         )
         self._jobs: PlanJobRegistry | None = None
-        self._shapes: ShapeStore | None = None
+        self._shapes: dict[RoadStyle, ShapeStore] = {}
         self._started_at = clock.now()
         self._file_store = LocalFileStore(settings.data_dir)
         self._mount_table = ports.mount_table or ProcMountTable()
@@ -316,6 +318,7 @@ class _Wiring:
             event_log=self._event_log,
             files=self._file_store,
             memo=FingerprintMemo(self._tour_solver.identity),
+            corners=CornerPlan(self._shape_store),
             limits=SolveLimits(self._settings.feasibility_limit_s, self._settings.optimisation_limit_s),
         )
 
@@ -394,11 +397,19 @@ class _Wiring:
             )
         )
 
-    def _shape_store(self) -> ShapeStore:
-        """The one process-wide store of road shapes: the map and the GPX export draw the same roads (D532)."""
-        if self._shapes is None:
-            self._shapes = ShapeStore(self._routing_provider, self._settings.road_limits())
-        return self._shapes
+    def _shape_store(self, style: RoadStyle = DEFAULT_ROAD_STYLE) -> ShapeStore:
+        """The process-wide store of road shapes of one style: the map and the GPX export draw the same roads
+        (D532), and a Most corners plan asks one store per curvature strength (D27)."""
+        if style not in self._shapes:
+            self._shapes[style] = ShapeStore(self._provider_for(style), self._settings.road_limits())
+        return self._shapes[style]
+
+    def _provider_for(self, style: RoadStyle) -> RoutingProvider:
+        """The one road map asked in `style` (D2): a sibling over the same HTTP client and the same in-flight slot. A
+        road map that cannot be restyled answers the default style for every one of them."""
+        if style.is_default or not isinstance(self._routing_provider, Restyleable):
+            return self._routing_provider
+        return self._routing_provider.for_style(style)
 
 
 def _place_search(settings: Settings, clock: Clock) -> NominatimPlaceSearch | SwitchedOffPlaceSearch:

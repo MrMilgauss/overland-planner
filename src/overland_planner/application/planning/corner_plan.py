@@ -146,10 +146,6 @@ def _table_of(chosen: Mapping[RoadPair, LegVariant], legs: LegTable) -> LegTable
     )
 
 
-def _styles_of(chosen: Mapping[RoadPair, LegVariant], drawn: Sequence[VariantSet]) -> dict[RoadPair, RoadStyle]:
-    """The style each drive was planned on; a drive with no drawn road of its own carries none."""
-    return {
-        pair: variant.style
-        for (pair, variant), one in zip(chosen.items(), drawn, strict=True)
-        if one.compared and len(one.variants) >= 1 and variant.seconds > 0
-    }
+def _styles_of(chosen: Mapping[RoadPair, LegVariant]) -> dict[RoadPair, RoadStyle]:
+    """The style each drive was planned on (D33); a drive the leg table measured carries none."""
+    return {pair: variant.style for pair, variant in chosen.items() if variant.drawn}

@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from overland_planner.domain.catalog.coordinate import Coordinate
+from overland_planner.domain.catalog.corner_limit import DEFAULT_CORNER_LIMIT, CornerLimit
 from overland_planner.domain.catalog.item import CatalogItem, TrackItem
 from overland_planner.domain.catalog.project import DEFAULT_OFFROAD_SPEED, OffroadSpeed
 from overland_planner.domain.planning.plan_run import RunWarning
@@ -37,6 +38,7 @@ class ProjectSnapshot:
     items: tuple[CatalogItem, ...] = ()
     offroad_speed: OffroadSpeed = DEFAULT_OFFROAD_SPEED
     warnings: tuple[RunWarning, ...] = ()
+    corner_limit: CornerLimit = DEFAULT_CORNER_LIMIT  # the extra driving time Most corners may spend (K7)
 
     def missing_anchor(self) -> Anchor | None:
         """The anchor to set first: with both missing, the Start."""

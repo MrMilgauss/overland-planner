@@ -14,13 +14,14 @@ confused. The observer is told of each retry the adapter makes.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from overland_planner.application.ports.probe import Probeable
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.routing.compromise import Access, Snap
 from overland_planner.domain.routing.road_leg import OffNetwork, RoadMeasure
 from overland_planner.domain.routing.road_shape import RoadShape
+from overland_planner.domain.routing.road_style import RoadStyle
 
 RoadCell = RoadMeasure | OffNetwork | None
 
@@ -76,3 +77,12 @@ class RoutingProvider(Probeable, Protocol):
         """Per point, in order, its nearest road point at that access and how far it lies, in whole metres; None when
         no road lies within the search."""
         ...
+
+
+@runtime_checkable
+class Restyleable(Protocol):
+    """A road map that can be asked in another road style (D2): the composition root builds one provider per style
+    from it. A road map that cannot answers every style the same, so a Most corners plan over it finds no curvier
+    road and says so."""
+
+    def for_style(self, style: RoadStyle) -> RoutingProvider: ...

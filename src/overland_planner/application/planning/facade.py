@@ -4,6 +4,7 @@ from overland_planner.application.planning.closest_town_service import (
     ClosestTownService,
     PlannerTownNotFoundError,
 )
+from overland_planner.application.planning.corner_plan import CornerPlan, CornerPlanOutcome
 from overland_planner.application.planning.fingerprint_memo import FingerprintMemo
 from overland_planner.application.planning.leg_shape import LegShape, RoadLeg
 from overland_planner.application.planning.plan_job_registry import (
@@ -39,6 +40,8 @@ from overland_planner.application.planning.town_refusals import TownsRefusedErro
 
 __all__ = [
     "ClosestTownService",
+    "CornerPlan",
+    "CornerPlanOutcome",
     "ExportedRun",
     "FingerprintMemo",
     "HistoryRow",

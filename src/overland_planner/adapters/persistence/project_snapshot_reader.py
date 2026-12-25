@@ -36,7 +36,14 @@ class SqlAlchemyProjectSnapshotReader:
             if stored.item_id in included
         )
         anchors = project.anchors
-        return ProjectSnapshot(anchors.start_item_id, anchors.end_item_id, items, project.offroad_speed, warnings)
+        return ProjectSnapshot(
+            anchors.start_item_id,
+            anchors.end_item_id,
+            items,
+            project.offroad_speed,
+            warnings,
+            project.corner_limit,
+        )
 
     def stamp(self, project_id: str) -> ProjectStamp:
         query = select(projects.c.revision, projects.c.objective).where(projects.c.id == project_id)

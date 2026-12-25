@@ -398,6 +398,47 @@
         "title": "ConsideredItemResource",
         "type": "object"
       },
+      "CornersResource": {
+        "description": "What a Most corners run says about its corners (D33): the limit it was made to as whole percent, the road\ndriving time of the fastest route it was measured against, the extra time it cost as whole percent rounded down\n(null for a trip that drives no road at all), and the corners of the plan and of that fastest route.",
+        "properties": {
+          "baseline_s": {
+            "title": "Baseline S",
+            "type": "integer"
+          },
+          "bends": {
+            "title": "Bends",
+            "type": "integer"
+          },
+          "extra_pct": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extra Pct"
+          },
+          "fastest_bends": {
+            "title": "Fastest Bends",
+            "type": "integer"
+          },
+          "limit_pct": {
+            "title": "Limit Pct",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limit_pct",
+          "baseline_s",
+          "extra_pct",
+          "bends",
+          "fastest_bends"
+        ],
+        "title": "CornersResource",
+        "type": "object"
+      },
       "CoverageBody": {
         "description": "A trip judged against the served borders (D302, D308): what lies outside, and the groups not linked by land.",
         "properties": {
@@ -2221,6 +2262,7 @@
               "computing_legs",
               "waiting_for_optimizer",
               "solving",
+              "drawing_roads",
               "finalising",
               "done",
               "failed",
@@ -2359,6 +2401,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/RunChangesResource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "corners": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CornersResource"
               },
               {
                 "type": "null"
@@ -2528,7 +2580,8 @@
           "legs_cached",
           "stints",
           "created_at",
-          "changes"
+          "changes",
+          "corners"
         ],
         "title": "PlanRunDetailResource",
         "type": "object"

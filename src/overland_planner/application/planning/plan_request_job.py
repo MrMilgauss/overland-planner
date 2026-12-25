@@ -82,7 +82,7 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 
@@ -92,9 +92,11 @@ from overland_planner.application.catalog.facade import (
     parse_canonical_points_file,
     reversed_points_sha256,
 )
+from overland_planner.application.planning.corner_plan import CornerPlan, CornerPlanOutcome
 from overland_planner.application.planning.fingerprint_memo import FingerprintMemo, MemoSource
 from overland_planner.application.planning.plan_job_registry import PlanJobProgress, StoredRun
 from overland_planner.application.planning.plan_run_queries import existing_snapshot
+from overland_planner.application.planning.run_road_shapes import road_legs
 from overland_planner.application.ports.clock import Clock
 from overland_planner.application.ports.event_log import EventLog
 from overland_planner.application.ports.file_store import CanonicalPointsMissing, FileStore
@@ -116,6 +118,7 @@ from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.item import TrackItem
 from overland_planner.domain.catalog.objective import Objective
 from overland_planner.domain.planning.consideration import Consideration
+from overland_planner.domain.planning.corner_choice import CornerFigures
 from overland_planner.domain.planning.invariant_guard import (
     INVARIANT_VIOLATION_REASON,
     CanonicalFileEvidence,
@@ -135,7 +138,8 @@ from overland_planner.domain.planning.run_messages import (
 from overland_planner.domain.planning.solver_model_builder import SolverModelBuilder
 from overland_planner.domain.planning.tour_model import TourModel
 from overland_planner.domain.routing.leg_key import e5
-from overland_planner.domain.routing.road_leg import LegTable
+from overland_planner.domain.routing.road_leg import LegTable, RoadPair
+from overland_planner.domain.routing.road_style import RoadStyle
 
 _MILLISECONDS_PER_SECOND = 1000
 
@@ -189,6 +193,8 @@ class _Finding:
     off_road_m: dict[str, int] = field(default_factory=dict)
     bridge_m: int | None = None
     search_m: int | None = None
+    corners: CornerFigures | None = None
+    corner_styles: tuple[float | None, ...] = ()  # D33: the strength of the road into each stop, in stop order
     plan_run_id: str = field(default_factory=lambda: uuid.uuid4().hex)
 
 
@@ -203,6 +209,7 @@ class PlanRequestJob:
     files: FileStore
     memo: FingerprintMemo | None = None
     limits: SolveLimits = field(default_factory=SolveLimits)
+    corners: CornerPlan | None = None  # the roads of a Most corners plan, drawn after the order is solved (D21)
 
     def run(self, project_id: str, progress: PlanJobProgress, *, ignore_memo: bool = False) -> StoredRun:
         """With a memo, a ready run of the project with the inputs' fingerprint gives the order and the solver is not
@@ -240,10 +247,42 @@ class PlanRequestJob:
         else:
             with progress.solver_slot() as stop, stages.timing("solve"):
                 outcome = self._solve(model, progress, work_started_s, stop or NEVER_STOPPED)
+        drawn = self._draw_roads(project, legs, outcome, progress, stages)
         progress.enter("finalising")
         with stages.timing("guard_persist"):
-            stored = self._finish(project, legs, outcome, model, progress)
+            stored = self._finish(project, drawn.legs if drawn else legs, outcome, model, progress, drawn)
         return _ended(progress, stored)
+
+    def _draw_roads(
+        self,
+        project: _PlannedProject,
+        legs: LegTable,
+        outcome: TourOutcome,
+        progress: PlanJobProgress,
+        stages: _Stages,
+    ) -> CornerPlanOutcome | None:
+        """The roads of a Most corners plan, drawn drive by drive once the order is solved (D21, D43): its own job
+        state, the job's own stop signal and the optimisation deadline, so a plan cut short is still made from the
+        drives compared so far. Nothing at all for any other goal."""
+        if self.corners is None or not isinstance(outcome, TourFound):
+            return None
+        if Objective.parse(project.stamp.objective) is not Objective.CORNERS:
+            return None
+        progress.enter("drawing_roads")
+        with stages.timing("drawing_roads"):
+            stops = PlanRunAssembler(project.snapshot, legs).assemble(outcome.visited_item_ids)
+            pairs = [(leg.origin, leg.destination) for leg in road_legs(stops)]
+            deadline_s = project.work_started_s + self.limits.optimisation_s
+            drawn = self.corners.of(
+                pairs,
+                legs,
+                project.snapshot.corner_limit,
+                stop=progress.stop_signal(),
+                within_time=lambda: self.clock.monotonic() < deadline_s,
+            )
+        figures = drawn.choice.figures
+        progress.note(corner_bends=figures.bends, corners_not_compared=figures.not_compared)
+        return drawn
 
     def _end_unreachable(
         self,
@@ -307,13 +346,20 @@ class PlanRequestJob:
         outcome: TourOutcome,
         model: TourModel,
         progress: PlanJobProgress,
+        drawn: CornerPlanOutcome | None = None,
     ) -> StoredRun:
         if isinstance(outcome, TourFound):
-            return self._finish_found(project, legs, outcome, model, progress)
+            return self._finish_found(project, legs, outcome, model, progress, drawn)
         return self._store(project, _Finding(failure_reason=outcome.reason, reproducible=outcome.reproducible))
 
     def _finish_found(
-        self, project: _PlannedProject, legs: LegTable, tour: TourFound, model: TourModel, progress: PlanJobProgress
+        self,
+        project: _PlannedProject,
+        legs: LegTable,
+        tour: TourFound,
+        model: TourModel,
+        progress: PlanJobProgress,
+        drawn: CornerPlanOutcome | None = None,
     ) -> StoredRun:
         guard = InvariantGuard(project.snapshot, legs)
         broken_order = guard.check_order(tour.order)  # first: the assembler raises on an unknown id
@@ -332,6 +378,8 @@ class PlanRequestJob:
             invariants="ok",
             reproducible=tour.reproducible,
             not_fully_optimised=tour.not_fully_optimised,
+            corners=None if drawn is None else drawn.choice.figures,
+            corner_styles=() if drawn is None else _styles_by_stop(stops, drawn.styles),
         )
         return self._store(project, finding)
 
@@ -495,7 +543,7 @@ class PlanRequestJob:
             provider_id=project.provider_id,
             profile=project.profile,
             objective=project.stamp.objective,
-            inputs=self._inputs(project.snapshot),
+            inputs=self._inputs(project.snapshot, finding),
             stops=finding.stops,
             totals=finding.totals,
             report=_report(project.snapshot, finding),
@@ -507,13 +555,19 @@ class PlanRequestJob:
             memo_source_run_id=None if project.memo_source is None else project.memo_source.plan_run_id,
         )
 
-    def _inputs(self, snapshot: ProjectSnapshot) -> dict[str, object]:
-        return {
+    def _inputs(self, snapshot: ProjectSnapshot, finding: _Finding) -> dict[str, object]:
+        """What the run keeps of its inputs; a Most corners run keeps its figures and the style of each drive beside
+        them, in the JSON the row already has (D33, D37)."""
+        inputs: dict[str, object] = {
             "start_item_id": snapshot.start_item_id,
             "end_item_id": snapshot.end_item_id,
             "included_item_ids": [item.id for item in snapshot.visited_items()],
             "solver_budget": self.budget,
         }
+        if finding.corners is not None:
+            inputs["corners"] = finding.corners.stored()
+            inputs["corner_styles"] = list(finding.corner_styles)
+        return inputs
 
 
 class _Incumbents:
@@ -636,3 +690,10 @@ def _retrace_hashes(files: dict[str, CanonicalFileEvidence], retraced: set[str])
     """The reversed points' hash of each retraced track whose file could be read as points."""
     found = {track_id: files[track_id].reversed_sha256 for track_id in retraced if track_id in files}
     return {track_id: sha256 for track_id, sha256 in found.items() if sha256 is not None}
+
+
+def _styles_by_stop(stops: Sequence[PlanStop], styles: Mapping[RoadPair, RoadStyle]) -> tuple[float | None, ...]:
+    """The curvature strength of the road into each stop, in stop order (D33): nothing for the first stop and for a
+    drive the leg table measured."""
+    by_row = {leg.row: styles.get((leg.origin, leg.destination)) for leg in road_legs(stops)}
+    return tuple(None if by_row.get(row) is None else by_row[row].curvature for row in range(1, len(stops) + 1))  # type: ignore[union-attr]

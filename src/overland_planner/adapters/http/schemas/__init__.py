@@ -43,6 +43,7 @@ from overland_planner.domain.catalog.poi import AnchorRole
 from overland_planner.domain.catalog.track_orientation import TrackOrientation, Turning
 from overland_planner.domain.planning.compromise_words import Check, checks_of
 from overland_planner.domain.planning.consideration import ConsideredItem, ConsideredStatus
+from overland_planner.domain.planning.corner_choice import CornerFigures
 from overland_planner.domain.planning.plan_run import PlanReport, PlanRunStatus, PlanStop, StopKind, Totals
 from overland_planner.domain.planning.run_comparison import Change
 from overland_planner.domain.planning.run_messages import NotFullyOptimised
@@ -1017,6 +1018,28 @@ class RunChangesResource(BaseModel):
         )
 
 
+class CornersResource(BaseModel):
+    """What a Most corners run says about its corners (D33): the limit it was made to as whole percent, the road
+    driving time of the fastest route it was measured against, the extra time it cost as whole percent rounded down
+    (null for a trip that drives no road at all), and the corners of the plan and of that fastest route."""
+
+    limit_pct: int
+    baseline_s: int
+    extra_pct: int | None
+    bends: int
+    fastest_bends: int
+
+    @classmethod
+    def of(cls, figures: CornerFigures) -> CornersResource:
+        return cls(
+            limit_pct=figures.limit_pct,
+            baseline_s=figures.baseline_s,
+            extra_pct=figures.extra_pct,
+            bends=figures.bends,
+            fastest_bends=figures.fastest_bends,
+        )
+
+
 class PlanRunDetailResource(BaseModel):
     """A plan run with its ordered stops and totals; a Failed run has neither, names its `failure_reason` and keeps the
     reason in product words in `report`. Every run's `report` lists what it considered (slice 04); a run stored before
@@ -1059,6 +1082,7 @@ class PlanRunDetailResource(BaseModel):
     stints: StintsResource
     created_at: str | None
     changes: RunChangesResource | None
+    corners: CornersResource | None
 
     @classmethod
     def of(cls, run: PlanRunDetail) -> PlanRunDetailResource:
@@ -1087,6 +1111,7 @@ class PlanRunDetailResource(BaseModel):
             stints=StintsResource.of(run.stints),
             created_at=utc_text(run.created_at),
             changes=None if run.changes is None else RunChangesResource.of(run.changes),
+            corners=None if run.corners is None else CornersResource.of(run.corners),
         )
 
 
