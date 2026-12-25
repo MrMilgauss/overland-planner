@@ -259,7 +259,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <h4>D39</h4>
 
-<pre><code>A curvier route is called much curvier when it has at least 25 percent more bends than the plan taken, so a route with exactly 25 percent more counts. The figure the result gives is the extra time of the selection that takes the best road of every drive in the order of D12 with no limit applied, as a whole percentage rounded up, so the rider is never told a figure that would turn out to be too small. The same order means that in a Paved only plan the much curvier route never holds an unpaved or unread road on a drive where a road read as paved exists, and never counts a bend or a second of such a road as a gain, because the plan would not have driven it; where a drive has no readable paved road at all, its baseline stays in the selection as it stays in the plan. That selection is the one other records of this design call the most-bends total: where no surface is read, which is every Unpaved allowed plan and every plan S1 makes, the order reduces to the most bends and the two names mean the same figure. Proposed, for the owner.
+<pre><code>A curvier route is called much curvier when it has at least 25 percent more bends than the plan taken, so a route with exactly 25 percent more counts, and a plan that drives no corner at all is beaten by any route with at least one, because a quarter more of nothing is nothing. The figure the result gives is the measured extra driving time of the selection that takes the best road of every drive in the order of D12 with no limit applied, against the fastest route, as a whole percentage rounded up, so the rider is never told a figure that would turn out to be too small; it is not capped, so a route that needs three times the driving time reads 200 percent and more, unlike the limit the rider sets. The sentence is &quot;A much curvier route needs 29% more driving time than the fastest route.&quot; It stands beside the sentence that no curvier route fits or beside the figures line of the plan, and never replaces either. The figure cannot be recomputed when the run is read, because recomputing it means drawing every road again: it is measured at plan time by CornerChoice and kept with the run, as most_bends and most_bends_s of the corners block of plan_runs.inputs (D37), and the read path only divides most_bends_s by the baseline seconds and rounds up. The same order means that in a Paved only plan the much curvier route never holds an unpaved or unread road on a drive where a road read as paved exists, and never counts a bend or a second of such a road as a gain, because the plan would not have driven it; where a drive has no readable paved road at all, its baseline stays in the selection as it stays in the plan. That selection is the one other records of this design call the most-bends total: where no surface is read, which is every Unpaved allowed plan and every plan S1 makes, the order reduces to the most bends and the two names mean the same figure. Proposed, for the owner.
 </code></pre>
 
 <h4>D40</h4>
@@ -289,7 +289,7 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 
 <h4>D45</h4>
 
-<pre><code>Two different sentences, never one for both. The result says no curvier route fits only when every leg that could have variants was compared and the choice is still the baseline on every leg. When any leg was left out, for any of the four causes of D44, or when a paved-only plan could not read the surface of a drive&#x27;s curvier roads (D49), the result says that some roads could not be compared, and it says that whether or not a curvier road was taken somewhere else.
+<pre><code>Three sentences, each said only when it applies, and the first two never together. The result says no curvier route fits only when every leg that could have variants was compared and the choice is still the baseline on every leg; otherwise, when a much curvier route was ruled out by the limit, it names that route and the extra driving time it needs (D39). When any leg was left out, for any of the four causes of D44, or when a paved-only plan could not read the surface of a drive&#x27;s curvier roads (D49), the result says that some roads could not be compared, and it says that whether or not a curvier road was taken somewhere else. The rider reads them as the notes of the corners block, in that order, under the figures line (D68); a sentence never replaces the figures line, and two sentences never become one.
 </code></pre>
 
 <h4>D46</h4>
@@ -380,6 +380,11 @@ dl.t-detail dd{margin:0;color:var(--ink)}
 <h4>D67</h4>
 
 <pre><code>A run is drawn and exported on the style its figures were measured on, its surface included. A corners run stores the baseline style as its profile (D33), and that text already carries the surface, moto.c50.paved.v1 or moto.c50.unpaved.v1, so nothing new is stored. RoadStyle.stored takes the strength kept for the leg and the profile kept for the run and answers the style of that strength and that surface; with no strength it answers the 4x4 style as today, and with a profile that names no surface, which is every run stored before this slice, it answers the unpaved surface, the one those runs were really measured on. RunRoadShapes passes the run profile beside the strength (run_road_shapes.py:137 and 139), so the store each leg is drawn through, the road map key beside it and the GPX export name the style the road was drawn on. Searched for every other place that rebuilds a style from a strength: RoadStyle.stored has exactly those two call sites, plan_run_repository.py reads the strengths back at line 324 and the profile beside them at line 315, and nothing else builds a style out of a stored strength. Without this a Paved only run is redrawn through the unpaved store, which answers another road, so the map line and the GPX export would show gravel under a stop whose figures and sentence say paved.
+</code></pre>
+
+<h4>D68</h4>
+
+<pre><code>The corner sentences reach the rider through a channel of their own, because the results page hides the messages of a ready run (D442), which is also why nothing of S1 reached the rider. The corners block of GET /api/plan-runs/{id} gains notes: the sentences the figures line does not say, in this order, each only when it applies and an empty list otherwise: no curvier route fits, a much curvier route was ruled out by the limit, some roads could not be compared. They are composed on read by the one owner of the run&#x27;s words, run_messages.py, from the figures the run stored, so no wording is stored and messages keeps every line it has today, for the API readers that use it. The read path puts them on the run detail beside the lines it already composes there (plan_run_queries.py), and the stop shape of the answer carries them, so the adapter never writes a sentence. RouteCard shows each note on its own line under the figures line, where the rider reads what the plan cost and bought; PlanPanel is not touched, because the card owns the result of a ready run. A run that carries no corners block at all, which is every run of another goal and every run stored before this feature, answers an empty list and shows no note.
 </code></pre>
 
 <h3>Constraints</h3>
@@ -3310,14 +3315,56 @@ uv run pytest tests/unit/domain/planning tests/unit/application/planning
 
 <p>Extend</p>
 
-<pre><code>The sentence naming the ruled-out curvier route and the extra time it needs.
+<pre><code>The much-curvier sentence and the notes of a corners run, composed in order from the stored figures.
 </code></pre>
 
-<p>web/src/lib/PlanPanel.svelte</p>
+<p>web/src/lib/RouteCard.svelte</p>
 
 <p>Extend</p>
 
-<pre><code>Shows the sentence with the other result figures.
+<pre><code>Each note is shown on its own line under the figures line of a ready route.
+</code></pre>
+
+<p>src/overland_planner/application/ports/plan_run_repository.py</p>
+
+<p>Extend</p>
+
+<pre><code>The run detail carries the notes the read path composed.
+</code></pre>
+
+<p>src/overland_planner/application/planning/plan_run_queries.py</p>
+
+<p>Extend</p>
+
+<pre><code>The read path composes the notes where it already composes the lines of a run.
+</code></pre>
+
+<p>src/overland_planner/adapters/http/schemas/corners_resource.py</p>
+
+<p>Extend</p>
+
+<pre><code>The corners block of the answer gains notes, in the file the prefactoring move of this slice gives that one shape.
+</code></pre>
+
+<p>tests/contract/http/openapi.json</p>
+
+<p>Extend</p>
+
+<pre><code>The generated contract document carries the new field.
+</code></pre>
+
+<p>web/src/lib/api.ts</p>
+
+<p>Extend</p>
+
+<pre><code>The Corners type of the web answers notes.
+</code></pre>
+
+<p>web/src/lib/planState.ts</p>
+
+<p>Extend</p>
+
+<pre><code>The notes travel from the answer into what the card shows, beside the figures line.
 </code></pre>
 
 <p>tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_ruled_out.py</p>
@@ -3326,6 +3373,9 @@ uv run pytest tests/unit/domain/planning tests/unit/application/planning
 
 <pre><code>uv run pytest tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_ruled_out.py
 uv run pytest tests/unit/domain/planning
+uv run pytest tests/contract/http tests/unit/adapters tests/unit/application/planning
+cd web &amp;&amp; npm run test &amp;&amp; npm run check
+cd web &amp;&amp; NODE_PATH=&quot;$PWD/node_modules&quot; E2E_START_LOCAL=1 PLANNER_URL=http://127.0.0.1:8080 npx --no-install playwright test --project=chromium plan-notes.spec.ts
 </code></pre>
 
 <h4>Supports</h4>
@@ -3334,19 +3384,21 @@ uv run pytest tests/unit/domain/planning
 
 <p>tests/acceptance/overland_route_planner_mvp/steps/most_corners_steps.py</p>
 
+<p>tests/e2e/plan-notes.spec.ts</p>
+
 <p>None.</p>
 
 <p>None.</p>
 
 <h4>Public oracle</h4>
 
-<pre><code>A trip is planned for Most corners at a limit of 10 percent against an offline road map where taking the variant with the most bends on every leg gives exactly 25 percent more bends than the plan taken and needs 28 percent more driving time; the result is read at GET /api/plan-runs/{id}. The same trip is planned again at a limit of 30 percent, and a third time against a road map where the most-bends selection gives only 20 percent more bends.
+<pre><code>A trip is planned for Most corners at a limit of 10 percent against an offline road map where taking the best road of every drive with no limit gives exactly 25 percent more bends than the plan taken and needs 28.4 percent more driving time than the fastest route; the result is read at GET /api/plan-runs/{id} and the trip is opened in the browser. The same trip is planned again at a limit of 30 percent, and a third time against a road map where the unlimited selection gives only 20 percent more bends. A fourth trip is planned whose plan drives no corner at all while the unlimited selection drives one, and a fifth whose unlimited selection needs three times the driving time of the fastest route. A run of Shortest time and a run stored before this feature are read as well.
 </code></pre>
 
-<pre><code>At 10 percent the result says that a much curvier route was ruled out by the limit and that it needs 28 percent more driving time, because exactly 25 percent more bends already counts as much curvier. At 30 percent the same trip takes that curvier route and the result says nothing about a ruled-out route. With only 20 percent more bends the result says nothing about a ruled-out route at any limit. A percentage that is not whole is always rounded up, so the figure is never smaller than the time the route really needs.
+<pre><code>At 10 percent the corners block of the answer carries one note, &quot;A much curvier route needs 29% more driving time than the fastest route.&quot;, because exactly 25 percent more bends already counts as much curvier and 28.4 percent is rounded up; the figures line of the plan is unchanged beside it, and the browser shows the note on its own line under that figures line. At 30 percent the same trip takes that curvier route and the block carries no such note. With only 20 percent more bends the block carries no such note at any limit. The trip whose plan drives no corner carries the note, because any corner beats none. The trip whose curvier route needs three times the time reads 200 percent and more, with no cap. A run whose roads could not all be compared carries that note as well, after the much-curvier one, and a run where no curvier route fits carries the no-curvier note instead of the much-curvier one, never both. The Shortest time run answers no corners block at all, and the run stored before this feature answers an empty list and shows no note. The messages of every run are exactly what they were.
 </code></pre>
 
-<pre><code>A planner that says only that a curvier route exists, without its extra time, fails. A planner that reports nothing at exactly 25 percent more bends fails, which a threshold written as more than a quarter would do. A planner that rounds the percentage down fails on a route needing 28.4 percent, which it would report as 28. A planner that estimates the extra time from the strength instead of the measured most-bends selection fails.
+<pre><code>A planner that says only that a curvier route exists, without its extra time, fails. A planner that reports nothing at exactly 25 percent more bends fails, which a threshold written as more than a quarter would do. A planner that rounds the percentage down fails on a route needing 28.4 percent, which it would report as 28. A planner that estimates the extra time from the strength instead of the measured selection the run stored fails. A planner that caps the figure at the 200 percent a rider may set fails on the route needing three times the time. A planner that says nothing for a plan with no corner at all fails. A planner that puts the sentence in messages only fails: the page hides them, so the rider reads nothing. A planner that replaces the figures line or the no-curvier sentence with the much-curvier one fails: a rider loses what the plan cost and bought. A planner that answers the notes in another order, or one sentence holding two, fails. A planner that answers a note for a run with no corners block fails.
 </code></pre>
 
 <h5>Promises</h5>
@@ -3355,7 +3407,18 @@ uv run pytest tests/unit/domain/planning
 
 <h4>Prefactoring</h4>
 
-<p>None.</p>
+<pre><code>One decision per file the slice touches, each move its own commit before any behaviour change; the counts are the top-level classes each file holds today. SPLIT-NOW, adapters/http/schemas/__init__.py, 82 classes: the slice touches CornersResource alone, which moves to the new adapters/http/schemas/corners_resource.py, the package keeping the other shapes, re-exporting that one as it already re-exports the stop shape, and every importer unchanged. Follow-up it eases: the notes field is added to a file that holds the one shape it belongs to. NOT-APPLICABLE, run_messages.py: no class at all, only the functions that compose a run&#x27;s words. NOT-APPLICABLE, ports/plan_run_repository.py, 7 classes: the slice touches PlanRunDetail, and the file is the plan-run port with the records it answers and accepts, a family of one contract. NOT-APPLICABLE, plan_run_queries.py, 4 classes: the slice touches PlanRunQueries and the other three are the rows and the error of that one reader. NOT-APPLICABLE, api.ts, planState.ts and RouteCard.svelte: one module or one component each. NOT-APPLICABLE, openapi.json: a generated document that holds no type at all.
+</code></pre>
+
+<pre><code>The move changes no behaviour: the same corners block, field for field, from the same shape under another file name, re-exported from the package with every importer unchanged.
+</code></pre>
+
+<p>tests/contract/http/test_plan_run_details_contract.py</p>
+
+<h5>Verification</h5>
+
+<pre><code>uv run pytest tests/contract/http tests/unit/adapters
+</code></pre>
 
 <h4>Records</h4>
 
@@ -3369,68 +3432,219 @@ uv run pytest tests/unit/domain/planning
 
 <h5>Reuse</h5>
 
-<p>run_messages</p>
+<p>corner_lines</p>
 
-<p>src/overland_planner/domain/planning/run_messages.py:67</p>
+<p>src/overland_planner/domain/planning/run_messages.py:98</p>
 
 <p>Extend</p>
 
-<pre><code>Every rider-facing sentence of a run is already composed here on read from the stored facts, and this is one more of exactly that kind; a second composer would be a second place to look for a run sentence.
+<pre><code>It already composes every sentence a corners run says, on read, from the figures the run stored; the much-curvier sentence and the ordered notes are the same kind of answer, and a second composer would be a second place to look for a run sentence.
 </code></pre>
 
-<p>planPressed</p>
+<p>corners</p>
 
-<p>web/src/lib/PlanPanel.svelte:315</p>
+<p>web/src/lib/RouteCard.svelte:87</p>
 
 <p>Extend</p>
 
-<pre><code>It shows the result figures already; the ruled-out sentence goes beside them.
+<pre><code>The card already shows what a corners route cost and bought, from the same corners block; the notes belong under that line, and PlanPanel does not show a ready result at all.
+</code></pre>
+
+<p>PlanRunDetail</p>
+
+<p>src/overland_planner/application/ports/plan_run_repository.py:42</p>
+
+<p>Extend</p>
+
+<pre><code>It is the one record a read run is answered in and it already carries the composed messages beside the stored facts; the notes are one more composed field of the same record.
+</code></pre>
+
+<p>PlanRunQueries</p>
+
+<p>src/overland_planner/application/planning/plan_run_queries.py:71</p>
+
+<p>Extend</p>
+
+<pre><code>It is the one place a stored run becomes a read run, and it already calls run_messages for the lines and the provider header; composing the notes anywhere else would put words in an adapter.
+</code></pre>
+
+<p>CornersResource</p>
+
+<p>src/overland_planner/adapters/http/schemas/corners_resource.py</p>
+
+<p>CreateNew</p>
+
+<pre><code>The shape itself is reused unchanged: the prefactoring move of this slice takes CornersResource out of schemas/__init__.py:962 into this file of its own before the field is added, so what is new is the file and not the owner. A second corners shape would give one run two answers.
+</code></pre>
+
+<p>openapi</p>
+
+<p>tests/contract/http/openapi.json:1</p>
+
+<p>Reuse</p>
+
+<pre><code>It is generated from the shapes, never written by hand, and is regenerated in the same change.
+</code></pre>
+
+<p>Corners</p>
+
+<p>web/src/lib/api.ts:326</p>
+
+<p>Extend</p>
+
+<pre><code>It is the one web type of the corners block and already mirrors its fields; a second type would let the web read a shape the planner does not answer.
+</code></pre>
+
+<p>cornersText</p>
+
+<p>web/src/lib/planState.ts:118</p>
+
+<p>Extend</p>
+
+<pre><code>It already turns the corners block into what the card shows, so the notes are read there too and the component keeps no logic of its own.
 </code></pre>
 
 <h5>Impact</h5>
 
 <p>domain messages</p>
 
-<p>src/overland_planner/domain/planning/run_messages.py</p>
+<p>src/overland_planner/domain/planning/run_messages.py:98</p>
 
 <p>Changed</p>
 
-<pre><code>One sentence is added and none changes, so every existing message test holds; the run stores the facts and no wording.
+<pre><code>One sentence is added, the ordered notes are answered beside the lines, and no existing line changes, so every message test of S1 holds; the run stores figures and no wording.
 </code></pre>
 
 <p>web</p>
 
-<p>web/src/lib/PlanPanel.svelte:84</p>
+<p>web/src/lib/RouteCard.svelte:87</p>
 
 <p>Changed</p>
 
-<pre><code>One sentence is shown with the other result figures.
+<pre><code>The figures line is unchanged and each note is one more paragraph under it; a run with an empty list or no corners block shows nothing new.
+</code></pre>
+
+<p>driven port</p>
+
+<p>src/overland_planner/application/ports/plan_run_repository.py:42</p>
+
+<p>Changed</p>
+
+<pre><code>One field with an empty default, so every caller and every repository that builds a detail keeps its signature and a run with no corners block answers an empty list.
+</code></pre>
+
+<p>application service</p>
+
+<p>src/overland_planner/application/planning/plan_run_queries.py:71</p>
+
+<p>Changed</p>
+
+<pre><code>One more call to the same owner of the words, beside the lines it already composes, for a run that carries a corners block; nothing else of the read path changes.
+</code></pre>
+
+<p>http contract</p>
+
+<p>src/overland_planner/adapters/http/schemas/corners_resource.py</p>
+
+<p>Changed</p>
+
+<pre><code>The block answers notes, a list of sentences in the order of D45, empty when none applies; every existing field keeps its name and type, so a reader of the older answer is unaffected.
+</code></pre>
+
+<p>http contract</p>
+
+<p>tests/contract/http/openapi.json:1</p>
+
+<p>Changed</p>
+
+<pre><code>Regenerated with the notes field of the corners block; no other path or shape of the document moves.
+</code></pre>
+
+<p>web</p>
+
+<p>web/src/lib/api.ts:326</p>
+
+<p>Changed</p>
+
+<pre><code>One optional list, so an answer from a planner older than this slice still parses and reads as no notes at all.
+</code></pre>
+
+<p>web</p>
+
+<p>web/src/lib/planState.ts:118</p>
+
+<p>Changed</p>
+
+<pre><code>The figures line is unchanged and the notes are carried through as they come, in the planner&#x27;s own words and order; a missing list reads as no notes.
 </code></pre>
 
 <h5>Agreement</h5>
 
-<p>None.</p>
+<p>the corners block of a stored plan run (plan_runs.inputs)</p>
+
+<p>src/overland_planner/domain/planning/corner_choice.py:25</p>
+
+<p>Producer</p>
+
+<p>UnchangedCompatible</p>
+
+<pre><code>CornerFigures already measures and stores most_bends and most_bends_s with the run, and this slice adds no key and changes no value; the figure it needs is the one the plan measured.
+</code></pre>
+
+<p>the corners block of a stored plan run (plan_runs.inputs)</p>
+
+<p>src/overland_planner/domain/planning/run_messages.py:98</p>
+
+<p>Consumer</p>
+
+<p>Migrated</p>
+
+<pre><code>It reads most_bends_s and the baseline seconds of the stored block to compose the much-curvier sentence, and a run that carries no block answers no note at all.
+</code></pre>
+
+<p>the corners block of GET /api/plan-runs/{id}</p>
+
+<p>src/overland_planner/adapters/http/schemas/corners_resource.py</p>
+
+<p>Producer</p>
+
+<p>Migrated</p>
+
+<pre><code>It answers one more field, notes, a list of sentences, empty when none applies; every existing field keeps its name and type.
+</code></pre>
+
+<p>the corners block of GET /api/plan-runs/{id}</p>
+
+<p>web/src/lib/api.ts:326</p>
+
+<p>Consumer</p>
+
+<p>Migrated</p>
+
+<pre><code>The web type gains the same field as an optional list, so it reads an answer from a planner of this slice and from one before it.
+</code></pre>
+
+<p>the corners block of GET /api/plan-runs/{id}</p>
+
+<p>tests/contract/http/openapi.json:1</p>
+
+<p>Consumer</p>
+
+<p>Migrated</p>
+
+<pre><code>The generated document is regenerated with the field in the same change, which is what the contract test of the run detail reads.
+</code></pre>
 
 <h5>Not applicable</h5>
 
 <p>architectural_tests</p>
 
-<pre><code>The slice adds a sentence to an existing domain module and a figure to an existing component, crossing no layer and creating no module, so no dependency or ownership law can be reached.
+<pre><code>The slice adds a sentence and an ordered note list to the one owner of a run&#x27;s words, carries them through the read path it already uses and shows them in the card that already shows the figures line; it crosses no layer, creates no module and reaches no dependency or ownership law of the design.
 </code></pre>
 
 <p>contract_tests</p>
 
 <pre><code>The producer of the sentence and its consumer, the planner and the web, are in the same deployable and change in the same commit, so the primary oracle covers the agreement.
-</code></pre>
-
-<p>prefactoring</p>
-
-<pre><code>run_messages.py holds functions and constants and no type at all, and PlanPanel.svelte is one component: no touched file of this slice holds several types that are not variants of one sum type.
-</code></pre>
-
-<p>agreement</p>
-
-<pre><code>The most-bends total and its bends are answered by CornerChoice, which S1 creates, and the chosen style per leg is already part of the plan_runs.inputs shape agreed in S1; this slice reads them into a sentence and touches no shared contract of its own.
 </code></pre>
 
 <h5>Boundaries</h5>

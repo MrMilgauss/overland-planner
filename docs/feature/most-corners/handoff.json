@@ -550,9 +550,9 @@
 "counters": {
 "B": 5,
 "C": 2,
-"D": 67,
+"D": 68,
 "E": 23,
-"F": 916,
+"F": 954,
 "K": 13,
 "L": 12,
 "P": 10,
@@ -904,7 +904,7 @@
 },
 {
 "id": "D39",
-"text": "F756"
+"text": "F917"
 },
 {
 "id": "D40",
@@ -928,7 +928,7 @@
 },
 {
 "id": "D45",
-"text": "F827"
+"text": "F918"
 },
 {
 "id": "D46",
@@ -1001,6 +1001,10 @@
 {
 "id": "D67",
 "text": "F760"
+},
+{
+"id": "D68",
+"text": "F919"
 }
 ],
 "equality": [
@@ -2499,81 +2503,224 @@
 },
 "S4": {
 "oracle": "tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_ruled_out.py",
+"prefactoring": {
+"existing_oracle": "tests/contract/http/test_plan_run_details_contract.py",
+"move": "F931",
+"preserved": "F932",
+"verification": [
+"uv run pytest tests/contract/http tests/unit/adapters"
+]
+},
 "public_oracle": {
-"expected": "F392",
-"falsifier": "F393",
+"expected": "F929",
+"falsifier": "F930",
 "promises": [
 "P7"
 ],
-"stimulus": "F391"
+"stimulus": "F928"
 },
 "records": {
+"agreement": [
+{
+"contract": "the corners block of a stored plan run (plan_runs.inputs)",
+"decision": "UnchangedCompatible",
+"locator": "src/overland_planner/domain/planning/corner_choice.py:25",
+"party": "Producer",
+"reason": "F949"
+},
+{
+"contract": "the corners block of a stored plan run (plan_runs.inputs)",
+"decision": "Migrated",
+"locator": "src/overland_planner/domain/planning/run_messages.py:98",
+"party": "Consumer",
+"reason": "F950"
+},
+{
+"contract": "the corners block of GET /api/plan-runs/{id}",
+"decision": "Migrated",
+"locator": "src/overland_planner/adapters/http/schemas/corners_resource.py",
+"party": "Producer",
+"reason": "F951"
+},
+{
+"contract": "the corners block of GET /api/plan-runs/{id}",
+"decision": "Migrated",
+"locator": "web/src/lib/api.ts:326",
+"party": "Consumer",
+"reason": "F952"
+},
+{
+"contract": "the corners block of GET /api/plan-runs/{id}",
+"decision": "Migrated",
+"locator": "tests/contract/http/openapi.json:1",
+"party": "Consumer",
+"reason": "F953"
+}
+],
 "impact": [
 {
 "decision": "Changed",
 "kind": "domain messages",
-"locator": "src/overland_planner/domain/planning/run_messages.py",
-"reason": "F287"
+"locator": "src/overland_planner/domain/planning/run_messages.py:98",
+"reason": "F941"
 },
 {
 "decision": "Changed",
 "kind": "web",
-"locator": "web/src/lib/PlanPanel.svelte:84",
-"reason": "F288"
+"locator": "web/src/lib/RouteCard.svelte:87",
+"reason": "F942"
+},
+{
+"decision": "Changed",
+"kind": "driven port",
+"locator": "src/overland_planner/application/ports/plan_run_repository.py:42",
+"reason": "F943"
+},
+{
+"decision": "Changed",
+"kind": "application service",
+"locator": "src/overland_planner/application/planning/plan_run_queries.py:71",
+"reason": "F944"
+},
+{
+"decision": "Changed",
+"kind": "http contract",
+"locator": "src/overland_planner/adapters/http/schemas/corners_resource.py",
+"reason": "F945"
+},
+{
+"decision": "Changed",
+"kind": "http contract",
+"locator": "tests/contract/http/openapi.json:1",
+"reason": "F946"
+},
+{
+"decision": "Changed",
+"kind": "web",
+"locator": "web/src/lib/api.ts:326",
+"reason": "F947"
+},
+{
+"decision": "Changed",
+"kind": "web",
+"locator": "web/src/lib/planState.ts:118",
+"reason": "F948"
 }
 ],
 "not_applicable": [
 {
 "analysis": "architectural_tests",
-"reason": "F290"
+"reason": "F954"
 },
 {
 "analysis": "contract_tests",
 "reason": "F291"
-},
-{
-"analysis": "prefactoring",
-"reason": "F292"
-},
-{
-"analysis": "agreement",
-"reason": "F449"
 }
 ],
 "reuse": [
 {
 "decision": "Extend",
-"locator": "src/overland_planner/domain/planning/run_messages.py:67",
-"reason": "F285",
-"symbol": "run_messages"
+"locator": "src/overland_planner/domain/planning/run_messages.py:98",
+"reason": "F933",
+"symbol": "corner_lines"
 },
 {
 "decision": "Extend",
-"locator": "web/src/lib/PlanPanel.svelte:315",
-"reason": "F286",
-"symbol": "planPressed"
+"locator": "web/src/lib/RouteCard.svelte:87",
+"reason": "F934",
+"symbol": "corners"
+},
+{
+"decision": "Extend",
+"locator": "src/overland_planner/application/ports/plan_run_repository.py:42",
+"reason": "F935",
+"symbol": "PlanRunDetail"
+},
+{
+"decision": "Extend",
+"locator": "src/overland_planner/application/planning/plan_run_queries.py:71",
+"reason": "F936",
+"symbol": "PlanRunQueries"
+},
+{
+"decision": "CreateNew",
+"locator": "src/overland_planner/adapters/http/schemas/corners_resource.py",
+"reason": "F937",
+"symbol": "CornersResource"
+},
+{
+"decision": "Reuse",
+"locator": "tests/contract/http/openapi.json:1",
+"reason": "F938",
+"symbol": "openapi"
+},
+{
+"decision": "Extend",
+"locator": "web/src/lib/api.ts:326",
+"reason": "F939",
+"symbol": "Corners"
+},
+{
+"decision": "Extend",
+"locator": "web/src/lib/planState.ts:118",
+"reason": "F940",
+"symbol": "cornersText"
 }
 ]
 },
 "supports": [
 "tests/acceptance/overland_route_planner_mvp/slice-most-corners-ruled-out.feature",
-"tests/acceptance/overland_route_planner_mvp/steps/most_corners_steps.py"
+"tests/acceptance/overland_route_planner_mvp/steps/most_corners_steps.py",
+"tests/e2e/plan-notes.spec.ts"
 ],
 "targets": [
 {
 "change": "Extend",
 "path": "src/overland_planner/domain/planning/run_messages.py",
-"reason": "F280"
+"reason": "F920"
 },
 {
 "change": "Extend",
-"path": "web/src/lib/PlanPanel.svelte",
-"reason": "F281"
+"path": "web/src/lib/RouteCard.svelte",
+"reason": "F921"
+},
+{
+"change": "Extend",
+"path": "src/overland_planner/application/ports/plan_run_repository.py",
+"reason": "F922"
+},
+{
+"change": "Extend",
+"path": "src/overland_planner/application/planning/plan_run_queries.py",
+"reason": "F923"
+},
+{
+"change": "Extend",
+"path": "src/overland_planner/adapters/http/schemas/corners_resource.py",
+"reason": "F924"
+},
+{
+"change": "Extend",
+"path": "tests/contract/http/openapi.json",
+"reason": "F925"
+},
+{
+"change": "Extend",
+"path": "web/src/lib/api.ts",
+"reason": "F926"
+},
+{
+"change": "Extend",
+"path": "web/src/lib/planState.ts",
+"reason": "F927"
 }
 ],
 "verification": [
 "uv run pytest tests/acceptance/overland_route_planner_mvp/test_slice_most_corners_ruled_out.py",
-"uv run pytest tests/unit/domain/planning"
+"uv run pytest tests/unit/domain/planning",
+"uv run pytest tests/contract/http tests/unit/adapters tests/unit/application/planning",
+"cd web && npm run test && npm run check",
+"cd web && NODE_PATH=\"$PWD/node_modules\" E2E_START_LOCAL=1 PLANNER_URL=http://127.0.0.1:8080 npx --no-install playwright test --project=chromium plan-notes.spec.ts"
 ]
 }
 }
@@ -2903,16 +3050,8 @@
 "F27": "The Plan dialog states its question, the blocked Plan button names the missing End, and Escape closes the dialog after a tap beside it",
 "F275": "The surface becomes a choice the rider makes and is sent with the trip.",
 "F28": "The dialog is clear and closes as expected",
-"F280": "The sentence naming the ruled-out curvier route and the extra time it needs.",
-"F281": "Shows the sentence with the other result figures.",
-"F285": "Every rider-facing sentence of a run is already composed here on read from the stored facts, and this is one more of exactly that kind; a second composer would be a second place to look for a run sentence.",
-"F286": "It shows the result figures already; the ruled-out sentence goes beside them.",
-"F287": "One sentence is added and none changes, so every existing message test holds; the run stores the facts and no wording.",
-"F288": "One sentence is shown with the other result figures.",
 "F29": "The rider picks Paved only or Unpaved allowed for a Most corners plan and the planned roads follow the choice",
-"F290": "The slice adds a sentence to an existing domain module and a figure to an existing component, crossing no layer and creating no module, so no dependency or ownership law can be reached.",
 "F291": "The producer of the sentence and its consumer, the planner and the web, are in the same deployable and change in the same commit, so the primary oracle covers the agreement.",
-"F292": "run_messages.py holds functions and constants and no type at all, and PlanPanel.svelte is one component: no touched file of this slice holds several types that are not variants of one sum type.",
 "F293": "Owner 2026-12-24: the limit applies to the whole trip driving time on roads compared with the fastest route, not to each drive between stops.",
 "F294": "Pressing Plan the route on a trip opens a dialog that offers three goals to choose from, named in plain words: Shortest distance, Shortest time and Most corners, and all three can be picked at desktop width and at phone width.",
 "F295": "A visible third goal does not show that picking it reaches the planner: a dialog with the right three names can still plan the same route for all three. The names on screen also say nothing about which roads the loaded map can offer each goal.",
@@ -2996,9 +3135,6 @@
 "F381": "A Most corners plan that waits longer than a plan for time, and a plan with fewer bends than the limit would have allowed.",
 "F382": "A plan that answers a road it never drew, a plan that drops the limit to finish, and a look-up loop that ignores Stop or the deadline.",
 "F383": "The remaining obligation is the Unknown state: the time of one drawn route at 0.7, 0.85 and 1.0 on the Pi. At neutral, eight drives measured 0.01 to 0.08 s each, so the risk is small; the lever if it is not is three strengths or two, which costs bends and breaks no promise.",
-"F391": "A trip is planned for Most corners at a limit of 10 percent against an offline road map where taking the variant with the most bends on every leg gives exactly 25 percent more bends than the plan taken and needs 28 percent more driving time; the result is read at GET /api/plan-runs/{id}. The same trip is planned again at a limit of 30 percent, and a third time against a road map where the most-bends selection gives only 20 percent more bends.",
-"F392": "At 10 percent the result says that a much curvier route was ruled out by the limit and that it needs 28 percent more driving time, because exactly 25 percent more bends already counts as much curvier. At 30 percent the same trip takes that curvier route and the result says nothing about a ruled-out route. With only 20 percent more bends the result says nothing about a ruled-out route at any limit. A percentage that is not whole is always rounded up, so the figure is never smaller than the time the route really needs.",
-"F393": "A planner that says only that a curvier route exists, without its extra time, fails. A planner that reports nothing at exactly 25 percent more bends fails, which a threshold written as more than a quarter would do. A planner that rounds the percentage down fails on a route needing 28.4 percent, which it would report as 28. A planner that estimates the extra time from the strength instead of the measured most-bends selection fails.",
 "F394": "The corners goal costs its arcs in road seconds, as a time model does.",
 "F395": "The drawn road answers its metres and its seconds beside its points.",
 "F396": "route_shape answers the drawn metres and seconds.",
@@ -3048,7 +3184,6 @@
 "F446": "A division by zero when the baseline total is 0, which happens when every stop is at the same place.",
 "F447": "Finding the crafter owes in S1: with a baseline total of 0 the choice is the baseline on every leg and the extra time is shown as nothing at all, never computed as a percentage.",
 "F448": "One branch for the corners goal solves the order and then calls CornerPlan to draw, count and choose; the deadlines, the stop signal, the memo and the invariant guard are untouched and still wrap the solve, and the look-ups after it obey the same stop signal and the same optimisation deadline, with a job state of its own while they run.",
-"F449": "The most-bends total and its bends are answered by CornerChoice, which S1 creates, and the chosen style per leg is already part of the plan_runs.inputs shape agreed in S1; this slice reads them into a sentence and touches no shared contract of its own.",
 "F450": "The road seconds a matrix cell gives for a pair are the road seconds of the road the engine then draws for that pair.",
 "F451": "The matrix and the route are two different engine answers and the engine is free to answer a cell from a cheaper search; the gap grows with the curvature strength. The design therefore never compares a matrix second with a drawn second: a leg with variants is measured by its drawn route on both sides of every comparison, a leg without variants by the leg table on both sides, and the matrix orders the stops.",
 "F452": "Host trial on the Pi, 2026-12-24: at high strength a few matrix cells differ from the drawn route by more than 2 percent.",
@@ -3243,7 +3378,6 @@
 "F753": "S1 plans with one fixed surface, Unpaved allowed, and S3 owns everything of Paved only. Host decision. Reason: a place or a trail entry is often reached only by an unpaved road, and S1 must carry no plumbing it uses for nothing. S1 keeps the place of the surface in the style text from the start, so no profile key changes when the paved-only value arrives. S3 owns: the paved-only value of the surface and its style with use_trails 0; the reading of the surface of a drawn road in the port, the store, the adapter and the offline road map, and its filter in the corner plan, before dominance; the corner_surface key of projects.settings with its HTTP shape and its web type; the three states a run keeps for the road into a stop, with the two sentences they give the rider; and the dialog question, with Paved only as the value a trip that never answered shows. Baseline and variants of one plan always share the surface choice. Once S3 ships, a trip that never answered reads the owner start value Paved only, so a trip that S1 planned over an unpaved road can plan differently: that change of road is the choice S3 delivers. CornerChoice answers the most-bends total and its bends from S1, and S4 only turns that answer into a sentence.\n",
 "F754": "The choice between variants is an exact multiple-choice knapsack on whole seconds, pure domain: take at most one variant per leg, keep the sum of the drawn times at or below the baseline total plus the limit of it, and take the best candidate in this order, the first term deciding before the next: the most drives on a road read as paved, then the most bends, then the least total time, then the lowest strengths. The paved term is one more leading term of the same exact program, never a second pass over its answer: the value of a candidate is that four-part order, and the program maximises it as it maximised the bends alone. The baseline of every drive stays in the choice, so a plan is never refused, and the state of that baseline, paved, unpaved or not checked, counts in the first term like any other chosen road. With Unpaved allowed no road is read, every candidate has the same first term, and the answer is exactly the one S1 gives today. The last two terms also fix the ties, so a plan is reproducible. Carrier: CornerChoice in domain/planning/corner_choice.py, answering the chosen variant per leg, the bends, the total and the figures the result needs.\n",
 "F755": "The chooser is a dynamic program over the extra seconds above the cheapest kept variant of each leg, which is exact because the kept variants of a leg rise in both bends and seconds. The four-part value of D12 does not change that: each cell keeps the best value in that one order, the terms of a candidate are the sums of per-leg terms, and both leading terms, the count of paved drives and the bends, are added leg by leg, so a candidate built on a worse value in a cell can never beat one built on the best value of that same cell. One pass still answers. For a trip whose allowed extra is more than 3600 s the extra is quantised to 10 s, each variant rounded up, which can never put the total above the limit. Its cost is a design estimate the slice measures for itself; no timing is claimed here.\n",
-"F756": "A curvier route is called much curvier when it has at least 25 percent more bends than the plan taken, so a route with exactly 25 percent more counts. The figure the result gives is the extra time of the selection that takes the best road of every drive in the order of D12 with no limit applied, as a whole percentage rounded up, so the rider is never told a figure that would turn out to be too small. The same order means that in a Paved only plan the much curvier route never holds an unpaved or unread road on a drive where a road read as paved exists, and never counts a bend or a second of such a road as a gain, because the plan would not have driven it; where a drive has no readable paved road at all, its baseline stays in the selection as it stays in the plan. That selection is the one other records of this design call the most-bends total: where no surface is read, which is every Unpaved allowed plan and every plan S1 makes, the order reduces to the most bends and the two names mean the same figure. Proposed, for the owner.\n",
 "F757": "A leg is left out of the choice for one of four causes: the planner cannot draw it, the engine failed on it, the served road map changed between the first look-up and the last, or Stop or the optimisation deadline cut the drawing before it was reached. In all four the leg keeps its baseline road and the plan is made from the legs that were compared. A paved-only plan whose curvier roads could not be read is not one of them, by D49: that drive stays in the choice with its baseline and with every road of it that was read, and is counted among the drives whose roads could not all be compared, which is what the could-not-be-compared sentence reports (D45). Carrier: ChoiceOutcome in domain/planning/corner_choice.py, holding the chosen variant per leg, the legs left out, the cause and the drives whose roads could not all be compared.\n",
 "F758": "Sweep table, fact 4, the surface of a road is a fact of the plan that drew it, never of a stored leg, and it travels with every other value of the chosen road. Searched with: grep -rln \"closed_road\" src web tests/common, which answers leg_store.py, plan_run_repository.py, run_road_shapes.py, leg_resolver.py, compromise_words.py, invariant_guard.py, plan_run.py, planned_town.py and compromise.py; grep -rln \"reason_code|OFF_ROAD_LINK\" src, which answers leg_store.py, leg_resolver.py and compromise.py; and a sweep of src and web for every place a value of the chosen road is stored, rebuilt, drawn, exported, fingerprinted or shown, which adds corner_choice.py, run_road_shapes.py, road_style.py, fingerprint_memo.py and provider_label.py. Consumers and the decision for each: plan_run.py the two stop fields, a target; plan_run_repository.py the same two keys in the itinerary JSON, a target, and no migration because a stored run that lacks them reads back null as the slice 06b keys already do; plan_stop_resource.py the stop resource, a target after the move that gives it its own file, with the generated openapi.json; compromise_words.py the two sentences and their tags, a target; corner_plan.py the read of every variant and the style of a left-out drive, and leg_variant.py the surface on a variant and the filter before dominance, targets; corner_choice.py the paved drives as the leading term of the choice and the drives whose roads could not all be compared, a target; plan_request_job.py the surface of the trip and the state of each drive, a target; road_style.py the surface in the style, in the options and in the profile text, and the rebuild of a stored style with the surface of the run, a target; run_road_shapes.py the store each leg is drawn and exported through, a target. Needs nothing, and must keep nothing: leg_store.py and compromise.py, because no reason code about surface exists at all, so a leg found before the order is never marked and never turns Unconfirmed for a later trip; leg_resolver.py, because no road is forbidden for its surface and the resolver keeps its two passes; invariant_guard.py and planned_town.py, because both read only whether a leg is Unconfirmed and how long its links are; fingerprint_memo.py, because the memo key of a styled plan is the profile text, which carries the surface already, so a Paved only plan and an Unpaved allowed plan of the same trip never share a memo; provider_label.py, because it reads the run profile for its words and the surface of a plan is said by the stops, not by the provider line; run_geometry.py, because it asks RunRoadShapes and takes back whatever that draws.\n",
 "F76": "A failed leg keeps its baseline and is left out of the choice; a changed tileset drops every variant so the plan is the fastest route. Either way the result says some roads could not be compared.",
@@ -3308,7 +3442,6 @@
 "F824": "The dialog offers Most corners beside Shortest distance and Shortest time, opens on the trip's last choice, and asks for the most extra driving time only under Most corners.",
 "F825": "What the dialog composes on screen is the web's own; no planner port answers it. The planner-side facts it reads and keeps are covered by the first case. S3 brings the setting for the road surface, so this case no longer says the dialog asks nothing about it.",
 "F826": "For each road leg of the chosen order the planner asks the engine for the drawn route at four curvature strengths, 0.5 as the baseline, then 0.7, 0.85 and 1.0: about 60 legs by 4 drawn routes for a 60-item trip, and no extra matrix. Variants with the same drawn road are one variant, and a variant with no more bends than another that is no slower is dropped, unless the surface tells them apart: where a plan reads the surface, a road read as paved is never dropped for a road read as unpaved or not read, whatever their bends and seconds, because the surface decides before the bends (D49, D12). The baseline variant is never dropped, because it is the leg the limit is measured from: of two variants with equal bends, equal seconds and the same surface state the baseline is the one kept. Carrier: LegVariant and VariantSet in domain/routing/leg_variant.py, the set owning the keeping rule.\n",
-"F827": "Two different sentences, never one for both. The result says no curvier route fits only when every leg that could have variants was compared and the choice is still the baseline on every leg. When any leg was left out, for any of the four causes of D44, or when a paved-only plan could not read the surface of a drive's curvier roads (D49), the result says that some roads could not be compared, and it says that whether or not a curvier road was taken somewhere else.\n",
 "F828": "Per road leg of the chosen order the run keeps one of three states, and it is the state of the road that is really driven, the chosen variant, never of the baseline it was chosen over. Paved: the road was read and holds at most the threshold of unpaved metres. Unpaved: the road was read and holds more, and the metres are kept with it. Not checked: the road has metres nobody read, because it was never read or no complete answer came back; a drive with no variants at all is not checked too, whatever the cause, an off-road link, a road closed to traffic, a drive longer than the one drawn route the costing allows, a drawing cut by Stop or by the optimisation deadline, an engine failure or a road map that changed between the first look-up and the last. The names: the domain type LegSurface in domain/routing/leg_surface.py, with the values paved, unpaved and not_checked; the fields leg_surface and leg_unpaved_m on PlanStop, which travel in the plan_runs.itinerary JSON the run already stores and appear under those same two names in each stop of GET /api/plan-runs/{id} and in the web PlanStop type; leg_unpaved_m is whole metres and is there only when leg_surface is unpaved. leg_surface is null on every stop of a run stored before this slice, of a plan with Unpaved allowed and of a plan for Shortest distance or Shortest time, and on a stop that no road leads to at all, the Start, a drive between places at the same point and any drive with no road metres; a drive with road metres is never null, so an off-road link reads not_checked and not null. Only paved says nothing to the rider; the other two each have their own sentence at the stop.\n",
 "F829": "The two rider sentences, which never claim more than the planner knows, and how they join a check a stop already has. For an unpaved road, the tag \"unpaved road\" and the sentence \"Uses an unpaved road: 4.0 km of it. The planner found no paved road into this stop within your extra driving time.\", with the length written as the result writes every other distance. For a road that was not read, the tag \"surface not checked\" and the sentence \"The surface of this road was not checked. It may be unpaved.\" Neither says that no paved road exists, because the engine only prefers paved roads and never proves that none is there, and the first names the limit because a paved road outside the extra time is a road the planner saw and could not take: the first says what the planner found inside the limit, the second says what it could not find out. No warning the rider has today is lost. A stop answers one check, the tag and the sentence of compromise_words.py: when the stop already has one, driven back, a compromise or an unconfirmed reason, it keeps that tag and that sentence, and the surface sentence follows in the same sentence field after one space, so an unconfirmed stop on an unread road answers the tag \"unconfirmed\" and \"A winter closure may still be in place. The surface of this road was not checked. It may be unpaved.\"; when the stop has no other check, the tag is \"unpaved road\" or \"surface not checked\" and the sentence is the surface sentence alone. A road read as paved adds nothing at all, and a stop of a run with no surface reads exactly as today. Both sentences come from the stop's own leg_surface and leg_unpaved_m, so the words are written once, in compromise_words.py, from what the run keeps.\n",
 "F83": "Two choices are equal when they take the same variant on every leg of the same order and show the same bends, the same total seconds, the same extra percent and the same sentence about the limit. The variants asked for, the variants dropped and the shapes drawn are not observable and do not separate two choices.",
@@ -3395,9 +3528,47 @@
 "F914": "Each note is shown under the figures line, in the order the figures give them, and no note is shown when the list is empty",
 "F915": "Marco reads every sentence about his limit in the same place, under the figures of the route",
 "F916": "The planner's oracle can observe which sentences the result carries, not where the page puts them; the browser case of this slice shows one of the three reaching the screen, and the other two need a route card fed with figures no shared browser road map produces",
+"F917": "A curvier route is called much curvier when it has at least 25 percent more bends than the plan taken, so a route with exactly 25 percent more counts, and a plan that drives no corner at all is beaten by any route with at least one, because a quarter more of nothing is nothing. The figure the result gives is the measured extra driving time of the selection that takes the best road of every drive in the order of D12 with no limit applied, against the fastest route, as a whole percentage rounded up, so the rider is never told a figure that would turn out to be too small; it is not capped, so a route that needs three times the driving time reads 200 percent and more, unlike the limit the rider sets. The sentence is \"A much curvier route needs 29% more driving time than the fastest route.\" It stands beside the sentence that no curvier route fits or beside the figures line of the plan, and never replaces either. The figure cannot be recomputed when the run is read, because recomputing it means drawing every road again: it is measured at plan time by CornerChoice and kept with the run, as most_bends and most_bends_s of the corners block of plan_runs.inputs (D37), and the read path only divides most_bends_s by the baseline seconds and rounds up. The same order means that in a Paved only plan the much curvier route never holds an unpaved or unread road on a drive where a road read as paved exists, and never counts a bend or a second of such a road as a gain, because the plan would not have driven it; where a drive has no readable paved road at all, its baseline stays in the selection as it stays in the plan. That selection is the one other records of this design call the most-bends total: where no surface is read, which is every Unpaved allowed plan and every plan S1 makes, the order reduces to the most bends and the two names mean the same figure. Proposed, for the owner.\n",
+"F918": "Three sentences, each said only when it applies, and the first two never together. The result says no curvier route fits only when every leg that could have variants was compared and the choice is still the baseline on every leg; otherwise, when a much curvier route was ruled out by the limit, it names that route and the extra driving time it needs (D39). When any leg was left out, for any of the four causes of D44, or when a paved-only plan could not read the surface of a drive's curvier roads (D49), the result says that some roads could not be compared, and it says that whether or not a curvier road was taken somewhere else. The rider reads them as the notes of the corners block, in that order, under the figures line (D68); a sentence never replaces the figures line, and two sentences never become one.\n",
+"F919": "The corner sentences reach the rider through a channel of their own, because the results page hides the messages of a ready run (D442), which is also why nothing of S1 reached the rider. The corners block of GET /api/plan-runs/{id} gains notes: the sentences the figures line does not say, in this order, each only when it applies and an empty list otherwise: no curvier route fits, a much curvier route was ruled out by the limit, some roads could not be compared. They are composed on read by the one owner of the run's words, run_messages.py, from the figures the run stored, so no wording is stored and messages keeps every line it has today, for the API readers that use it. The read path puts them on the run detail beside the lines it already composes there (plan_run_queries.py), and the stop shape of the answer carries them, so the adapter never writes a sentence. RouteCard shows each note on its own line under the figures line, where the rider reads what the plan cost and bought; PlanPanel is not touched, because the card owns the result of a ready run. A run that carries no corners block at all, which is every run of another goal and every run stored before this feature, answers an empty list and shows no note.\n",
 "F92": "a count that differs between a road and the same road reversed, or that rises when a collinear point is inserted",
+"F920": "The much-curvier sentence and the notes of a corners run, composed in order from the stored figures.",
+"F921": "Each note is shown on its own line under the figures line of a ready route.",
+"F922": "The run detail carries the notes the read path composed.",
+"F923": "The read path composes the notes where it already composes the lines of a run.",
+"F924": "The corners block of the answer gains notes, in the file the prefactoring move of this slice gives that one shape.",
+"F925": "The generated contract document carries the new field.",
+"F926": "The Corners type of the web answers notes.",
+"F927": "The notes travel from the answer into what the card shows, beside the figures line.",
+"F928": "A trip is planned for Most corners at a limit of 10 percent against an offline road map where taking the best road of every drive with no limit gives exactly 25 percent more bends than the plan taken and needs 28.4 percent more driving time than the fastest route; the result is read at GET /api/plan-runs/{id} and the trip is opened in the browser. The same trip is planned again at a limit of 30 percent, and a third time against a road map where the unlimited selection gives only 20 percent more bends. A fourth trip is planned whose plan drives no corner at all while the unlimited selection drives one, and a fifth whose unlimited selection needs three times the driving time of the fastest route. A run of Shortest time and a run stored before this feature are read as well.\n",
+"F929": "At 10 percent the corners block of the answer carries one note, \"A much curvier route needs 29% more driving time than the fastest route.\", because exactly 25 percent more bends already counts as much curvier and 28.4 percent is rounded up; the figures line of the plan is unchanged beside it, and the browser shows the note on its own line under that figures line. At 30 percent the same trip takes that curvier route and the block carries no such note. With only 20 percent more bends the block carries no such note at any limit. The trip whose plan drives no corner carries the note, because any corner beats none. The trip whose curvier route needs three times the time reads 200 percent and more, with no cap. A run whose roads could not all be compared carries that note as well, after the much-curvier one, and a run where no curvier route fits carries the no-curvier note instead of the much-curvier one, never both. The Shortest time run answers no corners block at all, and the run stored before this feature answers an empty list and shows no note. The messages of every run are exactly what they were.\n",
+"F930": "A planner that says only that a curvier route exists, without its extra time, fails. A planner that reports nothing at exactly 25 percent more bends fails, which a threshold written as more than a quarter would do. A planner that rounds the percentage down fails on a route needing 28.4 percent, which it would report as 28. A planner that estimates the extra time from the strength instead of the measured selection the run stored fails. A planner that caps the figure at the 200 percent a rider may set fails on the route needing three times the time. A planner that says nothing for a plan with no corner at all fails. A planner that puts the sentence in messages only fails: the page hides them, so the rider reads nothing. A planner that replaces the figures line or the no-curvier sentence with the much-curvier one fails: a rider loses what the plan cost and bought. A planner that answers the notes in another order, or one sentence holding two, fails. A planner that answers a note for a run with no corners block fails.\n",
+"F931": "One decision per file the slice touches, each move its own commit before any behaviour change; the counts are the top-level classes each file holds today. SPLIT-NOW, adapters/http/schemas/__init__.py, 82 classes: the slice touches CornersResource alone, which moves to the new adapters/http/schemas/corners_resource.py, the package keeping the other shapes, re-exporting that one as it already re-exports the stop shape, and every importer unchanged. Follow-up it eases: the notes field is added to a file that holds the one shape it belongs to. NOT-APPLICABLE, run_messages.py: no class at all, only the functions that compose a run's words. NOT-APPLICABLE, ports/plan_run_repository.py, 7 classes: the slice touches PlanRunDetail, and the file is the plan-run port with the records it answers and accepts, a family of one contract. NOT-APPLICABLE, plan_run_queries.py, 4 classes: the slice touches PlanRunQueries and the other three are the rows and the error of that one reader. NOT-APPLICABLE, api.ts, planState.ts and RouteCard.svelte: one module or one component each. NOT-APPLICABLE, openapi.json: a generated document that holds no type at all.\n",
+"F932": "The move changes no behaviour: the same corners block, field for field, from the same shape under another file name, re-exported from the package with every importer unchanged.",
+"F933": "It already composes every sentence a corners run says, on read, from the figures the run stored; the much-curvier sentence and the ordered notes are the same kind of answer, and a second composer would be a second place to look for a run sentence.",
+"F934": "The card already shows what a corners route cost and bought, from the same corners block; the notes belong under that line, and PlanPanel does not show a ready result at all.",
+"F935": "It is the one record a read run is answered in and it already carries the composed messages beside the stored facts; the notes are one more composed field of the same record.",
+"F936": "It is the one place a stored run becomes a read run, and it already calls run_messages for the lines and the provider header; composing the notes anywhere else would put words in an adapter.",
+"F937": "The shape itself is reused unchanged: the prefactoring move of this slice takes CornersResource out of schemas/__init__.py:962 into this file of its own before the field is added, so what is new is the file and not the owner. A second corners shape would give one run two answers.",
+"F938": "It is generated from the shapes, never written by hand, and is regenerated in the same change.",
+"F939": "It is the one web type of the corners block and already mirrors its fields; a second type would let the web read a shape the planner does not answer.",
 "F94": "the committed I1 dense instance, model sha256 unchanged against golden_model_pins.json",
+"F940": "It already turns the corners block into what the card shows, so the notes are read there too and the component keeps no logic of its own.",
+"F941": "One sentence is added, the ordered notes are answered beside the lines, and no existing line changes, so every message test of S1 holds; the run stores figures and no wording.",
+"F942": "The figures line is unchanged and each note is one more paragraph under it; a run with an empty list or no corners block shows nothing new.",
+"F943": "One field with an empty default, so every caller and every repository that builds a detail keeps its signature and a run with no corners block answers an empty list.",
+"F944": "One more call to the same owner of the words, beside the lines it already composes, for a run that carries a corners block; nothing else of the read path changes.",
+"F945": "The block answers notes, a list of sentences in the order of D45, empty when none applies; every existing field keeps its name and type, so a reader of the older answer is unaffected.",
+"F946": "Regenerated with the notes field of the corners block; no other path or shape of the document moves.",
+"F947": "One optional list, so an answer from a planner older than this slice still parses and reads as no notes at all.",
+"F948": "The figures line is unchanged and the notes are carried through as they come, in the planner's own words and order; a missing list reads as no notes.",
+"F949": "CornerFigures already measures and stores most_bends and most_bends_s with the run, and this slice adds no key and changes no value; the figure it needs is the one the plan measured.",
 "F95": "the committed I2 sparse instance, model sha256 unchanged",
+"F950": "It reads most_bends_s and the baseline seconds of the stored block to compose the much-curvier sentence, and a run that carries no block answers no note at all.",
+"F951": "It answers one more field, notes, a list of sentences, empty when none applies; every existing field keeps its name and type.",
+"F952": "The web type gains the same field as an optional list, so it reads an answer from a planner of this slice and from one before it.",
+"F953": "The generated document is regenerated with the field in the same change, which is what the contract test of the run detail reads.",
+"F954": "The slice adds a sentence and an ordered note list to the one owner of a run's words, carries them through the read path it already uses and shows them in the card that already shows the figures line; it crosses no layer, creates no module and reaches no dependency or ownership law of the design.",
 "F96": "the golden order of I1 unchanged",
 "F97": "a trip whose objective is distance resolves its legs at profile 4x4.v1"
 },
