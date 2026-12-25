@@ -173,6 +173,11 @@ class _PlannedProject:
         return self.road_map
 
     @property
+    def goal(self) -> Objective:
+        """What this plan is planned for, as the trip's stamp says (D40)."""
+        return Objective.parse(self.stamp.objective)
+
+    @property
     def memo_hit(self) -> bool:
         return self.memo_source is not None
 
@@ -223,13 +228,14 @@ class PlanRequestJob:
             trip_items_sha256=_items_sha256(project.snapshot),
         )
         progress.enter("computing_legs")
+        asked = self._legs_for(project)
         with stages.timing("matrix"):
-            project = replace(project, road_map=self.legs.identity())  # read once: a probe may change it mid-job
-            legs, second_pass_pairs, found, located = self._resolve_legs(project, progress)
+            project = replace(project, road_map=asked.identity())  # read once: a probe may change it mid-job
+            legs, second_pass_pairs, found, located = self._resolve_legs(project, progress, asked)
             legs = legs.at_speed(project.snapshot.offroad_speed)  # straight parts at the trip's own speed (D456)
             project = replace(project, legs_found=found)
         with stages.timing("reach_model"):
-            model = SolverModelBuilder(project.snapshot, Objective.parse(project.stamp.objective)).build(legs)
+            model = SolverModelBuilder(project.snapshot, project.goal).build(legs)
             progress.note(items_included=len(set(model.node_item_ids)))
             snapshot = project.snapshot
             start_far = legs.off_road_m(left_at(snapshot.start())) is not None
@@ -266,7 +272,7 @@ class PlanRequestJob:
         drives compared so far. Nothing at all for any other goal."""
         if self.corners is None or not isinstance(outcome, TourFound):
             return None
-        if Objective.parse(project.stamp.objective) is not Objective.CORNERS:
+        if project.goal is not Objective.CORNERS:
             return None
         progress.enter("drawing_roads")
         with stages.timing("drawing_roads"):
@@ -298,7 +304,7 @@ class PlanRequestJob:
         names how far an item's legal road lies when the ladder found none (D487)."""
         progress.enter("finalising")
         names = tuple(project.snapshot.item(item_id).name for item_id in cut_off)
-        limits = self.legs.classifier().limits
+        limits = located.limits
         with stages.timing("guard_persist"):
             wrong_claim = InvariantGuard(project.snapshot, legs).check_unreachable(cut_off)
             if wrong_claim is not None:
@@ -418,8 +424,15 @@ class PlanRequestJob:
             stamp = uow.project_snapshots.stamp(project_id)
             return _PlannedProject(project_id, snapshot, stamp, ignore_memo, work_started_s)
 
+    def _legs_for(self, project: _PlannedProject) -> LegResolver:
+        """The resolver this plan's goal is measured on (D21, D25): Most corners orders its stops on the matrix of
+        the baseline motorcycle style and keeps its legs under that profile, because a road time measured under the
+        4x4 costing cannot be compared with one measured under the motorcycle costing; every other goal keeps the
+        default style and sends request for request what it sends today (L8)."""
+        return self.legs.for_style(RoadStyle.of_goal(project.goal))
+
     def _resolve_legs(
-        self, project: _PlannedProject, progress: PlanJobProgress
+        self, project: _PlannedProject, progress: PlanJobProgress, asked: LegResolver
     ) -> tuple[LegTable, int, LegsFound, PointClassifier]:
         """The legs found so far are noted as they arrive, the cached ones before any road-map call (06-09). The second
         pass asks the retrace pairs once the first has come back (ADR-017 section 2); its pairs join the job's total
@@ -445,8 +458,8 @@ class PlanRequestJob:
 
         retries = _Retries(progress)
         known = set(pairs)
-        classifier = self.legs.classifier()  # this job's places located once, for both passes (D454)
-        legs = self.legs.resolve(
+        classifier = asked.classifier()  # this job's places located once, for both passes (D454)
+        legs = asked.resolve(
             pairs,
             first_pass_heard,
             retries,
@@ -458,7 +471,7 @@ class PlanRequestJob:
         second = tuple(pair for pair in builder.retrace_pairs(legs) if pair not in known)
         if second:
             legs = legs.merged_with(
-                self.legs.resolve(
+                asked.resolve(
                     second,
                     second_pass_heard,
                     retries,
@@ -490,6 +503,7 @@ class PlanRequestJob:
             objective=project.stamp.objective,
             provider_id=project.provider_id,
             budget=self.budget,
+            road_style=RoadStyle.of_goal(project.goal),  # a plan in its own style keys on its own memo (D35)
         )
         source = None
         if not project.ignore_memo:

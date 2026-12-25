@@ -14,6 +14,7 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
+from overland_planner.domain.catalog.objective import Objective
 from overland_planner.domain.routing.compromise import Access
 
 LEGAL: Access = "legal"
@@ -91,6 +92,14 @@ class RoadStyle:
         if curvature is None:
             return DEFAULT_ROAD_STYLE
         return cls(CORNER_COSTING, curvature)
+
+    @classmethod
+    def of_goal(cls, objective: Objective) -> RoadStyle:
+        """The style a plan for this goal is measured and drawn on (D21, D25): the baseline corner style for Most
+        corners, whose matrix orders its stops, the default 4x4 style for every other goal, byte for byte as it has
+        always been asked for (L8). One owner, so the matrix, the drawn roads, the stored profile and the
+        known-roads store cannot disagree about the vehicle a trip was measured for."""
+        return BASELINE_CORNER_STYLE if objective is Objective.CORNERS else DEFAULT_ROAD_STYLE
 
     @property
     def profile(self) -> str:

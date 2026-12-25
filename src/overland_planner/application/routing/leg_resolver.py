@@ -48,13 +48,19 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from overland_planner.application.ports.leg_store import FarNoRoad, LegStore, StoredAnswer
-from overland_planner.application.ports.routing_provider import RoadCell, RoutingObserver, RoutingProvider
+from overland_planner.application.ports.routing_provider import (
+    Restyleable,
+    RoadCell,
+    RoutingObserver,
+    RoutingProvider,
+)
 from overland_planner.application.routing.point_classifier import PointClassifier
 from overland_planner.application.routing.process_leg_store import ProcessLegStore
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.routing.compromise import Access, Compromise, RoadLimits, Snap
 from overland_planner.domain.routing.leg_key import LegKey, RoadMapKey
 from overland_planner.domain.routing.road_leg import LegTable, OffNetwork, RoadLeg, RoadMeasure, RoadPair
+from overland_planner.domain.routing.road_style import RoadStyle
 
 
 @dataclass(frozen=True)
@@ -85,6 +91,14 @@ class LegResolver:
         self._provider = provider
         self._store: LegStore = store if store is not None else ProcessLegStore()
         self._limits = limits if limits is not None else RoadLimits()
+
+    def for_style(self, style: RoadStyle) -> LegResolver:
+        """The resolver of the same road map asked in `style` (D2, D21): the same leg store, which keys what it holds
+        by the provider's profile, so no leg of another style is ever served to it. The resolver itself for the
+        default style, and for a road map that cannot be restyled, which then answers its own one style."""
+        if style.is_default or not isinstance(self._provider, Restyleable):
+            return self
+        return LegResolver(self._provider.for_style(style), self._store, self._limits)
 
     @property
     def provider_id(self) -> str:
