@@ -43,7 +43,11 @@ import httpx
 import pytest
 import respx
 
+from overland_planner.adapters.routing.valhalla_routing_provider import ValhallaRoutingProvider
+from overland_planner.domain.catalog.coordinate import Coordinate
+from overland_planner.domain.catalog.surface import Surface
 from overland_planner.domain.routing.polyline import decode_polyline6
+from overland_planner.domain.routing.road_style import corner_styles
 from tests.contract.routing_port.recordings import FIXTURES, REPLAY_URL, REPO, recording
 
 MEASURES = frozenset({"time", "distance", "length"})
@@ -170,10 +174,14 @@ class Engine:
     exact: bool  # the live tileset is the recorded one
 
 
+def _surface_recordings() -> tuple[str, ...]:
+    return tuple(name for name in SURFACE_QUESTIONS if (FIXTURES / f"{name}.json").is_file())
+
+
 def _replaying() -> Iterator[httpx.Client]:
     with respx.mock(base_url=REPLAY_URL, assert_all_called=False) as router:
         router.get("/status").respond(json=recording("status")["response"])
-        for name in RECORDED_QUESTIONS:
+        for name in (*RECORDED_QUESTIONS, *_surface_recordings()):
             recorded = recording(name)
             router.post(recorded["endpoint"], json=recorded["request"]).respond(
                 recorded["status"], json=recorded["response"]
@@ -327,6 +335,33 @@ def test_the_engine_answers_the_recorded_surface_question_as_recorded(engine: En
     if options is not None:
         assert "exclude_unpaved" not in options, "the motorcycle costing does not read that flag, so none is sent"
         assert options.get("use_trails") in (0, 0.0, 0.5), "a motorcycle style sends use_trails 0 or 0.5 (D61)"
+
+
+@pytest.mark.parametrize(
+    ("name", "metres", "unpaved_m"),
+    [
+        ("trace_attributes_edge_walk_all_paved", 56_487, 0),
+        ("trace_attributes_edge_walk_with_unpaved_metres", 79_064, 8_948),
+        ("trace_attributes_edge_walk_443_teruel_cuenca", 148_608, 0),  # map_snap answers after the refusal
+    ],
+)
+def test_the_planner_reads_the_unpaved_metres_of_a_road_from_the_recorded_answers(
+    name: str, metres: int, unpaved_m: int
+) -> None:
+    """T4: the real answers read through the real provider: paved, unpaved, and read at the second try."""
+    sent = recording(name)["request"]
+    shape = [Coordinate(point["lat"], point["lon"]) for point in sent["shape"]]
+    for _ in _replaying():
+        paved_only = ValhallaRoutingProvider(
+            REPLAY_URL,
+            expected_version="3.9.3",
+            max_matrix_pairs=2500,
+            concurrency=1,
+            snap_m=250,
+            style=corner_styles(Surface.PAVED_ONLY)[0],
+        )
+
+        assert paved_only.unpaved_metres(shape, metres=metres) == unpaved_m
 
 
 @pytest.mark.parametrize("name", RECORDED_QUESTIONS)

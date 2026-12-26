@@ -142,5 +142,80 @@
   "endpoint": "/route",
   "status": 400,
   "error_code": 171
+ },
+ "locate_moto_c50_unpaved_torino": {
+  "endpoint": "/locate",
+  "status": 200,
+  "error_code": null
+ },
+ "matrix_moto_c50_unpaved_confirmed": {
+  "endpoint": "/sources_to_targets",
+  "status": 200,
+  "error_code": null
+ },
+ "route_moto_c100_paved_torino_susa": {
+  "endpoint": "/route",
+  "status": 200,
+  "error_code": null
+ },
+ "route_moto_c100_unpaved_torino_susa": {
+  "endpoint": "/route",
+  "status": 200,
+  "error_code": null
+ },
+ "route_moto_c50_paved_torino_susa": {
+  "endpoint": "/route",
+  "status": 200,
+  "error_code": null
+ },
+ "route_moto_c50_unpaved_torino_susa": {
+  "endpoint": "/route",
+  "status": 200,
+  "error_code": null
+ },
+ "route_moto_c70_paved_torino_susa": {
+  "endpoint": "/route",
+  "status": 200,
+  "error_code": null
+ },
+ "route_moto_c70_unpaved_torino_susa": {
+  "endpoint": "/route",
+  "status": 200,
+  "error_code": null
+ },
+ "route_moto_c85_paved_torino_susa": {
+  "endpoint": "/route",
+  "status": 200,
+  "error_code": null
+ },
+ "route_moto_c85_unpaved_torino_susa": {
+  "endpoint": "/route",
+  "status": 200,
+  "error_code": null
+ },
+ "trace_attributes_edge_walk_443_teruel_cuenca": {
+  "endpoint": "/trace_attributes",
+  "status": 400,
+  "error_code": 443
+ },
+ "trace_attributes_edge_walk_all_paved": {
+  "endpoint": "/trace_attributes",
+  "status": 200,
+  "error_code": null
+ },
+ "trace_attributes_edge_walk_with_unpaved_metres": {
+  "endpoint": "/trace_attributes",
+  "status": 200,
+  "error_code": null
+ },
+ "trace_attributes_map_snap_154_over_200_km": {
+  "endpoint": "/trace_attributes",
+  "status": 400,
+  "error_code": 154
+ },
+ "trace_attributes_map_snap_teruel_cuenca": {
+  "endpoint": "/trace_attributes",
+  "status": 200,
+  "error_code": null
  }
 }

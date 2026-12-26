@@ -1,0 +1,605 @@
+{
+ "endpoint": "/locate",
+ "request": {
+  "locations": [
+   {
+    "lat": 45.0703,
+    "lon": 7.6869,
+    "search_cutoff": 10000
+   }
+  ],
+  "costing": "motorcycle",
+  "costing_options": {
+   "motorcycle": {
+    "use_highways": 0.5,
+    "use_tolls": 0.5,
+    "use_ferry": 0.5,
+    "country_crossing_cost": 0,
+    "country_crossing_penalty": 0,
+    "ignore_oneways": false,
+    "use_curvature": 0.5,
+    "use_trails": 0.5
+   }
+  },
+  "verbose": true
+ },
+ "status": 200,
+ "response": [
+  {
+   "input_lat": 45.0703,
+   "input_lon": 7.6869,
+   "edges": [
+    {
+     "access_restrictions": [],
+     "live_speed": {},
+     "correlated_lat": 45.070322,
+     "correlated_lon": 7.686863,
+     "side_of_street": "neither",
+     "bounding_circle": {
+      "lat": 45.070297,
+      "lon": 7.68691,
+      "radius": 6
+     },
+     "linear_reference": "KwV3WiAMzWOBAAAFAAsjEQ==",
+     "percent_along": 0.0,
+     "distance": 3.8,
+     "shoulder": false,
+     "heading": 18.8,
+     "outbound_reach": 50,
+     "inbound_reach": 50,
+     "edge_info": {
+      "way_id": 634677288,
+      "bike_network": {
+       "national": false,
+       "regional": false,
+       "local": false,
+       "mountain": false
+      },
+      "names": [
+       "Piazza Castello"
+      ],
+      "shape": "e~z}tA_ldtMc@WiAe@oA]",
+      "mean_elevation": null,
+      "speed_limit": 30
+     },
+     "edge": {
+      "end_node": {
+       "level": 1,
+       "tile_id": 48787,
+       "id": 35412,
+       "value": 1188229936281
+      },
+      "speeds": {
+       "default": 19,
+       "type": "classified",
+       "free_flow": 0,
+       "constrained_flow": 0,
+       "predicted": false
+      },
+      "access_restriction": false,
+      "start_restriction": {
+       "bicycle": false,
+       "bus": false,
+       "car": false,
+       "emergency": false,
+       "HOV": false,
+       "pedestrian": false,
+       "taxi": false,
+       "truck": false,
+       "wheelchair": false,
+       "moped": false,
+       "motorcycle": false
+      },
+      "end_restriction": {
+       "bicycle": false,
+       "bus": false,
+       "car": false,
+       "emergency": false,
+       "HOV": false,
+       "pedestrian": false,
+       "taxi": false,
+       "truck": false,
+       "wheelchair": false,
+       "moped": false,
+       "motorcycle": false
+      },
+      "part_of_complex_restriction": false,
+      "has_sign": false,
+      "toll": false,
+      "destination_only": false,
+      "destination_only_hgv": false,
+      "tunnel": false,
+      "bridge": false,
+      "round_about": false,
+      "traffic_signal": false,
+      "forward": true,
+      "not_thru": false,
+      "stop_sign": false,
+      "yield_sign": false,
+      "cycle_lane": "none",
+      "bike_network": false,
+      "truck_route": false,
+      "lane_count": 1,
+      "country_crossing": false,
+      "sidewalk_left": false,
+      "sidewalk_right": false,
+      "sac_scale": "none",
+      "deadend": false,
+      "geo_attributes": {
+       "length": 11,
+       "weighted_grade": 0.0,
+       "max_up_slope": 0.0,
+       "max_down_slope": 0.0,
+       "curvature": 15
+      },
+      "access": {
+       "bicycle": true,
+       "bus": true,
+       "car": true,
+       "emergency": true,
+       "HOV": true,
+       "pedestrian": false,
+       "taxi": true,
+       "truck": true,
+       "wheelchair": false,
+       "moped": true,
+       "motorcycle": true
+      },
+      "classification": {
+       "classification": "tertiary",
+       "use": "road",
+       "surface": "paved",
+       "link": false,
+       "internal": false
+      }
+     },
+     "edge_id": {
+      "level": 1,
+      "tile_id": 48787,
+      "id": 83486,
+      "value": 2801325700249
+     },
+     "predicted_speeds": []
+    },
+    {
+     "access_restrictions": [],
+     "live_speed": {},
+     "correlated_lat": 45.070322,
+     "correlated_lon": 7.686863,
+     "side_of_street": "neither",
+     "bounding_circle": {
+      "lat": 45.070297,
+      "lon": 7.68691,
+      "radius": 6
+     },
+     "linear_reference": "KwV3WiAMzWaMAAAI//smHA==",
+     "percent_along": 0.0,
+     "distance": 3.8,
+     "shoulder": false,
+     "heading": 142.3,
+     "outbound_reach": 50,
+     "inbound_reach": 50,
+     "edge_info": {
+      "way_id": 1307751420,
+      "bike_network": {
+       "national": false,
+       "regional": false,
+       "local": false,
+       "mountain": false
+      },
+      "names": [],
+      "shape": "e~z}tA_ldtMt@s@NQx@eA",
+      "mean_elevation": null,
+      "speed_limit": 0
+     },
+     "edge": {
+      "end_node": {
+       "level": 1,
+       "tile_id": 48787,
+       "id": 35419,
+       "value": 1188464817305
+      },
+      "speeds": {
+       "default": 16,
+       "type": "classified",
+       "free_flow": 0,
+       "constrained_flow": 0,
+       "predicted": false
+      },
+      "access_restriction": false,
+      "start_restriction": {
+       "bicycle": false,
+       "bus": false,
+       "car": false,
+       "emergency": false,
+       "HOV": false,
+       "pedestrian": false,
+       "taxi": false,
+       "truck": false,
+       "wheelchair": false,
+       "moped": false,
+       "motorcycle": false
+      },
+      "end_restriction": {
+       "bicycle": false,
+       "bus": false,
+       "car": false,
+       "emergency": false,
+       "HOV": false,
+       "pedestrian": false,
+       "taxi": false,
+       "truck": false,
+       "wheelchair": false,
+       "moped": false,
+       "motorcycle": false
+      },
+      "part_of_complex_restriction": false,
+      "has_sign": false,
+      "toll": false,
+      "destination_only": false,
+      "destination_only_hgv": false,
+      "tunnel": false,
+      "bridge": false,
+      "round_about": false,
+      "traffic_signal": false,
+      "forward": true,
+      "not_thru": false,
+      "stop_sign": false,
+      "yield_sign": false,
+      "cycle_lane": "none",
+      "bike_network": false,
+      "truck_route": false,
+      "lane_count": 2,
+      "country_crossing": false,
+      "sidewalk_left": false,
+      "sidewalk_right": false,
+      "sac_scale": "none",
+      "deadend": false,
+      "geo_attributes": {
+       "length": 9,
+       "weighted_grade": 0.0,
+       "max_up_slope": 0.0,
+       "max_down_slope": 0.0,
+       "curvature": 15
+      },
+      "access": {
+       "bicycle": true,
+       "bus": true,
+       "car": true,
+       "emergency": false,
+       "HOV": true,
+       "pedestrian": true,
+       "taxi": true,
+       "truck": true,
+       "wheelchair": true,
+       "moped": true,
+       "motorcycle": true
+      },
+      "classification": {
+       "classification": "tertiary",
+       "use": "turn_channel",
+       "surface": "paved",
+       "link": true,
+       "internal": false
+      }
+     },
+     "edge_id": {
+      "level": 1,
+      "tile_id": 48787,
+      "id": 83487,
+      "value": 2801359254681
+     },
+     "predicted_speeds": []
+    },
+    {
+     "access_restrictions": [],
+     "live_speed": {},
+     "correlated_lat": 45.070322,
+     "correlated_lon": 7.686863,
+     "side_of_street": "neither",
+     "bounding_circle": {
+      "lat": 45.070297,
+      "lon": 7.68691,
+      "radius": 6
+     },
+     "linear_reference": "KwV3WCAMzGOCAAAFAAQjUv8=",
+     "percent_along": 1.0,
+     "distance": 3.8,
+     "shoulder": false,
+     "heading": 31.0,
+     "outbound_reach": 50,
+     "inbound_reach": 50,
+     "edge_info": {
+      "way_id": 634677289,
+      "bike_network": {
+       "national": false,
+       "regional": false,
+       "local": false,
+       "mountain": false
+      },
+      "names": [
+       "Piazza Castello"
+      ],
+      "shape": "a|z}tAejdtM]]EE_@U",
+      "mean_elevation": null,
+      "speed_limit": 30
+     },
+     "edge": {
+      "end_node": {
+       "level": 1,
+       "tile_id": 48787,
+       "id": 35409,
+       "value": 1188129272985
+      },
+      "speeds": {
+       "default": 19,
+       "type": "classified",
+       "free_flow": 0,
+       "constrained_flow": 0,
+       "predicted": false
+      },
+      "access_restriction": false,
+      "start_restriction": {
+       "bicycle": false,
+       "bus": false,
+       "car": false,
+       "emergency": false,
+       "HOV": false,
+       "pedestrian": false,
+       "taxi": false,
+       "truck": false,
+       "wheelchair": false,
+       "moped": false,
+       "motorcycle": false
+      },
+      "end_restriction": {
+       "bicycle": false,
+       "bus": false,
+       "car": false,
+       "emergency": false,
+       "HOV": false,
+       "pedestrian": false,
+       "taxi": false,
+       "truck": false,
+       "wheelchair": false,
+       "moped": false,
+       "motorcycle": false
+      },
+      "part_of_complex_restriction": true,
+      "has_sign": false,
+      "toll": false,
+      "destination_only": false,
+      "destination_only_hgv": false,
+      "tunnel": false,
+      "bridge": false,
+      "round_about": false,
+      "traffic_signal": false,
+      "forward": true,
+      "not_thru": false,
+      "stop_sign": false,
+      "yield_sign": false,
+      "cycle_lane": "none",
+      "bike_network": false,
+      "truck_route": false,
+      "lane_count": 1,
+      "country_crossing": false,
+      "sidewalk_left": false,
+      "sidewalk_right": false,
+      "sac_scale": "none",
+      "deadend": false,
+      "geo_attributes": {
+       "length": 4,
+       "weighted_grade": 0.0,
+       "max_up_slope": 0.0,
+       "max_down_slope": 0.0,
+       "curvature": 15
+      },
+      "access": {
+       "bicycle": true,
+       "bus": true,
+       "car": true,
+       "emergency": true,
+       "HOV": true,
+       "pedestrian": false,
+       "taxi": true,
+       "truck": true,
+       "wheelchair": false,
+       "moped": true,
+       "motorcycle": true
+      },
+      "classification": {
+       "classification": "tertiary",
+       "use": "road",
+       "surface": "paved",
+       "link": false,
+       "internal": false
+      }
+     },
+     "edge_id": {
+      "level": 1,
+      "tile_id": 48787,
+      "id": 83520,
+      "value": 2802466550937
+     },
+     "predicted_speeds": []
+    },
+    {
+     "access_restrictions": [],
+     "live_speed": {},
+     "correlated_lat": 45.070322,
+     "correlated_lon": 7.686863,
+     "side_of_street": "neither",
+     "bounding_circle": {
+      "lat": 45.070297,
+      "lon": 7.68691,
+      "radius": 6
+     },
+     "linear_reference": "KwV3WCAM0GaNAAAF//smXf8=",
+     "percent_along": 1.0,
+     "distance": 3.8,
+     "shoulder": false,
+     "heading": 149.8,
+     "outbound_reach": 50,
+     "inbound_reach": 50,
+     "edge_info": {
+      "way_id": 1554328078,
+      "bike_network": {
+       "national": false,
+       "regional": false,
+       "local": false,
+       "mountain": false
+      },
+      "names": [],
+      "shape": "ka{}tAkidtMdBsA",
+      "mean_elevation": null,
+      "speed_limit": 0
+     },
+     "edge": {
+      "end_node": {
+       "level": 1,
+       "tile_id": 48787,
+       "id": 35409,
+       "value": 1188129272985
+      },
+      "speeds": {
+       "default": 16,
+       "type": "classified",
+       "free_flow": 0,
+       "constrained_flow": 0,
+       "predicted": false
+      },
+      "access_restriction": false,
+      "start_restriction": {
+       "bicycle": false,
+       "bus": false,
+       "car": false,
+       "emergency": false,
+       "HOV": false,
+       "pedestrian": false,
+       "taxi": false,
+       "truck": false,
+       "wheelchair": false,
+       "moped": false,
+       "motorcycle": false
+      },
+      "end_restriction": {
+       "bicycle": false,
+       "bus": false,
+       "car": false,
+       "emergency": false,
+       "HOV": false,
+       "pedestrian": false,
+       "taxi": false,
+       "truck": false,
+       "wheelchair": false,
+       "moped": false,
+       "motorcycle": false
+      },
+      "part_of_complex_restriction": false,
+      "has_sign": false,
+      "toll": false,
+      "destination_only": false,
+      "destination_only_hgv": false,
+      "tunnel": false,
+      "bridge": false,
+      "round_about": false,
+      "traffic_signal": false,
+      "forward": true,
+      "not_thru": false,
+      "stop_sign": false,
+      "yield_sign": false,
+      "cycle_lane": "none",
+      "bike_network": false,
+      "truck_route": false,
+      "lane_count": 2,
+      "country_crossing": false,
+      "sidewalk_left": false,
+      "sidewalk_right": false,
+      "sac_scale": "none",
+      "deadend": false,
+      "geo_attributes": {
+       "length": 7,
+       "weighted_grade": 0.0,
+       "max_up_slope": 0.0,
+       "max_down_slope": 0.0,
+       "curvature": 0
+      },
+      "access": {
+       "bicycle": true,
+       "bus": true,
+       "car": true,
+       "emergency": false,
+       "HOV": true,
+       "pedestrian": true,
+       "taxi": true,
+       "truck": true,
+       "wheelchair": true,
+       "moped": true,
+       "motorcycle": true
+      },
+      "classification": {
+       "classification": "tertiary",
+       "use": "ramp",
+       "surface": "paved",
+       "link": true,
+       "internal": false
+      }
+     },
+     "edge_id": {
+      "level": 1,
+      "tile_id": 48787,
+      "id": 83491,
+      "value": 2801493472409
+     },
+     "predicted_speeds": []
+    }
+   ],
+   "nodes": [
+    {
+     "lon": 7.686863,
+     "lat": 45.070322,
+     "elevation": -500.0,
+     "edge_count": 5,
+     "access": {
+      "bicycle": true,
+      "bus": true,
+      "car": true,
+      "emergency": true,
+      "HOV": true,
+      "pedestrian": true,
+      "taxi": true,
+      "truck": true,
+      "wheelchair": true
+     },
+     "tagged_access": false,
+     "intersection_type": "regular",
+     "administrative": {
+      "iso_3166-1": "IT",
+      "country": "Italia",
+      "iso_3166-2": "21",
+      "state": "Piemonte",
+      "time_zone_name": "Europe/Rome"
+     },
+     "density": 15,
+     "local_edge_count": 4,
+     "drive_on_right": true,
+     "mode_change": false,
+     "private_access": false,
+     "traffic_signal": false,
+     "type": "street_intersection",
+     "transition_count": 0,
+     "named_intersection": false,
+     "node_id": {
+      "level": 1,
+      "tile_id": 48787,
+      "id": 35409,
+      "value": 1188129272985
+     }
+    }
+   ]
+  }
+ ],
+ "valhalla": "3.9.3",
+ "tileset_last_modified": 1798216209,
+ "redaction": "synthetic points (public Western Alps and Spanish places); no user data, no names, no project ids"
+}
