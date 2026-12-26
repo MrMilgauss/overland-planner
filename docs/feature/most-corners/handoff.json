@@ -604,7 +604,7 @@
 "C": 2,
 "D": 68,
 "E": 23,
-"F": 1013,
+"F": 1019,
 "K": 13,
 "L": 12,
 "P": 10,
@@ -2814,10 +2814,10 @@
 },
 "E14": {
 "observations": [
-"F987"
+"F1014",
+"F1015"
 ],
-"reason": "F988",
-"verdict": "not_examined"
+"verdict": "met"
 },
 "E15": {
 "observations": [
@@ -3153,10 +3153,12 @@
 "F1007": "A rider reading a count of zero on a trip that was planned may read it as nothing having been planned.",
 "F1008": "Count the stops the rider sees, or word the line so it does not read as an empty plan.",
 "F1009": "messages of the Most corners run, trip EXAM B",
-"F1010": "The extra-time number field has no label or aria-label of its own; a value outside 0 to 200, an empty field and typed text were not probed.",
-"F1011": "A rider using a screen reader hears a bare number field, and the dialog says nothing about a percentage left empty or out of range.",
-"F1012": "Give the field its own name and say in the dialog what an empty or out-of-range percentage does.",
-"F1013": "Plan dialog, extra-time field",
+"F1014": "Same trips on both planners, the new version at 127.0.0.1:8395 and the version before this feature (main 8c45af8) at 127.0.0.1:8396, same engine and same map date 2026-12-26: trip 'E14 one' (Start Torino, End Cuneo, Susa, Saluzzo, my 7-point GPX trail of 3981.1 m) and trip 'E14 two' (Start Torino, End Cuneo, six included places Pinerolo, Sestriere, Susa, Fenestrelle, Saluzzo, Dronero), each planned for Shortest time and for Shortest distance. All four pairs answer exactly the same: E14 one Shortest time road 241.78 km / 13305 s, order Torino, trail, Susa, Saluzzo, Cuneo; E14 one Shortest distance road 236.808 km / 13755 s, order Torino, Susa, trail, Saluzzo, Cuneo; E14 two both goals road 237.003 km / 13722 s, order Torino, Susa, Sestriere, Fenestrelle, Pinerolo, Saluzzo, Dronero, Cuneo. Every per-stop leg time and leg km is equal, and the drawn roads are equal too: the same number of lines (5 and 7), the same point counts (5807, 6962, 6929) and identical SHA-256 digests of all line coordinates rounded to five decimals (c73588395670ae8b, 929fc0b37a9e3d88, 3d9cfccdda8fa868 on both hosts). Both goals answer a null corners block on the new version.",
+"F1015": "Plan dialog of the new version with Shortest distance or Shortest time selected, read in Chromium at 1440x950: the dialog holds only the question 'What should the planner plan for?', the three goal radios and the buttons; no extra-time question, no surface question and zero number fields are present for either of the two older goals. Correcting my earlier observation about the field: with Most corners selected, Playwright's getByLabel('How much longer than the fastest route may the whole trip take?') finds exactly one element, the number input id 'corner-extra' holding 50, and the input carries a label element with for='corner-extra' whose text is that whole question. The field therefore does have its own label; only aria-label is absent, which is not needed. A percentage outside 0 to 200, an empty field and typed text were still not probed.",
+"F1016": "The Plan dialog does not say what happens to an extra-time percentage left empty, typed as text or set outside 0 to 200; those inputs were not probed.",
+"F1017": "The rider gets no word about a percentage the dialog will not take, although the field accepts typing as well as the stepper.",
+"F1018": "Say in the dialog what the planner does with an empty or out-of-range percentage, and keep the plain-words label the field already has.",
+"F1019": "Plan dialog, extra-time field id corner-extra",
 "F107": "The total drawn seconds of the chosen variants are never more than the baseline total plus the limit of it, and with a baseline total of 0 the choice is the baseline on every leg.",
 "F108": "1 to 60 legs, each 1 to 4 variants with bends 0 to 300 and drawn seconds 1 to 20000; limits 0 to 200 percent; plus a baseline total of 0",
 "F109": "limit 0",
@@ -3811,8 +3813,6 @@
 "F984": "Trip 'EXAM A' route page at 390 px after the Most corners run at limit 200: the figures line reads 'Most corners . 14% more driving time . 480 corners instead of 282', with 'Road 229.8 km 4h14 . Off-road 4.0 km 0h16' above it and the five stops below. Computed against the same trip's other runs, the plan's road time 15244 s is 14.57 percent above the Shortest time run's 13305 s and 14.75 percent above the limit-0 run's 13285 s, while the corners block names a third fastest-route figure, baseline_s 13306. The shown whole percentage 14 is the figure rounded down, whereas the ruled-out note on the same trip reports 15 percent for a route the limit-50 plan reaches at 14 percent.",
 "F985": "Surface answer reaching the roads on trip 'EXAM A' at limit 50: the Paved only run reports leg_surface paved for the trail, Saluzzo and Cuneo and leg_surface unpaved with leg_unpaved_m 7841 for Susa, whose check reads tag 'unpaved road', sentence 'Uses an unpaved road: 7.8 km of it. The planner found no paved road into this stop within your extra driving time.'. Every stop of the Unpaved allowed run and of the Shortest time run reports leg_surface null and leg_unpaved_m null. The Unpaved allowed run drives a different road into Susa (leg_s 2746, 21.43 km) than the Paved only run (leg_s 2556, 19.95 km, identical to the Shortest time leg) and reaches 480 bends against 462.",
 "F986": "Trip 'EXAM B' (Start Pinerolo, End Sestriere) planned Most corners at limit 10 percent, Paved only: the run finished with corners limit_pct 10, baseline_s 3685, extra_pct 0, bends 86, fastest_bends 86 and notes 'No curvier route fits the extra driving time you allowed' and 'A much curvier route needs 25% more driving time than the fastest route.', and the trip page shows both sentences as their own lines under the route figures, with 'total 1h01', the stops and an Export GPX button present: the plan succeeded and shows no error.",
-"F987": "No plan recorded before this feature existed was supplied to the examination and the planner holds none for the trips created here, so a Shortest time or Shortest distance route of this build could not be compared with a pre-feature recorded route; only the current runs are observable. With Shortest distance or Shortest time selected the Plan dialog shows neither the extra-time question nor the surface question.",
-"F988": "unobservable: no plan recorded before this feature exists on this planner or in the packet, so the routes, stop orders and driving times of Shortest time and Shortest distance have nothing to be compared with",
 "F989": "Escape and the disabled button: on trip 'EXAM C' the dialog shows 'Set an End: press E on a place.' and the 'Start planning' button reports disabled=true while 'Cancel' and the X stay enabled. After a mouse click at (3,3)/(4,4) beside the dialog followed by the Escape key, the dialog count went to 0 at 1440x950 and at 390x844, and the trip page afterwards still read 'No plan yet' for EXAM C and the unchanged route for EXAM A: no plan was started. A plain Escape with no outside click also closed the dialog on trips A and B.",
 "F990": "Once a trip has a route, the trip page offers no 'Plan the route' button; the rider must first press the step '1 Build the trip'.",
 "F991": "Planning again, which is the normal way to try another goal or another percentage, has no visible way in from the screen the rider lands on after a plan.",
@@ -3827,6 +3827,12 @@
 },
 "outside": {
 "notes": [
+{
+"how": "F1018",
+"locator": "F1019",
+"what": "F1016",
+"why": "F1017"
+},
 {
 "how": "F992",
 "locator": "F993",
@@ -3856,12 +3862,6 @@
 "locator": "F1009",
 "what": "F1006",
 "why": "F1007"
-},
-{
-"how": "F1012",
-"locator": "F1013",
-"what": "F1010",
-"why": "F1011"
 }
 ]
 },

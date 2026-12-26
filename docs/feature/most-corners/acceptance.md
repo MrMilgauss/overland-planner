@@ -1767,21 +1767,17 @@ Trip 'EXAM B' (Start Pinerolo, End Sestriere) planned Most corners at limit 10 p
 
 ### E14
 
-not_examined
+met
 
 #### Observations
 
 ```text
-No plan recorded before this feature existed was supplied to the examination and the planner holds none for the trips created here, so a Shortest time or Shortest distance route of this build could not be compared with a pre-feature recorded route; only the current runs are observable. With Shortest distance or Shortest time selected the Plan dialog shows neither the extra-time question nor the surface question.
+Same trips on both planners, the new version at 127.0.0.1:8395 and the version before this feature (main 8c45af8) at 127.0.0.1:8396, same engine and same map date 2026-12-26: trip 'E14 one' (Start Torino, End Cuneo, Susa, Saluzzo, my 7-point GPX trail of 3981.1 m) and trip 'E14 two' (Start Torino, End Cuneo, six included places Pinerolo, Sestriere, Susa, Fenestrelle, Saluzzo, Dronero), each planned for Shortest time and for Shortest distance. All four pairs answer exactly the same: E14 one Shortest time road 241.78 km / 13305 s, order Torino, trail, Susa, Saluzzo, Cuneo; E14 one Shortest distance road 236.808 km / 13755 s, order Torino, Susa, trail, Saluzzo, Cuneo; E14 two both goals road 237.003 km / 13722 s, order Torino, Susa, Sestriere, Fenestrelle, Pinerolo, Saluzzo, Dronero, Cuneo. Every per-stop leg time and leg km is equal, and the drawn roads are equal too: the same number of lines (5 and 7), the same point counts (5807, 6962, 6929) and identical SHA-256 digests of all line coordinates rounded to five decimals (c73588395670ae8b, 929fc0b37a9e3d88, 3d9cfccdda8fa868 on both hosts). Both goals answer a null corners block on the new version.
 ```
 
 ```text
-unobservable: no plan recorded before this feature exists on this planner or in the packet, so the routes, stop orders and driving times of Shortest time and Shortest distance have nothing to be compared with
+Plan dialog of the new version with Shortest distance or Shortest time selected, read in Chromium at 1440x950: the dialog holds only the question 'What should the planner plan for?', the three goal radios and the buttons; no extra-time question, no surface question and zero number fields are present for either of the two older goals. Correcting my earlier observation about the field: with Most corners selected, Playwright's getByLabel('How much longer than the fastest route may the whole trip take?') finds exactly one element, the number input id 'corner-extra' holding 50, and the input carries a label element with for='corner-extra' whose text is that whole question. The field therefore does have its own label; only aria-label is absent, which is not needed. A percentage outside 0 to 200, an empty field and typed text were still not probed.
 ```
-
-#### Waiver
-
-None.
 
 ### E15
 
