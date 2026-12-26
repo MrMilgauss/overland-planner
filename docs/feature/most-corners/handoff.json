@@ -604,7 +604,7 @@
 "C": 2,
 "D": 68,
 "E": 23,
-"F": 978,
+"F": 1013,
 "K": 13,
 "L": 12,
 "P": 10,
@@ -2778,6 +2778,155 @@
 }
 }
 },
+"examination": {
+"E1": {
+"observations": [
+"F979"
+],
+"verdict": "met"
+},
+"E10": {
+"observations": [
+"F979"
+],
+"verdict": "met"
+},
+"E11": {
+"observations": [
+"F985",
+"F982"
+],
+"verdict": "met"
+},
+"E12": {
+"observations": [
+"F982",
+"F981"
+],
+"verdict": "met"
+},
+"E13": {
+"observations": [
+"F981",
+"F986"
+],
+"verdict": "met"
+},
+"E14": {
+"observations": [
+"F987"
+],
+"reason": "F988",
+"verdict": "not_examined"
+},
+"E15": {
+"observations": [
+"F979"
+],
+"verdict": "met"
+},
+"E16": {
+"observations": [
+"F989"
+],
+"verdict": "met"
+},
+"E17": {
+"observations": [
+"F989"
+],
+"verdict": "met"
+},
+"E18": {
+"observations": [
+"F986"
+],
+"verdict": "met"
+},
+"E19": {
+"observations": [
+"F981",
+"F982"
+],
+"verdict": "met"
+},
+"E2": {
+"observations": [
+"F980"
+],
+"verdict": "met"
+},
+"E20": {
+"observations": [
+"F981"
+],
+"verdict": "met"
+},
+"E21": {
+"observations": [
+"F984",
+"F981"
+],
+"verdict": "met"
+},
+"E22": {
+"observations": [
+"F981",
+"F986"
+],
+"verdict": "met"
+},
+"E23": {
+"observations": [
+"F981"
+],
+"verdict": "met"
+},
+"E3": {
+"observations": [
+"F979"
+],
+"verdict": "met"
+},
+"E4": {
+"observations": [
+"F980"
+],
+"verdict": "met"
+},
+"E5": {
+"observations": [
+"F981"
+],
+"verdict": "met"
+},
+"E6": {
+"observations": [
+"F981",
+"F982"
+],
+"verdict": "met"
+},
+"E7": {
+"observations": [
+"F981"
+],
+"verdict": "met"
+},
+"E8": {
+"observations": [
+"F983"
+],
+"verdict": "met"
+},
+"E9": {
+"observations": [
+"F984",
+"F981"
+],
+"verdict": "met"
+}
+},
 "expectations": {
 "rows": [
 {
@@ -2994,6 +3143,20 @@
 "facts": {
 "F1": "New functionality. Up until now, the optimization focuses on reducing the distance/time spent travelling (travelling salesman problem). I want to add a new dimension. Imagine that you're a motorcycle rider, or a sport car driver. You can to cover the point of interests (including GPX) as usual, ensuring you maximize the amount of corners you drive through. E.g. I have a nice motorcycle, and to go visit place A, B and C making sure I maximize the fun I have while doing it. From UX perspective, I'd like to change the workflow: when I press plan, I get a modal dialog asking me according to which parameter I want to optimize.",
 "F10": "Plans for Shortest distance and Shortest time give the same routes as before.",
+"F1000": "Say whether a paved road exists outside the limit, and at what extra time, as the much-curvier note already does for corners.",
+"F1001": "Stop Susa, Most corners Paved only run, trip EXAM A",
+"F1002": "Raising the limit from 50 to 200 percent gave exactly the same plan (same road time, same 480 corners) with no line saying that the extra allowance bought nothing.",
+"F1003": "A rider who allows far more time and sees no change and no explanation cannot tell whether the planner looked again.",
+"F1004": "When the plan uses less than the allowance and no curvier route was ruled out, say that the allowance was not needed.",
+"F1005": "Most corners runs at limit 50 and limit 200, trip EXAM A",
+"F1006": "The plan messages of trip EXAM B, which holds a Start and an End, read 'Planned 0 items in 0.4 s'.",
+"F1007": "A rider reading a count of zero on a trip that was planned may read it as nothing having been planned.",
+"F1008": "Count the stops the rider sees, or word the line so it does not read as an empty plan.",
+"F1009": "messages of the Most corners run, trip EXAM B",
+"F1010": "The extra-time number field has no label or aria-label of its own; a value outside 0 to 200, an empty field and typed text were not probed.",
+"F1011": "A rider using a screen reader hears a bare number field, and the dialog says nothing about a percentage left empty or out of range.",
+"F1012": "Give the field its own name and say in the dialog what an empty or out-of-range percentage does.",
+"F1013": "Plan dialog, extra-time field",
 "F107": "The total drawn seconds of the chosen variants are never more than the baseline total plus the limit of it, and with a baseline total of 0 the choice is the baseline on every leg.",
 "F108": "1 to 60 legs, each 1 to 4 variants with bends 0 to 300 and drawn seconds 1 to 20000; limits 0 to 200 percent; plus a baseline total of 0",
 "F109": "limit 0",
@@ -3639,7 +3802,68 @@
 "F975": "The planner's oracle already pins that a plan for Shortest time carries no corner figures at all, in the scenarios of the first slice, so what is left is that the reading of a run answers no notes where it answers no figures; the build observes it where the result is read",
 "F976": "In a browser, Marco plans a trip of three places for Most corners against the planner's own offline road map, which measures the straight line between two places and draws no road to compare on any drive",
 "F977": "The route shown on the page says that some roads could not be compared, so the plan may drive fewer corners than it could, under the figures of the route, and does not say that no curvier route fits his extra driving time, because nothing was compared",
-"F978": "Marco reads what became of his limit on the screen he plans from, instead of a result page that says nothing about it"
+"F978": "Marco reads what became of his limit on the screen he plans from, instead of a result page that says nothing about it",
+"F979": "Plan dialog on trip 'EXAM C' (Start Dronero only, never planned), Chromium 1440x950 and 390x844: the dialog reads 'What should the planner plan for?' above three enabled radios named Shortest distance (checked), Shortest time, Most corners. Picking Most corners adds 'How much longer than the fastest route may the whole trip take?' with a number field showing 50 (min 0, max 200) and the suffix '% more driving time', and 'May the planner use unpaved roads?' with 'Paved only - Paved roads wherever the planner finds one.' (checked) and 'Unpaved allowed - Gravel and dirt roads may be used.'. With Shortest distance or Shortest time selected neither extra question is shown. At 390 px the dialog box is 358 px wide with scrollWidth==clientWidth and scrollHeight==clientHeight (no clipping) and each of the three goal radios was clicked and reported checked.",
+"F980": "Reopening the Plan dialog per trip in one Chromium session: trip 'EXAM A' (last planned Most corners, 200 percent, Unpaved allowed) opens with plan-goal=corners checked, number field 200, plan-surface=unpaved_allowed checked; trip 'EXAM B' (last planned Most corners, 10 percent, Paved only) opens with plan-goal=corners, number field 10, plan-surface=paved_only; trip 'EXAM C' (never planned) opens with plan-goal=distance and, after choosing Most corners, 50 and Paved only. Each trip shows its own stored answers, not the previously opened trip's.",
+"F981": "Seven plan runs of trip 'EXAM A' (Start Torino, End Cuneo, Included Susa and Saluzzo, Included GPX trail 'EXAM Finestre trail', 3.98 km) read from GET /api/plan-runs/{id}, all status ready. Shortest time: road_s 13305, stops Torino, trail, Susa, Saluzzo, Cuneo, corners block null. Shortest distance: road_s 13755, stop order Torino, Susa, trail, Saluzzo, Cuneo, corners null. Most corners unpaved_allowed at limit 0: road_s 13285, corners limit_pct 0, baseline_s 13306, extra_pct 0, bends 325, fastest_bends 282, note 'A much curvier route needs 15% more driving time than the fastest route.'. At limit 5: road_s 13948, extra_pct 4, bends 379, same note. At limit 50: road_s 15244, extra_pct 14, bends 480, no notes. At limit 200: identical to limit 50 (road_s 15244, bends 480). Most corners paved_only at limit 50: road_s 15054, extra_pct 13, bends 462. The stop order of every Most corners run is Torino, trail, Susa, Saluzzo, Cuneo, the same as the limit-0 run and the Shortest time run, with Start Torino and End Cuneo unchanged, and every run lists all four places and the trail with track_km 3.981.",
+"F982": "Shapes and exports of trip 'EXAM A' read at GET /api/plan-runs/{id}/geometry and /export.gpx. Each run answers 5 LineStrings (4 kind road, 1 kind track). Turns of at least 45 degrees counted on the drawn road lines: Shortest time 114, Most corners limit 0 125, limit 5 141, limit 50 186 (7598 points), limit 200 186, Paved only limit 50 179 (7460 points, a different shape from the Unpaved allowed run on the Susa and trail drives). In the GPX export of every run the trail track 'EXAM Finestre trail' holds exactly the 7 points of the imported file, first 45.036,7.05 and last 45.0717,7.0533, the same direction as the source file, and the road legs hold 1396 to 2483 points each (real road shapes, not straight lines).",
+"F983": "Whole-trip versus per-drive limit, trip 'EXAM A' Most corners at limit 5 percent: the run is ready with road_s 13948 against the reported fastest baseline_s 13306, that is 4.8 percent extra (extra_pct 4), while two single drives exceed 5 percent against the Shortest time run's legs: the drive into the trail 4706 s against 4254 s (+10.6 percent) and the drive into Susa 2746 s against 2556 s (+7.4 percent). The drives into Saluzzo (4544 s) and Cuneo (1952 s) keep their fastest times.",
+"F984": "Trip 'EXAM A' route page at 390 px after the Most corners run at limit 200: the figures line reads 'Most corners . 14% more driving time . 480 corners instead of 282', with 'Road 229.8 km 4h14 . Off-road 4.0 km 0h16' above it and the five stops below. Computed against the same trip's other runs, the plan's road time 15244 s is 14.57 percent above the Shortest time run's 13305 s and 14.75 percent above the limit-0 run's 13285 s, while the corners block names a third fastest-route figure, baseline_s 13306. The shown whole percentage 14 is the figure rounded down, whereas the ruled-out note on the same trip reports 15 percent for a route the limit-50 plan reaches at 14 percent.",
+"F985": "Surface answer reaching the roads on trip 'EXAM A' at limit 50: the Paved only run reports leg_surface paved for the trail, Saluzzo and Cuneo and leg_surface unpaved with leg_unpaved_m 7841 for Susa, whose check reads tag 'unpaved road', sentence 'Uses an unpaved road: 7.8 km of it. The planner found no paved road into this stop within your extra driving time.'. Every stop of the Unpaved allowed run and of the Shortest time run reports leg_surface null and leg_unpaved_m null. The Unpaved allowed run drives a different road into Susa (leg_s 2746, 21.43 km) than the Paved only run (leg_s 2556, 19.95 km, identical to the Shortest time leg) and reaches 480 bends against 462.",
+"F986": "Trip 'EXAM B' (Start Pinerolo, End Sestriere) planned Most corners at limit 10 percent, Paved only: the run finished with corners limit_pct 10, baseline_s 3685, extra_pct 0, bends 86, fastest_bends 86 and notes 'No curvier route fits the extra driving time you allowed' and 'A much curvier route needs 25% more driving time than the fastest route.', and the trip page shows both sentences as their own lines under the route figures, with 'total 1h01', the stops and an Export GPX button present: the plan succeeded and shows no error.",
+"F987": "No plan recorded before this feature existed was supplied to the examination and the planner holds none for the trips created here, so a Shortest time or Shortest distance route of this build could not be compared with a pre-feature recorded route; only the current runs are observable. With Shortest distance or Shortest time selected the Plan dialog shows neither the extra-time question nor the surface question.",
+"F988": "unobservable: no plan recorded before this feature exists on this planner or in the packet, so the routes, stop orders and driving times of Shortest time and Shortest distance have nothing to be compared with",
+"F989": "Escape and the disabled button: on trip 'EXAM C' the dialog shows 'Set an End: press E on a place.' and the 'Start planning' button reports disabled=true while 'Cancel' and the X stay enabled. After a mouse click at (3,3)/(4,4) beside the dialog followed by the Escape key, the dialog count went to 0 at 1440x950 and at 390x844, and the trip page afterwards still read 'No plan yet' for EXAM C and the unchanged route for EXAM A: no plan was started. A plain Escape with no outside click also closed the dialog on trips A and B.",
+"F990": "Once a trip has a route, the trip page offers no 'Plan the route' button; the rider must first press the step '1 Build the trip'.",
+"F991": "Planning again, which is the normal way to try another goal or another percentage, has no visible way in from the screen the rider lands on after a plan.",
+"F992": "Offer 'Plan the route' (or 'Plan again') on the route step as well, or say on that step where to find it.",
+"F993": "Trip page, step 3 'Your route', trips EXAM A and EXAM B",
+"F994": "Three different fastest-route times appear for one trip: the corners block reports baseline_s 13306 s, the Shortest time run reports road_s 13305 s and the limit-0 Most corners run 13285 s; the plan's extra time is rounded down (14% for 14.57%) while the ruled-out note is rounded up (15%).",
+"F995": "A rider who raises the limit to the 15% the note asks for gets a plan whose own line reads 14%, which looks as if the note was not obeyed.",
+"F996": "Report both figures from one measured baseline and round them the same way, or name the baseline beside the percentage.",
+"F997": "Your route figures line and the corners notes, trip EXAM A",
+"F998": "With Paved only, the stop reached on an unpaved road says 'The planner found no paved road into this stop within your extra driving time.', which is not the same as saying no paved road exists.",
+"F999": "The rider cannot tell whether a higher percentage would buy a paved road into that stop, although the sentence hints that it might."
+},
+"outside": {
+"notes": [
+{
+"how": "F992",
+"locator": "F993",
+"what": "F990",
+"why": "F991"
+},
+{
+"how": "F996",
+"locator": "F997",
+"what": "F994",
+"why": "F995"
+},
+{
+"how": "F1000",
+"locator": "F1001",
+"what": "F998",
+"why": "F999"
+},
+{
+"how": "F1004",
+"locator": "F1005",
+"what": "F1002",
+"why": "F1003"
+},
+{
+"how": "F1008",
+"locator": "F1009",
+"what": "F1006",
+"why": "F1007"
+},
+{
+"how": "F1012",
+"locator": "F1013",
+"what": "F1010",
+"why": "F1011"
+}
+]
 },
 "product": {
 "decisions": [

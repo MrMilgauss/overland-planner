@@ -1615,4 +1615,272 @@ None.
 
 ## Examination
 
+### E1
+
+met
+
+#### Observations
+
+```text
+Plan dialog on trip 'EXAM C' (Start Dronero only, never planned), Chromium 1440x950 and 390x844: the dialog reads 'What should the planner plan for?' above three enabled radios named Shortest distance (checked), Shortest time, Most corners. Picking Most corners adds 'How much longer than the fastest route may the whole trip take?' with a number field showing 50 (min 0, max 200) and the suffix '% more driving time', and 'May the planner use unpaved roads?' with 'Paved only - Paved roads wherever the planner finds one.' (checked) and 'Unpaved allowed - Gravel and dirt roads may be used.'. With Shortest distance or Shortest time selected neither extra question is shown. At 390 px the dialog box is 358 px wide with scrollWidth==clientWidth and scrollHeight==clientHeight (no clipping) and each of the three goal radios was clicked and reported checked.
+```
+
+### E2
+
+met
+
+#### Observations
+
+```text
+Reopening the Plan dialog per trip in one Chromium session: trip 'EXAM A' (last planned Most corners, 200 percent, Unpaved allowed) opens with plan-goal=corners checked, number field 200, plan-surface=unpaved_allowed checked; trip 'EXAM B' (last planned Most corners, 10 percent, Paved only) opens with plan-goal=corners, number field 10, plan-surface=paved_only; trip 'EXAM C' (never planned) opens with plan-goal=distance and, after choosing Most corners, 50 and Paved only. Each trip shows its own stored answers, not the previously opened trip's.
+```
+
+### E3
+
+met
+
+#### Observations
+
+```text
+Plan dialog on trip 'EXAM C' (Start Dronero only, never planned), Chromium 1440x950 and 390x844: the dialog reads 'What should the planner plan for?' above three enabled radios named Shortest distance (checked), Shortest time, Most corners. Picking Most corners adds 'How much longer than the fastest route may the whole trip take?' with a number field showing 50 (min 0, max 200) and the suffix '% more driving time', and 'May the planner use unpaved roads?' with 'Paved only - Paved roads wherever the planner finds one.' (checked) and 'Unpaved allowed - Gravel and dirt roads may be used.'. With Shortest distance or Shortest time selected neither extra question is shown. At 390 px the dialog box is 358 px wide with scrollWidth==clientWidth and scrollHeight==clientHeight (no clipping) and each of the three goal radios was clicked and reported checked.
+```
+
+### E4
+
+met
+
+#### Observations
+
+```text
+Reopening the Plan dialog per trip in one Chromium session: trip 'EXAM A' (last planned Most corners, 200 percent, Unpaved allowed) opens with plan-goal=corners checked, number field 200, plan-surface=unpaved_allowed checked; trip 'EXAM B' (last planned Most corners, 10 percent, Paved only) opens with plan-goal=corners, number field 10, plan-surface=paved_only; trip 'EXAM C' (never planned) opens with plan-goal=distance and, after choosing Most corners, 50 and Paved only. Each trip shows its own stored answers, not the previously opened trip's.
+```
+
+### E5
+
+met
+
+#### Observations
+
+```text
+Seven plan runs of trip 'EXAM A' (Start Torino, End Cuneo, Included Susa and Saluzzo, Included GPX trail 'EXAM Finestre trail', 3.98 km) read from GET /api/plan-runs/{id}, all status ready. Shortest time: road_s 13305, stops Torino, trail, Susa, Saluzzo, Cuneo, corners block null. Shortest distance: road_s 13755, stop order Torino, Susa, trail, Saluzzo, Cuneo, corners null. Most corners unpaved_allowed at limit 0: road_s 13285, corners limit_pct 0, baseline_s 13306, extra_pct 0, bends 325, fastest_bends 282, note 'A much curvier route needs 15% more driving time than the fastest route.'. At limit 5: road_s 13948, extra_pct 4, bends 379, same note. At limit 50: road_s 15244, extra_pct 14, bends 480, no notes. At limit 200: identical to limit 50 (road_s 15244, bends 480). Most corners paved_only at limit 50: road_s 15054, extra_pct 13, bends 462. The stop order of every Most corners run is Torino, trail, Susa, Saluzzo, Cuneo, the same as the limit-0 run and the Shortest time run, with Start Torino and End Cuneo unchanged, and every run lists all four places and the trail with track_km 3.981.
+```
+
+### E6
+
+met
+
+#### Observations
+
+```text
+Seven plan runs of trip 'EXAM A' (Start Torino, End Cuneo, Included Susa and Saluzzo, Included GPX trail 'EXAM Finestre trail', 3.98 km) read from GET /api/plan-runs/{id}, all status ready. Shortest time: road_s 13305, stops Torino, trail, Susa, Saluzzo, Cuneo, corners block null. Shortest distance: road_s 13755, stop order Torino, Susa, trail, Saluzzo, Cuneo, corners null. Most corners unpaved_allowed at limit 0: road_s 13285, corners limit_pct 0, baseline_s 13306, extra_pct 0, bends 325, fastest_bends 282, note 'A much curvier route needs 15% more driving time than the fastest route.'. At limit 5: road_s 13948, extra_pct 4, bends 379, same note. At limit 50: road_s 15244, extra_pct 14, bends 480, no notes. At limit 200: identical to limit 50 (road_s 15244, bends 480). Most corners paved_only at limit 50: road_s 15054, extra_pct 13, bends 462. The stop order of every Most corners run is Torino, trail, Susa, Saluzzo, Cuneo, the same as the limit-0 run and the Shortest time run, with Start Torino and End Cuneo unchanged, and every run lists all four places and the trail with track_km 3.981.
+```
+
+```text
+Shapes and exports of trip 'EXAM A' read at GET /api/plan-runs/{id}/geometry and /export.gpx. Each run answers 5 LineStrings (4 kind road, 1 kind track). Turns of at least 45 degrees counted on the drawn road lines: Shortest time 114, Most corners limit 0 125, limit 5 141, limit 50 186 (7598 points), limit 200 186, Paved only limit 50 179 (7460 points, a different shape from the Unpaved allowed run on the Susa and trail drives). In the GPX export of every run the trail track 'EXAM Finestre trail' holds exactly the 7 points of the imported file, first 45.036,7.05 and last 45.0717,7.0533, the same direction as the source file, and the road legs hold 1396 to 2483 points each (real road shapes, not straight lines).
+```
+
+### E7
+
+met
+
+#### Observations
+
+```text
+Seven plan runs of trip 'EXAM A' (Start Torino, End Cuneo, Included Susa and Saluzzo, Included GPX trail 'EXAM Finestre trail', 3.98 km) read from GET /api/plan-runs/{id}, all status ready. Shortest time: road_s 13305, stops Torino, trail, Susa, Saluzzo, Cuneo, corners block null. Shortest distance: road_s 13755, stop order Torino, Susa, trail, Saluzzo, Cuneo, corners null. Most corners unpaved_allowed at limit 0: road_s 13285, corners limit_pct 0, baseline_s 13306, extra_pct 0, bends 325, fastest_bends 282, note 'A much curvier route needs 15% more driving time than the fastest route.'. At limit 5: road_s 13948, extra_pct 4, bends 379, same note. At limit 50: road_s 15244, extra_pct 14, bends 480, no notes. At limit 200: identical to limit 50 (road_s 15244, bends 480). Most corners paved_only at limit 50: road_s 15054, extra_pct 13, bends 462. The stop order of every Most corners run is Torino, trail, Susa, Saluzzo, Cuneo, the same as the limit-0 run and the Shortest time run, with Start Torino and End Cuneo unchanged, and every run lists all four places and the trail with track_km 3.981.
+```
+
+### E8
+
+met
+
+#### Observations
+
+```text
+Whole-trip versus per-drive limit, trip 'EXAM A' Most corners at limit 5 percent: the run is ready with road_s 13948 against the reported fastest baseline_s 13306, that is 4.8 percent extra (extra_pct 4), while two single drives exceed 5 percent against the Shortest time run's legs: the drive into the trail 4706 s against 4254 s (+10.6 percent) and the drive into Susa 2746 s against 2556 s (+7.4 percent). The drives into Saluzzo (4544 s) and Cuneo (1952 s) keep their fastest times.
+```
+
+### E9
+
+met
+
+#### Observations
+
+```text
+Trip 'EXAM A' route page at 390 px after the Most corners run at limit 200: the figures line reads 'Most corners . 14% more driving time . 480 corners instead of 282', with 'Road 229.8 km 4h14 . Off-road 4.0 km 0h16' above it and the five stops below. Computed against the same trip's other runs, the plan's road time 15244 s is 14.57 percent above the Shortest time run's 13305 s and 14.75 percent above the limit-0 run's 13285 s, while the corners block names a third fastest-route figure, baseline_s 13306. The shown whole percentage 14 is the figure rounded down, whereas the ruled-out note on the same trip reports 15 percent for a route the limit-50 plan reaches at 14 percent.
+```
+
+```text
+Seven plan runs of trip 'EXAM A' (Start Torino, End Cuneo, Included Susa and Saluzzo, Included GPX trail 'EXAM Finestre trail', 3.98 km) read from GET /api/plan-runs/{id}, all status ready. Shortest time: road_s 13305, stops Torino, trail, Susa, Saluzzo, Cuneo, corners block null. Shortest distance: road_s 13755, stop order Torino, Susa, trail, Saluzzo, Cuneo, corners null. Most corners unpaved_allowed at limit 0: road_s 13285, corners limit_pct 0, baseline_s 13306, extra_pct 0, bends 325, fastest_bends 282, note 'A much curvier route needs 15% more driving time than the fastest route.'. At limit 5: road_s 13948, extra_pct 4, bends 379, same note. At limit 50: road_s 15244, extra_pct 14, bends 480, no notes. At limit 200: identical to limit 50 (road_s 15244, bends 480). Most corners paved_only at limit 50: road_s 15054, extra_pct 13, bends 462. The stop order of every Most corners run is Torino, trail, Susa, Saluzzo, Cuneo, the same as the limit-0 run and the Shortest time run, with Start Torino and End Cuneo unchanged, and every run lists all four places and the trail with track_km 3.981.
+```
+
+### E10
+
+met
+
+#### Observations
+
+```text
+Plan dialog on trip 'EXAM C' (Start Dronero only, never planned), Chromium 1440x950 and 390x844: the dialog reads 'What should the planner plan for?' above three enabled radios named Shortest distance (checked), Shortest time, Most corners. Picking Most corners adds 'How much longer than the fastest route may the whole trip take?' with a number field showing 50 (min 0, max 200) and the suffix '% more driving time', and 'May the planner use unpaved roads?' with 'Paved only - Paved roads wherever the planner finds one.' (checked) and 'Unpaved allowed - Gravel and dirt roads may be used.'. With Shortest distance or Shortest time selected neither extra question is shown. At 390 px the dialog box is 358 px wide with scrollWidth==clientWidth and scrollHeight==clientHeight (no clipping) and each of the three goal radios was clicked and reported checked.
+```
+
+### E11
+
+met
+
+#### Observations
+
+```text
+Surface answer reaching the roads on trip 'EXAM A' at limit 50: the Paved only run reports leg_surface paved for the trail, Saluzzo and Cuneo and leg_surface unpaved with leg_unpaved_m 7841 for Susa, whose check reads tag 'unpaved road', sentence 'Uses an unpaved road: 7.8 km of it. The planner found no paved road into this stop within your extra driving time.'. Every stop of the Unpaved allowed run and of the Shortest time run reports leg_surface null and leg_unpaved_m null. The Unpaved allowed run drives a different road into Susa (leg_s 2746, 21.43 km) than the Paved only run (leg_s 2556, 19.95 km, identical to the Shortest time leg) and reaches 480 bends against 462.
+```
+
+```text
+Shapes and exports of trip 'EXAM A' read at GET /api/plan-runs/{id}/geometry and /export.gpx. Each run answers 5 LineStrings (4 kind road, 1 kind track). Turns of at least 45 degrees counted on the drawn road lines: Shortest time 114, Most corners limit 0 125, limit 5 141, limit 50 186 (7598 points), limit 200 186, Paved only limit 50 179 (7460 points, a different shape from the Unpaved allowed run on the Susa and trail drives). In the GPX export of every run the trail track 'EXAM Finestre trail' holds exactly the 7 points of the imported file, first 45.036,7.05 and last 45.0717,7.0533, the same direction as the source file, and the road legs hold 1396 to 2483 points each (real road shapes, not straight lines).
+```
+
+### E12
+
+met
+
+#### Observations
+
+```text
+Shapes and exports of trip 'EXAM A' read at GET /api/plan-runs/{id}/geometry and /export.gpx. Each run answers 5 LineStrings (4 kind road, 1 kind track). Turns of at least 45 degrees counted on the drawn road lines: Shortest time 114, Most corners limit 0 125, limit 5 141, limit 50 186 (7598 points), limit 200 186, Paved only limit 50 179 (7460 points, a different shape from the Unpaved allowed run on the Susa and trail drives). In the GPX export of every run the trail track 'EXAM Finestre trail' holds exactly the 7 points of the imported file, first 45.036,7.05 and last 45.0717,7.0533, the same direction as the source file, and the road legs hold 1396 to 2483 points each (real road shapes, not straight lines).
+```
+
+```text
+Seven plan runs of trip 'EXAM A' (Start Torino, End Cuneo, Included Susa and Saluzzo, Included GPX trail 'EXAM Finestre trail', 3.98 km) read from GET /api/plan-runs/{id}, all status ready. Shortest time: road_s 13305, stops Torino, trail, Susa, Saluzzo, Cuneo, corners block null. Shortest distance: road_s 13755, stop order Torino, Susa, trail, Saluzzo, Cuneo, corners null. Most corners unpaved_allowed at limit 0: road_s 13285, corners limit_pct 0, baseline_s 13306, extra_pct 0, bends 325, fastest_bends 282, note 'A much curvier route needs 15% more driving time than the fastest route.'. At limit 5: road_s 13948, extra_pct 4, bends 379, same note. At limit 50: road_s 15244, extra_pct 14, bends 480, no notes. At limit 200: identical to limit 50 (road_s 15244, bends 480). Most corners paved_only at limit 50: road_s 15054, extra_pct 13, bends 462. The stop order of every Most corners run is Torino, trail, Susa, Saluzzo, Cuneo, the same as the limit-0 run and the Shortest time run, with Start Torino and End Cuneo unchanged, and every run lists all four places and the trail with track_km 3.981.
+```
+
+### E13
+
+met
+
+#### Observations
+
+```text
+Seven plan runs of trip 'EXAM A' (Start Torino, End Cuneo, Included Susa and Saluzzo, Included GPX trail 'EXAM Finestre trail', 3.98 km) read from GET /api/plan-runs/{id}, all status ready. Shortest time: road_s 13305, stops Torino, trail, Susa, Saluzzo, Cuneo, corners block null. Shortest distance: road_s 13755, stop order Torino, Susa, trail, Saluzzo, Cuneo, corners null. Most corners unpaved_allowed at limit 0: road_s 13285, corners limit_pct 0, baseline_s 13306, extra_pct 0, bends 325, fastest_bends 282, note 'A much curvier route needs 15% more driving time than the fastest route.'. At limit 5: road_s 13948, extra_pct 4, bends 379, same note. At limit 50: road_s 15244, extra_pct 14, bends 480, no notes. At limit 200: identical to limit 50 (road_s 15244, bends 480). Most corners paved_only at limit 50: road_s 15054, extra_pct 13, bends 462. The stop order of every Most corners run is Torino, trail, Susa, Saluzzo, Cuneo, the same as the limit-0 run and the Shortest time run, with Start Torino and End Cuneo unchanged, and every run lists all four places and the trail with track_km 3.981.
+```
+
+```text
+Trip 'EXAM B' (Start Pinerolo, End Sestriere) planned Most corners at limit 10 percent, Paved only: the run finished with corners limit_pct 10, baseline_s 3685, extra_pct 0, bends 86, fastest_bends 86 and notes 'No curvier route fits the extra driving time you allowed' and 'A much curvier route needs 25% more driving time than the fastest route.', and the trip page shows both sentences as their own lines under the route figures, with 'total 1h01', the stops and an Export GPX button present: the plan succeeded and shows no error.
+```
+
+### E14
+
+not_examined
+
+#### Observations
+
+```text
+No plan recorded before this feature existed was supplied to the examination and the planner holds none for the trips created here, so a Shortest time or Shortest distance route of this build could not be compared with a pre-feature recorded route; only the current runs are observable. With Shortest distance or Shortest time selected the Plan dialog shows neither the extra-time question nor the surface question.
+```
+
+```text
+unobservable: no plan recorded before this feature exists on this planner or in the packet, so the routes, stop orders and driving times of Shortest time and Shortest distance have nothing to be compared with
+```
+
+#### Waiver
+
 None.
+
+### E15
+
+met
+
+#### Observations
+
+```text
+Plan dialog on trip 'EXAM C' (Start Dronero only, never planned), Chromium 1440x950 and 390x844: the dialog reads 'What should the planner plan for?' above three enabled radios named Shortest distance (checked), Shortest time, Most corners. Picking Most corners adds 'How much longer than the fastest route may the whole trip take?' with a number field showing 50 (min 0, max 200) and the suffix '% more driving time', and 'May the planner use unpaved roads?' with 'Paved only - Paved roads wherever the planner finds one.' (checked) and 'Unpaved allowed - Gravel and dirt roads may be used.'. With Shortest distance or Shortest time selected neither extra question is shown. At 390 px the dialog box is 358 px wide with scrollWidth==clientWidth and scrollHeight==clientHeight (no clipping) and each of the three goal radios was clicked and reported checked.
+```
+
+### E16
+
+met
+
+#### Observations
+
+```text
+Escape and the disabled button: on trip 'EXAM C' the dialog shows 'Set an End: press E on a place.' and the 'Start planning' button reports disabled=true while 'Cancel' and the X stay enabled. After a mouse click at (3,3)/(4,4) beside the dialog followed by the Escape key, the dialog count went to 0 at 1440x950 and at 390x844, and the trip page afterwards still read 'No plan yet' for EXAM C and the unchanged route for EXAM A: no plan was started. A plain Escape with no outside click also closed the dialog on trips A and B.
+```
+
+### E17
+
+met
+
+#### Observations
+
+```text
+Escape and the disabled button: on trip 'EXAM C' the dialog shows 'Set an End: press E on a place.' and the 'Start planning' button reports disabled=true while 'Cancel' and the X stay enabled. After a mouse click at (3,3)/(4,4) beside the dialog followed by the Escape key, the dialog count went to 0 at 1440x950 and at 390x844, and the trip page afterwards still read 'No plan yet' for EXAM C and the unchanged route for EXAM A: no plan was started. A plain Escape with no outside click also closed the dialog on trips A and B.
+```
+
+### E18
+
+met
+
+#### Observations
+
+```text
+Trip 'EXAM B' (Start Pinerolo, End Sestriere) planned Most corners at limit 10 percent, Paved only: the run finished with corners limit_pct 10, baseline_s 3685, extra_pct 0, bends 86, fastest_bends 86 and notes 'No curvier route fits the extra driving time you allowed' and 'A much curvier route needs 25% more driving time than the fastest route.', and the trip page shows both sentences as their own lines under the route figures, with 'total 1h01', the stops and an Export GPX button present: the plan succeeded and shows no error.
+```
+
+### E19
+
+met
+
+#### Observations
+
+```text
+Seven plan runs of trip 'EXAM A' (Start Torino, End Cuneo, Included Susa and Saluzzo, Included GPX trail 'EXAM Finestre trail', 3.98 km) read from GET /api/plan-runs/{id}, all status ready. Shortest time: road_s 13305, stops Torino, trail, Susa, Saluzzo, Cuneo, corners block null. Shortest distance: road_s 13755, stop order Torino, Susa, trail, Saluzzo, Cuneo, corners null. Most corners unpaved_allowed at limit 0: road_s 13285, corners limit_pct 0, baseline_s 13306, extra_pct 0, bends 325, fastest_bends 282, note 'A much curvier route needs 15% more driving time than the fastest route.'. At limit 5: road_s 13948, extra_pct 4, bends 379, same note. At limit 50: road_s 15244, extra_pct 14, bends 480, no notes. At limit 200: identical to limit 50 (road_s 15244, bends 480). Most corners paved_only at limit 50: road_s 15054, extra_pct 13, bends 462. The stop order of every Most corners run is Torino, trail, Susa, Saluzzo, Cuneo, the same as the limit-0 run and the Shortest time run, with Start Torino and End Cuneo unchanged, and every run lists all four places and the trail with track_km 3.981.
+```
+
+```text
+Shapes and exports of trip 'EXAM A' read at GET /api/plan-runs/{id}/geometry and /export.gpx. Each run answers 5 LineStrings (4 kind road, 1 kind track). Turns of at least 45 degrees counted on the drawn road lines: Shortest time 114, Most corners limit 0 125, limit 5 141, limit 50 186 (7598 points), limit 200 186, Paved only limit 50 179 (7460 points, a different shape from the Unpaved allowed run on the Susa and trail drives). In the GPX export of every run the trail track 'EXAM Finestre trail' holds exactly the 7 points of the imported file, first 45.036,7.05 and last 45.0717,7.0533, the same direction as the source file, and the road legs hold 1396 to 2483 points each (real road shapes, not straight lines).
+```
+
+### E20
+
+met
+
+#### Observations
+
+```text
+Seven plan runs of trip 'EXAM A' (Start Torino, End Cuneo, Included Susa and Saluzzo, Included GPX trail 'EXAM Finestre trail', 3.98 km) read from GET /api/plan-runs/{id}, all status ready. Shortest time: road_s 13305, stops Torino, trail, Susa, Saluzzo, Cuneo, corners block null. Shortest distance: road_s 13755, stop order Torino, Susa, trail, Saluzzo, Cuneo, corners null. Most corners unpaved_allowed at limit 0: road_s 13285, corners limit_pct 0, baseline_s 13306, extra_pct 0, bends 325, fastest_bends 282, note 'A much curvier route needs 15% more driving time than the fastest route.'. At limit 5: road_s 13948, extra_pct 4, bends 379, same note. At limit 50: road_s 15244, extra_pct 14, bends 480, no notes. At limit 200: identical to limit 50 (road_s 15244, bends 480). Most corners paved_only at limit 50: road_s 15054, extra_pct 13, bends 462. The stop order of every Most corners run is Torino, trail, Susa, Saluzzo, Cuneo, the same as the limit-0 run and the Shortest time run, with Start Torino and End Cuneo unchanged, and every run lists all four places and the trail with track_km 3.981.
+```
+
+### E21
+
+met
+
+#### Observations
+
+```text
+Trip 'EXAM A' route page at 390 px after the Most corners run at limit 200: the figures line reads 'Most corners . 14% more driving time . 480 corners instead of 282', with 'Road 229.8 km 4h14 . Off-road 4.0 km 0h16' above it and the five stops below. Computed against the same trip's other runs, the plan's road time 15244 s is 14.57 percent above the Shortest time run's 13305 s and 14.75 percent above the limit-0 run's 13285 s, while the corners block names a third fastest-route figure, baseline_s 13306. The shown whole percentage 14 is the figure rounded down, whereas the ruled-out note on the same trip reports 15 percent for a route the limit-50 plan reaches at 14 percent.
+```
+
+```text
+Seven plan runs of trip 'EXAM A' (Start Torino, End Cuneo, Included Susa and Saluzzo, Included GPX trail 'EXAM Finestre trail', 3.98 km) read from GET /api/plan-runs/{id}, all status ready. Shortest time: road_s 13305, stops Torino, trail, Susa, Saluzzo, Cuneo, corners block null. Shortest distance: road_s 13755, stop order Torino, Susa, trail, Saluzzo, Cuneo, corners null. Most corners unpaved_allowed at limit 0: road_s 13285, corners limit_pct 0, baseline_s 13306, extra_pct 0, bends 325, fastest_bends 282, note 'A much curvier route needs 15% more driving time than the fastest route.'. At limit 5: road_s 13948, extra_pct 4, bends 379, same note. At limit 50: road_s 15244, extra_pct 14, bends 480, no notes. At limit 200: identical to limit 50 (road_s 15244, bends 480). Most corners paved_only at limit 50: road_s 15054, extra_pct 13, bends 462. The stop order of every Most corners run is Torino, trail, Susa, Saluzzo, Cuneo, the same as the limit-0 run and the Shortest time run, with Start Torino and End Cuneo unchanged, and every run lists all four places and the trail with track_km 3.981.
+```
+
+### E22
+
+met
+
+#### Observations
+
+```text
+Seven plan runs of trip 'EXAM A' (Start Torino, End Cuneo, Included Susa and Saluzzo, Included GPX trail 'EXAM Finestre trail', 3.98 km) read from GET /api/plan-runs/{id}, all status ready. Shortest time: road_s 13305, stops Torino, trail, Susa, Saluzzo, Cuneo, corners block null. Shortest distance: road_s 13755, stop order Torino, Susa, trail, Saluzzo, Cuneo, corners null. Most corners unpaved_allowed at limit 0: road_s 13285, corners limit_pct 0, baseline_s 13306, extra_pct 0, bends 325, fastest_bends 282, note 'A much curvier route needs 15% more driving time than the fastest route.'. At limit 5: road_s 13948, extra_pct 4, bends 379, same note. At limit 50: road_s 15244, extra_pct 14, bends 480, no notes. At limit 200: identical to limit 50 (road_s 15244, bends 480). Most corners paved_only at limit 50: road_s 15054, extra_pct 13, bends 462. The stop order of every Most corners run is Torino, trail, Susa, Saluzzo, Cuneo, the same as the limit-0 run and the Shortest time run, with Start Torino and End Cuneo unchanged, and every run lists all four places and the trail with track_km 3.981.
+```
+
+```text
+Trip 'EXAM B' (Start Pinerolo, End Sestriere) planned Most corners at limit 10 percent, Paved only: the run finished with corners limit_pct 10, baseline_s 3685, extra_pct 0, bends 86, fastest_bends 86 and notes 'No curvier route fits the extra driving time you allowed' and 'A much curvier route needs 25% more driving time than the fastest route.', and the trip page shows both sentences as their own lines under the route figures, with 'total 1h01', the stops and an Export GPX button present: the plan succeeded and shows no error.
+```
+
+### E23
+
+met
+
+#### Observations
+
+```text
+Seven plan runs of trip 'EXAM A' (Start Torino, End Cuneo, Included Susa and Saluzzo, Included GPX trail 'EXAM Finestre trail', 3.98 km) read from GET /api/plan-runs/{id}, all status ready. Shortest time: road_s 13305, stops Torino, trail, Susa, Saluzzo, Cuneo, corners block null. Shortest distance: road_s 13755, stop order Torino, Susa, trail, Saluzzo, Cuneo, corners null. Most corners unpaved_allowed at limit 0: road_s 13285, corners limit_pct 0, baseline_s 13306, extra_pct 0, bends 325, fastest_bends 282, note 'A much curvier route needs 15% more driving time than the fastest route.'. At limit 5: road_s 13948, extra_pct 4, bends 379, same note. At limit 50: road_s 15244, extra_pct 14, bends 480, no notes. At limit 200: identical to limit 50 (road_s 15244, bends 480). Most corners paved_only at limit 50: road_s 15054, extra_pct 13, bends 462. The stop order of every Most corners run is Torino, trail, Susa, Saluzzo, Cuneo, the same as the limit-0 run and the Shortest time run, with Start Torino and End Cuneo unchanged, and every run lists all four places and the trail with track_km 3.981.
+```
