@@ -1,6 +1,11 @@
 {
   "enabled": true,
   "jev": "unauthorized",
+  "examine": {
+    "public": [
+      "docs/user-guide.md"
+    ]
+  },
   "schema-version": 1,
   "lanes": {
     "trunk": "main",

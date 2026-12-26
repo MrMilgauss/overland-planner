@@ -5,6 +5,7 @@ How to use the Overland Route Planner in the browser, task by task. The planner 
 behaviour are in [REQUIREMENTS.md](../REQUIREMENTS.md) and the [architecture decisions](product/architecture/).
 
 - [Trips and their items](#trips-and-their-items)
+- [A route with the most corners](#a-route-with-the-most-corners)
 - [Adding places and trails](#adding-places-and-trails)
 - [GPX files](#gpx-files)
 - [Roads to check on the ground](#roads-to-check-on-the-ground)
@@ -22,10 +23,37 @@ places and trails; choose the trip's Start and End there. The item list shows ea
 included, and the **S/E**, **Start** or **End** badge. A refusal is shown with the planner's own message. Under the
 itinerary the plan page draws the route on a map: arrows show the direction of each trail.
 
-**Plan the route** asks what to plan for. It opens a dialog with two goals, **Shortest distance** and
-**Shortest time**; the goal of the last plan is already chosen. **Start planning** keeps that goal with the trip
-and starts the plan; **Cancel**, the ✕ and the Escape key leave the trip and its goal as they were. While the
+**Plan the route** asks what to plan for. It opens a dialog with three goals, **Shortest distance**,
+**Shortest time** and **Most corners**; the answers of the last plan are already chosen. **Start planning** keeps
+them with the trip and starts the plan; **Cancel**, the ✕ and the Escape key leave the trip as it was. While the
 plan is being made the panel says which goal it is being made for.
+
+## A route with the most corners
+
+**Most corners** is for a motorcycle or a sports car. The route still visits every included place and trail, and it
+drives through as many corners as the extra time you allow can buy. A corner is a turn of at least 45 degrees within
+100 metres of road. The dialog asks two more things:
+
+- **How much longer than the fastest route may the whole trip take?** A whole percentage from 0 to 200; a new trip
+  starts at 50. It counts driving time on roads, over the whole trip, so the planner spends the extra time where it
+  buys the most corners. The stops keep the order of the fastest route.
+- **May the planner use unpaved roads?** **Paved only** uses paved roads wherever the planner finds one.
+  **Unpaved allowed** may use gravel and dirt roads as well. Trails you added are always driven.
+
+**Your route** says what the extra time bought: "Most corners · 27% more driving time · 519 corners instead of 279".
+Under that line it can add:
+
+- "No curvier route fits the extra driving time you allowed": this is the fastest route. A higher percentage may give
+  more corners.
+- "A much curvier route needs 29% more driving time than the fastest route.": your limit ruled out a route with at
+  least a quarter more corners. Plan again with that percentage or more to get it.
+- "Some roads could not be compared, so the plan may drive fewer corners than it could": the planner could not
+  draw or check some roads this time.
+
+With **Paved only**, a stop says when the road into it is not known to be paved. "Uses an unpaved road" gives the
+unpaved kilometres and means that the planner found no paved road into that stop within your extra driving time. "The
+surface of this road was not checked" means that it may be unpaved. The map data can be wrong about a surface, so look
+at the road before you ride it.
 
 ## Adding places and trails
 
