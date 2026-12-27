@@ -1,14 +1,39 @@
 # Operations
 
-How the planner is deployed and run on its home server, a Raspberry Pi 5. All targets run from the Mac in the
-repository root. Using the planner is covered in [user-guide.md](user-guide.md); the deployment design is in
+How the planner is deployed and run on its home server, a Raspberry Pi 5. The `make` targets run on the computer you
+develop on (a Mac here), in the repository root; they reach the Pi over ssh. Everyday work, such as changing the map, is
+done in the app. Using the planner is covered in [user-guide.md](user-guide.md); the deployment design is in
 [ADR-011](product/architecture/adr-011-composition-root-probes-degraded-mode.md) and
 [ADR-013](product/architecture/adr-013-routing-valhalla-self-hosted-mvp.md).
 
+- [What runs on the Pi](#what-runs-on-the-pi)
+- [Make targets](#make-targets)
+- [First deploy](#first-deploy)
+- [Real roads (Valhalla)](#real-roads-valhalla)
+- [Updating the map](#updating-the-map)
+- [Planner settings](#planner-settings)
+- [Data and backups](#data-and-backups)
+- [Schema rollbacks](#schema-rollbacks)
+- [Footprint](#footprint)
+
+## What runs on the Pi
+
+| Part | Runs | Limits |
+|---|---|---|
+| `planner` | Always; the only part that the home network can reach (port 8080) | 1 CPU, 1 GB |
+| `valhalla` | Always, once there is a map; internal network only | 2 CPUs, 4 GB |
+| Map build | Only while the map changes; `valhalla` stands still during the build | 3 CPUs, 9 GB (`VALHALLA_BUILD_MEM`) |
+| Road-map helper | One cron line of the deploy user, every minute; it looks for a change you asked for in the app | - |
+
+The routing engine is Valhalla 3.9.3. The planner refuses to plan with another version
+(`VALHALLA_EXPECTED_VERSION`), because the answers could differ. The compose file sets the version for both, so a
+rollback of the planner does not separate them.
+
 ## Make targets
 
-The planner runs on Marco's Raspberry Pi 5 (the deploy user's login and the install dir are in the git-ignored `deploy/pi.env`, copied from `deploy/pi.env.example`; default install dir `~/apps/overland-planner`) as
-compose project `overland`. Every Pi target acts only on project `overland`, the `overland_*` volumes and the
+The login of the deploy user and the install directory are in the git-ignored `deploy/pi.env`, copied from
+`deploy/pi.env.example` (default install directory `~/apps/overland-planner`). The planner runs as compose project
+`overland`. Every Pi target acts only on project `overland`, the `overland_*` volumes and the
 `ghcr.io/mrmilgauss/overland-planner` images; none ever runs a docker prune or touches another stack (D99).
 
 | Target | What it does |
@@ -19,8 +44,12 @@ compose project `overland`. Every Pi target acts only on project `overland`, the
 | `make status` / `make logs [SVC=planner]` / `make diag` | Read-only: compose ps, serving digest, `/healthz`, `/api/health`; the JSON log; `docker stats --no-stream` and `/healthz`. |
 | `make image-gc` | Removes planner images except the three digests of `release.env`, `.prev` and `.prev2` (what rollback needs). |
 | `make uninstall` | `docker compose down`: containers and networks go, the data volumes and files stay. |
-| `make purge` | Asks you to type `purge overland`; then removes the containers, every `overland_*` volume (all trip data and the map data, about 4.9 GB, rebuilt only by `make tiles-seed` or `make tiles-refresh`) and the planner images. No backup is taken. |
+| `make purge` | Asks you to type `purge overland`; then removes the containers, every `overland_*` volume (all trip data and the map data; the map can be built again, the trips cannot) and the planner images. No backup is taken. |
 | (routing engine) | Valhalla runs only after `make tiles-seed` has written `routing.env`; a deploy or rollback then starts it after the planner and never fails because of it. |
+| `make tiles-rollback` | Goes back to the previous map (`routing.env.prev`) and checks it. |
+| `make tiles-refresh` | Refreshes the map from the command line. Prefer the Road map screen: this target makes no town list, so no towns are offered at the end of a stint. |
+| `make contract-live` | Compares the recorded routing answers with the running engine. A recording made on an older map can differ. |
+| `make perf-pi` / `make acceptance-pi` | Heavy measurements on the Pi, in a planner of their own. Run them only when nobody plans. |
 | `make dora` | Deployment frequency, lead time, change failure rate and time to restore from `.data/ops/releases.log` (copied back by every deploy and rollback). |
 
 ## First deploy
@@ -30,22 +59,51 @@ binds only that address).
 
 Registry access (D196): the Pi stores no GHCR credential. `make deploy` reads the Mac's token with `gh auth token`
 (it needs `read:packages`: `gh auth refresh -h github.com -s read:packages`) and pipes it over the ssh stdin to
-`scripts/deploy.sh`, which runs `docker login ghcr.io -u MrMilgauss --password-stdin`, pulls the digest and runs
+`scripts/deploy.sh`, which runs `docker login ghcr.io --password-stdin` with the repository owner as the user, pulls the digest and runs
 `docker logout ghcr.io` on every exit path. The token never appears on a command line, in a file or in the output.
 If an older stored ghcr.io login is still on the Pi, `make pi-preflight` warns; remove it with `docker logout ghcr.io`
 on the Pi.
 
 ## Real roads (Valhalla)
 
-Real roads (D247): add the line `ROUTING_PROVIDER=valhalla` to `.env` on the Pi (the engine must be seeded, see above) and restart the planner:
+Without the engine the planner uses an offline road map: straight lines, marked "estimate" on every screen. For real
+roads (D247), add the line `ROUTING_PROVIDER=valhalla` to `.env` on the Pi (the engine needs a map first: `make tiles-seed`) and restart the planner:
 `docker compose -p overland --env-file .env --env-file release.env --env-file routing.env up -d planner`.
 Back to the offline road map: delete that line (or set `mock`) and run the same command. The planner starts even when the engine is down; `make status` shows it.
+
+## Updating the map
+
+Change or refresh the map in the app, on the **Road map** screen ([user guide](user-guide.md#the-road-map-screen)). The
+planner writes the request into the volume `overland_road-map`, and the helper on the Pi does the work:
+
+1. It checks the free disk space.
+2. It downloads the regions from Geofabrik. A change of regions downloads only the new ones.
+3. It merges them, makes the list of towns, and builds the new map. Planning is paused during the build.
+4. It switches to the new map. If any step fails, the old map stays in service.
+
+`bash scripts/road-map-helper.sh status` in the install directory says whether the helper is installed. A deploy installs
+it; `make uninstall` removes it. The log of map changes on the Pi is `tiles.log`.
+
+**Known problem.** Geofabrik publishes new files shortly after midnight, Central European Time. A refresh that is still
+downloading then can get files of two different days, and the merge fails. The old map stays in service. Start again on one day. A lasting correction is planned.
 
 ## Planner settings
 
 The planner reads its settings from `.env` on the Pi (template: `.env.example`, every setting documented there).
-The upload caps (`MAX_UPLOAD_FILE_MB`, `MAX_UPLOAD_REQUEST_MB`, `MAX_UPLOAD_FILES`) are set there; empty means the
-default.
+The ones you are most likely to need:
+
+| Setting | What it does |
+|---|---|
+| `PLANNER_BIND`, `PLANNER_PORT` | The address and the port of the planner. Never use `0.0.0.0`. |
+| `PLANNER_BASIC_AUTH_USER`, `PLANNER_BASIC_AUTH_PASSWORD` | One password for the household. Set both or neither. It is sent without encryption, so use it on the home network only. |
+| `ROUTING_PROVIDER` | `valhalla` for real roads, `mock` for the offline estimate. |
+| `PLACE_SEARCH` | `off` removes the search for a place by name. |
+| `NEARBY_TOWNS_RADIUS_KM` | How far from the end of a stint a town may be (30 km). |
+| `OFFNETWORK_LINK_MAX_M` | The longest straight part to a place away from the road (1500 m). |
+| `MAX_UPLOAD_FILE_MB`, `MAX_UPLOAD_REQUEST_MB`, `MAX_UPLOAD_FILES` | The limits for GPX uploads (25 MB, 100 MB, 50 files). |
+
+An empty value means the default. `NEARBY_TOWNS` counts only at the very first start; after that the switch on the Road
+map screen decides.
 
 Remembered roads: they follow two limits
 on their own: after changing `OFFNETWORK_LINK_MAX_M` (the longest straight part) a road or a far place that no longer
@@ -59,9 +117,11 @@ those again; every road it found stays remembered.
 
 **Accepted risk: no backups (D91).** The trip data lives only in the `overland_planner-data` volume on the Pi's NVMe.
 Losing the device or the disk loses the data; the only copies are the short-lived predeploy/prerollback snapshots
-next to it (the newest two of each), which exist for rollback, not for recovery. This is stated to Marco at the demo.
+next to it (the newest two of each), which exist for rollback, not for recovery.
 
 ## Schema rollbacks
+
+The database schema is at 0016 (release `513989d`).
 
 **Rolling back past schema 0005 deletes the plan runs.** Downgrading 0005 deletes all plan runs; projects and items
 stay. A release at 0004 refuses a database at 0005 (`db_newer_than_app`), so going back to such a release needs the
@@ -88,4 +148,5 @@ If the downgrade fails, restore that file into the volume (the image and mounts 
 
 ## Footprint
 
-Idle memory on the Pi: **67.3 MiB** (measured 2026-11-03 18:53 UTC, release `88d53e8`, `docker stats`, CPU 0.13%) (planner only, after 10 minutes idle; limit 300 MB, KPI G1).
+Idle memory of the planner on the Pi: **67.3 MiB** (limit 300 MB, KPI G1). This was measured on 2026-11-03 with release
+`88d53e8`, after 10 minutes without use, and has not been measured again since. The routing engine is not part of it.

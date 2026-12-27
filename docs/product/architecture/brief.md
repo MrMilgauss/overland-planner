@@ -2,7 +2,9 @@
 
 SSOT for architecture. Sections are owned by architect roles: `## System Architecture` (nw-system-designer, not present), `## Domain Model` (nw-ddd-architect, not present), `## Application Architecture` (nw-solution-architect, this wave). First written 2026-11-01 in the DESIGN wave of `overland-route-planner-mvp`; **Revision 1** on 2026-11-01, after review iteration 1 and user decisions N1-N4. **Final-gate pass** on 2026-11-02 (review-gate fix list R-01..R-21, UD-1..UD-4, OD-1..OD-9; decisions D121-D136, listed in feature-delta "DESIGN / [REF] DDD list").
 
-Source of truth for requirements: `REQUIREMENTS.md` (HC-1..HC-5 non-negotiable; HC-1 retrace bullet, FR-5.5 revised, FR-5.8, FR-8.2 revised, A-7). Feature context: `docs/feature/overland-route-planner-mvp/feature-delta.md`. Diagrams: `c4-diagrams.md`. Decisions: `adr-001` .. `adr-018` (index in §14).
+Source of truth for requirements: `REQUIREMENTS.md` (HC-1..HC-5 non-negotiable; HC-1 retrace bullet, FR-5.5 revised, FR-5.8, FR-8.2 revised, A-7). Feature context: `docs/feature/overland-route-planner-mvp/feature-delta.md`. Diagrams: `c4-diagrams.md`. Decisions: ADR-001 to ADR-033 (index in [README.md](README.md)).
+
+**How to read this brief.** Sections 1 to 15 were written before the first slice and keep notes of later changes. Sections 16 to 18 hold what later releases added. Where they differ, the later section is right. The state below was checked on 2026-12-27 against release `513989d`.
 
 ## Application Architecture
 
@@ -18,8 +20,8 @@ Marco (planner, desktop) and Giulia (viewer, 390 px iPhone) use it from a browse
 MVP capabilities: projects; GPX import with stats and warnings; POIs by coordinates and map click; anchors; consideration list; optimisation (OR-Tools) with road-leg confidence levels and out-and-back retrace; persistent leg cache with incremental recalculation; plan-run history and diff; direction map; full-trip GPX export.
 
 Routing is done by **self-hosted Valhalla in the same compose stack** (ADR-013). External services:
-- raster tile server: OpenTopoMap by default, OSM Standard as alternative;
-- Nominatim for geocoding (Phase 2);
+- background map: OpenFreeMap (light map) and OpenTopoMap (Terrain), fetched by the browser;
+- Nominatim for the search of a place by name (slice 12c, ADR-019);
 - a hosted routing adapter such as OpenRouteService (possible later).
 
 ### 2. Quality attributes (ranked)
@@ -326,13 +328,13 @@ Versions are minimums believed current as of 2026-11. They were **not verified a
 | XML hardening | defusedxml | 0.7.x | PSF | brief §12 |
 | HTTP client | httpx | >= 0.27 | BSD-3 | ADR-013 |
 | Logging | structlog | >= 24 | MIT / Apache-2.0 | - |
-| Routing engine | Valhalla (`ghcr.io/valhalla/valhalla-scripted`), osmium-tool for extract merge | tag pinned after SPIKE-2R | MIT / BSL-1.0; data ODbL | ADR-013 |
+| Routing engine | Valhalla (`ghcr.io/valhalla/valhalla-scripted`), osmium-tool for extract merge | 3.9.3, pinned by digest (2026-12-24) | MIT / BSL-1.0; data ODbL | ADR-013 |
 | Tests | pytest 8, Hypothesis 6, respx, xmlschema 3, Playwright, Vitest | pin at DELIVER | MIT / MPL-2.0 / BSD-3 / MIT / Apache-2.0 / MIT | - |
 | Architecture rules | import-linter 2, mypy strict | pin at DELIVER | BSD-2 / MIT | - |
 | Frontend | Svelte 5 + Vite (static SPA) | 5.x / >= 6 | MIT | ADR-003 |
 | Map | MapLibre GL JS | 5.x | BSD-3 | ADR-003 |
-| Tiles | OpenTopoMap (default), OSM Standard | - | CC-BY-SA style; ODbL data | ADR-004 |
-| Geocoding (Phase 2) | Nominatim public | - | ODbL; usage policy | - |
+| Tiles | OpenFreeMap "Positron" (light map), OpenTopoMap (Terrain) | - | CC-BY-SA style; ODbL data | ADR-004 |
+| Geocoding (slice 12c) | Nominatim public | - | ODbL; usage policy | - |
 
 No proprietary components. No routing API key in the MVP.
 
@@ -417,6 +419,7 @@ Full plans, commands for `deploy@pi.example` and kill criteria are in `feature-d
 | ADR-018 | Versioned track files + SQLite hardening | Accepted; DEVOPS amendment D90/D91; final gate D123/D129 |
 | ADR-019 | Place search by name through a server-side Nominatim proxy | Accepted (slice 12c, D307) |
 | ADR-020 | Road-map regions chosen in the app; the served map is the truth | Accepted (slice 12c, D299-D306) |
+| ADR-021 .. ADR-033 | Nearby towns; Most corners | See the index in [README.md](README.md) |
 
 ### 15. Deployment topology (added by DEVOPS, 2026-11-02)
 
@@ -431,7 +434,7 @@ Owner: nw-platform-architect. Details: `docs/feature/overland-route-planner-mvp/
 - Delivery: GitHub Actions builds arm64 + amd64 images (amd64 native; **arm64 via QEMU by default, native when `ARM64_RUNNER` is set**) into one digest-pinned GHCR manifest list. `make deploy` on the Mac pulls it onto the Pi over ssh (Recreate). The Pi has no CI runner and no inbound exposure.
 - **Accepted by the user (2026-11-02), recorded as DEVOPS amendments** (`devops/upstream-changes.md`; ADR-006, 011, 013, 015, 018 amendment notes): DV-1 manual `make contract-live` instead of a scheduled live run (D95); DV-2 append-only `plan_job_log` table (D93); DV-3 `GET /api/diagnostics` + `/diagnostics` page (D93); DV-4 `created_at`/export/geometry timestamp columns (D94); DV-5 tested downgrades and a fatal `db_newer_than_app` probe (D90). Clarifications: DV-6 events `plan.job.finished`, `plan.run.geometry_served` and version fields on `app.started` (§12); DV-7 `/data` probe `not_applicable` on macOS, subsumed by DV-11 (ADR-011 UI-1 amendment: longest-prefix fstype rule; CI mapping D168). Final review gate: DV-9 (writes only to `/data` and `/tmp`, D173), DV-10/DV-12 (K5 claim wording, D177).
 - **Data safety (D91, user decision):** no backups. Only the ADR-018 pre-migration copy and the predeploy snapshot (current + previous) on the Pi, for rollback. Accepted risk: device/NVMe loss = data loss. This replaces the operated backup routine referenced in §9 and ADR-018.
-- CI on a personal free GitHub plan (private repo): amd64 native on `ubuntu-24.04`, arm64 under QEMU by default (native `ubuntu-24.04-arm` opt-in), no branch protection (the deploy preflight, including `gh attestation verify`, is the gate; D171). Owner `MrMilgauss`; image `ghcr.io/mrmilgauss/overland-planner`.
+- CI on a personal free GitHub plan (the repository was private then; it is public now): amd64 native on `ubuntu-24.04`, arm64 under QEMU by default (native `ubuntu-24.04-arm` opt-in), no branch protection (the deploy preflight, including `gh attestation verify`, is the gate; D171). Owner `MrMilgauss`; image `ghcr.io/mrmilgauss/overland-planner`.
 
 ```mermaid
 C4Deployment
@@ -439,7 +442,7 @@ C4Deployment
   Deployment_Node(mac, "the owner's Mac", "macOS arm64, no Docker") {
     Container(make, "make deploy / rollback / perf-pi", "Makefile + ssh", "Only client of the Pi")
   }
-  Deployment_Node(gh, "GitHub", "private repo") {
+  Deployment_Node(gh, "GitHub", "public repo") {
     Container(ci, "GitHub Actions", "ubuntu-24.04; arm64 via QEMU (native when ARM64_RUNNER is set)", "Tests, builds images")
     ContainerDb(ghcr, "GHCR", "ghcr.io/mrmilgauss/overland-planner", "Manifest list by digest")
   }
@@ -463,6 +466,22 @@ C4Deployment
 The loaded regions are no longer configuration. The refresh writes `road-map.json` (regions) and the Geofabrik outlines next to the tiles of each tileset; the planner mounts the whole `valhalla-data` volume read-only (`/valhalla-data`) and reads the record of the directory whose `valhalla_tiles.tar` mtime equals the engine's `/status` epoch (uncached read), so the page shows what is served or "Map coverage unknown". New modules: `domain/roadmap` (outlines, containment, land groups, region choice, estimate; pure, mutation-tested), `application/roadmap` (facade: served map, change, coverage), `adapters/roadmap` (tileset reader, Geofabrik catalogue, change queue) and `adapters/geocoding` (Nominatim proxy). The owner picks regions, a start time and cancels on a "Road map" screen; the planner writes a request file into the small volume `overland_road-map`; a user crontab line (`deploy/scripts/road-map-runner.sh`, installed by the deploy, removable) validates it and runs the existing refresh with `REGIONS_FILE`, a progress hook and codes. Limits: one pending or running change at a time; since slice 12d there is no daily limit (D576: a second rebuild the same UTC day is planned, its tileset named `YYYYMMDD-2`, never overwriting one) and the 12c limit of 8 GB is gone (D574): there is no maximum download size; only the Pi's disk check before a rebuild refuses a change, which then ends Not applied with the free and needed GB and the old map served. Outside items and unlinked land groups are information, never a refusal. Every new adapter has a never-fatal probe; the place search makes no call at start-up. New external integrations (contract tests recommended: recorded consumer-driven copies replayed with respx): Geofabrik (index, outlines, sizes) and Nominatim.
 
 **Slice 12d: the road map as one workflow (added 2026-12-12; D559-D576, ADR-020 Amendments 1 to 3).** No new port, table, migration or external dependency; the 12c components grow. Planner: `RoadMapChanges` / `ChangeQueueDir` gain each step's start time, the download figures (done never above total), the result's `started_at`, `last_done()` (the last result that ended well, kept in the planner-owned `last-done.txt` through failed tries), `stop()` (`stop.txt`, only while a rebuild runs, refused while switching) and `close()` (`result-seen.txt`); `RoadMapService` answers `last_change`, the running change's `started_at`, `ready_about`, `steps` and `download`, a catalogue search beside the draft, and one `DELETE /api/road-map/change` (waiting: cancel; running: stop, 202; ended: close, 204); containment beside the draft is the pure `RegionChoice.offer` (D561). Pi: `tiles-refresh.sh` notes each step's start and the download's bytes, and checks `stop.txt` before each step, in the download sampler and in a watcher beside the tile build, ending `code=cancelled` with the old map served (D565, D570); the few-second switch is never interrupted (D573). Web: the Road map screen shows one phase at a time with a step bar - Your map, Choose changes, Review, Applying, Done or Not applied (`phaseOf`, `RoadMapStepBar`, `RegionDraftList`, `ApplyingPanel`, `ChangeEndedPanel`; the draft model `roadMapDraft.ts`). No maximum download size (D574): the planner's limit (`ROAD_MAP_MAX_GB`, `too_big`) is removed; the Pi's disk check is the only refusal for size. No daily limit (D576): `same_day` and `limits.next_rebuild_from` are removed, and Review offers Apply now at any time unless rebuilds are not set up. Kept downloads (D578, D579; ADR-020 Amendment 4): the Pi keeps each region's download in `extracts/` of the `valhalla-data` volume and a change of regions downloads only the added ones (`ROAD_MAP_REUSE` from the request's added/removed lines), a refresh every region; the refresh's note `downloads.txt` (kept keys, last measured speed) lets the planner give `download_bytes` in Review and the change and time the download at the measured speed; each tileset's `data-date.txt` (oldest region data) is the map date.
+
+### 17. Nearby towns at a stint cut (added 2026-12-27; ADR-021, ADR-022)
+
+- **Source.** The driven port `NearbyTowns` has one adapter, which reads `towns.geojsonseq` in the directory of the map that serves. The map update writes that file (places of the kind city, town or village). No public service is asked.
+- **Offer.** The closest-town service takes the towns within `NEARBY_TOWNS_RADIUS_KM` of the last stop of the stint, drops the ones no road reaches, and answers the three nearest.
+- **Record.** A picked town is a record beside the stored run (migration 0015), never a rewrite of its stops. `PlannedTowns` weaves the towns into the itinerary that is read and exported. Planning again deletes them.
+- **Switch.** The choice of the owner is kept in the app settings (migration 0016) and set on the Road map screen.
+- **HTTP.** `GET /api/plan-runs/{id}/cuts/{cut_at}/towns`, `POST /api/plan-runs/{id}/cuts/{cut_at}/town`, `DELETE /api/plan-runs/{id}/towns/{item_id}`, `GET|PUT /api/config/town-lookup`. A map without a town list answers 503 `towns_not_ready`.
+
+### 18. Most corners (added 2026-12-27; ADR-027, ADR-028, ADR-029, ADR-033)
+
+- **Goal.** The project resource takes a third `objective`, `corners`, with `corner_extra_pct` (0 to 200) and `corner_surface` (`paved_only` or `unpaved_allowed`).
+- **Road style.** `RoadStyle` (costing, strength, surface) is the profile that a provider publishes, for example `moto.c85.paved.v1`. The default stays `4x4.v1`, so plans for distance and time keep their fingerprints.
+- **Choice.** The order is solved once at the baseline style. Each leg is drawn at 0.5, 0.7, 0.85 and 1.0, its bends are counted on the shape, and an exact choice over whole seconds takes one variant per leg within the limit for the whole trip.
+- **Surface.** The planner reads the surface of a drawn road with `/trace_attributes`. More than 200 m unpaved makes the road unpaved. A road that could not be read is stored as not checked, and the page says so.
+- **Result.** The run stores the extra time, the corners of the chosen and of the fastest route, and its notes. A redraw uses the style of the run, not of today's settings.
 
 ## Review — nw-solution-architect-reviewer (2026-11-01)
 

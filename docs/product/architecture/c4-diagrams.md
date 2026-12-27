@@ -1,6 +1,6 @@
 # C4 Diagrams — Overland Route Planner
 
-Companion to `brief.md` (## Application Architecture), Revision 1. Mermaid C4 syntax. Every relationship is labelled with a verb.
+Companion to `brief.md` (## Application Architecture). Mermaid C4 syntax. Every relationship is labelled with a verb. Brought up to date on 2026-12-27 (release `513989d`).
 
 ## L1 — System Context
 
@@ -9,8 +9,8 @@ C4Context
   title System Context — Overland Route Planner (home LAN)
   Person(marco, "Marco (planner)", "Desktop browser on the home LAN")
   Person(giulia, "Giulia (household viewer)", "iPhone 390 px on the home Wi-Fi, read only")
-  System(planner, "Overland Route Planner", "Compose stack on Raspberry Pi 5 (pi.example): planner app + self-hosted Valhalla. Imports tracks and POIs, plans a direction-safe itinerary, exports GPX 1.1")
-  System_Ext(tiles, "Raster tile server", "OpenTopoMap (default) or OSM Standard")
+  System(planner, "Overland Route Planner", "Compose stack on Raspberry Pi 5 (pi.example): planner app + self-hosted Valhalla. Imports tracks and POIs, plans a direction-safe itinerary for distance, time or most corners, exports GPX 1.1")
+  System_Ext(tiles, "Background map servers", "OpenFreeMap (light map) and OpenTopoMap (Terrain)")
   System_Ext(geofabrik, "Geofabrik", "Region catalogue and outlines (read by the planner), OSM extracts for the tile build (at the owner's chosen time)")
   System_Ext(nominatim, "OpenStreetMap Nominatim", "Place search by name (slice 12c, ADR-019; typed words only)")
   System_Ext(devices, "OsmAnd / Locus Map / Garmin", "Navigation apps and devices")
@@ -36,21 +36,22 @@ C4Container
     Container(solverproc, "Solver child process", "Python + OR-Tools, one per solve", "Deterministic budget; streams incumbents to the parent")
     ContainerDb(db, "planner.sqlite", "SQLite WAL on volume planner-data", "Projects, items, history, warnings, plan runs, leg and point caches")
     ContainerDb(files, "Track file store", "Files on volume planner-data", "Originals by sha256; canonical/display points per direction version")
-    Container(valhalla, "Valhalla", "Docker service, internal network only, mem_limit 4g", "Locate, matrix, route on Italy + Alps tiles")
-    ContainerDb(tilesdb, "Valhalla tiles", "Volume valhalla-data", "Graph tiles, extract, valhalla.json")
-    Container(build, "valhalla-build", "One-shot compose service (profile valhalla-build)", "Merges extracts and builds tiles")
+    Container(valhalla, "Valhalla", "Docker service, internal network only, mem_limit 4g", "Version 3.9.3. Locate, matrix, route and surface of a road, on the regions the owner loaded")
+    ContainerDb(tilesdb, "Valhalla tiles", "Volume valhalla-data", "tilesets/<date>/ with tiles, regions and town list; valhalla.json")
+    Container(build, "valhalla-build", "One-shot compose service (profile valhalla-build)", "Merges extracts, lists the towns and builds tiles")
   }
-  System_Ext(tiles, "Tile server", "OpenTopoMap / OSM Standard")
+  System_Ext(tiles, "Background map servers", "OpenFreeMap / OpenTopoMap")
 
   Rel(user, spa, "Uses")
   Rel(user, api, "Loads the SPA assets from", "HTTP, optional Basic auth")
   Rel(spa, api, "Calls JSON API, polls jobs, sends Stop to", "HTTP/JSON, 500 ms polling")
-  Rel(spa, tiles, "Fetches raster tiles from", "HTTPS")
+  Rel(spa, tiles, "Fetches the background map from", "HTTPS")
   Rel(api, solverproc, "Spawns and sends the solver model to", "multiprocessing pipe")
   Rel(solverproc, api, "Streams incumbents to", "multiprocessing pipe")
   Rel(api, db, "Reads and writes (single writer)", "SQLAlchemy 2")
   Rel(api, files, "Writes versioned track files to and reads them from", "atomic writes")
-  Rel(api, valhalla, "Locates points, fetches matrices and leg routes from", "HTTP/JSON, max 2 concurrent")
+  Rel(api, valhalla, "Locates points, fetches matrices, leg routes and road surfaces from", "HTTP/JSON, max 2 concurrent")
+  Rel(api, tilesdb, "Reads the loaded regions and the towns from (read-only)")
   Rel(valhalla, tilesdb, "Memory-maps graph tiles from")
   Rel(build, tilesdb, "Writes built tiles to")
 ```
@@ -135,7 +136,7 @@ C4Component
     Component(geom, "LegGeometryService", "application/routing", "Lazy geometry for map and export")
     Component(counting, "CountingRoutingProvider", "decorator implementing the RoutingProvider port", "Counts distinct pairs per job and points located")
     Component(registry, "ProviderRegistry", "bootstrap", "Selects the adapter from ROUTING_PROVIDER")
-    Component(valad, "ValhallaRoutingProvider", "adapters/routing, httpx", "4x4.v1 costing; batches <= 2,500 pairs; retries on 5xx/timeouts only; error mapping")
+    Component(valad, "ValhallaRoutingProvider", "adapters/routing, httpx", "4x4.v1 costing, or a motorcycle road style for Most corners; batches <= 2,500 pairs; retries on 5xx/timeouts only; error mapping")
     Component(mock, "MockRoutingProvider", "adapters/routing", "Haversine x 1.3; scripted levels, snap classes and faults")
     Component(later, "Hosted adapter (later)", "adapters/routing", "e.g. OpenRouteService; same port and contract suite")
   }
@@ -148,7 +149,44 @@ C4Component
   Rel(counting, valad, "Delegates to (ROUTING_PROVIDER=valhalla)")
   Rel(counting, mock, "Delegates to (ROUTING_PROVIDER=mock)")
   Rel(counting, later, "Delegates to (future config value)")
-  Rel(valad, valhalla, "Calls /locate, /sources_to_targets, /route, /status of", "HTTP/JSON")
+  Rel(valad, valhalla, "Calls /locate, /sources_to_targets, /route, /trace_attributes, /status of", "HTTP/JSON")
 ```
 
 The application sees only the `RoutingProvider` port; `CountingRoutingProvider` implements it and wraps one concrete adapter. Probe calls go straight to the adapter and are never counted.
+
+## Flow: a Most corners plan (added 2026-12-27; ADR-027, ADR-029, ADR-033)
+
+```mermaid
+flowchart TD
+  A["Plan the route: Most corners, time limit, surface"] --> B["Order the stops as the fastest motorcycle route"]
+  B --> C["Draw each drive at four strengths: 0.5, 0.7, 0.85, 1.0"]
+  C --> D["Count the corners of each drawn road"]
+  D --> E{"Paved only?"}
+  E -- "yes" --> F["Read the surface of each drawn road"]
+  E -- "no" --> G["Choose one road per drive"]
+  F --> G
+  G --> H["Most paved drives first (Paved only), then most corners, within the limit for the whole trip"]
+  H --> I["Store the plan with its corners, extra time and notes"]
+```
+
+The stops and their order pass the same guard as every other plan.
+
+## Flow: a nearby town at the end of a stint (added 2026-12-27; ADR-021, ADR-022)
+
+```mermaid
+sequenceDiagram
+  actor O as Owner
+  participant W as Web page
+  participant P as Planner
+  participant T as Town list of the loaded map
+  participant V as Valhalla
+  O->>W: Cuts the route and answers Yes
+  W->>P: Asks for the towns of this cut
+  P->>T: Reads the towns within 30 km
+  P->>V: Checks which towns a road reaches
+  P-->>W: Answers up to three towns, nearest first
+  O->>W: Picks a town
+  W->>P: Sends the pick with the stints
+  P->>V: Asks for the road into the town and the road on
+  P-->>W: Answers the route with the town as last stop of the stint
+```

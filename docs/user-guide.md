@@ -4,63 +4,61 @@ How to use the Overland Route Planner in the browser, task by task. The planner 
 [operations.md](operations.md)); open its address on a desktop or a phone. Requirements and the reasoning behind each
 behaviour are in [REQUIREMENTS.md](../REQUIREMENTS.md) and the [architecture decisions](product/architecture/).
 
+- [Your first route](#your-first-route)
 - [Trips and their items](#trips-and-their-items)
-- [A route with the most corners](#a-route-with-the-most-corners)
 - [Adding places and trails](#adding-places-and-trails)
 - [GPX files](#gpx-files)
+- [Planning the route](#planning-the-route)
+- [A route with the most corners](#a-route-with-the-most-corners)
+- [Reading the route](#reading-the-route)
 - [Roads to check on the ground](#roads-to-check-on-the-ground)
 - [Stints](#stints)
+- [A nearby town for the night](#a-nearby-town-for-the-night)
 - [What changed and earlier plans](#what-changed-and-earlier-plans)
 - [Exporting a device-ready GPX](#exporting-a-device-ready-gpx)
 - [Deleting a trip](#deleting-a-trip)
 - [The Road map screen](#the-road-map-screen)
+- [The Diagnostics screen](#the-diagnostics-screen)
+
+The pictures show a sample trip in Andorra.
+
+## Your first route
+
+1. On **Projects**, type a name and press **New project**.
+2. Press **Add** and add your places and your GPX trails.
+3. Press **S** on the place where the trip starts and **E** on the place where it ends. They can be the same place.
+4. Press **Plan the route**, choose a goal, and press **Start planning**.
+5. Read the route, and look at the **⚠** button for the roads to check.
+6. Press **Export GPX** and open the file in your navigation app.
 
 ## Trips and their items
 
-The home page lists the trips (**Projects**), shows every warning the planner's health reports (e.g. a data folder
-that would not survive a restart) and creates a **New project**. A trip's workspace (`#/projects/<id>`) holds its
-places and trails; choose the trip's Start and End there. The item list shows each item's type, name, whether it is
-included, and the **S/E**, **Start** or **End** badge. A refusal is shown with the planner's own message. Under the
-itinerary the plan page draws the route on a map: arrows show the direction of each trail.
+The home page lists the trips (**Projects**). It also shows a warning when the planner has a problem that puts your data
+or your plans at risk. A trip has three steps, shown at the top: **1 Build the trip**, **2 Planning** and **3 Your
+route**. You can go back to step 1 at any time.
 
-**Plan the route** asks what to plan for. It opens a dialog with three goals, **Shortest distance**,
-**Shortest time** and **Most corners**; the answers of the last plan are already chosen. **Start planning** keeps
-them with the trip and starts the plan; **Cancel**, the ✕ and the Escape key leave the trip as it was. While the
-plan is being made the panel says which goal it is being made for.
+![Step 1: the places and trails of a trip, with the map](images/build-the-trip-map.png)
 
-## A route with the most corners
+**Build the trip** says for which regions roads are loaded and how old the map data is. Under it, **Your trip** lists the
+places and trails, one row for each. **All**, **Trails** and **Places** filter the list. In a row:
 
-**Most corners** is for a motorcycle or a sports car. The route still visits every included place and trail, and it
-drives through as many corners as the extra time you allow can buy. A corner is a turn of at least 45 degrees within
-100 metres of road. The dialog asks two more things:
+- the **name** opens the details of the item;
+- the **circle** says whether the item is in the plan. Press it to leave the item out or to take it back in. An item that
+  is left out stays in the trip. Start and End show a lock: they are always in the plan;
+- **S** and **E** make a place the Start or the End. A trail cannot be the Start or the End;
+- the **bin** removes the item from the trip. It asks first.
 
-- **How much longer than the fastest route may the whole trip take?** A whole percentage from 0 to 200; a new trip
-  starts at 50. It counts driving time on roads, over the whole trip, so the planner spends the extra time where it
-  buys the most corners. The stops keep the order of the fastest route.
-- **May the planner use unpaved roads?** **Paved only** uses paved roads wherever the planner finds one.
-  **Unpaved allowed** may use gravel and dirt roads as well. Trails you added are always driven.
-
-**Your route** says what the extra time bought: "Most corners · 27% more driving time · 519 corners instead of 279".
-Under that line it can add:
-
-- "No curvier route fits the extra driving time you allowed": this is the fastest route. A higher percentage may give
-  more corners.
-- "A much curvier route needs 29% more driving time than the fastest route.": your limit ruled out a route with at
-  least a quarter more corners. Plan again with that percentage or more to get it.
-- "Some roads could not be compared, so the plan may drive fewer corners than it could": the planner could not
-  draw or check some roads this time.
-
-With **Paved only**, a stop says when the road into it is not known to be paved. "Uses an unpaved road" gives the
-unpaved kilometres and means that the planner found no paved road into that stop within your extra driving time. "The
-surface of this road was not checked" means that it may be unpaved. The map data can be wrong about a surface, so look
-at the road before you ride it.
+**Select** acts on several rows at once (Exclude, Include, Merge) until **Done**. The button with the sliders opens the
+**Trip settings**. The map shows each place as a dot, and each trail as a green dot at its entry and a red square at its
+exit. **Terrain** switches to a map with height lines.
 
 ## Adding places and trails
 
 **Add** in the workspace opens one dialog with three ways in: **Search for a place** (by name), **Enter coordinates**
-(latitude and longitude in decimal degrees) and **Add a GPX file** (one or more trails, see below). Each item of the
-trip has an **Include** / **Exclude** switch: an excluded item stays in the trip but the plan leaves it out. **Select**
-acts on several rows at once (Exclude, Include, Merge) until **Done**.
+(latitude and longitude in decimal degrees) and **Add a GPX file** (one or more trails, see below).
+
+A place or a trail outside the loaded regions stays in the trip, but the planner has no roads there. The page says so.
+Add the region on the [Road map screen](#the-road-map-screen), or leave the item out.
 
 ## GPX files
 
@@ -76,6 +74,67 @@ same file into one trail, in the order of the file. **Trip settings** hold the o
 the gap warning of the trip. A warning shows as the row's status icon, and **Your route** lists the warnings of the
 trails it uses in its Warnings section; visits and own durations count in the itinerary and in the total.
 A plan on the offline road map is marked "estimate" (a pill and a map chip), and so is its GPX file name.
+
+## Planning the route
+
+**Plan the route** asks what to plan for:
+
+![The dialog Plan the route with its three goals](images/plan-the-route.png)
+
+- **Shortest distance**: the fewest kilometres on roads.
+- **Shortest time**: the least driving time on roads.
+- **Most corners**: the most winding roads, see [below](#a-route-with-the-most-corners).
+
+The answers of the trip's last plan are already chosen. **Start planning** keeps the answers with the trip and starts
+the plan. **Cancel**, the ✕ and the Escape key leave the trip as it was.
+
+The planner finds the order of the stops between your Start and your End. It always drives a trail in full, and in the
+direction you see in its details. A large trip takes longer; more than 60 places and trails can take longer than three
+minutes. **Stop and use best so far** ends the search and keeps the best route found until then.
+
+If a place or trail cannot be reached, the plan fails and names it. Nothing is left out in silence. Your previous route
+stays on the page.
+
+## A route with the most corners
+
+**Most corners** is for a motorcycle or a sports car. The route still visits every included place and trail, and it
+drives through as many corners as the extra time you allow can buy. A corner is a turn of at least 45 degrees within
+100 metres of road. The dialog asks two more things:
+
+- **How much longer than the fastest route may the whole trip take?** A whole percentage from 0 to 200; a new trip
+  starts at 50. It counts driving time on roads, over the whole trip, so the planner spends the extra time where it
+  buys the most corners. The stops keep the order of the fastest route.
+- **May the planner use unpaved roads?** **Paved only** uses paved roads wherever the planner finds one.
+  **Unpaved allowed** may use gravel and dirt roads as well. Trails you added are always driven.
+
+**Your route** says what the extra time bought: "Most corners · 13% more driving time · 307 corners instead of 226".
+Under that line it can add:
+
+- "No curvier route fits the extra driving time you allowed": this is the fastest route. A higher percentage may give
+  more corners.
+- "A much curvier route needs 29% more driving time than the fastest route.": your limit ruled out a route with at
+  least a quarter more corners. Plan again with that percentage or more to get it.
+- "Some roads could not be compared, so the plan may drive fewer corners than it could": the planner could not
+  draw or check some roads this time.
+
+With **Paved only**, a stop says when the road into it is not known to be paved. "Uses an unpaved road" gives the
+unpaved kilometres and means that the planner found no paved road into that stop within your extra driving time. "The
+surface of this road was not checked" means that it may be unpaved. The map data can be wrong about a surface, so look
+at the road before you ride it.
+
+## Reading the route
+
+![Step 3: the planned route on the map, with the list of stops](images/your-route.png)
+
+**Your route** shows the distance and the time of the whole trip, divided into road and off-road, and then the stops in
+order. The number of a stop is the same in the list and on the map. Press a stop to see it on the map; **Show whole
+route** goes back. On the map, roads are blue and trails are green, with arrows in the direction of driving.
+
+On a phone the map comes first and the stops follow under it:
+
+<img src="images/your-route-phone.png" alt="The planned route on a phone" width="260">
+
+When you change the trip, the route reads "Out of date, plan again". It stays on the page until you plan again.
 
 ## Roads to check on the ground
 
@@ -103,6 +162,28 @@ totals start again in each stint, the route card adds "· N stints" and the butt
 change the order or make the route out of date. A route that becomes out of date keeps its stints, and beside "Plan the
 route" it says "Your N stints will be cleared.": planning again starts with no stints. A past route keeps its stints,
 but they can no longer be changed.
+
+## A nearby town for the night
+
+![The dialog Split into stints, with three towns offered at the end of the first stint](images/split-into-stints.png)
+
+In **Split into stints**, each stint that ends where you cut the route asks "Add a nearby town?", so that you can look
+for a hotel there. The last stint does not ask, because it ends at your End.
+
+- **Yes** lists up to three towns, the nearest first, with the distance in a straight line. The planner offers only
+  towns within 30 km that a road reaches. Press a town to add it, or **Close** to add none.
+- **No** leaves the small link **Add a nearby town**, if you change your mind.
+
+The town becomes the last stop of the stint at once, marked "added by the planner". The times of both stints change,
+because the route now goes through the town, and the town is in the GPX files too. Two buttons beside it pick another
+town or take it out. **✕ join back** also takes it out.
+
+Planning again removes the stints and the towns that the planner added. The page says so before you plan: "Your 3 stints
+and 2 towns the planner added will be cleared."
+
+The towns come from the road map on your planner. Nothing is asked on the internet, and only towns of the loaded regions
+are offered. "The town list is not ready yet" means that the map is older than this function: refresh the map on the
+Road map screen.
 
 ## What changed and earlier plans
 
@@ -146,12 +227,15 @@ The **Road map** screen is where the owner chooses which regions the real-road m
 the bar at the top says which one: **Your map**, **Choose changes**, **Review**, **Applying** and, at the end, **Done**
 or **Not applied**.
 
+![The Road map screen with one loaded region](images/road-map.png)
+
 - **Your map** lists the loaded regions, their size, how old the map data is (the date of its oldest region data,
   since a region kept from an earlier rebuild is not downloaded again), and a line about the last change that
   worked (for example "Last change: regions changed on 11 Dec, took 64 min"). **Change regions** starts a change;
   **Refresh map data** rebuilds the same regions with fresh data. **Roads the planner remembers** is a closed panel
   below: it lists, per trip, the roads the planner already worked out, and **Forget all** clears them so the next plan
-  asks the routing engine again.
+  asks the routing engine again. **Offer a nearby town at the end of each stint** switches the
+  [towns](#a-nearby-town-for-the-night) on or off.
 - **Choose changes** lists the regions as they will be after the change, each marked kept, removing or adding, with
   **Remove** or **Undo** beside it, and **Add a region** to find one by name. Adding a country that holds regions you
   already have (France holding Rhone-Alpes, for example) replaces them, and the screen says so. The bar at the bottom
@@ -177,3 +261,12 @@ or **Not applied**.
   **Discard changes** drops it.
 
 A trip with places outside the loaded regions shows a coverage warning.
+
+If **Refresh map data** ends as Not applied, your current map still works, and you can try again. A large download that
+runs into the night can fail, because Geofabrik publishes new files shortly after midnight and the regions then come from
+two different days. Start a refresh of large regions early in the day.
+
+## The Diagnostics screen
+
+**Diagnostics** is for the person who runs the planner. It shows how long plans take, how they ended, and whether plans
+were refused because the routing engine was not available. You do not need it to plan a trip.

@@ -4,9 +4,32 @@
 
 ---
 
+## 0. What is built (2026-12-27, release `513989d`)
+
+Phase 1 is complete. Later phases are partly built, in the order the owner chose. A requirement that is not in this table is built as described below, with its dated notes.
+
+| Requirement | State |
+|---|---|
+| FR-1.1 Rename and duplicate a project | Not built |
+| FR-1.3 Export and import of a project | Not built |
+| FR-2.1 KML, KMZ, GeoJSON; FR-3.1 coordinates in degrees, minutes, seconds | Not built (nice to have) |
+| FR-3.1 Add a place by a click on the map | Built, then removed on 2026-11-30 (owner decision D375) |
+| FR-5.1 Goal of a plan | Built, with a third goal, Most corners |
+| FR-5.7 Manual pinning | Not built |
+| FR-6.6 Restore the item selection of an earlier plan | Earlier plans can be viewed and exported; restoring is not built |
+| FR-8.1 Warning for a place far from a road | Built as part of the plan: a road to check, or a refusal beyond 1.5 km |
+| FR-8.4 Overlapping trails | Not built |
+| FR-9.2 One file per item or per leg | Replaced by one file per stint |
+| FR-9.4 CSV and printable page | Not built |
+| FR-10 Multi-day planning | Replaced by stints that the owner cuts, with nearby towns (FR-10.5) |
+| FR-11 Command line | Not built |
+| Hosted routing service (Phase 3) | Not built |
+
+---
+
 ## 1. Purpose
 
-A self-hosted web application for planning overlanding holidays with a Land Rover Defender 90.
+A self-hosted web application for planning overlanding holidays with a Land Rover Defender 90. *Since 2026-12-26 it also plans for a motorcycle or a sports car: see the goal Most corners in FR-5.1.*
 
 The user provides:
 - **off-road tracks** (GPS tracks, usually GPX), and
@@ -117,6 +140,7 @@ The app runs as Docker container(s) on a Raspberry Pi on the home LAN and is use
 - **FR-5.1** Objective (selectable per project): **minimise total road distance** (default) or **minimise total road time**.
   - *Changed 2026-12-24 (card t-1224):* the goal is asked at each plan. A press on **Plan the route** opens a dialog named "Plan the route" with the two goals, the one the trip was last planned for (or saved with) already chosen, **Start planning** and **Cancel**; the trip keeps the goal only when planning starts from that dialog. There is no "Plan for" switch beside the button any more.
   - *Clarified 2026-11-02 (final gate):* the objective is the third criterion of the FR-5.8 ordering (after fewest Unconfirmed legs and fewest retraces). Any internal retrace penalty is a tie-break only and is never part of the reported km, time or objective; itinerary and totals show the real road km/time plus the retrace km/time.
+  - *Added 2026-12-26 (owner request of 2026-12-24):* a third goal, **Most corners**. The route visits every included item and takes the curviest roads the planner finds, within a limit the user sets: how much longer than the fastest route the whole trip may take, 0 to 200 % (default 50 %). The user also chooses **Paved only** (default) or **Unpaved allowed**. Paved only is a preference: where the planner finds no paved road into a stop, it uses an unpaved one and says so. The result shows the extra time and the corners gained, and says when the limit ruled out a much curvier route. The stops keep the order of the fastest route. Tracks are not affected (HC-1, HC-5).
 - **FR-5.2** The cost from item A to item B is the road leg from A's *exit point* to B's *entry point*. For a POI, entry = exit = its location. For a track, entry and exit are fixed by HC-1.
 - **FR-5.3** The off-road length and duration of tracks are constant whatever the order. They are added to the totals but do not influence the order. Exception (2026-11-01): a retrace leg (HC-1, FR-5.8) is counted as ordinary off-road driving, with no separate breakdown, and it does depend on the order.
 - **FR-5.4** Start and End are fixed (HC-2). All other included items are mandatory and must appear exactly once.
@@ -179,8 +203,12 @@ The app runs as Docker container(s) on a Raspberry Pi on the home LAN and is use
 - **FR-10.2** ~~Split the optimized route into days, respecting item durations.~~ *Clarified 2026-12-02 (owner decision, D417, D423): the user splits the planned route into stints himself, never the planner. Each itinerary stop shows its own time (road in, trail time, visit) and a total that restarts at each stint; a stint is a run of stops next to each other with an optional name and its own total; the order never changes. Stints belong to the plan run they were made on; planning again starts with none.*
 - **FR-10.3** ~~Optional overnight POIs (campsites/hotels). Splitting prefers to end days at these.~~ *Superseded 2026-12-02 (owner decision, D417): dropped.*
 - **FR-10.4** Per-day GPX export. *Clarified 2026-12-02 (D422): per-stint GPX export, in slice 11.*
+- **FR-10.5** *Added 2026-12-22 (owner request):* at the end of each stint that the user cut, the planner offers up to 3 towns within 30 km, the nearest first, so that the user can look for a hotel. The picked town becomes the last stop of the stint. Planning again removes the towns the planner added. The towns come from the loaded map; no outside service is asked. The offer can be switched off.
 
-### 5.11 Command-line interface (nice to have, Phase 2)
+### 5.11 Road map in the app
+- **FR-12.1** *Added 2026-11-27, reworked 2026-12-14 (owner requests):* the user sees, adds, removes and refreshes the map regions in the app, never through a file or a script. The current map stays in service until the new one is ready. See `docs/user-guide.md`.
+
+### 5.12 Command-line interface (nice to have, Phase 2)
 - **FR-11.1** A CLI inside the container to: import files into a project, toggle items, run a recalculation, export GPX. It's useful for scripting and debugging, and it uses the same core library as the web app.
 
 ---
