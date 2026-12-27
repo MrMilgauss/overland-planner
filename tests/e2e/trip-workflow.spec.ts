@@ -241,6 +241,60 @@ test("Every way to add a stop is in one Add control and lands in the one list", 
   await expect(map.locator(".run-marker.exit")).toHaveCount(1);
 });
 
+// Each dot is its place: a dot that takes room in the page pushes the next one down, so with several places the last
+// ones stood kilometres away from the map they were drawn on (found 2026-12-27).
+test("every place of the trip has its dot where the place is", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  await serveTheBaseMap(page, testInfo);
+  await newProject(page, testInfo);
+  const places: [string, number, number][] = [
+    ["Torino", 45.0703, 7.6869],
+    ["Susa", 45.1376, 7.0485],
+    ["Sestriere", 44.958, 6.879],
+    ["Briancon", 44.8986, 6.6435],
+    ["Lago del Moncenisio", 45.228, 6.942],
+  ];
+  const id = projectIdOf(page.url());
+  for (const [name, lat, lon] of places)
+    expect(
+      (
+        await page.request.post(`/api/projects/${id}/pois`, {
+          data: { name, lat, lon },
+        })
+      ).ok(),
+    ).toBe(true);
+  await page.goto(page.url().replace("/#/", "/?e2e=1#/"));
+
+  const map = page.getByRole("region", { name: "Map of the trip" });
+  await expect(map.locator(".run-marker.place")).toHaveCount(places.length, {
+    timeout: 60_000,
+  });
+  const farthest = (): Promise<number> =>
+    page.evaluate((all) => {
+      type Projects = {
+        getContainer(): HTMLElement;
+        project(at: [number, number]): { x: number; y: number };
+      };
+      const drawn = (window as unknown as { __overlandRunMap: Projects })
+        .__overlandRunMap;
+      const frame = drawn.getContainer().getBoundingClientRect();
+      const dots = [...document.querySelectorAll(".run-marker.place")];
+      return Math.max(
+        ...all.map(([, lat, lon], index) => {
+          const box = dots[index].getBoundingClientRect();
+          const at = drawn.project([lon, lat]);
+          return Math.hypot(
+            box.x + box.width / 2 - frame.x - at.x,
+            box.y + box.height / 2 - frame.y - at.y,
+          );
+        }),
+      );
+    }, places);
+  await expect.poll(farthest).toBeLessThan(2); // pixels
+});
+
 test("Start and End are set on a place in the list", async ({
   page,
 }, testInfo) => {

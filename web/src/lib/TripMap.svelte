@@ -411,8 +411,9 @@
     text-align: center;
     box-sizing: border-box;
   }
+  /* No `position` here: MapLibre places its markers absolutely, and that also holds the tag. A dot in the flow of the
+     page pushes every later dot down. */
   :global(.run-marker.place) {
-    position: relative;
     width: 0.9rem;
     height: 0.9rem;
     border: 2px solid #fff;
