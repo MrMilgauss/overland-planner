@@ -266,7 +266,7 @@ describe('the bin of each trip', () => {
 
   it('is at least the target size', () => {
     const source = readFileSync(path.join(__dirname, 'ProjectsPage.svelte'), 'utf8');
-    const rule = source.match(/\.bin\s*\{([^}]*)\}/)?.[1] ?? '';
+    const rule = source.match(/\.icon\s*\{([^}]*)\}/)?.[1] ?? '';
     expect(rule).toMatch(/(^|\s)width:\s*var\(--target-min\)/);
     expect(rule).toMatch(/(^|\s)height:\s*var\(--target-min\)/);
   });
@@ -297,5 +297,25 @@ describe('the bin of each trip', () => {
     expect(screen.queryByRole('link', { name: 'Sardinia loop' })).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(fetchStub.mock.calls.filter(([url]) => url === '/api/projects')).toHaveLength(2);
+  });
+});
+
+// Copy a trip (FR-1.1): a button "Copy <trip>" before the bin of each row; the copy opens as a new trip does.
+describe('the copy button of each trip', () => {
+  it('copies the trip through its dialog and opens the copy', async () => {
+    const fetchStub = stubProjectsEndpoint(200, [{ id: 'p1', name: 'Sardinia loop' }], HEALTHY, {
+      status: 201,
+      body: { id: 'p9', name: 'Sardinia loop (copy)' },
+    });
+    render(ProjectsPage);
+
+    const button = await screen.findByRole('button', { name: 'Copy Sardinia loop' });
+    expect(button).toHaveAttribute('title', 'Copy trip');
+    await fireEvent.click(button);
+    const dialog = screen.getByRole('dialog', { name: 'Copy "Sardinia loop"' });
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Copy trip' }));
+
+    await vi.waitFor(() => expect(window.location.hash).toBe('#/projects/p9'));
+    expect(fetchStub.mock.calls.some(([url]) => url === '/api/projects/p1/copies')).toBe(true);
   });
 });

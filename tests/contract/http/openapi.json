@@ -3020,6 +3020,20 @@
         "title": "PointResource",
         "type": "object"
       },
+      "ProjectCopy": {
+        "description": "The name of the copy of a trip.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ProjectCopy",
+        "type": "object"
+      },
       "ProjectCreate": {
         "properties": {
           "name": {
@@ -5416,6 +5430,76 @@
           }
         },
         "summary": "Set Anchors"
+      }
+    },
+    "/api/projects/{project_id}/copies": {
+      "post": {
+        "description": "Copies the trip under the name given (FR-1.1) and answers the copy: its places and trails with their\ndetails, its Start and End and its settings, no plan. 422 `validation_error` for a blank name, 404 for an\nunknown trip, 409 `track_file_changed` when a trail's points file is missing or changed; nothing is added.",
+        "operationId": "copy_project_api_projects__project_id__copies_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectCopy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectResource"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "track_file_changed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "validation_error"
+          }
+        },
+        "summary": "Copy Project"
       }
     },
     "/api/projects/{project_id}/coverage": {

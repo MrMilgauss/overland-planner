@@ -33,6 +33,7 @@ from overland_planner.application.catalog.track_reverse_service import (
     TrackReverseService,
 )
 from overland_planner.application.catalog.track_stats_backfill import TrackStatsBackfill
+from overland_planner.application.catalog.trip_copy_service import TripCopyService
 from overland_planner.application.catalog.trip_deletion_service import (
     TripBeingPlannedError,
     TripDeletionService,
@@ -67,6 +68,7 @@ __all__ = [
     "TrackReverseService",
     "TrackStatsBackfill",
     "TripBeingPlannedError",
+    "TripCopyService",
     "TripDeletionService",
     "TripPlanning",
     "WarningNotFoundError",

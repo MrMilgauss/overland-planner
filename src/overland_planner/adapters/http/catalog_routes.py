@@ -1,6 +1,6 @@
 """Catalog HTTP routes (brief §5): projects (with their settings and import rules), track file imports, POIs by
 coordinates, anchors, a project's items (listed, read in detail, edited, included or excluded, reversed, merged,
-removed), the dismissal of an import warning and the delete of a whole trip."""
+removed), the dismissal of an import warning, the copy and the delete of a whole trip."""
 
 from __future__ import annotations
 
@@ -24,6 +24,7 @@ from overland_planner.adapters.http.schemas import (
     ItemResource,
     ItemsInclusion,
     PoiCreate,
+    ProjectCopy,
     ProjectCreate,
     ProjectResource,
     ProjectUpdate,
@@ -40,6 +41,7 @@ from overland_planner.application.catalog.facade import (
     TrackImportService,
     TrackMergeService,
     TrackReverseService,
+    TripCopyService,
     TripDeletionService,
     WarningNotFoundError,
 )
@@ -72,6 +74,11 @@ _DELETE_TRIP_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     409: {"model": ErrorEnvelope, "description": "plan_job_active"},
 }
 
+_COPY_TRIP_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **ERROR_RESPONSES,
+    409: {"model": ErrorEnvelope, "description": "track_file_changed"},
+}
+
 
 @dataclass(frozen=True)
 class CatalogUseCases:
@@ -85,6 +92,7 @@ class CatalogUseCases:
     warnings: ImportWarningService
     reverses: TrackReverseService
     merges: TrackMergeService
+    copies: TripCopyService
     deletions: TripDeletionService
 
 
@@ -121,6 +129,13 @@ def catalog_routes(use_cases: CatalogUseCases, limits: UploadLimits) -> APIRoute
             corner_surface=body.corner_surface,
         )
         return ProjectResource.of(project)
+
+    @router.post("/{project_id}/copies", status_code=201, responses=_COPY_TRIP_ERROR_RESPONSES)
+    def copy_project(project_id: str, body: ProjectCopy) -> ProjectResource:
+        """Copies the trip under the name given (FR-1.1) and answers the copy: its places and trails with their
+        details, its Start and End and its settings, no plan. 422 `validation_error` for a blank name, 404 for an
+        unknown trip, 409 `track_file_changed` when a trail's points file is missing or changed; nothing is added."""
+        return ProjectResource.of(use_cases.copies.copy(project_id, body.name))
 
     @router.delete("/{project_id}", status_code=204, responses=_DELETE_TRIP_ERROR_RESPONSES)
     def delete_project(project_id: str) -> Response:

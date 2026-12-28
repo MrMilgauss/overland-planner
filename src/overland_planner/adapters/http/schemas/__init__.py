@@ -378,6 +378,12 @@ class ProjectCreate(BaseModel):
     name: str
 
 
+class ProjectCopy(BaseModel):
+    """The name of the copy of a trip."""
+
+    name: str
+
+
 class ItemDetailsChange(BaseModel):
     """The details Marco changed, any of them (D390): a field absent is unchanged, `null` clears it (a name cannot be
     cleared; a cleared visit time is 0). The rules are the domain's (the refusal is the rule's sentence), so numbers

@@ -8,7 +8,7 @@ trip, `None` for every other item. Pure domain.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 
 from overland_planner.domain.catalog.item import CatalogItem
@@ -42,6 +42,13 @@ class Anchors:
         return Anchors(
             start_item_id=None if self.start_item_id == item_id else self.start_item_id,
             end_item_id=None if self.end_item_id == item_id else self.end_item_id,
+        )
+
+    def renamed(self, item_ids: Mapping[str, str]) -> Anchors:
+        """The same anchors held by the items these ids lead to; an unset one stays unset."""
+        return Anchors(
+            start_item_id=None if self.start_item_id is None else item_ids[self.start_item_id],
+            end_item_id=None if self.end_item_id is None else item_ids[self.end_item_id],
         )
 
     def role_of(self, item_id: str) -> AnchorRole | None:

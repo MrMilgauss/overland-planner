@@ -524,6 +524,15 @@ export function openProject(projectId: string): Promise<Project> {
   return call(`/api/projects/${encodeURIComponent(projectId)}`, {}, 'Could not open the project.');
 }
 
+/** Copies a trip under `name`, without its plans; answers the copy (201). */
+export function copyProject(projectId: string, name: string): Promise<Project> {
+  return call(
+    `/api/projects/${encodeURIComponent(projectId)}/copies`,
+    json('POST', { name }),
+    GENERIC_WRITE_FAILURE,
+  );
+}
+
 /** Deletes a trip for good (204); refused (409) while one of its plans is being made, in the planner's words. */
 export function deleteProject(projectId: string): Promise<void> {
   return send(

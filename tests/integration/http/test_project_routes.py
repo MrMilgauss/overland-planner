@@ -90,3 +90,60 @@ def test_an_extra_time_limit_outside_the_rule_answers_422_with_its_reason_and_ch
     assert (refused.status_code, refused.json()["code"]) == (422, "validation_error")
     assert "whole percentage from 0 to 200" in refused.json()["message"]
     assert client.get(url).json() == created
+
+
+GPX = (
+    b'<?xml version="1.0"?><gpx version="1.1" creator="t" xmlns="http://www.topografix.com/GPX/1/1"><trk>'
+    b'<name>Assietta</name><trkseg><trkpt lat="45.0" lon="7.0"/><trkpt lat="45.01" lon="7.0"/>'
+    b'<trkpt lat="45.02" lon="7.01"/></trkseg></trk></gpx>'
+)
+
+
+def test_a_copy_of_a_trip_outlives_the_trip_it_was_made_from(data_dir: Path) -> None:
+    """Real SQLite and files: the copy owns its rows (history too) and its points, so deleting the trip it was made
+    from leaves it whole, and its trail can still be reversed."""
+    client = _planner(data_dir)
+    trip = f"/api/projects/{client.post('/api/projects', json={'name': 'Alpi'}).json()['id']}"
+    client.patch(trip, json={"objective": "corners", "corner_extra_pct": 70, "offroad_speed_kmh": 22})
+    torino = client.post(f"{trip}/pois", json={"name": "Torino", "lat": 45.07, "lon": 7.68}).json()["id"]
+    client.post(f"{trip}/pois", json={"name": "Torino centro", "lat": 45.0701, "lon": 7.68})
+    client.post(f"{trip}/tracks", files=[("files", ("assietta.gpx", GPX))])
+    trail = client.get(f"{trip}/items", params={"type": "track"}).json()[0]["id"]
+    assert client.post(f"{trip}/items/{trail}/reverse", json={"direction_version": 1}).status_code == 200
+    client.put(f"{trip}/anchors", json={"start_item_id": torino, "end_item_id": torino})
+    original = client.get(trip).json()
+
+    answer = client.post(f"{trip}/copies", json={"name": "Alpi short"})
+
+    assert answer.status_code == 201
+    made = answer.json()
+    copy = f"/api/projects/{made['id']}"
+    own = {"id", "name", "revision", "created_at", "start_item_id", "end_item_id"}
+    assert {k: v for k, v in made.items() if k not in own} == {k: v for k, v in original.items() if k not in own}
+    assert (made["name"], made["revision"]) == ("Alpi short", 1)
+    items = client.get(f"{copy}/items").json()
+    assert [(i["name"], i["anchor"], len(i["warnings"])) for i in items] == [
+        (i["name"], i["anchor"], len(i["warnings"])) for i in client.get(f"{trip}/items").json()
+    ]
+    assert sum(len(i["warnings"]) for i in items) == 1
+    copied_trail = f"{copy}/items/{items[2]['id']}"
+    details = client.get(copied_trail).json()
+    assert len(details["history"]) == 1
+    assert client.get(f"{copy}/plan-runs").json() == []
+
+    assert client.delete(trip).status_code == 204
+
+    assert _planner(data_dir).get(copied_trail).json() == details, "read back by a new planner process"
+    assert client.post(f"{copied_trail}/reverse", json={"direction_version": 2}).status_code == 200
+
+
+def test_a_copy_without_a_name_or_of_an_unknown_trip_is_refused_and_adds_nothing(data_dir: Path) -> None:
+    client = _planner(data_dir)
+    created = client.post("/api/projects", json={"name": "Alpi"}).json()
+
+    blank = client.post(f"/api/projects/{created['id']}/copies", json={"name": "  "})
+    unknown = client.post("/api/projects/no-such-trip/copies", json={"name": "Alpi short"})
+
+    assert (blank.status_code, blank.json()["message"]) == (422, "Give the project a name")
+    assert unknown.status_code == 404
+    assert client.get("/api/projects").json() == [created]

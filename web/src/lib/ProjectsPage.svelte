@@ -1,10 +1,12 @@
 <script lang="ts">
   import HealthBanner from './HealthBanner.svelte';
   import K2Banner from './K2Banner.svelte';
+  import CopyTripDialog from './CopyTripDialog.svelte';
   import DeleteTripDialog from './DeleteTripDialog.svelte';
   import { createProject, listProjects, PlannerError, type Project } from './api';
 
   let projects = $state(listProjects());
+  let copying = $state<Project | null>(null);
   let deleting = $state<Project | null>(null);
   let name = $state('');
   let createError = $state('');
@@ -13,12 +15,15 @@
     return error instanceof PlannerError ? error.message : fallback;
   }
 
+  function openTrip(project: Project): void {
+    window.location.hash = `#/projects/${encodeURIComponent(project.id)}`;
+  }
+
   async function create(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     createError = '';
     try {
-      const project = await createProject(name);
-      window.location.hash = `#/projects/${encodeURIComponent(project.id)}`;
+      openTrip(await createProject(name));
     } catch (error) {
       createError = describe(error, 'Could not create the project.');
     }
@@ -53,7 +58,25 @@
           <a href={`#/projects/${encodeURIComponent(project.id)}`}>{project.name}</a>
           <button
             type="button"
-            class="bin"
+            class="icon"
+            aria-label={`Copy ${project.name}`}
+            title="Copy trip"
+            onclick={() => (copying = project)}
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path
+                d="M9 9h11v11H9zM5 15H4V4h11v1"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="icon"
             aria-label={`Delete ${project.name}`}
             title="Delete trip"
             onclick={() => (deleting = project)}
@@ -76,6 +99,9 @@
 {:catch error}
   <p role="alert">{describe(error, 'Could not load projects.')}</p>
 {/await}
+{#if copying}
+  <CopyTripDialog project={copying} onclose={() => (copying = null)} oncopied={openTrip} />
+{/if}
 {#if deleting}
   <DeleteTripDialog project={deleting} onclose={() => (deleting = null)} ondeleted={deleted} />
 {/if}
@@ -110,7 +136,7 @@
     align-items: center;
     min-height: var(--target-min);
   }
-  .bin {
+  .icon {
     flex: none;
     display: grid;
     place-items: center;

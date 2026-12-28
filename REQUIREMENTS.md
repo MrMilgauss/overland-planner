@@ -10,7 +10,7 @@ Phase 1 is complete. Later phases are partly built, in the order the owner chose
 
 | Requirement | State |
 |---|---|
-| FR-1.1 Rename and duplicate a project | Not built |
+| FR-1.1 Rename a project | Not built (a copy is given its name when it is made) |
 | FR-1.3 Export and import of a project | Not built |
 | FR-2.1 KML, KMZ, GeoJSON; FR-3.1 coordinates in degrees, minutes, seconds | Not built (nice to have) |
 | FR-3.1 Add a place by a click on the map | Built, then removed on 2026-11-30 (owner decision D375) |

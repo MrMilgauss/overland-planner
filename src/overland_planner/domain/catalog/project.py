@@ -4,6 +4,7 @@ distance and the jump threshold (the screen's "gap warning"). Pure domain: stand
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
@@ -118,6 +119,12 @@ class Project:
     @classmethod
     def create(cls, project_id: str, name: ProjectName, created_at: datetime) -> Project:
         return cls(id=project_id, name=name, revision=1, created_at=created_at)
+
+    def copied(self, project_id: str, name: ProjectName, created_at: datetime, item_ids: Mapping[str, str]) -> Project:
+        """A new trip with these settings, its Start and End the copies of this trip's; `item_ids` gives the copy of
+        each item. Creation is change 1 of the copy too."""
+        anchors = self.anchors.renamed(item_ids)
+        return replace(self, id=project_id, name=name, revision=1, created_at=created_at, anchors=anchors)
 
     def revised(self) -> Project:
         """The project after one more catalog change (brief §3: each change increments the revision)."""

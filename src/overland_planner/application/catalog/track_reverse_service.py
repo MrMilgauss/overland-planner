@@ -95,6 +95,16 @@ class TrackFiles:
         elif there != content:
             raise self.changed(track, "next_version_taken")
 
+    def copy_points(self, track: TrackItem, new_track_id: str) -> None:
+        """Writes the points of its direction version, byte for byte, as those of another track. Raises
+        `TrackFileChangedError` when the file is missing or not its hash."""
+        content = self._files.read_canonical_points(track.id, track.direction_version)
+        if isinstance(content, CanonicalPointsMissing):
+            raise self.changed(track, "canonical_missing")
+        if canonical_file_sha256(content) != track.canonical_sha256:
+            raise self.changed(track, "canonical_changed")
+        self._files.keep_canonical_points(new_track_id, track.direction_version, content)
+
     def changed(self, track: TrackItem, reason: str) -> TrackFileChangedError:
         self._event_log.warning("track.file_changed", project_id=track.project_id, item_id=track.id, reason=reason)
         return TrackFileChangedError()

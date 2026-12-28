@@ -16,6 +16,7 @@ behaviour are in [REQUIREMENTS.md](../REQUIREMENTS.md) and the [architecture dec
 - [A nearby town for the night](#a-nearby-town-for-the-night)
 - [What changed and earlier plans](#what-changed-and-earlier-plans)
 - [Exporting a device-ready GPX](#exporting-a-device-ready-gpx)
+- [Copying a trip](#copying-a-trip)
 - [Deleting a trip](#deleting-a-trip)
 - [The Road map screen](#the-road-map-screen)
 - [The Diagnostics screen](#the-diagnostics-screen)
@@ -213,6 +214,13 @@ with its stops, km and time, its file name and its own **Download**, so each sti
 file cannot be given, a red line says why under the button or the row, and no file is saved: road shapes that cannot be
 fetched now mean try again later; a road map changed since the plan means plan the route again. A plan that could not
 plan has no Export GPX.
+
+## Copying a trip
+
+To copy a trip, press the copy button in its row on **Projects** ("Copy trip"), change the name if you want to, and
+press **Copy trip**. The copy opens. It has the same places and trails with their details, the same Start and End, the
+same Excluded items and the same settings. Plans, their History and stints are not copied, so plan the route again in
+the copy. The two trips are separate: a change in one does not change the other.
 
 ## Deleting a trip
 
