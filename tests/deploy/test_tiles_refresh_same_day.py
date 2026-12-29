@@ -227,6 +227,33 @@ def test_a_change_that_only_removes_regions_downloads_nothing_whatever_the_age_o
     assert result.returncode == 0, result.stderr[-400:]
     assert downloaded(serving) == [] and runs_of(serving, "data-day") == []
     assert sorted(kept(serving)) == ["italy"]
+    written = (changes_dir(serving) / "downloads.txt").read_text().splitlines()
+    assert written == [f"kept_day={day}", "kept=italy"], (
+        f"WHAT: the note of the planner says {written}. WHY: the regions that left the map are gone from the Pi, and "
+        "the day of the update is the day its kept downloads hold. HOW: take that day as the day of the update when "
+        "there is nothing to download, and name only the regions the map still has."
+    )
+
+
+def test_a_download_that_broke_with_404_inside_a_number_is_a_download_that_failed(serving: FakePi) -> None:  # noqa: F811
+    """Only curl's own words for the status say that a dated file has gone; a byte count that holds 404 does not."""
+    serving.rule(
+        "docker",
+        "valhalla-fetch",
+        DOWNLOAD_RUN,
+        exit=22,
+        stderr="curl: (18) transfer closed with 14045404 bytes remaining to read\n"
+        "tiles-refresh: not fetched: /work/src/2.osm.pbf\n",
+        times=1,
+    )
+
+    result = rebuild(serving, [("italy", 1.0), ("spain", 1.5)], ["italy", "spain"], **PROGRESS)
+
+    assert result.returncode == 1
+    assert facts_of_failure(serving)["code"] == "download", (
+        f"WHAT: the update reported {facts_of_failure(serving)}. WHY: a connection that broke is not a region that "
+        "cannot be had of the day. HOW: read the status from curl's own words, not from any number of its output."
+    )
 
 
 # --------------------------------- 6: a change whose kept downloads cannot be used downloads every region of one day

@@ -325,7 +325,14 @@ note_downloads() {
   case ${1:-} in
     speed) case ${2:-} in '' | 0 | *[!0-9]*) return 0 ;; esac ;;
     kept)
-      case ${2:-} in [0-9][0-9][0-9][0-9][0-9][0-9]) ;; *) return 0 ;; esac
+      case ${2:-} in
+        [0-9][0-9][0-9][0-9][0-9][0-9]) ;;
+        *)
+          say "note_downloads: '${2:-}' is no data day (six digits); the planner is told nothing of the kept" \
+            "downloads, so its figures count every region. The caller must pass the day of the update."
+          return 0
+          ;;
+      esac
       for fact in "${@:3}"; do [[ $fact =~ $pattern ]] || return 0; done
       ;;
     *) return 0 ;;

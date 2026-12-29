@@ -57,6 +57,7 @@ from tests.acceptance.overland_route_planner_mvp.steps.closest_town_steps import
 )
 from tests.acceptance.overland_route_planner_mvp.steps.road_map_fakes import EIGHT, GB, build_volume, town_line
 from tests.acceptance.overland_route_planner_mvp.steps.road_map_script_steps import (
+    DATA_DAY,
     NEW_MAP,
     PI,
     SERVED,
@@ -363,10 +364,11 @@ def given_the_download_began(world: PlannerWorld, h0: str, m0: str, h1: str, m1:
 
 @given(parsers.re(r"the Pi keeps the downloads of the eight regions(?: and last downloaded at (?P<mbs>[\d.]+) MB/s)?"))
 def given_the_pi_keeps_the_downloads(world: PlannerWorld, mbs: str | None) -> None:
-    """The refresh's note of its downloads (`downloads.txt`, D578, D579): the eight regions' downloads are kept on the
-    Pi and, when said, the speed of its last download in bytes a second."""
+    """The refresh's note of its downloads (`downloads.txt`, D578, D579, D583): the eight regions' downloads are kept
+    on the Pi, with the data day they hold (today's, the day of the last update), and, when said, the speed of its last
+    download in bytes a second."""
     speed = [] if mbs is None else [f"speed_bytes_per_second={round(float(mbs) * 1_000_000)}"]
-    lines = [*speed, *(f"kept={key}" for key in EIGHT)]
+    lines = [*speed, f"kept_day={world.clock.now():%y%m%d}", *(f"kept={key}" for key in EIGHT)]
     (state(world).root / "changes" / "downloads.txt").write_text("".join(f"{line}\n" for line in lines))
 
 
@@ -558,10 +560,11 @@ def given_the_owner_asks_to_stop_during_the_build(world: PlannerWorld) -> None:
 @then("the build was stopped before it ended and nothing of the new map is left")
 def then_the_build_was_stopped_early(world: PlannerWorld) -> None:
     took = time.monotonic() - world.scratch["build_stop_from"]
-    assert took < STOPPED_WITHIN_SECONDS, (
-        f"the rebuild took {took:.0f} s: the build ran to its end instead of stopping when the owner asked"
-    )
     pi = pi_of(world)
+    assert took < STOPPED_WITHIN_SECONDS, (
+        f"the rebuild took {took:.0f} s: the build ran to its end instead of stopping when the owner asked. "
+        f"The refresh said: {refresh_output(pi)[-400:]}"
+    )
     left = sorted(p.name for p in (pi.volume / "tilesets").iterdir())
     assert left == world.scratch["tilesets_before"], f"tilesets before {world.scratch['tilesets_before']}, after {left}"
     note = queue_dir(pi) / "progress.txt"
@@ -599,11 +602,17 @@ def downloaded_by_the_next_fetch(world: PlannerWorld, keys: list[str]) -> None:
     pi_of(world).rule(
         "docker",
         "valhalla-fetch",
-        "download",
+        "/work/default_speeds.json",  # the download run: the service's own address holds the word "download" too
         write={f"road-map-meta/outlines/{key.replace('/', '-')}.poly": f"{key}\n" for key in keys},
         passthrough=True,
         times=1,
     )
+
+
+def refresh_output(pi: Any) -> str:
+    """What the refresh itself said, as the helper keeps it beside the install folder: the reason of a failure."""
+    output = pi.dir / ".road-map-refresh.out"
+    return output.read_text() if output.is_file() else ""
 
 
 def kept_on_the_pi(world: PlannerWorld) -> list[str]:
@@ -612,6 +621,11 @@ def kept_on_the_pi(world: PlannerWorld) -> list[str]:
     records = sorted(folder.glob("*.txt")) if folder.is_dir() else []
     lines = [line for record in records for line in record.read_text().splitlines()]
     return sorted(line.removeprefix("key=") for line in lines if line.startswith("key="))
+
+
+def dated_pbf(key: str) -> str:
+    """The address a download uses: the region's own address, of the data day of the update (D580)."""
+    return region_fields(key)[3].replace("-latest.osm.pbf", f"-{DATA_DAY}.osm.pbf")
 
 
 def last_download(world: PlannerWorld) -> list[str]:
@@ -634,7 +648,9 @@ def given_a_pi_with_the_eight_downloads_kept(world: PlannerWorld) -> None:
     (queue_dir(pi) / "request.txt").write_text(due_request(list(EIGHT), "", ""))
     downloaded_by_the_next_fetch(world, list(EIGHT))
     first = run_in_install(pi, "scripts/road-map-runner.sh")
-    assert "state=done" in result_text(pi), f"precondition: {first.stderr[-300:]} {result_text(pi)}"
+    assert "state=done" in result_text(pi), (
+        f"precondition: {first.stderr[-300:]} {result_text(pi)} {refresh_output(pi)[-700:]}"
+    )
     assert kept_on_the_pi(world) == sorted(EIGHT), "precondition: the eight downloads are kept"
 
 
@@ -668,13 +684,13 @@ def rebuilt(world: PlannerWorld) -> None:
 @then("the rebuild ended well and only Portugal was downloaded")
 def then_only_portugal_was_downloaded(world: PlannerWorld) -> None:
     rebuilt(world)
-    assert last_download(world) == [region_fields("portugal")[3]], last_download(world)
+    assert last_download(world) == [dated_pbf("portugal")], last_download(world)
 
 
 @then("the rebuild ended well and every one of the eight regions was downloaded again")
 def then_every_region_was_downloaded(world: PlannerWorld) -> None:
     rebuilt(world)
-    assert last_download(world) == [region_fields(key)[3] for key in EIGHT], last_download(world)
+    assert last_download(world) == [dated_pbf(key) for key in EIGHT], last_download(world)
 
 
 @then(parsers.re(r"the Pi keeps the downloads of the (?P<count>eight|nine) regions"))

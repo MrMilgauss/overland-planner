@@ -6,13 +6,14 @@ Driving port: the pure RegionChoice and check functions. Test Budget: 10 behavio
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
 from overland_planner.domain.catalog.coordinate import Coordinate
+from overland_planner.domain.roadmap.data_day import DataDay
 from overland_planner.domain.roadmap.outline import Outline
 from overland_planner.domain.roadmap.region_choice import (
     CatalogRegion,
@@ -23,6 +24,7 @@ from overland_planner.domain.roadmap.region_choice import (
 from tests.common.state_delta import assert_state_delta, unchanged
 
 GB = 1_000_000_000
+TODAY = date(2027, 1, 31)  # the day the planner counts the age of the kept downloads from (D583)
 
 
 @st.composite
@@ -113,8 +115,9 @@ def test_a_refresh_of_todays_eight_regions_takes_the_estimate_of_d305_at_the_pi_
     # bypass: the 6.4 GB figure of D305, downloaded whole at 15 MB/s (D579)
     catalogue = {f"r{i}": CatalogRegion(f"r{i}", f"R{i}", None, 800_000_000) for i in range(8)}
     choice = empty(catalogue, catalogue)
-    figures = choice.estimate(kept=frozenset(catalogue), bytes_per_second=15_000_000)
-    assert (choice.download_bytes(frozenset(catalogue)), figures.total_minutes, figures.pause_minutes) == (
+    day = DataDay(TODAY)
+    figures = choice.estimate(frozenset(catalogue), day, TODAY, bytes_per_second=15_000_000)
+    assert (choice.download_bytes(frozenset(catalogue), day, TODAY), figures.total_minutes, figures.pause_minutes) == (
         int(6.4 * GB),
         55,
         38,
@@ -123,16 +126,21 @@ def test_a_refresh_of_todays_eight_regions_takes_the_estimate_of_d305_at_the_pi_
 
 @given(catalogue=catalogues(), data=st.data())
 def test_a_change_downloads_the_regions_not_kept_and_a_refresh_downloads_every_region(catalogue, data):
-    """D578: a refresh (nothing added or removed) fetches every chosen region fresh; a change of regions fetches only
-    the chosen regions whose download the Pi does not keep."""
+    """D578, D581, D583: a refresh (nothing added or removed) fetches every chosen region fresh; a change of regions
+    fetches only the chosen regions whose download the Pi does not keep, and it keeps them only while their data day
+    is one the service still has: always for a change that only removes regions, for six days when it adds one, and
+    never when the note of the Pi holds no day at all."""
     keys = sorted(catalogue)
     served = data.draw(st.frozensets(st.sampled_from(keys)))
     chosen = data.draw(st.frozensets(st.sampled_from(keys), min_size=1))
     kept = data.draw(st.frozensets(st.sampled_from(keys)))
+    age = data.draw(st.none() | st.integers(min_value=0, max_value=60))
+    day = None if age is None else DataDay(TODAY - timedelta(days=age))
     choice = RegionChoice(catalogue, served, chosen)
-    fetched = chosen if chosen == served else chosen - kept
-    assert choice.download_bytes(kept) == sum(catalogue[key].bytes for key in fetched)
-    assert choice.download_bytes(kept) <= choice.total_bytes
+    usable = age is not None and (not chosen - served or age <= 6)
+    fetched = chosen if chosen == served or not usable else chosen - kept
+    assert choice.download_bytes(kept, day, TODAY) == sum(catalogue[key].bytes for key in fetched)
+    assert choice.download_bytes(kept, day, TODAY) <= choice.total_bytes
 
 
 @st.composite

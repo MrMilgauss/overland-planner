@@ -366,7 +366,7 @@ service_asks() {
         answer=$(curl -sS -I -L --retry 3 -o /dev/null -w "%{http_code}" "$address") || exit 22
       fi
       printf "%s %s\n" "$address" "$answer"
-    done' "$@" 2>/dev/null
+    done' "$@"
 }
 
 # mount_points: valhalla-fetch mounts build/ and road-map-meta/ of the volume, which must be there before it runs; the
@@ -438,7 +438,10 @@ choose_data_day() {
   for ((n = 0; n < ${#LATEST[@]}; n++)); do
     [ -n "${KEPT_AT[n]:-}" ] || to_fetch+=("$n")
   done
-  [ "${#to_fetch[@]}" -gt 0 ] || return 0
+  if [ "${#to_fetch[@]}" -eq 0 ]; then
+    DATA_DAY=$SHARED_DAY # nothing to download (a change that only removes regions): the day of the kept downloads
+    return 0
+  fi
   mount_points
   where_they_lead "${to_fetch[@]}"
   if [ -n "$SHARED_DAY" ]; then
@@ -594,8 +597,29 @@ while [ "$NEW" = "$current" ] || [ "$NEW" = "$previous" ] || {
 done
 # shellcheck disable=SC2034 # read by progress of lib.sh: followed by make lint-ci; the pre-commit hook gets no -x
 PROGRESS_NEW=$NEW
-# The one data day of this update, before anything is downloaded (D580, D581); the figures below count what will
-# really be downloaded after it (D584). Without a regions file the eight default extracts are the update's regions.
+root=${DOCKER_ROOT:-/var/lib/docker}
+[ -d "$root" ] || root=$HOME
+# enough_disk: the free disk of the docker root against MIN_FREE_KB, else a refusal naming both figures in GB. Asked
+# twice: with the 25 GB floor before the service is asked anything, and with the need of this update once it is known.
+enough_disk() {
+  local free_kb
+  free_kb=$(df -Pk "$root" 2>/dev/null | awk 'NR == 2 { print $4 }')
+  if [ "${free_kb:-0}" -lt "$MIN_FREE_KB" ]; then
+    refuse "disk: only $((${free_kb:-0} / 1024 / 1024)) GB free (need $NEED_GB GB)" disk \
+      "free_gb=$((${free_kb:-0} / 1024 / 1024))" "need_gb=$NEED_GB"
+  fi
+}
+enough_disk
+cap_kb=$(build_cap_kb) || refuse "VALHALLA_BUILD_MEM is not a size like 9g" memory
+need_kb=$((cap_kb + 1024 * 1024))
+available_kb=$(mem_available_kb)
+if [ "${available_kb:-0}" -lt "$need_kb" ]; then
+  refuse "MemAvailable: $((${available_kb:-0} / 1024 / 1024)) GB, need $((need_kb / 1024 / 1024)) GB (build cap + 1 GiB)" memory \
+    "have_gb=$((${available_kb:-0} / 1024 / 1024))" "need_gb=$((need_kb / 1024 / 1024))"
+fi
+# The one data day of this update, before anything is downloaded (D580, D581), and after the checks that need nothing
+# from outside: a Pi without disk or memory asks the service nothing. The need of this update follows from the day
+# (D584), so it is checked once that day is known. Without a regions file the eight default extracts are the regions.
 if [ -z "${REGIONS_FILE:-}" ]; then
   for extract in "${EXTRACTS[@]}"; do
     LATEST+=("$GEOFABRIK/$extract.osm.pbf")
@@ -612,21 +636,8 @@ if [ -n "${REGIONS_FILE:-}" ]; then
   if [ "$need_bytes" -gt $((25 * 1024 * 1024 * 1024)) ]; then
     MIN_FREE_KB=$((need_bytes / 1024))
     NEED_GB=$((need_bytes / 1000000000))
+    enough_disk
   fi
-fi
-root=${DOCKER_ROOT:-/var/lib/docker}
-[ -d "$root" ] || root=$HOME
-free_kb=$(df -Pk "$root" 2>/dev/null | awk 'NR == 2 { print $4 }')
-if [ "${free_kb:-0}" -lt "$MIN_FREE_KB" ]; then
-  refuse "disk: only $((${free_kb:-0} / 1024 / 1024)) GB free (need $NEED_GB GB)" disk \
-    "free_gb=$((${free_kb:-0} / 1024 / 1024))" "need_gb=$NEED_GB"
-fi
-cap_kb=$(build_cap_kb) || refuse "VALHALLA_BUILD_MEM is not a size like 9g" memory
-need_kb=$((cap_kb + 1024 * 1024))
-available_kb=$(mem_available_kb)
-if [ "${available_kb:-0}" -lt "$need_kb" ]; then
-  refuse "MemAvailable: $((${available_kb:-0} / 1024 / 1024)) GB, need $((need_kb / 1024 / 1024)) GB (build cap + 1 GiB)" memory \
-    "have_gb=$((${available_kb:-0} / 1024 / 1024))" "need_gb=$((need_kb / 1024 / 1024))"
 fi
 if ! curl_planner "http://$(env_value .env PLANNER_BIND):$(planner_port)/api/diagnostics" >/dev/null 2>&1; then
   say "tiles-refresh: note: the planner's /api/diagnostics did not answer; carrying on"
@@ -702,9 +713,15 @@ end_watch
 cat "$fetch_err" >&2
 if [ "$fetch_status" -ne 0 ]; then
   border=$(sed -n 's|.*not fetched: /meta/outlines/\(.*\)\.poly$|\1|p' "$fetch_err" | head -n 1)
-  # a dated extract that answers 404 went while the download ran: the regions cannot all be had of one day (D582)
+  # a dated extract the service answers 404 for went while the download ran: no one day for every region (D582).
+  # Only curl's own words for the status say so; a 404 inside a byte count or a speed says nothing.
   gone=no
-  if grep -q 'not fetched: /work/src/' "$fetch_err" && grep -q 404 "$fetch_err"; then gone=yes; fi
+  if grep -q 'not fetched: /work/src/' "$fetch_err" && grep -q 'returned error: 404' "$fetch_err"; then gone=yes; fi
+  # a 404 that names no file at all: the borders are fetched first, so the region of the list is named as missing
+  if [ -z "$border" ] && [ "$gone" = no ] && [ -n "${REGIONS_FILE:-}" ] && grep -q 'returned error: 404' "$fetch_err"; then
+    for ((i = 0; i < ${#REGIONS[@]}; i += 3)); do border="${border:+$border, }${REGIONS[i]}"; done
+    border="(one of: $border)"
+  fi
   rm -f "$fetch_err"
   cancel_if_asked # the sampler stopped the download
   if [ -n "$border" ]; then fail_stage download "the border file of region $border was not found (region_missing)" region_missing; fi

@@ -643,4 +643,6 @@ def test_a_list_above_ten_gb_on_a_pi_with_too_little_disk_is_refused_with_the_fr
     failure = (changes(serving) / "failure.txt").read_text().splitlines()  # what the helper reports as Not applied
     assert failure == ["code=disk", "free_gb=40", "need_gb=79"], failure
     engine = [label for label in mutating(serving) if label.startswith(("up ", "stop ", "run valhalla"))]
-    assert engine == [] and (volume_tree(serving), pointers(serving)) == (tree, before)  # the old map still served
+    # the need of this list follows from the day (D584), so the two read-only questions about the day run before it
+    assert engine == ["run valhalla-fetch data-day", "run valhalla-fetch day-files"], engine
+    assert (volume_tree(serving), pointers(serving)) == (tree, before)  # the old map still served, not a file changed

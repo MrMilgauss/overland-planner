@@ -44,7 +44,7 @@ from tests.acceptance.overland_route_planner_mvp.steps.road_map_fakes import (
 )
 from tests.acceptance.overland_route_planner_mvp.steps.world import PlannerWorld
 from tests.common.state_delta import assert_state_delta, unchanged
-from tests.deploy.conftest import NEW, REFRESH_DATE, TILES_FILES, FakePi, shim_env
+from tests.deploy.conftest import DATA_DAY, NEW, REFRESH_DATE, TILES_FILES, FakePi, shim_env
 from tests.deploy.test_makefile_targets import PURGE_WORD, remote
 
 MARKER = "# overland-road-map-runner"
@@ -437,6 +437,7 @@ def given_a_request_due(world: PlannerWorld) -> None:
     pi.rule(
         "docker",
         "valhalla-fetch",
+        "/work/default_speeds.json",  # the download run, not the runs that ask the service for its day (D580)
         write={f"road-map-meta/outlines/{key.replace('/', '-')}.poly": f"{key}\n" for key in (*EIGHT, "portugal")},
         passthrough=True,
         times=1,
@@ -542,10 +543,10 @@ def helper_looked(pi: FakePi) -> None:
 @then("the rebuild ran on the regions of the request, not on the old list of eight")
 def then_the_refresh_ran_on_the_request(world: PlannerWorld) -> None:
     pi = pi_of(world)
-    fetches = [a for a in compose_mutations(pi) if "valhalla-fetch" in a and "osmium merge" not in " ".join(a)]
+    fetches = [a for a in compose_mutations(pi) if "valhalla-fetch" in a and "/work/default_speeds.json" in a]
     assert len(fetches) == 1, f"the refresh downloaded {len(fetches)} times: {world.scratch['run'].stderr[-400:]}"
     joined = " ".join(fetches[0])
-    assert "portugal/portugal-latest.osm.pbf" in joined, "the request's region was not downloaded"
+    assert f"portugal/portugal-{DATA_DAY}.osm.pbf" in joined, "the request's region was not downloaded of the day"
     assert len(set(re.findall(r"src/\d+\.osm\.pbf", joined))) == 9, (
         f"the nine regions were not each numbered: {joined[:300]}"
     )
@@ -730,6 +731,7 @@ def given_a_pi_and_a_missing_border(world: PlannerWorld) -> None:
     pi.rule(
         "docker",
         "valhalla-fetch",
+        "/work/default_speeds.json",  # the download run: the questions about the day are answered (D580)
         exit=22,
         stderr="curl: (22) The requested URL returned error: 404\n",  # no name: the refresh must name the region itself
     )
@@ -826,7 +828,7 @@ def progress_steps(pi: FakePi) -> list[str]:
 def then_each_region_has_its_own_file(world: PlannerWorld) -> None:
     settled(world, queue=ANY, served=ANY, calls=predicate("the rebuild ran", lambda _o, n: len(n) > 0))
     pi = pi_of(world)
-    fetches = [" ".join(a) for a in compose_mutations(pi) if "valhalla-fetch" in a]
+    fetches = [" ".join(a) for a in compose_mutations(pi) if "valhalla-fetch" in a and "/work/default_speeds.json" in a]
     assert fetches, f"the refresh never downloaded: {world.scratch['refresh'].stderr[-400:]}"
     wanted = len(Path(world.scratch["regions"]).read_text().splitlines())
     assert len(set(re.findall(r"src/\d+\.osm\.pbf", fetches[0]))) == wanted, fetches[0]
@@ -836,7 +838,7 @@ def then_each_region_has_its_own_file(world: PlannerWorld) -> None:
 def then_the_old_list_was_not_downloaded(world: PlannerWorld) -> None:
     settled(world)
     joined = " ".join(" ".join(a) for a in compose_mutations(pi_of(world)))
-    assert "europe/italy-latest.osm.pbf" not in joined and "europe/spain-latest.osm.pbf" not in joined
+    assert f"europe/italy-{DATA_DAY}.osm.pbf" not in joined and f"europe/spain-{DATA_DAY}.osm.pbf" not in joined
 
 
 @then("the rebuild refuses, naming Portugal")
@@ -865,7 +867,11 @@ def then_the_steps_were_reported(world: PlannerWorld) -> None:
 @then("no step was reported")
 def then_no_step_was_reported(world: PlannerWorld) -> None:
     settled(world, queue=unchanged())
-    fetches = [" ".join(a) for a in compose_mutations(pi_of(world)) if "valhalla-fetch" in a]
+    fetches = [
+        " ".join(a)
+        for a in compose_mutations(pi_of(world))
+        if "valhalla-fetch" in a and "/work/default_speeds.json" in a
+    ]
     assert fetches and "src/1.osm.pbf" in fetches[0], (
         "the refresh did not run on the list"
     )  # a silent run is a real run
@@ -907,13 +913,22 @@ def then_the_refresh_outcome(world: PlannerWorld, outcome: str, need: str | None
     settled(world)
     result: Any = world.scratch["refresh"]
     if outcome == "starts":
-        fetches = [" ".join(a) for a in compose_mutations(pi_of(world)) if "valhalla-fetch" in a]
-        assert result.returncode == 0 and fetches and "portugal/portugal-latest.osm.pbf" in fetches[0], result.stderr[
-            -400:
+        fetches = [
+            " ".join(a)
+            for a in compose_mutations(pi_of(world))
+            if "valhalla-fetch" in a and "/work/default_speeds.json" in a
         ]
+        assert result.returncode == 0 and fetches and f"portugal/portugal-{DATA_DAY}.osm.pbf" in fetches[0], (
+            result.stderr[-400:]
+        )
     else:
         assert result.returncode != 0 and f"{need} GB" in result.stderr, result.stderr[-400:]
-        assert compose_mutations(pi_of(world)) == [], "the refresh started before refusing"
+        # the need of this list follows from the day (D580, D584): the two read-only questions run, nothing else
+        asked = [
+            next((word for word in ("data-day", "day-files") if word in a), " ".join(a))
+            for a in compose_mutations(pi_of(world))
+        ]
+        assert asked == ["data-day", "day-files"], f"the refresh started before refusing: {asked}"
 
 
 @then("the rebuild stops saying a deploy is running, which is not a failure")

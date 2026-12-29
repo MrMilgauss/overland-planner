@@ -159,8 +159,8 @@ def test_the_record_matches_the_list_line_for_line_and_travels_with_its_borders_
     serving: FakePi,  # noqa: F811
 ) -> None:
     rows = [
-        "italy\tItaly\t\thttps://h.invalid/italy.osm.pbf\thttps://h.invalid/italy.poly\t1500",
-        'us/utah\tUtah "Beehive" \\ Zürich\tUnited States\thttps://h.invalid/utah.osm.pbf\thttps://h.invalid/utah.poly\t7',
+        "italy\tItaly\t\thttps://h.invalid/italy-latest.osm.pbf\thttps://h.invalid/italy.poly\t1500",
+        'us/utah\tUtah "Beehive" \\ Zürich\tUnited States\thttps://h.invalid/utah-latest.osm.pbf\thttps://h.invalid/utah.poly\t7',
     ]
     env = regions_lines(serving, rows, ["italy", "us/utah"])
 
@@ -175,7 +175,7 @@ def test_the_record_matches_the_list_line_for_line_and_travels_with_its_borders_
                 "key": "italy",
                 "name": "Italy",
                 "parent_name": None,
-                "pbf_url": "https://h.invalid/italy.osm.pbf",
+                "pbf_url": "https://h.invalid/italy-latest.osm.pbf",
                 "outline": "italy.poly",
                 "bytes": 1500,
             },
@@ -183,7 +183,7 @@ def test_the_record_matches_the_list_line_for_line_and_travels_with_its_borders_
                 "key": "us/utah",
                 "name": 'Utah "Beehive" \\ Zürich',
                 "parent_name": "United States",
-                "pbf_url": "https://h.invalid/utah.osm.pbf",
+                "pbf_url": "https://h.invalid/utah-latest.osm.pbf",
                 "outline": "us-utah.poly",
                 "bytes": 7,
             },
