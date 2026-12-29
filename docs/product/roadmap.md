@@ -16,7 +16,7 @@ One slice at a time. This page says what each slice gives and where it stands. T
 | Slice | What it gives | Size | Status |
 | --- | --- | --- | --- |
 | 1 | **Map update that does not break at midnight.** All regions come from the same day; an update that cannot do that stops and says why. | S | Done 2026-12-29 ([record](../evolution/2026-12-29-same-day-map-update.md)); on the Pi since 2026-12-29 |
-| 2 | **Engine trials.** No visible change; four questions answered (below). | S | Not started |
+| 2 | **Engine trials.** No visible change; four questions answered (below). | S | Done 2026-12-29 ([findings](engine-trials.md)) |
 | 3 | **Avoid unpaved, on every goal.** The plan fails as the rules say. Every plan shows its unpaved km. | M | Not started |
 | 4 | **Motorcycle-only paths on or off, on every goal.** Same failure rule. Known limit: a narrow mule track mapped as a normal track can still pass. | M | Not started |
 | 5 | **Most unpaved.** The fourth goal, with an extra-time limit like Most corners. The unpaved switch is hidden here. | M-L | Not started |
@@ -27,12 +27,15 @@ One slice at a time. This page says what each slice gives and where it stands. T
 
 ## The questions of slice 2
 
-1. Can the engine avoid unpaved roads strictly, and how often is a surface unknown?
-2. Can Most corners leave out motorcycle-only paths?
-3. Can the engine really seek unpaved roads?
-4. Does the map know when passes are closed?
+1. Can the engine avoid unpaved roads strictly, and how often is a surface unknown? *Yes, when the planner checks every
+   road. Unknown: from 0.4% to 39% of the km, by area and goal.*
+2. Can Most corners leave out motorcycle-only paths? *Yes, with the same kind of check.*
+3. Can the engine really seek unpaved roads? *Not by itself; a workaround does. Track speeds must be corrected first.*
+4. Does the map know when passes are closed? *Partly: many high passes have no dates.*
 
-After the trials the owner decides whether an unknown surface fails the plan.
+The numbers and examples are in the [findings](engine-trials.md).
+
+Open: the owner decides whether an unknown surface fails the plan, before slice 3 starts.
 
 ## Not in Release 2
 
