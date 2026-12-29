@@ -590,18 +590,32 @@ async function expectNoEditing(page: Page): Promise<void> {
   ).toHaveCount(0);
 }
 
+/** The refresh's note of its downloads: the eight regions kept, their map data `daysAgo` days old (D578, D583). */
+function noteKeptDownloads(daysAgo: number): void {
+  const day = new Date(Date.now() - daysAgo * 86_400_000)
+    .toISOString()
+    .slice(2, 10)
+    .replaceAll("-", "");
+  writeFileSync(
+    join(CHANGES_DIR, "downloads.txt"),
+    [
+      "speed_bytes_per_second=700000",
+      `kept_day=${day}`,
+      ...EIGHT_KEYS.map((key) => `kept=${key}`),
+    ]
+      .map((line) => `${line}\n`)
+      .join(""),
+  );
+}
+
 // @US-27 @US-31 @ui @D559
 test("Review shows the planner's size and time for exactly the changes", async ({
   page,
 }) => {
   await page.setViewportSize(AT_LAPTOP);
-  // Given the Pi keeps the downloads of the eight regions and last downloaded at 0.7 MB/s (D578, D579)
-  writeFileSync(
-    join(CHANGES_DIR, "downloads.txt"),
-    ["speed_bytes_per_second=700000", ...EIGHT_KEYS.map((key) => `kept=${key}`)]
-      .map((line) => `${line}\n`)
-      .join(""),
-  );
+  // Given the Pi keeps the downloads of the eight regions and last downloaded at 0.7 MB/s (D578, D579), all of
+  //     yesterday's map data (D583)
+  noteKeptDownloads(1);
   // And Marco has added Portugal to the changes
   // When he presses "Review changes"
   await reviewPortugal(page);
@@ -635,6 +649,19 @@ test("Review shows the planner's size and time for exactly the changes", async (
     review(page).getByRole("button", { name: "Back to changes" }),
   ).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+// @US-27 @ui @edge @D583
+test("Review counts every region when the kept downloads are too old to use", async ({
+  page,
+}) => {
+  await page.setViewportSize(AT_LAPTOP);
+  // Given the Pi keeps the downloads of the eight regions, of map data nine days old
+  noteKeptDownloads(9);
+  // When Marco adds Portugal and presses "Review changes"
+  await reviewPortugal(page);
+  // Then Review says that all nine regions are downloaded, not Portugal's 0.4 GB alone
+  await expect(review(page)).toContainText("Download 6.8 GB");
 });
 
 // @US-27 @ui @edge @D559
