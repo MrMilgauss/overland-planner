@@ -15,7 +15,7 @@ One slice at a time. This page says what each slice gives and where it stands. T
 
 | Slice | What it gives | Size | Status |
 | --- | --- | --- | --- |
-| 1 | **Map update that does not break at midnight.** All regions come from the same day; an update that cannot do that stops and says why. | S | Done 2026-12-29 ([record](../evolution/2026-12-29-same-day-map-update.md)); not on the Pi yet |
+| 1 | **Map update that does not break at midnight.** All regions come from the same day; an update that cannot do that stops and says why. | S | Done 2026-12-29 ([record](../evolution/2026-12-29-same-day-map-update.md)); on the Pi since 2026-12-29 |
 | 2 | **Engine trials.** No visible change; four questions answered (below). | S | Not started |
 | 3 | **Avoid unpaved, on every goal.** The plan fails as the rules say. Every plan shows its unpaved km. | M | Not started |
 | 4 | **Motorcycle-only paths on or off, on every goal.** Same failure rule. Known limit: a narrow mule track mapped as a normal track can still pass. | M | Not started |

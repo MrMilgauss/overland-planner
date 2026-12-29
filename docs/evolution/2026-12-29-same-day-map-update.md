@@ -1,6 +1,6 @@
 # One day of map data for every update
 
-Date: 2026-12-29. Delivered with the Express route (one executor, independent review). Not yet deployed on the Pi.
+Date: 2026-12-29. Delivered with the Express route (one executor, independent review). Deployed on the Pi on 2026-12-29 (`d03f60b4`).
 
 ## Summary
 
