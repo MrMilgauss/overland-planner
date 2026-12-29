@@ -415,7 +415,7 @@ kit: a82ce32eed630971b86b5cd7d8a1626346f747e559510c09aaefa030ae5a1967 commit: no
 - SC16 (P9): not-held (no held self-probe case)
   - GIVEN a rebuild that ended with the code "mixed_days", a map of 26 November 2026 and a change kept
   - WHEN the page shows the result
-  - THEN the sentence names the "same day", says "The previous road map is back (map data 26 November 2026)" and asks to press "Try again" in a while
+  - THEN the sentence names the "same day", says "Your current map is kept (map data 26 November 2026)" and asks to press "Try again" in a while
   - test: tests.unit.application.roadmap.test_messages::test_an_update_whose_regions_were_not_all_of_one_day_says_so_and_keeps_the_current_map[with a kept change-with a map date]
 - SC17 (P10): not-held (no held self-probe case)
   - GIVEN the 17 failure codes of the planner
@@ -450,13 +450,15 @@ kit: a82ce32eed630971b86b5cd7d8a1626346f747e559510c09aaefa030ae5a1967 commit: no
 
 - M deploy/scripts/lib.sh (+48 -6 lines)
 - M deploy/scripts/tiles-refresh.sh (+242 -34 lines)
-- A docs/evolution/2026-12-28-copy-a-trip.md (+18 -0 lines)
+- A docs/evolution/2026-12-28-copy-a-trip.md (+17 -0 lines)
 - A docs/evolution/2026-12-29-same-day-map-update.md (+36 -0 lines)
 - M docs/evolution/README.md (+2 -0 lines)
 - A docs/feature/same-day-map-update/nwexpress/REQUEST.md (+93 -0 lines)
+- A docs/feature/same-day-map-update/nwexpress/summary.md (+1005 -0 lines)
 - A docs/feature/same-day-map-update/request-t-1301.md (+82 -0 lines)
 - M docs/operations.md (+10 -3 lines)
 - M docs/product/architecture/adr-020-road-map-regions-chosen-in-the-app.md (+2 -0 lines)
+- M docs/product/roadmap.md (+1 -1 lines)
 - M docs/user-guide.md (+10 -6 lines)
 - M src/overland_planner/adapters/roadmap/change_queue.py (+22 -4 lines)
 - M src/overland_planner/application/ports/road_map_changes.py (+6 -4 lines)
@@ -471,6 +473,7 @@ kit: a82ce32eed630971b86b5cd7d8a1626346f747e559510c09aaefa030ae5a1967 commit: no
 - M tests/deploy/test_tiles_refresh_regions.py (+31 -19 lines)
 - A tests/deploy/test_tiles_refresh_same_day.py (+360 -0 lines)
 - M tests/deploy/test_tiles_refresh_script.py (+29 -7 lines)
+- M tests/e2e/road-map-workflow.spec.ts (+34 -7 lines)
 - M tests/unit/adapters/roadmap/test_change_queue.py (+35 -5 lines)
 - M tests/unit/application/catalog/test_project_service.py (+5 -2 lines)
 - M tests/unit/application/roadmap/test_messages.py (+30 -3 lines)
@@ -485,19 +488,41 @@ kit: a82ce32eed630971b86b5cd7d8a1626346f747e559510c09aaefa030ae5a1967 commit: no
 - 87e33ff7 test(deploy): the offline refresh cases wait one second, not five and fifteen
 - 19c76731 fix(roadmap): the day of an update reaches the note, and only curl's words name a 404
 - 5ae1c9fc fix(roadmap): an update stopped over the day keeps the map the owner has
+- e6ada059 docs: the delivery record of one day of map data for every update
+- d8549d09 docs: the roadmap status of slice 1, and the true record of the copy of a trip
+- a9f58e8f test(e2e): Review's download figure with kept downloads of yesterday and of nine days ago
 
 ## Review
 
 - candidate frozen: commit:19c767316bb9b2b3ddf3f5bffe29f5b97fcc7443 (recorded 2026-12-29T14:31:53+00:00)
 - candidate frozen: commit:5ae1c9fc624459d69c21784cae68e1206f8d2383 (recorded 2026-12-29T15:04:24+00:00)
+- candidate frozen: commit:a9f58e8f5ffd8ec7cb90fad67b0f63258f2995c0 (recorded 2026-12-29T16:04:33+00:00)
 - verdict: rejected by independent-reviewer for commit:19c767316bb9b2b3ddf3f5bffe29f5b97fcc7443 (recorded 2026-12-29T14:51:48+00:00); it holds for that identity only
 - verdict: accepted by independent-reviewer for commit:5ae1c9fc624459d69c21784cae68e1206f8d2383 (recorded 2026-12-29T15:09:33+00:00); it holds for that identity only
-- unverified: OBL-CRAFT-2 (not-judged: The express journal records the one final green run of the craft step (argv and exit 0) and no per-delta fail-fast diagnosis, for round 1 or for this correction, so whether each coherent delta was diagnosed with one call cannot be judged from candidate-bound evidence.); it blocks nothing and is not a yes
-- unverified: EVID-3 (not-judged: The closing record the Request owes (the tier of each new test, one line per item not verified) does not exist yet and cannot: the host reports that the tool refuses a handoff before a verdict is recorded, so the executor writes it after this close and the host checks it before the merge. The reviewer therefore has no claimed population to compare with the raw evidence. For the record, from the reviewer own runs: every deploy case of this feature is the integration tier (R3, R13: slowest 3.82 s, none under 10 ms) and the new planner cases are the unit tier (R12: 105 cases in 1.37 s).); it blocks nothing and is not a yes
-- unverified: EVID-12 (not-judged: No summary or handoff exists yet for the same ordering reason (the tool refuses a handoff before a verdict, as the host reports), so whether each guarantee names its support and the not-verified list is accurate and complete cannot be judged now. What the reviewer did not verify itself is listed in observation R8.); it blocks nothing and is not a yes
+- verdict: rejected by independent-reviewer for commit:a9f58e8f5ffd8ec7cb90fad67b0f63258f2995c0 (recorded 2026-12-29T16:11:54+00:00); it holds for that identity only
+- unverified: OBL-CRAFT-2 (not-judged: Unchanged from the earlier rounds: the journal records one final green run of the craft step and no per-delta fail-fast diagnosis, and the three commits of this round carry no run record of their own.); it blocks nothing and is not a yes
 
 - handoff claims: 10 of 13 checked sentences are not backed by the diff and are left out of the summary
-## 6. oracle: Frame the work and write the oracle (revision 4)
+## 12. handoff: Hand off (revision 1, STALE: an earlier step was recorded again after it; record it again or say why it still holds)
+
+- **summary** (sentences the diff backs):
+  - A download that crosses midnight or lasts days therefore carries one day.
+  - Candidate commit:5ae1c9fc624459d69c21784cae68e1206f8d2383 over the pre-feature base 5769930ffa7b40759cc27f287ab279d048a41d7f, which is the tree the recorded RED ran on with the declared test files copied over it.
+  - The corrected weekly test ran 10000 examples with the deep profile, 0 failing and 0 invalid.
+- **not_verified**:
+  - The Pi itself: nothing was deployed and no update was run on it; the whole refresh is observed through the offline shims for docker, compose, curl, df and flock.
+  - Real docker, compose and osmium: the merge, the tile build and the switch are the shims' stand-ins, as in every offline case of this script.
+  - A download that really crosses midnight at the service: it is observed with a fake service that publishes a newer day, and with the read-only HEAD run against the real service, not with a download of hours.
+  - Mutation testing: not run.
+  - A 404 of default_speeds.json during the download is reported as region_missing, because a 404 that names no file is read as a missing border. Known before this delivery and out of its scope.
+  - The other codes that also end before any switch (disk, memory, routing_status, locked, bad_request and a download that failed early) still say 'The previous road map is back'. They are left unchanged on purpose: acceptance 10 asks that every other sentence stays exactly as it is.
+  - The browser cases, the screenshots and the shellcheck and actionlint job: left to the CI run the host starts on this commit; the pre-commit shellcheck hook ran and passed on both changed scripts.
+  - The acceptance case test_the_rebuild_stops_during_the_build_when_the_owner_asks_and_the_served_map_is_unchanged fails under nwave-ai tests run on this Mac and passes with plain pytest; it also fails under the runner on the pre-feature commit 5769930f, so it is the runner's slowness against its 30 s budget and not this change.
+- **pre-review receipt** (run by the tool when this record was written):
+  - candidate: commit 5ae1c9fc624459d69c21784cae68e1206f8d2383
+  - no checks declared
+
+## 13. oracle: Frame the work and write the oracle (revision 5)
 
 - **request**:
   - docs/feature/same-day-map-update/request-t-1301.md
@@ -642,7 +667,7 @@ kit: a82ce32eed630971b86b5cd7d8a1626346f747e559510c09aaefa030ae5a1967 commit: no
   - SC13 | P7 | GIVEN a rebuild of 2 regions that ends well on the day "270131" | WHEN it finishes | THEN each kept record holds "day=270131" and the note holds "kept_day=270131" beside the speed line
   - SC14 | P8 | GIVEN a note of 2 kept regions whose day is 7 days before today | WHEN Review is asked for a change that adds 1 region | THEN the figure is 3900000000 bytes and 95 minutes
   - SC15 | P8 | GIVEN the same note whose day is 6 days before today | WHEN Review is asked for the same change | THEN the figure is 400000000 bytes and 37 minutes
-  - SC16 | P9 | GIVEN a rebuild that ended with the code "mixed_days", a map of 26 November 2026 and a change kept | WHEN the page shows the result | THEN the sentence names the "same day", says "The previous road map is back (map data 26 November 2026)" and asks to press "Try again" in a while
+  - SC16 | P9 | GIVEN a rebuild that ended with the code "mixed_days", a map of 26 November 2026 and a change kept | WHEN the page shows the result | THEN the sentence names the "same day", says "Your current map is kept (map data 26 November 2026)" and asks to press "Try again" in a while
   - SC17 | P10 | GIVEN the 17 failure codes of the planner | WHEN each sentence is built | THEN the 17 sentences differ from each other and the 16 of the base read word for word as before
 - **conflicts**:
   - S1 | NONE | a heading, a number or a rule for the executor: nothing in the code can contradict it
@@ -853,19 +878,19 @@ kit: a82ce32eed630971b86b5cd7d8a1626346f747e559510c09aaefa030ae5a1967 commit: no
   - tests/unit/application/roadmap/test_messages.py
   - tests/unit/application/roadmap/test_road_map_service.py
   - tests/unit/adapters/roadmap/test_change_queue.py
-- **red**: `nwave-ai tests run -- uv run --project ~/Developer/TravellingOffroaderProblem pytest tests/deploy/test_tiles_refresh_same_day.py tests/unit/application/roadmap/test_messages.py tests/unit/application/roadmap/test_road_map_service.py tests/unit/adapters/roadmap/test_change_queue.py -q -p no:randomly -k 'test_every_region_of_an_update_is_downloaded_from_the_address_of_one_and_the_same_day or test_the_eight_regions_of_a_map_refresh_are_downloaded_from_the_addresses_of_one_day or test_a_region_the_service_has_already_published_again_is_taken_of_the_day_the_others_have or test_an_update_that_cannot_have_one_day_for_every_region_stops_and_keeps_the_current_map or test_a_service_that_does_not_answer_at_all_stops_the_update_as_a_download_that_failed or test_a_change_downloads_only_the_region_it_adds_of_the_day_the_kept_downloads_hold or test_a_change_whose_kept_downloads_do_not_hold_one_day_downloads_every_region_of_one_fresh_day or test_each_kept_download_holds_the_day_of_its_map_data_and_the_note_tells_it_to_the_planner or test_the_disk_a_change_needs_counts_every_region_it_will_really_download or test_the_day_is_asked_for_with_head_requests_through_the_one_service_that_may_reach_the_internet or test_a_change_that_adds_a_region_counts_the_kept_downloads_while_the_service_still_has_their_day or test_a_change_that_only_removes_a_region_downloads_nothing_whatever_the_age_of_the_kept_day or test_a_running_change_whose_kept_downloads_are_too_old_counts_every_region_it_downloads or test_every_failure_code_is_told_in_plain_words_with_the_previous_map_and_the_kept_change or test_an_update_whose_regions_were_not_all_of_one_day_says_so_and_keeps_the_current_map or test_the_downloads_note_as_the_refresh_writes_it_gives_the_kept_regions_their_day_and_the_last_speed or test_a_note_of_an_older_pi_names_no_day_and_still_gives_the_speed_it_measured or test_a_note_whose_day_is_not_a_day_keeps_nothing or test_every_region_is_asked_for_its_file_of_the_day_before_the_download_begins or test_an_address_the_service_sends_to_another_host_is_no_day_and_stops_the_update' --junitxml=.scratch/red.xml` exited 1 in 65.974s
+- **red**: `nwave-ai tests run -- uv run --project ~/Developer/TravellingOffroaderProblem pytest tests/deploy/test_tiles_refresh_same_day.py tests/unit/application/roadmap/test_messages.py tests/unit/application/roadmap/test_road_map_service.py tests/unit/adapters/roadmap/test_change_queue.py -q -p no:randomly -k 'test_every_region_of_an_update_is_downloaded_from_the_address_of_one_and_the_same_day or test_the_eight_regions_of_a_map_refresh_are_downloaded_from_the_addresses_of_one_day or test_a_region_the_service_has_already_published_again_is_taken_of_the_day_the_others_have or test_an_update_that_cannot_have_one_day_for_every_region_stops_and_keeps_the_current_map or test_a_service_that_does_not_answer_at_all_stops_the_update_as_a_download_that_failed or test_a_change_downloads_only_the_region_it_adds_of_the_day_the_kept_downloads_hold or test_a_change_whose_kept_downloads_do_not_hold_one_day_downloads_every_region_of_one_fresh_day or test_each_kept_download_holds_the_day_of_its_map_data_and_the_note_tells_it_to_the_planner or test_the_disk_a_change_needs_counts_every_region_it_will_really_download or test_the_day_is_asked_for_with_head_requests_through_the_one_service_that_may_reach_the_internet or test_a_change_that_adds_a_region_counts_the_kept_downloads_while_the_service_still_has_their_day or test_a_change_that_only_removes_a_region_downloads_nothing_whatever_the_age_of_the_kept_day or test_a_running_change_whose_kept_downloads_are_too_old_counts_every_region_it_downloads or test_every_failure_code_is_told_in_plain_words_with_the_previous_map_and_the_kept_change or test_an_update_whose_regions_were_not_all_of_one_day_says_so_and_keeps_the_current_map or test_the_downloads_note_as_the_refresh_writes_it_gives_the_kept_regions_their_day_and_the_last_speed or test_a_note_of_an_older_pi_names_no_day_and_still_gives_the_speed_it_measured or test_a_note_whose_day_is_not_a_day_keeps_nothing or test_every_region_is_asked_for_its_file_of_the_day_before_the_download_begins or test_an_address_the_service_sends_to_another_host_is_no_day_and_stops_the_update' --junitxml=.scratch/red.xml` exited 1 in 66.945s
   - failing on the pre-feature tree (17): test_every_region_of_an_update_is_downloaded_from_the_address_of_one_and_the_same_day[three regions], test_a_region_the_service_has_already_published_again_is_taken_of_the_day_the_others_have[in the middle], test_an_update_that_cannot_have_one_day_for_every_region_stops_and_keeps_the_current_map[no file of the day], test_a_service_that_does_not_answer_at_all_stops_the_update_as_a_download_that_failed, test_a_change_downloads_only_the_region_it_adds_of_the_day_the_kept_downloads_hold, test_a_change_whose_kept_downloads_do_not_hold_one_day_downloads_every_region_of_one_fresh_day[days differ], test_each_kept_download_holds_the_day_of_its_map_data_and_the_note_tells_it_to_the_planner, test_a_change_that_adds_a_region_counts_the_kept_downloads_while_the_service_still_has_their_day[seven days old], test_an_update_whose_regions_were_not_all_of_one_day_says_so_and_keeps_the_current_map[with a kept change-with a map date], test_every_failure_code_is_told_in_plain_words_with_the_previous_map_and_the_kept_change, test_the_eight_regions_of_a_map_refresh_are_downloaded_from_the_addresses_of_one_day, test_the_day_is_asked_for_with_head_requests_through_the_one_service_that_may_reach_the_internet, test_an_update_that_cannot_have_one_day_for_every_region_stops_and_keeps_the_current_map[a name without a day], test_an_update_that_cannot_have_one_day_for_every_region_stops_and_keeps_the_current_map[the file goes while downloading], test_a_change_that_only_removes_a_region_downloads_nothing_whatever_the_age_of_the_kept_day[sixty days old], test_the_disk_a_change_needs_counts_every_region_it_will_really_download, test_a_change_that_adds_a_region_counts_the_kept_downloads_while_the_service_still_has_their_day[six days old]
-  - tests (read from the run): 0 errors, 39 failures, 0 passed, 0 skipped, 39 tests in 64.12s
+  - tests (read from the run): 0 errors, 39 failures, 0 passed, 0 skipped, 39 tests in 64.97s
+  - slowest: 5.83s call test_a_change_whose_kept_downloads_do_not_hold_one_day_downloads_every_region_of_one_fresh_day[the kept day has no file]
+  - slowest: 5.82s call test_a_change_whose_kept_downloads_do_not_hold_one_day_downloads_every_region_of_one_fresh_day[days differ]
+  - slowest: 5.82s call test_a_change_whose_kept_downloads_do_not_hold_one_day_downloads_every_region_of_one_fresh_day[a record without a day]
   - slowest: 5.81s call test_a_change_downloads_only_the_region_it_adds_of_the_day_the_kept_downloads_hold
-  - slowest: 5.80s call test_a_change_whose_kept_downloads_do_not_hold_one_day_downloads_every_region_of_one_fresh_day[days differ]
-  - slowest: 5.80s call test_a_change_whose_kept_downloads_do_not_hold_one_day_downloads_every_region_of_one_fresh_day[a record without a day]
-  - slowest: 5.79s call test_a_change_whose_kept_downloads_do_not_hold_one_day_downloads_every_region_of_one_fresh_day[the kept day has no file]
-  - slowest: 5.03s call test_an_update_that_cannot_have_one_day_for_every_region_stops_and_keeps_the_current_map[no file of the day]
-  - slowest: 4.66s call test_a_service_that_does_not_answer_at_all_stops_the_update_as_a_download_that_failed
-  - slowest: 4.66s call test_each_kept_download_holds_the_day_of_its_map_data_and_the_note_tells_it_to_the_planner
-  - slowest: 4.65s call test_an_update_that_cannot_have_one_day_for_every_region_stops_and_keeps_the_current_map[a name without a day]
+  - slowest: 5.46s call test_an_update_that_cannot_have_one_day_for_every_region_stops_and_keeps_the_current_map[no file of the day]
+  - slowest: 4.69s call test_each_kept_download_holds_the_day_of_its_map_data_and_the_note_tells_it_to_the_planner
+  - slowest: 4.67s call test_a_service_that_does_not_answer_at_all_stops_the_update_as_a_download_that_failed
+  - slowest: 4.67s call test_an_update_that_cannot_have_one_day_for_every_region_stops_and_keeps_the_current_map[a name without a day]
   - slowest: 4.58s call test_an_address_the_service_sends_to_another_host_is_no_day_and_stops_the_update
-  - slowest: 4.03s call test_every_region_of_an_update_is_downloaded_from_the_address_of_one_and_the_same_day[two regions]
+  - slowest: 4.11s call test_every_region_of_an_update_is_downloaded_from_the_address_of_one_and_the_same_day[two regions]
   ```text
   FAILED tests/deploy/test_tiles_refresh_same_day.py::test_every_region_of_an_update_is_downloaded_from_the_address_of_one_and_the_same_day[three regions]
   FAILED tests/deploy/test_tiles_refresh_same_day.py::test_the_eight_regions_of_a_map_refresh_are_downloaded_from_the_addresses_of_one_day
@@ -905,42 +930,42 @@ kit: a82ce32eed630971b86b5cd7d8a1626346f747e559510c09aaefa030ae5a1967 commit: no
   FAILED tests/unit/adapters/roadmap/test_change_queue.py::test_a_note_whose_day_is_not_a_day_keeps_nothing[no such day]
   FAILED tests/unit/adapters/roadmap/test_change_queue.py::test_a_note_whose_day_is_not_a_day_keeps_nothing[a word]
   FAILED tests/unit/adapters/roadmap/test_change_queue.py::test_a_note_whose_day_is_not_a_day_keeps_nothing[nothing]
-  39 failed, 186 deselected in 64.98s (0:01:04)
-  [nwave tests] receipt: {"candidate": {}, "class": "long", "command": ["uv", "run", "--project", "~/Developer/TravellingOffroaderProblem", "pytest", "tests/deploy/test_tiles_refresh_same_day.py", "tests/unit/application/roadmap/test_messages.py", "tests/unit/application/roadmap/test_road_map_service.py", "tests/unit/adapters/roadmap/test_change_queue.py", "-q", "-p", "no:randomly", "-k", "test_every_region_of_an_update_is_downloaded_from_the_address_of_one_and_the_same_day or test_the_eight_regions_of_a_map_refresh_are_downloaded_from_the_addresses_of_one_day or test_a_region_the_service_has_already_published_again_is_taken_of_the_day_the_others_have or test_an_update_that_cannot_have_one_day_for_every_region_stops_and_keeps_the_current_map or test_a_service_that_does_not_answer_at_all_stops_the_update_as_a_download_that_failed or test_a_change_downloads_only_the_region_it_adds_of_the_day_the_kept_downloads_hold or test_a_change_whose_kept_downloads_do_not_hold_one_day_downloads_every_region_of_one_fresh_day or test_each_kept_download_holds_the_day_of_its_map_data_and_the_note_tells_it_to_the_planner or test_the_disk_a_change_needs_counts_every_region_it_will_really_download or test_the_day_is_asked_for_with_head_requests_through_the_one_service_that_may_reach_the_internet or test_a_change_that_adds_a_region_counts_the_kept_downloads_while_the_service_still_has_their_day or test_a_change_that_only_removes_a_region_downloads_nothing_whatever_the_age_of_the_kept_day or test_a_running_change_whose_kept_downloads_are_too_old_counts_every_region_it_downloads or test_every_failure_code_is_told_in_plain_words_with_the_previous_map_and_the_kept_change or test_an_update_whose_regions_were_not_all_of_one_day_says_so_and_keeps_the_current_map or test_the_downloads_note_as_the_refresh_writes_it_gives_the_kept_regions_their_day_and_the_last_speed or test_a_note_of_an_older_pi_names_no_day_and_still_gives_the_speed_it_measured or test_a_note_whose_day_is_not_a_day_keeps_nothing or test_every_region_is_asked_for_its_file_of_the_day_before_the_download_begins or test_an_address_the_service_sends_to_another_host_is_no_day_and_stops_the_update", "--junitxml=.scratch/red.xml"], "concurrency": null, "duration_seconds": 65.758, "events": null, "exit": 1, "nested": true, "outcome": "completed", "peak_memory_kb": 287904, "peak_memory_note": null, "refusal": null, "root": "~/Developer/TravellingOffroaderProblem/.git/worktrees/same-day-map-update/nwdes/nwexpress/same-day-map-update/red-tree", "schema": 1, "ticket": 724, "time_limit_seconds": null, "wait_seconds": 0.0}
+  39 failed, 186 deselected in 65.89s (0:01:05)
+  [nwave tests] receipt: {"candidate": {}, "class": "long", "command": ["uv", "run", "--project", "~/Developer/TravellingOffroaderProblem", "pytest", "tests/deploy/test_tiles_refresh_same_day.py", "tests/unit/application/roadmap/test_messages.py", "tests/unit/application/roadmap/test_road_map_service.py", "tests/unit/adapters/roadmap/test_change_queue.py", "-q", "-p", "no:randomly", "-k", "test_every_region_of_an_update_is_downloaded_from_the_address_of_one_and_the_same_day or test_the_eight_regions_of_a_map_refresh_are_downloaded_from_the_addresses_of_one_day or test_a_region_the_service_has_already_published_again_is_taken_of_the_day_the_others_have or test_an_update_that_cannot_have_one_day_for_every_region_stops_and_keeps_the_current_map or test_a_service_that_does_not_answer_at_all_stops_the_update_as_a_download_that_failed or test_a_change_downloads_only_the_region_it_adds_of_the_day_the_kept_downloads_hold or test_a_change_whose_kept_downloads_do_not_hold_one_day_downloads_every_region_of_one_fresh_day or test_each_kept_download_holds_the_day_of_its_map_data_and_the_note_tells_it_to_the_planner or test_the_disk_a_change_needs_counts_every_region_it_will_really_download or test_the_day_is_asked_for_with_head_requests_through_the_one_service_that_may_reach_the_internet or test_a_change_that_adds_a_region_counts_the_kept_downloads_while_the_service_still_has_their_day or test_a_change_that_only_removes_a_region_downloads_nothing_whatever_the_age_of_the_kept_day or test_a_running_change_whose_kept_downloads_are_too_old_counts_every_region_it_downloads or test_every_failure_code_is_told_in_plain_words_with_the_previous_map_and_the_kept_change or test_an_update_whose_regions_were_not_all_of_one_day_says_so_and_keeps_the_current_map or test_the_downloads_note_as_the_refresh_writes_it_gives_the_kept_regions_their_day_and_the_last_speed or test_a_note_of_an_older_pi_names_no_day_and_still_gives_the_speed_it_measured or test_a_note_whose_day_is_not_a_day_keeps_nothing or test_every_region_is_asked_for_its_file_of_the_day_before_the_download_begins or test_an_address_the_service_sends_to_another_host_is_no_day_and_stops_the_update", "--junitxml=.scratch/red.xml"], "concurrency": null, "duration_seconds": 66.722, "events": null, "exit": 1, "nested": true, "outcome": "completed", "peak_memory_kb": 287696, "peak_memory_note": null, "refusal": null, "root": "~/Developer/TravellingOffroaderProblem/.git/worktrees/same-day-map-update/nwdes/nwexpress/same-day-map-update/red-tree", "schema": 1, "ticket": 745, "time_limit_seconds": null, "wait_seconds": 0.0}
   ```
 - **results**:
   - .scratch/red.xml
 
-## 9. craft: Craft the change (revision 3)
+## 14. craft: Craft the change (revision 4)
 
-- **green**: `nwave-ai tests run -- uv run --project ~/Developer/TravellingOffroaderProblem pytest tests/deploy/test_tiles_refresh_same_day.py tests/unit/application/roadmap tests/unit/adapters/roadmap tests/unit/domain/roadmap tests/unit/application/catalog/test_project_service.py -q -p no:randomly --junitxml=.scratch/green.xml` exited 0 in 78.369s
-  - tests (read from the run): 0 errors, 0 failures, 395 passed, 0 skipped, 395 tests in 76.89s
-  - slowest: 5.95s call test_a_change_whose_kept_downloads_do_not_hold_one_day_downloads_every_region_of_one_fresh_day[the kept day has no file]
+- **green**: `nwave-ai tests run -- uv run --project ~/Developer/TravellingOffroaderProblem pytest tests/deploy/test_tiles_refresh_same_day.py tests/unit/application/roadmap tests/unit/adapters/roadmap tests/unit/domain/roadmap tests/unit/application/catalog/test_project_service.py -q -p no:randomly --junitxml=.scratch/green.xml` exited 0 in 78.468s
+  - tests (read from the run): 0 errors, 0 failures, 395 passed, 0 skipped, 395 tests in 77.05s
+  - slowest: 5.96s call test_a_change_whose_kept_downloads_do_not_hold_one_day_downloads_every_region_of_one_fresh_day[the kept day has no file]
+  - slowest: 5.92s call test_a_change_downloads_only_the_region_it_adds_of_the_day_the_kept_downloads_hold
   - slowest: 5.91s call test_a_change_whose_kept_downloads_do_not_hold_one_day_downloads_every_region_of_one_fresh_day[days differ]
-  - slowest: 5.89s call test_a_change_whose_kept_downloads_do_not_hold_one_day_downloads_every_region_of_one_fresh_day[a record without a day]
-  - slowest: 5.83s call test_a_change_downloads_only_the_region_it_adds_of_the_day_the_kept_downloads_hold
-  - slowest: 5.81s call test_the_day_of_the_kept_downloads_stays_in_the_note_beside_a_measured_speed
-  - slowest: 5.50s call test_a_change_that_only_removes_regions_downloads_nothing_whatever_the_age_of_the_kept_day[sixty days old]
-  - slowest: 5.43s call test_a_change_that_only_removes_regions_downloads_nothing_whatever_the_age_of_the_kept_day[one day old]
-  - slowest: 4.66s call test_each_kept_download_holds_the_day_of_its_map_data_and_the_note_tells_it_to_the_planner
+  - slowest: 5.91s call test_a_change_whose_kept_downloads_do_not_hold_one_day_downloads_every_region_of_one_fresh_day[a record without a day]
+  - slowest: 5.82s call test_the_day_of_the_kept_downloads_stays_in_the_note_beside_a_measured_speed
+  - slowest: 5.48s call test_a_change_that_only_removes_regions_downloads_nothing_whatever_the_age_of_the_kept_day[one day old]
+  - slowest: 5.48s call test_a_change_that_only_removes_regions_downloads_nothing_whatever_the_age_of_the_kept_day[sixty days old]
+  - slowest: 4.67s call test_each_kept_download_holds_the_day_of_its_map_data_and_the_note_tells_it_to_the_planner
   - slowest: 1.78s call test_a_download_that_broke_with_404_inside_a_number_is_a_download_that_failed
-  - slowest: 1.78s call test_an_update_that_cannot_have_one_day_for_every_region_stops_and_keeps_the_current_map[the file goes while downloading]
+  - slowest: 1.77s call test_an_update_that_cannot_have_one_day_for_every_region_stops_and_keeps_the_current_map[the file goes while downloading]
   ```text
-  [nwave tests] WARNING: the RAM temporary folder cannot be used: the folder /dev/shm does not exist; the run falls back to disk, folder ~/.cache/nwave/test-run-disk/nwave-tests-disk-d0hm0jgm
+  [nwave tests] WARNING: the RAM temporary folder cannot be used: the folder /dev/shm does not exist; the run falls back to disk, folder ~/.cache/nwave/test-run-disk/nwave-tests-disk-ii1w14v4
   ........................................................................ [ 18%]
   ........................................................................ [ 36%]
   ........................................................................ [ 54%]
   ........................................................................ [ 72%]
   ........................................................................ [ 91%]
   ...................................                                      [100%]
-  395 passed in 77.36s (0:01:17)
-  [nwave tests] receipt: {"candidate": {}, "class": "long", "command": ["uv", "run", "--project", "~/Developer/TravellingOffroaderProblem", "pytest", "tests/deploy/test_tiles_refresh_same_day.py", "tests/unit/application/roadmap", "tests/unit/adapters/roadmap", "tests/unit/domain/roadmap", "tests/unit/application/catalog/test_project_service.py", "-q", "-p", "no:randomly", "--junitxml=.scratch/green.xml"], "concurrency": null, "duration_seconds": 78.079, "events": null, "exit": 0, "nested": true, "outcome": "completed", "peak_memory_kb": 109760, "peak_memory_note": null, "refusal": null, "root": "~/Developer/TravellingOffroaderProblem/lanes/same-day-map-update", "schema": 1, "ticket": 736, "time_limit_seconds": null, "wait_seconds": 0.0}
+  395 passed in 77.54s (0:01:17)
+  [nwave tests] receipt: {"candidate": {}, "class": "long", "command": ["uv", "run", "--project", "~/Developer/TravellingOffroaderProblem", "pytest", "tests/deploy/test_tiles_refresh_same_day.py", "tests/unit/application/roadmap", "tests/unit/adapters/roadmap", "tests/unit/domain/roadmap", "tests/unit/application/catalog/test_project_service.py", "-q", "-p", "no:randomly", "--junitxml=.scratch/green.xml"], "concurrency": null, "duration_seconds": 78.181, "events": null, "exit": 0, "nested": true, "outcome": "completed", "peak_memory_kb": 111232, "peak_memory_note": null, "refusal": null, "root": "~/Developer/TravellingOffroaderProblem/lanes/same-day-map-update", "schema": 1, "ticket": 748, "time_limit_seconds": null, "wait_seconds": 0.0}
   ```
 - **results**:
   - .scratch/green.xml
-- **scorecard**: `sh -c 'uv run --project ~/Developer/TravellingOffroaderProblem ruff format --check . && uv run --project ~/Developer/TravellingOffroaderProblem ruff check . && uv run --project ~/Developer/TravellingOffroaderProblem mypy && uv run --project ~/Developer/TravellingOffroaderProblem lint-imports'` exited 0 in 0.387s
+- **scorecard**: `sh -c 'uv run --project ~/Developer/TravellingOffroaderProblem ruff format --check . && uv run --project ~/Developer/TravellingOffroaderProblem ruff check . && uv run --project ~/Developer/TravellingOffroaderProblem mypy && uv run --project ~/Developer/TravellingOffroaderProblem lint-imports'` exited 0 in 1.726s
   ```text
-  682 files already formatted
+  683 files already formatted
   All checks passed!
   Success: no issues found in 207 source files
 
@@ -982,24 +1007,4 @@ kit: a82ce32eed630971b86b5cd7d8a1626346f747e559510c09aaefa030ae5a1967 commit: no
   ```
 - **typesafe**: refused: the repository configuration .nwave/config.json declares "jev": "unauthorized", so no question and no state were sent to the service
 
-## 11. selfreview: Self-review (revision 4)
-
-
-## 12. handoff: Hand off (revision 1)
-
-- **summary** (sentences the diff backs):
-  - A download that crosses midnight or lasts days therefore carries one day.
-  - Candidate commit:5ae1c9fc624459d69c21784cae68e1206f8d2383 over the pre-feature base 5769930ffa7b40759cc27f287ab279d048a41d7f, which is the tree the recorded RED ran on with the declared test files copied over it.
-  - The corrected weekly test ran 10000 examples with the deep profile, 0 failing and 0 invalid.
-- **not_verified**:
-  - The Pi itself: nothing was deployed and no update was run on it; the whole refresh is observed through the offline shims for docker, compose, curl, df and flock.
-  - Real docker, compose and osmium: the merge, the tile build and the switch are the shims' stand-ins, as in every offline case of this script.
-  - A download that really crosses midnight at the service: it is observed with a fake service that publishes a newer day, and with the read-only HEAD run against the real service, not with a download of hours.
-  - Mutation testing: not run.
-  - A 404 of default_speeds.json during the download is reported as region_missing, because a 404 that names no file is read as a missing border. Known before this delivery and out of its scope.
-  - The other codes that also end before any switch (disk, memory, routing_status, locked, bad_request and a download that failed early) still say 'The previous road map is back'. They are left unchanged on purpose: acceptance 10 asks that every other sentence stays exactly as it is.
-  - The browser cases, the screenshots and the shellcheck and actionlint job: left to the CI run the host starts on this commit; the pre-commit shellcheck hook ran and passed on both changed scripts.
-  - The acceptance case test_the_rebuild_stops_during_the_build_when_the_owner_asks_and_the_served_map_is_unchanged fails under nwave-ai tests run on this Mac and passes with plain pytest; it also fails under the runner on the pre-feature commit 5769930f, so it is the runner's slowness against its 30 s budget and not this change.
-- **pre-review receipt** (run by the tool when this record was written):
-  - candidate: commit 5ae1c9fc624459d69c21784cae68e1206f8d2383
-  - no checks declared
+## 15. selfreview: Self-review (revision 5)

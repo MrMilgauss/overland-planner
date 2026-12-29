@@ -30,7 +30,8 @@ download.
 
 ## Where to read more
 
-The request is in `docs/feature/same-day-map-update/`; the rules for the owner are in the
+The request is in `docs/feature/same-day-map-update/`, with the
+[corrections to its delivery record](../feature/same-day-map-update/corrections.md); the rules for the owner are in the
 [user guide](../user-guide.md#the-road-map-screen) and in [operations](../operations.md#updating-the-map);
 the design is Amendment 5 of
 [ADR-020](../product/architecture/adr-020-road-map-regions-chosen-in-the-app.md).
