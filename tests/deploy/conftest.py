@@ -181,7 +181,15 @@ class FakePi:
         """tiles-refresh.sh with the UTC date pinned (TILES_DATE) and /proc/meminfo replaced (MEMINFO)."""
         meminfo = self.root / "meminfo"
         meminfo.write_text(f"MemTotal:       16000000 kB\nMemAvailable:   {available_kb} kB\n")
-        pinned = {"TILES_DATE": REFRESH_DATE, "MEMINFO": str(meminfo), **(env or {})}
+        pinned = {
+            "TILES_DATE": REFRESH_DATE,
+            "MEMINFO": str(meminfo),
+            # the watcher and the sampler wait whole seconds between their checks; offline there is nothing to wait
+            # for, so a case that does not ask for other seconds pays one second instead of five and fifteen
+            "ROAD_MAP_STOP_POLL": "1",
+            "ROAD_MAP_SAMPLE_EVERY": "1",
+            **(env or {}),
+        }
         return self.run_script("tiles-refresh.sh", env=pinned)
 
     def tiles_rollback(self) -> subprocess.CompletedProcess[str]:
