@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 
-from tests.deploy.conftest import REFRESH_DATE, TILES_FILES, FakePi, shim_env
+from tests.deploy.conftest import DATA_DAY, REFRESH_DATE, TILES_FILES, FakePi, shim_env
 
 SERVED, KEPT, OLDER = "20261101", "20260901", "20260801"
 SERVED_ROUTING = f"VALHALLA_TILESET={SERVED}\n"
@@ -69,7 +69,11 @@ def timeline(pi: FakePi) -> list[str]:
             labels.append(argv[argv.index("-c") + 2])
         elif "run" in argv:
             service = "valhalla-fetch" if "valhalla-fetch" in argv else "valhalla-build"
-            step = "overrides" if "--entrypoint" in argv else ("merge" if "osmium merge" in joined else "")
+            step = next((word for word in ("data-day", "day-files") if word in argv), "")
+            if "--entrypoint" in argv:
+                step = "overrides"
+            elif "osmium merge" in joined:
+                step = "merge"
             labels.append(f"run {service}{' ' + step if step else ''}".strip())
         elif "exec" in argv:
             labels.append("status")
@@ -93,6 +97,9 @@ def test_refresh_builds_while_serving_stops_for_the_build_switches_and_prunes_on
     assert result.returncode == 0, result.stderr
     assert timeline(serving) == [
         "tileset-exists",
+        "make-mounts",  # the service container mounts build/ and road-map-meta/: they must be there before it runs
+        "run valhalla-fetch data-day",  # where each region's address leads, before anything is downloaded (D580)
+        "run valhalla-fetch day-files",  # every region has its file of that day
         "status",  # the old tileset_last_modified, read before the engine is stopped
         "prepare-build",
         "carry-timezones",  # the build has no network: the serving tileset's time-zone db goes in build/
@@ -145,7 +152,16 @@ def test_a_serving_tileset_without_a_time_zone_db_fails_the_download_and_keeps_s
     result = serving.tiles_refresh()
 
     assert result.returncode == 1 and "timezones.sqlite" in result.stderr
-    assert timeline(serving) == ["tileset-exists", "status", "prepare-build", "carry-timezones", "up valhalla"]
+    assert timeline(serving) == [
+        "tileset-exists",
+        "make-mounts",
+        "run valhalla-fetch data-day",
+        "run valhalla-fetch day-files",
+        "status",
+        "prepare-build",
+        "carry-timezones",
+        "up valhalla",
+    ]
     assert pointers(serving) == before
     assert last_log(serving)["reason"] == "refresh failed (download)"
 
@@ -155,7 +171,7 @@ def test_the_services_run_with_the_overrides_mounted_and_the_extracts_of_the_eig
 
     runs = [c["argv"] for c in serving.calls("docker") if "run" in c["argv"] and c["argv"][:1] == ["compose"]]
     assert all(argv[:3] == ["compose", "-p", "overland"] and "--profile" in argv and "--rm" in argv for argv in runs)
-    download = " ".join(runs[0])
+    download = " ".join(next(argv for argv in runs if "download" in argv))
     for region in (
         "italy",
         "spain",
@@ -166,7 +182,7 @@ def test_the_services_run_with_the_overrides_mounted_and_the_extracts_of_the_eig
         "france/languedoc-roussillon",
         "france/midi-pyrenees",
     ):
-        assert f"https://download.geofabrik.de/europe/{region}-latest.osm.pbf" in download
+        assert f"https://download.geofabrik.de/europe/{region}-{DATA_DAY}.osm.pbf" in download
     overrides = " ".join(runs[-1])
     assert SPEEDS_URL in download and "/work/default_speeds.json" in download
     assert "--entrypoint sh valhalla-build" in overrides and "jq -s" in overrides
@@ -304,6 +320,9 @@ def test_too_little_memory_just_before_the_merge_stops_the_refresh_while_the_old
     assert result.returncode == 1
     assert timeline(serving) == [
         "tileset-exists",
+        "make-mounts",
+        "run valhalla-fetch data-day",
+        "run valhalla-fetch day-files",
         "status",
         "prepare-build",
         "carry-timezones",
@@ -472,7 +491,8 @@ def reporting(pi: FakePi, **fetch: Any) -> dict[str, str]:
         "".join(f"{k}\t{k.title()}\t\t{host}/{k}-latest.osm.pbf\t{host}/{k}.poly\t{n}\n" for k, n in LISTED.items())
     )
     writes = {f"road-map-meta/outlines/{k}.poly": f"border of {k}\n" for k in LISTED} | fetch.pop("write", {})
-    pi.rule("docker", "valhalla-fetch", "download", write=writes, passthrough=True, times=1, **fetch)
+    # named for the speeds file the download run carries: the runs that ask the service for the day are not it (D580)
+    pi.rule("docker", "valhalla-fetch", "/work/default_speeds.json", write=writes, passthrough=True, times=1, **fetch)
     seams = {"ROAD_MAP_STOP_POLL": "1", "ROAD_MAP_SAMPLE_EVERY": "1"}
     return {"REGIONS_FILE": str(path), "ROAD_MAP_PROGRESS": "on", "ROAD_MAP_REQUESTED_AT": REQUESTED_AT, **seams}
 

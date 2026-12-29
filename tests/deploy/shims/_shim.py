@@ -255,6 +255,48 @@ def _docker(argv: list[str], record: dict[str, Any]) -> None:
         (Path(host_dir) / os.path.basename(archive)).write_text("snapshot of overland_planner-data\n")
 
 
+def _service_calendar() -> dict[str, Any]:
+    """What the map-data service answers about its dated files (`$SHIM_HOME/service_days.json`).
+
+    `day` is the day every `<name>-latest.osm.pbf` leads to (YYMMDD, in the same folder, as Geofabrik's 307 does),
+    `newest` names another day for single addresses, `nameless` lists addresses the service leads to a name without a
+    day, `missing` lists dated addresses that answer 404, and `silent` makes the service answer nothing at all.
+    """
+    answers: dict[str, Any] = {"newest": {}, "nameless": [], "missing": [], "silent": False}
+    answers.update(json.loads((HOME / "service_days.json").read_text()))  # written by the FakePi fixture
+    return answers
+
+
+def _asked_about(argv: list[str], label: str) -> list[str]:
+    return argv[argv.index(label) + 1 :]
+
+
+def _data_day(argv: list[str]) -> None:
+    """Where each `-latest` address leads: one `ADDRESS FINAL` line, HEAD only, nothing downloaded."""
+    answers = _service_calendar()
+    if answers["silent"]:
+        sys.stderr.write("curl: (28) Operation timed out\n")
+        sys.exit(22)
+    for address in _asked_about(argv, "data-day"):
+        if address in answers["nameless"]:
+            print(f"{address} {address}")
+            continue
+        day = answers["newest"].get(address, answers["day"])
+        print(f"{address} {address.replace('-latest.osm.pbf', f'-{day}.osm.pbf')}")
+    sys.exit(0)
+
+
+def _day_files(argv: list[str]) -> None:
+    """Whether each dated file is there: one `ADDRESS STATUS` line, HEAD only."""
+    answers = _service_calendar()
+    if answers["silent"]:
+        sys.stderr.write("curl: (28) Operation timed out\n")
+        sys.exit(22)
+    for address in _asked_about(argv, "day-files"):
+        print(f"{address} {'404' if address in answers['missing'] else '200'}")
+    sys.exit(0)
+
+
 def _compose_run(argv: list[str]) -> None:
     """`compose run` of the one-shot map-data services: their effect on the `build` subpath of the fake volume.
 
@@ -271,6 +313,10 @@ def _compose_run(argv: list[str]) -> None:
     if not build.is_dir():
         sys.stderr.write("error mounting volume subpath build: no such directory\n")
         sys.exit(1)
+    if "valhalla-fetch" in argv and "data-day" in argv:
+        _data_day(argv)
+    if "valhalla-fetch" in argv and "day-files" in argv:
+        _day_files(argv)
     joined = " ".join(argv)
     if "valhalla-fetch" in argv and "curl" in joined:
         (build / "src").mkdir(exist_ok=True)

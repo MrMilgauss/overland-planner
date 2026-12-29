@@ -28,9 +28,9 @@ def failed(code: str | None, **kwargs: int | None) -> str:
 
 
 def test_every_failure_code_is_told_in_plain_words_with_the_previous_map_and_the_kept_change() -> None:
-    assert len(FAILURE_CODES) == 16
+    assert len(FAILURE_CODES) == 17
     sentences = {code: failed(code, free_gb=18, need_gb=25, have_gb=9) for code in FAILURE_CODES}
-    assert len(set(sentences.values())) == 16
+    assert len(set(sentences.values())) == 17
     for code, sentence in sentences.items():
         assert not FORBIDDEN.search(sentence), sentence
         assert sentence.startswith("The rebuild didn't finish")
@@ -74,6 +74,26 @@ def test_a_rebuild_that_could_not_make_the_towns_of_the_new_map_says_so_in_the_o
         "HOW: give that code its own row of the sentence table."
     )
     assert sentence != failed("merge"), "the towns are their own reason, told apart from a merge that failed"
+
+
+@pytest.mark.parametrize("map_date", [MAP_DATE, None], ids=["with a map date", "without one"])
+@pytest.mark.parametrize("kept", [True, False], ids=["with a kept change", "without one"])
+def test_an_update_whose_regions_were_not_all_of_one_day_says_so_and_keeps_the_current_map(
+    map_date: datetime | None, kept: bool
+) -> None:
+    """t-1301: the owner reads why his map was not rebuilt, in his own words and with no code name in sight."""
+    sentence = failure_message("mixed_days", map_date=map_date, kept=kept)
+
+    assert "same day" in sentence, (
+        f"WHAT: the sentence for regions of different days reads {sentence!r}. WHY: the owner must read that the "
+        "regions of his map could not all be had of one day, not a word about merges or extracts. HOW: give the "
+        "code mixed_days its own row of the sentence table, in plain words."
+    )
+    assert "The previous road map is back" in sentence and "nothing is lost" in sentence
+    assert ("map data 26 November 2026" in sentence) is (map_date is not None)
+    assert ('press "Try again" in a while' in sentence) is kept
+    for jargon in ("mixed_days", "merge", "extract", "tileset", "Geofabrik", "midnight"):
+        assert jargon not in sentence, f"the owner reads no jargon: {jargon} is in {sentence!r}"
 
 
 def test_a_rebuild_that_ran_out_of_memory_says_so() -> None:

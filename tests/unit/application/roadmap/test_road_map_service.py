@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from typing import Any
 
 import pytest
@@ -310,10 +310,47 @@ def test_the_summary_downloads_what_the_pi_does_not_keep_at_the_speed_it_last_me
 ) -> None:
     """D578, D579: the Pi keeps the downloads of Italy and Spain and last downloaded at 1 MB/s."""
     changes = FakeChanges()
-    changes.downloads_note = KeptDownloads(frozenset({"italy", "spain"}), 1_000_000)
+    changes.downloads_note = note_of({"italy", "spain"}, speed=1_000_000)
     service, _, _ = queued_planner(changes=changes)
     summary = service.preview_change(keys)
     assert (summary.download_bytes, summary.total_minutes) == (int(download_gb * GB), total)
+
+
+@pytest.mark.parametrize(
+    ("days_ago", "download_gb", "total"),
+    [(0, 0.4, 37), (6, 0.4, 37), (7, 3.9, 95), (60, 3.9, 95), (None, 3.9, 95)],
+    ids=["of today", "six days old", "seven days old", "sixty days old", "of no day at all"],
+)
+def test_a_change_that_adds_a_region_counts_the_kept_downloads_while_the_service_still_has_their_day(
+    days_ago: int | None, download_gb: float, total: int
+) -> None:
+    """D583: the service keeps its files for a week, so from seven days on the Pi downloads every region again, and
+    Review must say so before the owner starts the change."""
+    changes = FakeChanges()
+    changes.downloads_note = note_of({"italy", "spain"}, speed=1_000_000, days_ago=days_ago)
+    service, _, _ = queued_planner(changes=changes)
+
+    summary = service.preview_change(["italy", "spain", "portugal"])
+
+    assert (summary.download_bytes, summary.total_minutes) == (int(download_gb * GB), total), (
+        f"WHAT: Review promises a download of {summary.download_bytes} bytes. WHY: the Pi downloads every region "
+        "again once the day of its kept downloads has left the service, and the owner must not be promised a small "
+        "download then. HOW: count a kept download only while its day is at most six days before today."
+    )
+
+
+@pytest.mark.parametrize("days_ago", [0, 60], ids=["of today", "sixty days old"])
+def test_a_change_that_only_removes_a_region_downloads_nothing_whatever_the_age_of_the_kept_day(
+    days_ago: int,
+) -> None:
+    """D581: a change that only removes regions needs no download at all, so the day of the kept ones never ages."""
+    changes = FakeChanges()
+    changes.downloads_note = note_of({"italy", "spain"}, speed=1_000_000, days_ago=days_ago)
+    service, _, _ = queued_planner(changes=changes)
+
+    summary = service.preview_change(["italy"])
+
+    assert (summary.download_bytes, summary.total_minutes) == (0, 17)
 
 
 def test_a_region_far_from_the_others_is_a_note_and_not_a_refusal() -> None:
@@ -412,6 +449,14 @@ class FakeChanges:
 
 CLOCK = FakeClock(datetime(2026, 11, 28, 21, 0, tzinfo=UTC))
 START = datetime(2026, 11, 29, 2, 0, tzinfo=UTC)
+TODAY = CLOCK.now().date()  # the planner's own day: the age of the kept downloads is counted from it (D583)
+
+
+def note_of(kept: set[str] = frozenset(), *, speed: int | None = None, days_ago: int | None = 0) -> KeptDownloads:
+    """The refresh's note as the Pi writes it: the regions whose download it keeps, the speed of its last download
+    and the day of the kept map data (none for a note written before that day was noted)."""
+    day: date | None = None if days_ago is None else TODAY - timedelta(days=days_ago)
+    return KeptDownloads(frozenset(kept), speed, day)
 
 
 def queued_planner(
@@ -851,7 +896,7 @@ def test_before_bytes_arrive_the_change_is_ready_after_its_download_at_the_last_
 ) -> None:
     """D578, D579: the Pi keeps Italy's download, so only Portugal's 3 GB is downloaded, at the speed last measured."""
     began = {"checking": BUILD_START} | ({"downloading": DOWNLOADING_AT} if step == "downloading" else {})
-    note = KeptDownloads(frozenset({"italy"}), speed)
+    note = note_of({"italy"}, speed=speed)
     change = running_planner(step, began[step], began=began, note=note).planned_change()
     assert change is not None and change.download_bytes == 3 * GB
     minutes = 7.1 * 5 + 2.5 + 3 * GB / speed / 60
@@ -875,12 +920,22 @@ def test_while_bytes_arrive_the_change_is_ready_after_the_rest_at_the_speed_meas
         DOWNLOADING_AT,
         began=began,
         download=(done, 3 * GB),
-        note=KeptDownloads(frozenset({"italy"}), 1_000_000),
+        note=note_of({"italy"}, speed=1_000_000),
         clock=FakeClock(now),
     ).planned_change()
     rest_of_download = (3 * GB - done) / (done / (elapsed_minutes * 60)) / 60
     assert change is not None
     assert change.ready_about == now + timedelta(minutes=math.floor(rest_of_download + 7.1 * 5 + 2.5 + 0.5))
+
+
+def test_a_running_change_whose_kept_downloads_are_too_old_counts_every_region_it_downloads() -> None:
+    """D583: the figures of the change being applied follow the same rule as the ones of Review."""
+    began = {"checking": BUILD_START}
+    change = running_planner(
+        "checking", began=began, note=note_of({"italy"}, speed=1_000_000, days_ago=7)
+    ).planned_change()
+
+    assert change is not None and change.download_bytes == 5 * GB
 
 
 def test_a_rebuild_that_says_nothing_about_its_step_is_running_and_pauses_nothing() -> None:

@@ -7,7 +7,7 @@ import os
 import tempfile
 import threading
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -640,15 +640,45 @@ KEYS = st.from_regex(r"[a-z0-9-]{1,12}(/[a-z0-9-]{1,12})?", fullmatch=True)
 @given(
     speed=st.none() | st.integers(min_value=1, max_value=10**12 - 1),
     kept=st.lists(KEYS, unique=True, max_size=12),
+    day=st.dates(min_value=date(2026, 1, 1), max_value=date(2099, 12, 31)),
 )
-def test_the_downloads_note_as_the_refresh_writes_it_gives_the_kept_regions_and_the_last_speed(
-    speed: int | None, kept: list[str]
+def test_the_downloads_note_as_the_refresh_writes_it_gives_the_kept_regions_their_day_and_the_last_speed(
+    speed: int | None, kept: list[str], day: date
 ) -> None:
     with tempfile.TemporaryDirectory() as folder:
-        lines = ([] if speed is None else [f"speed_bytes_per_second={speed}"]) + [f"kept={key}" for key in kept]
+        lines = (
+            ([] if speed is None else [f"speed_bytes_per_second={speed}"])
+            + [f"kept_day={day:%y%m%d}"]
+            + [f"kept={key}" for key in kept]
+        )
         (Path(folder) / "downloads.txt").write_text("".join(f"{line}\n" for line in lines))
         note = ChangeQueueDir(Path(folder)).downloads()
-    assert (note.kept, note.speed_bytes_per_second) == (frozenset(kept), speed)
+    assert (note.kept, note.day, note.speed_bytes_per_second) == (frozenset(kept), day, speed)
+
+
+def test_a_note_of_an_older_pi_names_no_day_and_still_gives_the_speed_it_measured(tmp_path: Path) -> None:
+    """D583: the note of a Pi from before this delivery reads well: nothing is kept, the measured speed still counts."""
+    (tmp_path / "downloads.txt").write_text("speed_bytes_per_second=2000000\nkept=italy\nkept=spain\n")
+
+    note = ChangeQueueDir(tmp_path).downloads()
+
+    assert (note.speed_bytes_per_second, note.day) == (2_000_000, None), (
+        f"WHAT: a note without a day reads as {note}. WHY: the planner must still use the speed the older Pi measured, "
+        "and must know that the day of the kept downloads is unknown. HOW: read the day as none and keep the speed."
+    )
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["kept_day=27013", "kept_day=2701311", "kept_day=270199", "kept_day=yesterday", "kept_day="],
+    ids=["too short", "too long", "no such day", "a word", "nothing"],
+)
+def test_a_note_whose_day_is_not_a_day_keeps_nothing(tmp_path: Path, line: str) -> None:
+    (tmp_path / "downloads.txt").write_text(f"{line}\nkept=italy\n")
+
+    note = ChangeQueueDir(tmp_path).downloads()
+
+    assert (note.kept, note.day) == (frozenset(), None)
 
 
 @pytest.mark.parametrize(

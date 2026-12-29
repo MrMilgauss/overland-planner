@@ -19,7 +19,7 @@ import secrets
 import stat
 import tempfile
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from overland_planner.application.ports.probe import ProbeResult
@@ -60,6 +60,7 @@ _BYTES = re.compile(r"\d{1,15}")
 _FIELDS = 6  # key, name, parent name, pbf address, poly address, bytes
 _SPEED = re.compile(r"[1-9]\d{0,11}")  # bytes a second, as lib.sh note_downloads writes it
 _REGION_KEY = re.compile(r"[a-z0-9-]{1,64}(/[a-z0-9-]{1,64})?")
+_DAY = re.compile(r"\d{6}")  # the day of the kept map data, as the service names its files (YYMMDD)
 
 
 class ChangeQueueDir:
@@ -323,21 +324,37 @@ def _download_of(values: dict[str, str]) -> tuple[int, int] | None:
 
 
 def _downloads_of(text: str) -> KeptDownloads:
-    """`kept=<key>` lines (no key twice) and at most one `speed_bytes_per_second=`; any other line, and the note says
-    nothing: nothing kept (every region is downloaded) and no speed measured."""
+    """`kept=<key>` lines (no key twice), at most one `kept_day=<YYMMDD>` (the day of the kept map data, D583) and at
+    most one `speed_bytes_per_second=`; any other line, and the note says nothing: nothing kept (every region is
+    downloaded) and no speed measured."""
     kept: list[str] = []
     speeds: list[int] = []
+    days: list[date] = []
     for line in filter(None, text.splitlines()):
         name, _, value = line.partition("=")
         if name == "kept" and _REGION_KEY.fullmatch(value):
             kept.append(value)
         elif name == "speed_bytes_per_second" and _SPEED.fullmatch(value):
             speeds.append(int(value))
+        elif name == "kept_day" and _day_read(value) is not None:
+            days.append(_day_read(value))  # type: ignore[arg-type]
         else:
             return KeptDownloads()
     if len(speeds) > 1 or len(set(kept)) != len(kept):
         return KeptDownloads()
-    return KeptDownloads(frozenset(kept), speeds[0] if speeds else None)
+    if len(days) > 1:
+        return KeptDownloads()
+    return KeptDownloads(frozenset(kept), speeds[0] if speeds else None, days[0] if days else None)
+
+
+def _day_read(value: str) -> date | None:
+    """The day of a `kept_day=` line, as the refresh writes it (YYMMDD of the service's own file names)."""
+    if not _DAY.fullmatch(value):
+        return None
+    try:  # YY is this century: the service has had dated files since 2014 and keeps each of them for a week
+        return date(2000 + int(value[:2]), int(value[2:4]), int(value[4:]))
+    except ValueError:
+        return None
 
 
 def _instant(epoch_seconds: str) -> datetime:

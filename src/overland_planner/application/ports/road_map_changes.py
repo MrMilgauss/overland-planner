@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from typing import Protocol
 
 from overland_planner.application.ports.probe import Probeable
@@ -76,12 +76,14 @@ class RebuildResult:
 
 @dataclass(frozen=True)
 class KeptDownloads:
-    """What the helper's refresh notes of its downloads (D578, D579): the regions whose download the Pi keeps (a change
-    of regions downloads only the others) and the speed of its last download in bytes a second (None while none was
-    measured). Nothing kept and no speed when the note is missing or not strictly the refresh's lines."""
+    """What the helper's refresh notes of its downloads (D578, D579, D583): the regions whose download the Pi keeps (a
+    change of regions downloads only the others), the speed of its last download in bytes a second (None while none was
+    measured) and the day of the map data those downloads hold (None from a Pi that noted no day, and then the planner
+    counts nothing as kept). Nothing kept and no speed when the note is missing or not strictly the refresh's lines."""
 
     kept: frozenset[str] = frozenset()
     speed_bytes_per_second: int | None = None
+    day: date | None = None
 
 
 class RoadMapChanges(Probeable, Protocol):

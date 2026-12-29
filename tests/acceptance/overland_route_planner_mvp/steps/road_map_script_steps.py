@@ -790,6 +790,7 @@ def refresh_with_borders(world: PlannerWorld, **env: str) -> None:
     pi.rule(
         "docker",
         "valhalla-fetch",
+        "/work/default_speeds.json",  # the download run, not the runs that ask the service for its day (D580)
         write={"road-map-meta/outlines/portugal.poly": "portugal\n"},
         passthrough=True,
         times=1,

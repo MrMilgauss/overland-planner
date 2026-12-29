@@ -18,6 +18,8 @@ _TABLE: dict[str, tuple[str, str]] = {
     "routing_status": ("the road service of the Pi did not answer", _CHECK),
     "download": ("a download failed", _LATER),
     "region_missing": ("the border file of a region was not found", 'press "Edit changes" and change the regions'),
+    # t-1301: every region of one map must hold the data of the same day; the Pi stops before it builds anything
+    "mixed_days": ("the regions could not all be had from the same day", _LATER),
     "merge": ("the regions could not be merged", _CHECK),
     "towns": ("the towns of the new map could not be made", _CHECK),  # D7: made with the merge, told apart from it
     "build": ("the map could not be built", _CHECK),

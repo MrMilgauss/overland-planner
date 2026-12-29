@@ -61,6 +61,7 @@ NEW = _release("b", "2026-11-03T07:30:00Z", "0003_auth")
 TILES_FILES = ("valhalla_tiles.tar", "admins.sqlite", "timezones.sqlite", "valhalla.json", "default_speeds.json")
 TILESET = "20261101"
 REFRESH_DATE = "20270201"  # the UTC date the offline refresh tests pin through TILES_DATE
+DATA_DAY = "270131"  # the day of the map data the fake service serves: it names its files <region>-270131.osm.pbf
 SEED_DIR = "valhalla-spike/custom_files"
 SPIKE_MODIFIED = "1793560782"  # tileset_last_modified SPIKE-2R recorded (D92)
 PI_BIND = "192.168.1.10"  # a documentation-style placeholder, not a real address
@@ -118,6 +119,7 @@ class FakePi:
         (self.dir / "releases.log").write_text('{"ts":"2026-11-02T09:10:00Z","action":"deploy","result":"ok"}\n')
         images = {release.digest: release.labels for release in (OLDEST, PREVIOUS, CURRENT, NEW)}
         (self.shim_home / "images.json").write_text(json.dumps(images))
+        self.service_answers(day=DATA_DAY)
         self.originals = {name: (self.dir / name).read_text() for name in self.pointer_files}
 
     pointer_files = ("release.env", "release.env.prev", "release.env.prev2")
@@ -127,6 +129,13 @@ class FakePi:
         rules = json.loads(rules_file.read_text()) if rules_file.exists() else []
         rules.append({"tool": tool, "args_contain": list(args_contain), **answer})
         rules_file.write_text(json.dumps(rules))
+
+    def service_answers(self, **answers: Any) -> None:
+        """What the map-data service answers about its dated files: `day` (the day every `-latest` address leads to),
+        `newest` (another day for single addresses), `nameless`, `missing` and `silent` (see shims/_shim.py)."""
+        calendar = self.shim_home / "service_days.json"
+        kept = json.loads(calendar.read_text()) if calendar.exists() else {}
+        calendar.write_text(json.dumps(kept | answers))
 
     def deploy(self, digest: str, token: str = GH_TOKEN) -> subprocess.CompletedProcess[str]:
         """deploy.sh as make deploy runs it: the GHCR token on stdin (D196)."""
@@ -226,6 +235,10 @@ class FakePi:
         log = self.shim_home / "calls.jsonl"
         records = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
         return [record for record in records if tool is None or record["tool"] == tool]
+
+    def forget_calls(self) -> None:
+        """Forget the calls of what ran until now, so that `calls` holds only what the run under test does."""
+        (self.shim_home / "calls.jsonl").unlink(missing_ok=True)
 
     def valhalla_ups(self) -> list[dict[str, Any]]:
         """The compose calls that start the routing engine (D234)."""

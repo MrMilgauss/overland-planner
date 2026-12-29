@@ -313,17 +313,21 @@ progress() {
   return 0
 }
 
-# note_downloads speed BYTES_PER_SECOND | note_downloads kept KEY...: the refresh's note for the planner, downloads.txt
-# of the changes folder (D578, D579): the measured speed of the last download (`speed_bytes_per_second=`, first line)
-# and the regions whose download is kept on the Pi (`kept=<key>`, one line each). Each call replaces its own part and
-# carries the other. A no-op unless ROAD_MAP_PROGRESS=on; a number above 0 and region keys only, anything else writes
-# nothing; a write that fails is one warning, it never changes the outcome.
+# note_downloads speed BYTES_PER_SECOND | note_downloads kept DAY KEY...: the refresh's note for the planner,
+# downloads.txt of the changes folder (D578, D579, D583): the measured speed of the last download
+# (`speed_bytes_per_second=`, first line), the data day of the kept downloads (`kept_day=<YYMMDD>`) and the regions
+# whose download is kept on the Pi (`kept=<key>`, one line each). Each call replaces its own part and carries the
+# other. A no-op unless ROAD_MAP_PROGRESS=on; a number above 0, six digits of a day and region keys only, anything
+# else writes nothing; a write that fails is one warning, it never changes the outcome.
 note_downloads() {
   [ "${ROAD_MAP_PROGRESS:-}" = on ] || return 0
   local fact pattern='^[a-z0-9-]+(/[a-z0-9-]+)?$'
   case ${1:-} in
     speed) case ${2:-} in '' | 0 | *[!0-9]*) return 0 ;; esac ;;
-    kept) for fact in "${@:2}"; do [[ $fact =~ $pattern ]] || return 0; done ;;
+    kept)
+      case ${2:-} in [0-9][0-9][0-9][0-9][0-9][0-9]) ;; *) return 0 ;; esac
+      for fact in "${@:3}"; do [[ $fact =~ $pattern ]] || return 0; done
+      ;;
     *) return 0 ;;
   esac
   # shellcheck disable=SC2016 # the script is expanded by the container's sh
@@ -331,14 +335,45 @@ note_downloads() {
     [ -f downloads.txt ] && [ ! -L downloads.txt ] && note=$(head -c 4096 downloads.txt) || note=
     { if [ "$kind" = speed ]; then
         printf "speed_bytes_per_second=%s\n" "$1"
+        printf "%s\n" "$note" | grep -m 1 -E "^kept_day=[0-9]{6}\$" || true
         printf "%s\n" "$note" | grep -E "^kept=[a-z0-9/-]{1,64}\$" || true
       else
         printf "%s\n" "$note" | grep -m 1 -E "^speed_bytes_per_second=[1-9][0-9]{0,11}\$" || true
+        printf "kept_day=%s\n" "$1"
+        shift
         for key in "$@"; do printf "kept=%s\n" "$key"; done
       fi; } >.downloads.tmp
     mv .downloads.tmp downloads.txt' downloads "$@" >&2 ||
     say "the downloads note could not be written for '$1' (the refresh carries on)"
   return 0
+}
+
+# ---- the data day of a map update (D580: Geofabrik names each extract <region>-YYMMDD.osm.pbf) ----------------------
+# An address the service leads to is input from outside: these three read it by a fixed pattern alone and evaluate
+# nothing. They are pure, so the same reading can be run by hand against the real service.
+
+# extract_day ADDRESS: the six digits of the day in the name of a dated extract; nothing, and a failure, for a name
+# that is not one (a `-latest` name among them).
+extract_day() {
+  local name=${1##*/}
+  case $name in
+    *-[0-9][0-9][0-9][0-9][0-9][0-9].osm.pbf) ;;
+    *) return 1 ;;
+  esac
+  name=${name%.osm.pbf}
+  printf '%s' "${name##*-}"
+}
+
+# same_origin ADDRESS FINAL: whether the address the service leads to stays on the host of the region's own address.
+same_origin() {
+  local origin=${1#https://}
+  origin="https://${origin%%/*}/"
+  case $2 in "$origin"?*) ;; *) return 1 ;; esac
+}
+
+# dated_extract ADDRESS DAY: the same extract of another day (the day in the name replaced).
+dated_extract() {
+  printf '%s' "${1%-*}-$2.osm.pbf"
 }
 
 # ---- tilesets (06a-ops: make tiles-seed, make spike-cleanup; D92, D166, D178, D237; ADR-013 Amendment 3) -------------

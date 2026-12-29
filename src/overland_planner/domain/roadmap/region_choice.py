@@ -6,9 +6,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from overland_planner.domain.roadmap.coverage import RoadMapCoverage
+from overland_planner.domain.roadmap.data_day import DataDay
 from overland_planner.domain.roadmap.estimate import Estimate, estimate
 from overland_planner.domain.roadmap.outline import Outline
 
@@ -85,15 +86,24 @@ class RegionChoice:
     def removed(self) -> frozenset[str]:
         return self.served_keys - self.chosen
 
-    def download_bytes(self, kept: frozenset[str]) -> int:
-        """What a rebuild to this choice downloads (D578): every region for a refresh (nothing added or removed), else
-        the chosen regions whose download the Pi does not keep."""
-        refresh = not (self.added or self.removed)
-        fetched = self.chosen if refresh else self.chosen - kept
-        return sum(self.catalogue[key].bytes for key in fetched)
+    def download_bytes(self, kept: frozenset[str], kept_day: DataDay | None, today: date) -> int:
+        """What a rebuild to this choice downloads (D578, D581, D583): every region for a refresh (nothing added or
+        removed); for a change that only removes regions, nothing the Pi keeps, whatever the age of the kept data; for
+        a change that adds one, nothing it keeps while the service still has the day of the kept data, and every
+        region once that day has left the service."""
+        return sum(self.catalogue[key].bytes for key in self.chosen - self._kept_again(kept, kept_day, today))
 
-    def estimate(self, kept: frozenset[str], bytes_per_second: int) -> Estimate:
-        return estimate(self.total_bytes, self.download_bytes(kept), bytes_per_second)
+    def estimate(self, kept: frozenset[str], kept_day: DataDay | None, today: date, bytes_per_second: int) -> Estimate:
+        return estimate(self.total_bytes, self.download_bytes(kept, kept_day, today), bytes_per_second)
+
+    def _kept_again(self, kept: frozenset[str], kept_day: DataDay | None, today: date) -> frozenset[str]:
+        if not (self.added or self.removed):
+            return frozenset()  # a refresh of the map data downloads every region again
+        if kept_day is None:
+            return frozenset()  # a note that names no day says nothing about what the Pi can still use
+        if not self.added:
+            return kept  # a change that only removes regions downloads nothing at all
+        return kept if kept_day.still_served_on(today) else frozenset()
 
     def offer(self, key: str) -> Offer:
         if key not in self.catalogue:

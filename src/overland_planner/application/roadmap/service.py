@@ -12,7 +12,7 @@ import math
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 
 from overland_planner.application.ports.clock import Clock
@@ -35,6 +35,7 @@ from overland_planner.application.ports.served_map import ServedMap
 from overland_planner.application.ports.tileset_store import TilesetListing, TilesetStore
 from overland_planner.application.roadmap.messages import FAILURE_CODES, failure_message, success_message
 from overland_planner.domain.roadmap.coverage import RoadMapCoverage
+from overland_planner.domain.roadmap.data_day import DataDay
 from overland_planner.domain.roadmap.estimate import (
     DEFAULT_BYTES_PER_SECOND,
     download_minutes,
@@ -198,6 +199,11 @@ class PlannedChange:
     steps: tuple[StepEnded, ...] = ()
     download: DownloadFigures | None = None
     download_bytes: int | None = None  # what the Pi downloads for it (D578), None when its request cannot be read
+
+
+def _day_of(downloads: KeptDownloads) -> DataDay | None:
+    """The day of the kept map data the refresh noted, None when it noted none (a Pi from before D583)."""
+    return None if downloads.day is None else DataDay(downloads.day)
 
 
 def _steps_ended(progress: RebuildProgress | None) -> tuple[StepEnded, ...]:
@@ -424,7 +430,7 @@ class RoadMapService:
         """The summary of making the map hold exactly these regions; writes nothing. Only the border of a region not
         served is fetched, and only the size of a region not served is asked. Raises `Refusal` for no region, a region
         unknown or overlapping another, `CatalogueUnavailableError` when the list, a size or a border cannot be had."""
-        return self._summary(self._choose(self._keys_or_refresh(region_keys)), self._downloads())
+        return self._summary(self._choose(self._keys_or_refresh(region_keys)), self._downloads(), self._today())
 
     def plan_change(self, region_keys: Sequence[str] | None, start_at: datetime | None = None) -> ChangeSummary:
         """Keep the change ready for the helper and answer with its summary; the served map is left as it is (no keys:
@@ -446,7 +452,7 @@ class RoadMapService:
         if start_at is not None:
             check_start_window(start_at, now)
         request = self._request(chosen, start_at, now)
-        summary = self._summary(chosen, self._downloads())
+        summary = self._summary(chosen, self._downloads(), self._today())
         _check_readable_whole(request, summary)
         changes.queue(request, [ref.name for ref in summary.added], [ref.name for ref in summary.removed])
         return summary
@@ -541,18 +547,26 @@ class RoadMapService:
 
     def _told_against_served(self, request: ChangeRequest) -> PlannedChange:
         served = {region.key: region.name for region in self.served().regions}
-        kept = {region.key for region in request.regions}
+        wanted = {region.key for region in request.regions}
         added = tuple(RegionRef(region.key, region.name) for region in request.regions if region.key not in served)
-        removed = tuple(RegionRef(key, name) for key, name in sorted(served.items()) if key not in kept)
-        # D578: a refresh (nothing added or removed) downloads every region, a change only those the Pi does not keep
-        downloaded = frozenset() if not (added or removed) else self._downloads().kept
+        removed = tuple(RegionRef(key, name) for key, name in sorted(served.items()) if key not in wanted)
         return PlannedChange(
             requested_at=request.requested_at,
             start_at=request.start_at,
             added=added,
             removed=removed,
-            download_bytes=sum(region.bytes for region in request.regions if region.key not in downloaded),
+            download_bytes=self._download_bytes_of(request, frozenset(served)),
         )
+
+    def _download_bytes_of(self, request: ChangeRequest, served_keys: frozenset[str]) -> int:
+        """What the Pi downloads for the change it was asked for (D578, D581, D583), by the one rule of the domain."""
+        catalogue = {
+            region.key: CatalogRegion(region.key, region.name, region.parent_name, region.bytes)
+            for region in request.regions
+        }
+        choice = RegionChoice(catalogue, served_keys, frozenset(catalogue))
+        note = self._downloads()
+        return choice.download_bytes(note.kept, _day_of(note), self._today())
 
     def _ended_change(self) -> PlannedChange | None:
         """The last rebuild's end: a failure always; a success only once the engine serves the map it made."""
@@ -615,6 +629,10 @@ class RoadMapService:
     def _now(self) -> datetime:
         return datetime.now(UTC) if self._clock is None else self._clock.now()
 
+    def _today(self) -> date:
+        """The planner's day in UTC, which the age of the kept downloads is counted from (D583)."""
+        return self._now().astimezone(UTC).date()
+
     def helper_seen_at(self) -> datetime | None:
         """When the helper last looked, None when it never did."""
         return None if self._changes is None else self._changes.helper_seen_at()
@@ -662,7 +680,7 @@ class RoadMapService:
         return _Chosen(self._catalogue, choice, regions, by_key, served)
 
     @staticmethod
-    def _summary(chosen: _Chosen, downloads: KeptDownloads) -> ChangeSummary:
+    def _summary(chosen: _Chosen, downloads: KeptDownloads, today: date) -> ChangeSummary:
         choice, regions, served = chosen.choice, chosen.regions, chosen.served
         outlines = {
             key: served.outlines[key] if key in served.outlines else chosen.catalogue.outline_of(chosen.by_key[key])
@@ -674,12 +692,14 @@ class RoadMapService:
                 (tuple(sorted(names[key] for key in group)) for group in choice.land_groups(outlines)),
             )
         )
-        figures = choice.estimate(downloads.kept, downloads.speed_bytes_per_second or DEFAULT_BYTES_PER_SECOND)
+        day = _day_of(downloads)
+        speed = downloads.speed_bytes_per_second or DEFAULT_BYTES_PER_SECOND
+        figures = choice.estimate(downloads.kept, day, today, speed)
         return ChangeSummary(
             added=tuple(RegionRef(key, names[key]) for key in sorted(choice.added)),
             removed=tuple(RegionRef(key, names[key]) for key in sorted(choice.removed)),
             total_bytes=choice.total_bytes,
-            download_bytes=choice.download_bytes(downloads.kept),
+            download_bytes=choice.download_bytes(downloads.kept, day, today),
             total_minutes=figures.total_minutes,
             pause_minutes=figures.pause_minutes,
             land_groups=groups,

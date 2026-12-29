@@ -15,12 +15,15 @@ from pathlib import Path
 
 import pytest
 
-from tests.deploy.conftest import REFRESH_DATE, TILES_FILES, FakePi
+from tests.deploy.conftest import DATA_DAY, REFRESH_DATE, TILES_FILES, FakePi
 from tests.deploy.test_tiles_refresh_script import KEPT, OLDER, SERVED, serving  # noqa: F401 - the fixture
 
 GB = 1_000_000_000
 HOST = "https://download.example.invalid"
 TOWN_LIST = "towns.geojsonseq"  # the town list of a map, inside its tileset folder (D5, D6, D7; law L5)
+# Only the download run carries the speeds file: a rule named for it never answers the runs that ask the service
+# which day it serves (D580).
+DOWNLOAD_RUN = "/work/default_speeds.json"
 
 
 def outline_name(key: str) -> str:
@@ -37,7 +40,7 @@ def regions_lines(pi: FakePi, lines: list[str], keys: list[str]) -> dict[str, st
     path.write_text("\n".join(lines) + "\n")
     # valhalla-fetch leaves the borders it downloaded in the meta folder of the volume; the shim stands for it
     borders = {f"road-map-meta/outlines/{outline_name(key)}": f"border of {key}\n" for key in keys}
-    pi.rule("docker", "valhalla-fetch", write=borders, passthrough=True, times=1)
+    pi.rule("docker", "valhalla-fetch", DOWNLOAD_RUN, write=borders, passthrough=True, times=1)
     return {"REGIONS_FILE": str(path)}
 
 
@@ -47,7 +50,7 @@ def disk(pi: FakePi, free_gb: int) -> None:
 
 
 def fetch_argv(pi: FakePi) -> list[str]:
-    runs = [c["argv"] for c in pi.calls("docker") if "valhalla-fetch" in c["argv"]]
+    runs = [c["argv"] for c in pi.calls("docker") if "valhalla-fetch" in c["argv"] and "download" in c["argv"]]
     assert runs, "nothing was downloaded"
     return runs[0]
 
@@ -68,9 +71,9 @@ def test_each_region_is_downloaded_on_its_own_with_its_border_fetched_first(serv
         "/work/default_speeds.json",
         "https://raw.githubusercontent.com/OpenStreetMapSpeeds/schema/master/default_speeds.json",
         "/work/src/1.osm.pbf",
-        f"{HOST}/italy-latest.osm.pbf",
+        f"{HOST}/italy-{DATA_DAY}.osm.pbf",
         "/work/src/2.osm.pbf",
-        f"{HOST}/portugal-latest.osm.pbf",
+        f"{HOST}/portugal-{DATA_DAY}.osm.pbf",
     ]
     assert not any(
         "italy-latest" in " ".join(c["argv"]) and "geofabrik" in " ".join(c["argv"]) for c in serving.calls()
@@ -81,7 +84,11 @@ def test_a_missing_border_stops_the_refresh_before_anything_is_stopped_and_names
     serving: FakePi,  # noqa: F811
 ) -> None:
     serving.rule(
-        "docker", "valhalla-fetch", exit=22, stderr="tiles-refresh: not fetched: /meta/outlines/portugal.poly\n"
+        "docker",
+        "valhalla-fetch",
+        DOWNLOAD_RUN,
+        exit=22,
+        stderr="tiles-refresh: not fetched: /meta/outlines/portugal.poly\n",
     )
     env = regions_file(serving, [("italy", GB), ("portugal", GB)])
     tilesets = sorted(p.name for p in (serving.volume / "tilesets").iterdir())
@@ -114,7 +121,8 @@ def test_the_disk_needed_is_the_larger_of_25_gb_and_3_9_times_the_download(
         assert result.returncode == 0, result.stderr[-400:]
     else:
         assert result.returncode == 1 and f"only {free_gb} GB free (need {need_gb} GB)" in result.stderr
-        assert not any(c["argv"][:1] == ["compose"] for c in serving.calls("docker"))
+        ran = [c["argv"] for c in serving.calls("docker") if c["argv"][:1] == ["compose"]]
+        assert all({"data-day", "day-files"} & set(argv) for argv in ran)  # only the question about the day
 
 
 def test_a_held_lock_exits_75_and_writes_no_failed_line(serving: FakePi) -> None:  # noqa: F811
@@ -334,10 +342,10 @@ def test_a_memory_refusal_reports_its_code_with_the_available_and_the_needed_gb(
 @pytest.mark.parametrize(
     ("rule", "code"),
     [
-        ({"args_contain": ["valhalla-fetch", "download"], "exit": 22}, "download"),
+        ({"args_contain": ["valhalla-fetch", DOWNLOAD_RUN], "exit": 22}, "download"),
         (
             {
-                "args_contain": ["valhalla-fetch", "download"],
+                "args_contain": ["valhalla-fetch", DOWNLOAD_RUN],
                 "exit": 22,
                 "stderr": "tiles-refresh: not fetched: /meta/outlines/portugal.poly\n",
             },
@@ -399,7 +407,7 @@ def rebuild(
     pi.rule(
         "docker",
         "valhalla-fetch",
-        "download",
+        DOWNLOAD_RUN,
         write={f"road-map-meta/outlines/{outline_name(k)}": f"border of {k}\n" for k in borders},
         passthrough=True,
         times=1,
@@ -447,6 +455,7 @@ def test_a_rebuild_keeps_each_region_s_download_and_border_with_a_record_of_its_
         assert {k: v for k, v in found[name].items() if k != "date"} == {
             "key": key,
             "address": address(key),
+            "day": DATA_DAY,
             "bytes": str(len("extract\n")),
             "extract": "extract\n",
             "border": f"border of {key}\n",
@@ -469,7 +478,7 @@ def test_a_change_of_regions_downloads_only_the_added_region_and_drops_the_remov
     result = rebuild(serving, [("italy", 2), ("portugal", 0.4)], ["portugal"], ROAD_MAP_REUSE="on", **progress)
 
     assert result.returncode == 0, result.stderr[-400:]
-    assert fetched(serving) == [address("portugal")]
+    assert fetched(serving) == [f"{HOST}/portugal-{DATA_DAY}.osm.pbf"]
     assert json.loads((serving.shim_home / "merged.json").read_text()) == ["2.osm.pbf", "kept-1.osm.pbf"]
     assert note(changes_dir(serving) / "progress.txt")["download_total_bytes"] == str(int(0.4 * GB))
     folder = serving.volume / "tilesets" / SECOND
@@ -504,7 +513,7 @@ def test_a_kept_download_that_is_missing_or_does_not_match_its_record_is_downloa
     )
 
     assert result.returncode == 0, result.stderr[-400:]
-    assert fetched(serving) == [address("italy"), address("portugal")]
+    assert fetched(serving) == [f"{HOST}/italy-{DATA_DAY}.osm.pbf", f"{HOST}/portugal-{DATA_DAY}.osm.pbf"]
     restored = kept(serving)["italy"]
     assert (restored["address"], restored["bytes"], restored["extract"]) == (address("italy"), "8", "extract\n")
 
@@ -518,7 +527,7 @@ def test_refreshing_map_data_downloads_every_region_again_and_keeps_the_fresh_fi
     result = rebuild(serving, [("italy", 2), ("spain", 1.5)], ["italy", "spain"])
 
     assert result.returncode == 0, result.stderr[-400:]
-    assert fetched(serving) == [address("italy"), address("spain")]
+    assert fetched(serving) == [f"{HOST}/italy-{DATA_DAY}.osm.pbf", f"{HOST}/spain-{DATA_DAY}.osm.pbf"]
     assert (kept(serving)["italy"]["extract"], kept(serving)["italy"]["bytes"]) == ("extract\n", "8")
 
 
@@ -546,7 +555,7 @@ def test_a_change_that_fails_leaves_every_kept_download_and_the_next_try_reuses_
     assert kept(serving) == before and not (serving.volume / "extracts" / ".new").exists()
     again = rebuild(serving, [("italy", 2), ("portugal", 0.4)], ["portugal"], ROAD_MAP_REUSE="on")
     assert again.returncode == 0, again.stderr[-400:]
-    assert fetched(serving) == [address("portugal")]
+    assert fetched(serving) == [f"{HOST}/portugal-{DATA_DAY}.osm.pbf"]
 
 
 @pytest.mark.parametrize(("reuse", "starts"), [("on", True), ("", False)], ids=["change of regions", "refresh"])
@@ -571,7 +580,7 @@ def test_the_measured_download_speed_and_the_kept_regions_are_noted_for_the_plan
     written = (changes_dir(serving) / "downloads.txt").read_text().splitlines()
     speed = int(written[0].removeprefix("speed_bytes_per_second="))
     assert 2 * GB // 6 <= speed <= 2 * GB  # 2 GB over the download's whole seconds (at least one)
-    assert written[1:] == ["kept=italy"]
+    assert written[1:] == [f"kept_day={DATA_DAY}", "kept=italy"]
 
 
 # ------------------------------------------------- the towns of the map travel with it (D5, D6, D7; law L5)
