@@ -31,7 +31,7 @@ from overland_planner.application.catalog.facade import (
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.inclusion import AnchorAlwaysIncludedError
 from overland_planner.domain.catalog.item import TrackItem
-from overland_planner.domain.catalog.objective import ObjectiveUnknownError
+from overland_planner.domain.catalog.objective import Objective, ObjectiveUnknownError
 from overland_planner.domain.catalog.project import (
     NothingToChangeError,
     OffroadSpeedNotDrivableError,
@@ -222,6 +222,8 @@ def test_items_of_a_type_are_the_items_of_that_type_in_the_order_added(
 
 # --- off-road speed (slice 02, US-05 S4, FR-4.6) ------------------------------------------------------------------
 SPEED_UNIVERSE = {"project.offroad_speed_kmh", "project.revision", "project.items", "project.anchors"}
+# The goals the planner knows, read from the planner itself: a goal added later is never generated as an unknown one.
+KNOWN_GOALS = frozenset(Objective)
 DRIVABLE = st.floats(min_value=0, exclude_min=True, allow_infinity=False, allow_subnormal=True)
 NOT_DRIVABLE = st.one_of(st.floats(max_value=0), st.sampled_from([float("nan"), float("inf"), float("-inf")]))
 
@@ -298,7 +300,8 @@ def test_settings_are_taken_in_one_revision_and_the_same_values_change_nothing(
     assert_state_delta(before, _settings_view(service, project_id), SETTINGS_UNIVERSE, expected, strict=True)
 
 
-@given(unknown=st.text(max_size=12).filter(lambda text: text not in ("distance", "time")), speed=DRIVABLE)
+@given(unknown=st.text(max_size=12).filter(lambda text: text not in KNOWN_GOALS), speed=DRIVABLE)
+@example(unknown="corner", speed=15.0)  # a word beside a goal the planner knows is still no goal
 def test_an_unknown_objective_is_refused_and_even_a_drivable_speed_beside_it_changes_nothing(
     unknown: str, speed: float
 ) -> None:
