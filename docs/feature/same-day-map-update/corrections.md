@@ -30,5 +30,5 @@ tiers it does not yet name:
 
 The `not_verified` list of the summary says the browser cases are left to the CI run of the candidate. The
 true state: the browser job of CI ran on `d8549d09` and failed there on a note without a day; that is
-corrected in `a9f58e8f`, and its result on `a9f58e8f` is still pending. Every other line of that list holds
+corrected in `a9f58e8f`, where the complete CI run passed on 2026-12-29. Every other line of that list holds
 as written.
