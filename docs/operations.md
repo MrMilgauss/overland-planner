@@ -77,15 +77,22 @@ Change or refresh the map in the app, on the **Road map** screen ([user guide](u
 planner writes the request into the volume `overland_road-map`, and the helper on the Pi does the work:
 
 1. It checks the free disk space.
-2. It downloads the regions from Geofabrik. A change of regions downloads only the new ones.
+2. It asks Geofabrik which day of map data each region has now, takes the day that all the regions have, and
+   downloads every region of that day. A change of regions downloads only the new ones, of the day the kept downloads
+   hold; if that day has gone from the service, it downloads every region again.
 3. It merges them, makes the list of towns, and builds the new map. Planning is paused during the build.
 4. It switches to the new map. If any step fails, the old map stays in service.
 
 `bash scripts/road-map-helper.sh status` in the install directory says whether the helper is installed. A deploy installs
 it; `make uninstall` removes it. The log of map changes on the Pi is `tiles.log`.
 
-**Known problem.** Geofabrik publishes new files shortly after midnight, Central European Time. A refresh that is still
-downloading then can get files of two different days, and the merge fails. The old map stays in service. Start again on one day. A lasting correction is planned.
+**One day of map data.** Geofabrik publishes new files shortly after midnight, Central European Time. The update
+therefore fixes the day before it downloads anything (HEAD requests through `valhalla-fetch`, the only service with
+egress) and downloads the dated addresses of that day alone, so a download that crosses midnight or lasts several days
+still gets one day. If one region has no file of that day, the update stops with the code `mixed_days` before the
+merge and before the routing engine stops, and the old map keeps serving; if the service does not answer at all, the
+code is `download`. Both end as "Not applied" in the app, with the reason in plain words. Geofabrik keeps the files of
+the last seven days, so a kept download older than that is downloaded again.
 
 ## Planner settings
 

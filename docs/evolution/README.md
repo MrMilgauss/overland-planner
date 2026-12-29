@@ -6,6 +6,8 @@ Records describe the planner on their date; later releases can have changed it. 
 
 | Date | Release | What it added |
 | --- | --- | --- |
+| 2026-12-29 | [One day of map data](2026-12-29-same-day-map-update.md) | Every region of a map update comes from the same day |
+| 2026-12-28 | [Copy a trip](2026-12-28-copy-a-trip.md) | A trip can be copied under a new name |
 | 2026-12-26 | [Plan dialog and Most corners](2026-12-26-most-corners.md) | A goal asked at every plan; routes with the most corners, within a time limit; Valhalla 3.9.3 |
 | 2026-12-23 | [Nearby towns](2026-12-23-nearby-towns.md) | Up to three towns offered at the end of a stint, read from the map on the Pi |
 | 2026-12-15 | [Drive, trail and visit times](2026-12-15-stop-time-split.md) | Each stop names the parts of its time |

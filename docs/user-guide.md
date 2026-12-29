@@ -240,7 +240,7 @@ or **Not applied**.
 - **Your map** lists the loaded regions, their size, how old the map data is (the date of its oldest region data,
   since a region kept from an earlier rebuild is not downloaded again), and a line about the last change that
   worked (for example "Last change: regions changed on 11 Dec, took 64 min"). **Change regions** starts a change;
-  **Refresh map data** rebuilds the same regions with fresh data. **Roads the planner remembers** is a closed panel
+  **Refresh map data** rebuilds the same regions with fresh data, all of them from the same day. **Roads the planner remembers** is a closed panel
   below: it lists, per trip, the roads the planner already worked out, and **Forget all** clears them so the next plan
   asks the routing engine again. **Offer a nearby town at the end of each stint** switches the
   [towns](#a-nearby-town-for-the-night) on or off.
@@ -251,8 +251,10 @@ or **Not applied**.
   sent to the Pi while you choose.
 - **Review** lists what is added and removed, the size of the new map, how much will be downloaded, about how long
   the rebuild takes and how long planning is paused during it; the current map keeps working until the switch. The Pi
-  keeps the download of each region it has, so a change downloads only the regions you add (adding France downloads
-  France, not every region again); **Refresh map data** downloads every region fresh. The time counts the download at
+  keeps the download of each region it has for one week, so a change downloads only the regions you add (adding France
+  downloads France, not every region again). After that week the data service no longer has that day, so the Pi
+  downloads every region again and Review says so before you start; **Refresh map data** always downloads every region
+  fresh. The time counts the download at
   the speed the Pi's last download had. Choose **Now** or **Tonight**, then
   **Apply now** (or **Schedule for** the time). **Back to changes** keeps your choices. There is no maximum download
   size: only the Pi checks, before it starts, that it has room on its disk. There is no daily limit either: you can
@@ -270,9 +272,11 @@ or **Not applied**.
 
 A trip with places outside the loaded regions shows a coverage warning.
 
-If **Refresh map data** ends as Not applied, your current map still works, and you can try again. A large download that
-runs into the night can fail, because Geofabrik publishes new files shortly after midnight and the regions then come from
-two different days. Start a refresh of large regions early in the day.
+If **Refresh map data** ends as Not applied, your current map still works, and you can try again. Every region of one
+update comes from the same day of map data, so a download that runs into the night, or for several days, is safe. When
+the Pi cannot get all the regions from the same day, it stops before it builds anything, says so, and keeps your
+current map. Press **Try again** in a while: the data service usually has all the regions of one day again within a
+day.
 
 ## The Diagnostics screen
 
