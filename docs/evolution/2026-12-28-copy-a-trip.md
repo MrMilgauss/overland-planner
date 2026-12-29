@@ -1,6 +1,6 @@
 # Copy a trip
 
-Date: 2026-12-28. Delivered with the Express route (one executor, independent review). Commit `46ddc97f`, deployed on
+Date: 2026-12-28. Built directly, with tests and without an independent review. Commit `46ddc97f`, deployed on
 the Pi on 2026-12-28.
 
 ## Summary
@@ -10,8 +10,7 @@ with their details, the same Start and End, the same Excluded items and the same
 Plans, their history and stints are not copied, so the route is planned again in the copy. The two trips are separate
 from that moment: a change or a deletion in one does not touch the other (FR-1.1).
 
-The owner kept the trip of a journey he had driven and wanted the next variant of it without entering some thirty
-places again.
+The owner asked for a way to copy an existing trip.
 
 ## Where to read more
 
