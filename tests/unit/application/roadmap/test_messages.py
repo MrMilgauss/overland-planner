@@ -34,7 +34,9 @@ def test_every_failure_code_is_told_in_plain_words_with_the_previous_map_and_the
     for code, sentence in sentences.items():
         assert not FORBIDDEN.search(sentence), sentence
         assert sentence.startswith("The rebuild didn't finish")
-        back = "Your current map is kept" if code == "cancelled" else "The previous road map is back"
+        # a stop and regions of different days end before any switch: the map the owner has keeps serving
+        kept_map = code in ("cancelled", "mixed_days")
+        back = "Your current map is kept" if kept_map else "The previous road map is back"
         assert f"{back} (map data 26 November 2026)" in sentence
         assert "Your change is kept" in sentence and ('"Try again"' in sentence or '"Edit changes"' in sentence)
         assert not REMOVED_BUTTONS.search(sentence), sentence
@@ -89,7 +91,12 @@ def test_an_update_whose_regions_were_not_all_of_one_day_says_so_and_keeps_the_c
         "regions of his map could not all be had of one day, not a word about merges or extracts. HOW: give the "
         "code mixed_days its own row of the sentence table, in plain words."
     )
-    assert "The previous road map is back" in sentence and "nothing is lost" in sentence
+    assert "Your current map is kept" in sentence and "nothing is lost" in sentence, (
+        f"WHAT: the sentence reads {sentence!r}. WHY: this update stops before any map is switched, so the map that "
+        "serves is the one the owner already had; nothing came back. HOW: say that the current map is kept, as the "
+        "sentence for a stop the owner asked for does."
+    )
+    assert "The previous road map is back" not in sentence
     assert ("map data 26 November 2026" in sentence) is (map_date is not None)
     assert ('press "Try again" in a while' in sentence) is kept
     for jargon in ("mixed_days", "merge", "extract", "tileset", "Geofabrik", "midnight"):

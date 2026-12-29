@@ -122,7 +122,10 @@ def test_the_disk_needed_is_the_larger_of_25_gb_and_3_9_times_the_download(
     else:
         assert result.returncode == 1 and f"only {free_gb} GB free (need {need_gb} GB)" in result.stderr
         ran = [c["argv"] for c in serving.calls("docker") if c["argv"][:1] == ["compose"]]
-        assert all({"data-day", "day-files"} & set(argv) for argv in ran)  # only the question about the day
+        asked = [next((word for word in ("data-day", "day-files") if word in argv), " ".join(argv)) for argv in ran]
+        # the 25 GB floor is checked before the service is asked anything; a bigger need follows the day (D584), so
+        # the two read-only questions have run by then, and nothing else ever has
+        assert asked == ([] if need_gb == 25 else ["data-day", "day-files"]), asked
 
 
 def test_a_held_lock_exits_75_and_writes_no_failed_line(serving: FakePi) -> None:  # noqa: F811

@@ -332,12 +332,13 @@ def _downloads_of(text: str) -> KeptDownloads:
     days: list[date] = []
     for line in filter(None, text.splitlines()):
         name, _, value = line.partition("=")
+        day = _day_read(value) if name == "kept_day" else None
         if name == "kept" and _REGION_KEY.fullmatch(value):
             kept.append(value)
         elif name == "speed_bytes_per_second" and _SPEED.fullmatch(value):
             speeds.append(int(value))
-        elif name == "kept_day" and _day_read(value) is not None:
-            days.append(_day_read(value))  # type: ignore[arg-type]
+        elif day is not None:
+            days.append(day)
         else:
             return KeptDownloads()
     if len(speeds) > 1 or len(set(kept)) != len(kept):

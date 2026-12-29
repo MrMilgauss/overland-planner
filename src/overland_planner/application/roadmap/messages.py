@@ -32,6 +32,7 @@ _TABLE: dict[str, tuple[str, str]] = {
     "cancelled": ("you stopped it", f"{_AGAIN} when you want it"),  # D565: the owner's stop, the map is kept
 }
 FAILURE_CODES = tuple(_TABLE)
+_BEFORE_ANY_SWITCH = frozenset({"cancelled", "mixed_days"})  # these stop the update before a map is ever switched
 _GENERIC = ("something went wrong", _CHECK)
 
 
@@ -50,8 +51,9 @@ def failure_message(
         reason = f"the Pi has {free_gb} GB of free disk and needs {need_gb} GB"
     elif code == "memory" and have_gb is not None:
         reason = f"the Pi has only {have_gb} GB of memory, too little to rebuild the map"
-    # a stop (D565) never switched maps: the current one is kept; any other failure brought the previous one back
-    back = "Your current map is kept" if code == "cancelled" else "The previous road map is back"
+    # a stop (D565) and regions of different days (t-1301, D582) end before any switch: the map the owner has keeps
+    # serving; any other failure had switched and brought the previous one back
+    back = "Your current map is kept" if code in _BEFORE_ANY_SWITCH else "The previous road map is back"
     back += "" if map_date is None else f" (map data {_day(map_date)})"
     kept_words = f" Your change is kept: {action}." if kept else ""
     return f"The rebuild didn't finish: {reason}. {back}; nothing is lost.{kept_words}"
