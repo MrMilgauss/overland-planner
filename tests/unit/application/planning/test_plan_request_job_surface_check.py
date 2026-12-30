@@ -23,7 +23,7 @@ from itertools import pairwise, permutations
 
 import pytest
 
-from overland_planner.application.planning.facade import DriveCheck, PlanRequestJob, TableCheck
+from overland_planner.application.planning.facade import DriveCheck, PlanRequestJob, RouteSurfaces, TableCheck
 from overland_planner.application.ports.plan_run_repository import NewPlanRun
 from overland_planner.application.ports.probe import ProbeResult
 from overland_planner.application.ports.project_snapshot_reader import ProjectStamp
@@ -264,6 +264,7 @@ def _planned(
         FakeClock(),
         RecordingEventLog(),
         InMemoryFileStore(),
+        surfaces=RouteSurfaces(road_map.store, RoadSurface(SAYS_EVERY_SURFACE)),
         surface_check=TableCheck(road_map.store, DriveCheck(RoadSurface(SAYS_EVERY_SURFACE)), at_once=2),
         limits=SolveLimits(within_s, max(within_s, 600)),
     )

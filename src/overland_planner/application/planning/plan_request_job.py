@@ -484,10 +484,10 @@ class PlanRequestJob:
         if broken_order is not None:
             return self._store_violation(project, broken_order, tour.reproducible)
         stops, files = self._assemble(project.snapshot, legs, tour.visited_item_ids)
-        broken_plan = guard.check_plan(stops, files)
-        if broken_plan is not None:
-            return self._store_violation(project, broken_plan, tour.reproducible)
         stops = self._surfaced(project, stops, drawn)  # D586: what was found about the road into each stop
+        broken_plan = guard.check_plan(stops, files)  # judged with those figures: a plan that avoids unpaved roads
+        if broken_plan is not None:  # may hold no unpaved and no unread road of its own (ADR-009)
+            return self._store_violation(project, broken_plan, tour.reproducible)
         counts = model.counts_of_order(tour.order)  # the stored plan's, read from the model's real tables
         if counts is not None:
             progress.note(unconfirmed_legs=counts.unconfirmed_legs, retraces=counts.retraces)

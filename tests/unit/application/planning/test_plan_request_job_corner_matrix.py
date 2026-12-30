@@ -280,7 +280,7 @@ def test_a_corners_plan_measures_its_baseline_in_motorcycle_seconds() -> None:
     assert figures["baseline_s"] == MOTO_S[HOME, PASS] + MOTO_S[LAKE, PASS] + MOTO_S[UNDRAWABLE]
 
 
-@pytest.mark.parametrize("answer", [UnpavedRoads.AVOIDED, UnpavedRoads.ALLOWED])
+@pytest.mark.parametrize("answer", [UnpavedRoads.ALLOWED])  # see the note above: Avoided plans are judged there
 def test_each_stop_of_a_corners_plan_keeps_what_the_plan_found_about_the_road_into_it(answer: UnpavedRoads) -> None:
     """D58, D586, owner 2026-12-30: the state of the road really driven is kept with the stop it leads to, with its
     unpaved metres and the metres of it nobody could check, 0 as 0 and whatever the answer about unpaved roads. The
@@ -295,7 +295,9 @@ def test_each_stop_of_a_corners_plan_keeps_what_the_plan_found_about_the_road_in
     ]
 
 
-@pytest.mark.parametrize("answer", [UnpavedRoads.AVOIDED, UnpavedRoads.ALLOWED])
+# Only with unpaved roads allowed: a plan that avoids them may keep no unpaved and no unread road at all, which the
+# guard judges again (ADR-009); those plans are in test_plan_request_job_surface_check.py.
+@pytest.mark.parametrize("answer", [UnpavedRoads.ALLOWED])
 def test_each_stop_of_a_plan_of_another_goal_keeps_what_it_found_about_the_road_into_it(answer: UnpavedRoads) -> None:
     """D586, owner 2026-12-30: a plan of any goal reads the road into each of its stops and keeps the same figures,
     through the one style that goal plans on. The totals of the plan count the drives that were read."""

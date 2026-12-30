@@ -34,11 +34,12 @@ from overland_planner.domain.planning.plan_run import (
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot, left_at, reached_at, road_between
 from overland_planner.domain.planning.retrace_rule import ArcKind, arc_kind, second_pass_pair
 from overland_planner.domain.routing.compromise import Compromise
+from overland_planner.domain.routing.leg_surface import UNPAVED_THRESHOLD_M
 from overland_planner.domain.routing.road_leg import LegTable, RoadLevel, RoadPair
 
 INVARIANT_VIOLATION_REASON = "internal_invariant_violation"  # the reason code of ADR-015
 _NO_ROAD = (None,) * 5  # a retrace row's leg km, seconds, confidence, reason and location: it drives no road
-GuardCheck = Literal["HC-1", "HC-2", "HC-3", "HC-5", "leg_consistency", "retrace", "reachability"]
+GuardCheck = Literal["HC-1", "HC-2", "HC-3", "HC-5", "leg_consistency", "retrace", "reachability", "surface"]
 
 
 @dataclass(frozen=True)
@@ -135,6 +136,21 @@ class InvariantGuard:
             yield from self._file_violations(stop, files)
         yield from _RetraceForm(self._snapshot, self._legs, files).violations(stops)
         yield from self._leg_violations(stops)
+        yield from self._surface_violations(driven)
+
+    def _surface_violations(self, driven: tuple[PlanStop, ...]) -> Iterator[GuardViolation]:
+        """A ready plan of a trip that avoids unpaved roads, judged again from its own drives: the road into every
+        stop was read, and holds at most the unpaved metres a drive may hold. A plan that keeps a road nobody read,
+        or an unpaved one, is no plan the rider asked for, so it fails as the violation it is (ADR-009, D589)."""
+        if not self._snapshot.unpaved_roads.reads_the_road:
+            return
+        for stop in driven[1:]:  # the first stop is reached by no road
+            if stop.leg_surface is None or stop.leg_unpaved_m is None:
+                yield GuardViolation("surface", f"the road into {stop.item_id} was not read")
+            elif stop.leg_unpaved_m > UNPAVED_THRESHOLD_M:
+                yield GuardViolation(
+                    "surface", f"the road into {stop.item_id} holds {stop.leg_unpaved_m} unpaved metres"
+                )
 
     @staticmethod
     def _anchor_kind_violations(stops: tuple[PlanStop, ...]) -> Iterator[GuardViolation]:
