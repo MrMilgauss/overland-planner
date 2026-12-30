@@ -468,3 +468,17 @@ def test_a_curvier_road_the_check_refuses_leaves_the_drive_with_the_road_of_the_
     kept = plan.roads[pairs[1]]
     assert not kept.drawn, "no strength offered a road: the table's own road stands"
     assert kept.metres == legs.distance_m(*pairs[1]) and kept.bans.is_empty
+
+
+def test_a_road_no_one_could_read_is_offered_to_nobody_and_counted_as_not_compared() -> None:
+    """D44, D45 and D591: a plan that avoids unpaved roads drives no road whose surface nobody could read, and the
+    rider is told that a road of that drive could not be compared, as he was told before this Request."""
+    pairs = order(2)
+    road_map = SurfaceReadingRoadMap({pairs[0]: 0})  # the road map reads nothing of the second drive
+    legs = legs_of(pairs)
+
+    plan = CornerPlan(road_map, READS_THE_LIST, DriveCheck(READS_THE_LIST)).of(pairs, legs, LIMIT, PAVED)
+
+    assert plan.choice.figures.not_compared >= 1, "the drive nobody could read is one the rider is told about"
+    kept = plan.roads[pairs[1]]
+    assert kept.unpaved_m is None and kept.bans.is_empty, "no road of that drive was accepted"

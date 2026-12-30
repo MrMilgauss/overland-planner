@@ -115,6 +115,11 @@ class LegTable:
         """Whether a road at any level joins the pair; `KeyError` for a pair nobody asked."""
         return origin == destination or self._measures[origin, destination] is not None
 
+    def joins(self, origin: Coordinate, destination: Coordinate) -> bool:
+        """Whether a road at any level joins the pair, for a caller that may name a pair nobody asked: no road at all
+        joins such a pair, because no plan may drive a road nobody looked up (D589)."""
+        return origin == destination or self._measures.get((origin, destination)) is not None
+
     @property
     def connected_pairs(self) -> tuple[RoadPair, ...]:
         """Every pair this table holds a road for, in the order it learned them: the pairs a plan that avoids

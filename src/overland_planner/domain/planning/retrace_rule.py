@@ -37,4 +37,6 @@ def arc_kind(previous: CatalogItem, successor: CatalogItem, legs: LegTable) -> A
     if legs.connected(left_at(previous), reached_at(successor)):
         return "road"
     retrace = second_pass_pair(previous, successor, legs)
-    return "retrace" if retrace is not None and legs.connected(*retrace) else "forbidden"
+    # the second pass asks the retrace pair only where the first pass found no road from the exit; where a surface
+    # check took that road away afterwards (D589), nobody asked the retrace pair and no plan may drive it
+    return "retrace" if retrace is not None and legs.joins(*retrace) else "forbidden"

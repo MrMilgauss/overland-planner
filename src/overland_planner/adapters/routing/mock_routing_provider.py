@@ -597,8 +597,8 @@ class MockRoutingProvider:
         bans: RoadBans = NOTHING_BANNED,
     ) -> RoadShape:
         """The drawn road of this style when the pair has one, else the straight line, available and measuring
-        nothing, at either access; neither the latency nor the fault plan touch it (D252). This road map holds one
-        road per pair and strength, so a drive that bans anything of that road has no other road to take (D589)."""
+        nothing, at either access; neither the latency nor the fault plan touch it (D252). This road map names no part
+        of a road, so a drive that bans anything of its road has no other road to take (D589)."""
         if not bans.is_empty:
             return RoadShape.straight_line(origin, destination, available=False)
         drawn = self._drawn_road(origin, destination)

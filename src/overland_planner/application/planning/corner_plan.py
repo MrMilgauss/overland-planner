@@ -33,6 +33,7 @@ from overland_planner.domain.catalog.corner_limit import CornerLimit
 from overland_planner.domain.catalog.unpaved_roads import UnpavedRoads
 from overland_planner.domain.planning.corner_choice import ChoiceOutcome, CornerChoice
 from overland_planner.domain.routing.bend_count import BendCount
+from overland_planner.domain.routing.checked_drive import DriveRefusal
 from overland_planner.domain.routing.leg_variant import LeftOutCause, LegVariant, VariantSet
 from overland_planner.domain.routing.road_bans import NOTHING_BANNED, RoadBans
 from overland_planner.domain.routing.road_leg import LegTable, RoadLeg, RoadPair
@@ -165,15 +166,21 @@ class _Drawing:
 
     def _road_of(self, style: RoadStyle, pair: RoadPair) -> _Road | None:
         """The road this strength offers for the drive: with unpaved roads avoided, the road the same check as the
-        table's accepts, banning an unpaved piece and asking again, so only accepted roads are offered (D591); with
+        table's accepts, banning an unpaved piece and asking again, so only accepted roads are offered (D591), and the
+        road of a strength nobody could read, which is offered to nobody and counted as not compared; with
         them allowed, the road the strength draws and what the engine said of its surface. Nothing at all for a
         strength with no road to offer."""
         store = self._stores(style)
         if self._drive_check is not None:
             drive = self._drive_check.of(store, pair[0], pair[1])
-            if drive.road is None or drive.metres is None:
+            if drive.road is not None and drive.metres is not None:
+                return _Road(drive.road, drive.metres.unpaved_m, drive.bans)
+            if drive.refusal is not DriveRefusal.NOT_CHECKED:
                 return None
-            return _Road(drive.road, drive.metres.unpaved_m, drive.bans)
+            # a road nobody could read is drawn all the same: it is offered to nobody, and the rider is told that a
+            # road of this drive could not be compared (D44, D45)
+            unreadable = store.shape(pair[0], pair[1], road_map=store.road_map)
+            return _Road(unreadable, None) if unreadable.available else None
         shape = store.shape(pair[0], pair[1], road_map=store.road_map)
         return None if not shape.available else _Road(shape, self._unpaved_metres(style, pair, shape))
 

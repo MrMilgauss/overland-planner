@@ -20,10 +20,10 @@ Feature: The rider decides whether unpaved roads are used
     And Marco has chosen Most corners with unpaved roads Avoided and allows at most 11 percent more driving time
     When Marco presses Plan
     Then the route visits the stops in the order the motorcycle roads give, not the order the 4x4 roads give
-    And the curvier paved road is driven out of Torino, although the gravel road there is faster and has more corners
-    And Pragelato is reached by the curvier paved road, although it has fewer corners than the gravel road
+    And the paved road is driven out of Torino, although the gravel road there is faster and has more corners
+    And Pragelato is reached by a paved road, although the gravel road there holds more corners
     And the plan drives the roads of Avoided within the extra time he allowed
-    And each stop says what was found about the road into it
+    And each stop says what was read of the road into it
     And the result says that some roads could not be compared, and not that no curvier route fits
     And the trail is driven in full, in its own direction
 
@@ -42,7 +42,7 @@ Feature: The rider decides whether unpaved roads are used
     When Marco presses Plan
     Then the plan drives the roads of Allowed within the extra time he allowed
     And the gravel road is driven where it holds more corners
-    And no stop says anything about the road surface
+    And every stop shows the metres of the road into it and no stop carries surface words
     And the trail is driven in full, in its own direction
 
   Scenario: The same trip planned again with unpaved roads Avoided says the same about every road
@@ -60,7 +60,7 @@ Feature: The rider decides whether unpaved roads are used
     And Marco has pressed Plan
     When Marco allows unpaved roads and plans the same trip again
     Then the plan drives the roads of Allowed within the extra time he allowed
-    And no stop says anything about the road surface
+    And every stop shows the metres of the road into it and no stop carries surface words
 
   Scenario: A plan for Shortest time says nothing about the road surface
     Given the road map draws paved and unpaved roads for Marco's trip and answers what it knows of each road's surface
@@ -68,5 +68,5 @@ Feature: The rider decides whether unpaved roads are used
     And Marco has chosen Shortest time
     When Marco presses Plan
     Then the route and its driving time are the ones the 4x4 roads give
-    And no stop says anything about the road surface
+    And every stop shows the metres of the road into it and no stop carries surface words
     And the result says nothing about corners
