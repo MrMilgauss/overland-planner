@@ -426,21 +426,39 @@ def _row_of(run: NewPlanRun, item_id: str) -> int:
     return next(row for row, stop in enumerate(run.stops, start=1) if stop.item_id == item_id)
 
 
-def test_a_stop_with_a_paved_road_in_and_out_is_never_named_as_having_no_paved_road() -> None:
-    """Acceptance 4: the report names no stop that has an accepted drive in and out. A stop cut off because another
-    stop has no paved road is cut off by that stop, not by its own surface, and keeps the words it has today.
+@pytest.mark.parametrize(
+    ("gravel_around", "named"),
+    [(AWAY, ["Rifugio"]), (HOME, ["Casa"]), (None, ["Casa", "Rifugio"])],
+)
+def test_an_anchor_no_paved_road_leaves_or_reaches_is_named_itself(
+    gravel_around: Coordinate | None, named: list[str]
+) -> None:
+    """Owner, 2026-12-30 (an addition to D594): when the Start has no paved road out, or the End none in, the run
+    fails as `no_paved_road` and names that anchor, with the same words and facts as any other stop; the stops it
+    cuts off are not named. Both anchors with none: both are named."""
 
-    Open with the owner: when the Start or the End itself has no paved road, the arcs cut off the stops around it and
-    not the anchor, so the run reads `unreachable` and no stop is named. D594 says what to say about a stop with no
-    paved road; it does not say what to say about an anchor with none."""
+    def unpaved_m(origin: Coordinate, destination: Coordinate) -> int:
+        around = (HOME, AWAY) if gravel_around is None else (gravel_around,)
+        return GRAVEL_M if any(place in (origin, destination) for place in around) else 0
+
+    run, _ = _planned(UnpavedRoads.AVOIDED, unpaved_m=unpaved_m)
+
+    assert (run.status, run.failure_reason) == ("failed", NO_PAVED_ROAD_REASON), run.failure_reason
+    assert run.report is not None
+    assert list(run.report.items) == named, f"{run.report.items}"
+    told = [item.name for item in run.report.considered if item.surface is not None]
+    assert told == named, f"only the anchor with no paved road is named: {told}"
+
+
+def test_a_stop_with_a_paved_road_in_and_out_is_never_named_as_having_no_paved_road() -> None:
+    """Acceptance 4: the report names no stop that has an accepted drive in and out. A stop cut off because the End
+    has no paved road is cut off by the End, not by its own surface, and keeps the words it has today."""
     run, _ = _planned(UnpavedRoads.AVOIDED, unpaved_m=_only_the_end_is_an_end_of_gravel)
 
     assert run.status == "failed", run.status
     assert run.report is not None
-    cut_off = [item.name for item in run.report.considered if item.status == "failed"]
     named = [item.name for item in run.report.considered if item.surface is not None]
-    assert len(cut_off) > 1, f"the End with no paved road cuts the stops after it off: {cut_off}"
-    assert named == [], f"a stop with a paved road in and out is never named for the surface: {named}"
+    assert named == ["Rifugio"], f"the End has none; the stops it cuts off keep their words: {named}"
 
 
 def _only_the_end_is_an_end_of_gravel(origin: Coordinate, destination: Coordinate) -> int:

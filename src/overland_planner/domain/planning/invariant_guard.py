@@ -78,10 +78,14 @@ class InvariantGuard:
         return next(self._plan_violations(tuple(stops), files), None)
 
     def check_unreachable(self, claimed: Sequence[str]) -> GuardViolation | None:
-        """A Failed `unreachable` claim: each item it names must have no path from the Start or none to the End; the
-        Start, named alone, must be too far from any road with no arc out to any item (D464 (4), D473); a one-way End,
-        named alone, too far with no arc in from any item (D482)."""
+        """A Failed claim about the items a plan could not place: each item it names must have no path from the Start
+        or none to the End; the Start, named alone, must have no arc out to any item (D464 (4), D473); a one-way End,
+        named alone, no arc in from any item (D482); both anchors, named together, each its own (owner 2026-12-30)."""
         connections = _Connections(self._snapshot, self._legs)
+        if tuple(claimed) == (self._snapshot.start_item_id, self._snapshot.end_item_id):
+            if connections.start_runs_nowhere() and connections.end_reached_from_nowhere():
+                return None
+            return GuardViolation("reachability", f"claimed both anchors cut off, but a road joins one: {claimed}")
         if tuple(claimed) == (self._snapshot.start_item_id,):
             if connections.start_runs_nowhere():
                 return None
@@ -313,18 +317,24 @@ class _Connections:
         return {self._nodes[node].id for node in range(1, last) if node in from_start and node in to_end}
 
     def start_runs_nowhere(self) -> bool:
-        """The leg table knows the Start too far from any road and no arc leaves it for any item between the anchors
-        (with none between, the far Start alone)."""
+        """No arc leaves the Start for any item between the anchors, and the leg table says why: it knows the Start
+        too far from any road (D473), or, with items between, it holds no road out of the Start at all, which is
+        what a plan that avoids unpaved roads leaves when it refuses every one of them (D594, owner 2026-12-30)."""
         last = len(self._nodes) - 1
+        between = range(1, last)
+        if any(self._runs(0, destination) for destination in between):
+            return False
         far = self._legs.off_road_m(left_at(self._nodes[0])) is not None
-        return far and not any(self._runs(0, destination) for destination in range(1, last))
+        return far or (bool(between) and not self._runs(0, last))
 
     def end_reached_from_nowhere(self) -> bool:
-        """The leg table knows the End too far from any road and no arc reaches it from any item between the anchors
-        (with none between, the far End alone)."""
+        """No arc reaches the End from any item between the anchors, for one of the same two reasons."""
         last = len(self._nodes) - 1
+        between = range(1, last)
+        if any(self._runs(origin, last) for origin in between):
+            return False
         far = self._legs.off_road_m(reached_at(self._nodes[last])) is not None
-        return far and not any(self._runs(origin, last) for origin in range(1, last))
+        return far or (bool(between) and not self._runs(0, last))
 
     def _runs(self, origin: int, destination: int) -> bool:
         return _arc_of(self._nodes[origin], self._nodes[destination], self._legs) != "forbidden"

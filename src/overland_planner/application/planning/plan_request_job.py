@@ -267,7 +267,9 @@ class PlanRequestJob:
             snapshot = project.snapshot
             start_far = legs.off_road_m(left_at(snapshot.start())) is not None
             end_far = legs.off_road_m(reached_at(snapshot.end())) is not None
-            cut_off = unreachable_item_ids(model, start_far=start_far, end_far=end_far)
+            cut_off = _anchors_with_no_paved_road(snapshot, legs, checked) or unreachable_item_ids(
+                model, start_far=start_far, end_far=end_far
+            )
             reused = None
             if not cut_off:
                 project, reused = self._recall(project, model)
@@ -797,6 +799,30 @@ def _no_order_of_paved_roads(outcome: TourOutcome, checked: CheckedTable | None)
     if isinstance(outcome, TourNoRoute) and checked is not None and checked.refused_pairs:
         return NO_PAVED_ORDER_REASON
     return None
+
+
+def _anchors_with_no_paved_road(
+    snapshot: ProjectSnapshot, legs: LegTable, checked: CheckedTable | None
+) -> tuple[str, ...]:
+    """The Start, the End, or both, when a plan that avoids unpaved roads found no road the Start may leave by or
+    none the End may be reached by (D594, owner 2026-12-30). Such a run names the anchor itself, with the same words
+    and facts as any other stop, and not the stops that anchor cuts off. A plan with unpaved roads allowed, and one
+    whose anchors keep a road, answer exactly as they did before: the arcs name what they cut off."""
+    if checked is None or not snapshot.unpaved_roads.reads_the_road:
+        return ()
+    others = [
+        item for item in snapshot.visited_items() if item.id not in (snapshot.start_item_id, snapshot.end_item_id)
+    ]
+    if not others:
+        return ()
+    start, end = snapshot.start(), snapshot.end()
+    joined = set(legs.connected_pairs)  # a pair nobody measured joins nothing, and the table is never asked for it
+    away = [item for item in others if (left_at(start), reached_at(item)) in joined]
+    into = [item for item in others if (left_at(item), reached_at(end)) in joined]
+    named: list[str] = [] if away or snapshot.start_item_id is None else [snapshot.start_item_id]
+    if not into and snapshot.end_item_id is not None and snapshot.end_item_id != snapshot.start_item_id:
+        named.append(snapshot.end_item_id)
+    return tuple(named)
 
 
 def _no_paved_road(
