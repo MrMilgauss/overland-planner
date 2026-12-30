@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from overland_planner.domain.catalog.coordinate import Coordinate
@@ -114,6 +114,26 @@ class LegTable:
     def connected(self, origin: Coordinate, destination: Coordinate) -> bool:
         """Whether a road at any level joins the pair; `KeyError` for a pair nobody asked."""
         return origin == destination or self._measures[origin, destination] is not None
+
+    @property
+    def connected_pairs(self) -> tuple[RoadPair, ...]:
+        """Every pair this table holds a road for, in the order it learned them: the pairs a plan that avoids
+        unpaved roads checks, the retrace pairs included (D589)."""
+        return tuple(pair for pair, measure in self._measures.items() if measure is not None)
+
+    def with_the_checked_roads(self, checked: Mapping[RoadPair, tuple[int, int] | None]) -> LegTable:
+        """This table with the roads a surface check settled (D589): an accepted pair measured by the metres and
+        seconds of the road that was accepted, keeping its level, its reason and what it gives up; a pair named with
+        nothing at all has no road. A pair the check did not name is left as it is."""
+        settled = self.merged_with(LegTable([]))
+        for pair, road in checked.items():
+            held = self._measures.get(pair)
+            if road is None or held is None:
+                settled._measures[pair] = None
+                continue
+            metres, seconds = road
+            settled._measures[pair] = replace(held, distance_m=metres, duration_s=seconds)
+        return settled
 
     def merged_with(self, later: LegTable) -> LegTable:
         """A table that answers what either did; for a pair both answered, the later table's answer."""

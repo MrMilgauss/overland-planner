@@ -71,20 +71,27 @@ class DriveCheck:
         self._max_rounds = max_rounds
 
     def of(
-        self, store: ShapeStore, origin: Coordinate, destination: Coordinate, *, access: Access = "legal"
+        self,
+        store: ShapeStore,
+        origin: Coordinate,
+        destination: Coordinate,
+        *,
+        access: Access = "legal",
+        links_m: int = 0,
     ) -> CheckedDrive:
-        """The checked drive between those two places, asked through that store at its own access."""
-        first = self._ask(store, origin, destination, access=access, bans=NOTHING_BANNED)
+        """The checked drive between those two places, asked through that store at its own access. `links_m` is the
+        straight parts of this drive, which count as unpaved metres of it (D588), so they are judged with the road."""
+        first = self._ask(store, origin, destination, access=access, bans=NOTHING_BANNED, links_m=links_m)
         if first is None:
             return CheckedDrive.refused(DriveRefusal.NO_ROAD, asked=1)
         if isinstance(first, _Unreadable):
             return CheckedDrive.refused(DriveRefusal.NOT_CHECKED, asked=1)
         if first.metres.unpaved_m <= self._allowed_m:
             return CheckedDrive.accepted(first.road, first.metres, NOTHING_BANNED, first.metres, asked=1)
-        by_pieces = self._banning(store, origin, destination, access, first, by_points=False)
+        by_pieces = self._banning(store, origin, destination, access, first, by_points=False, links_m=links_m)
         if by_pieces.drawn is not None or by_pieces.refusal is DriveRefusal.NOT_CHECKED:
             return self._ended(by_pieces, first, asked=1 + by_pieces.asked)
-        by_points = self._banning(store, origin, destination, access, first, by_points=True)
+        by_points = self._banning(store, origin, destination, access, first, by_points=True, links_m=links_m)
         return self._ended(by_points, first, asked=1 + by_pieces.asked + by_points.asked)
 
     def _ended(self, found: _Found, first: _Drawn, *, asked: int) -> CheckedDrive:
@@ -105,6 +112,7 @@ class DriveCheck:
         first: _Drawn,
         *,
         by_points: bool,
+        links_m: int = 0,
     ) -> _Found:
         """One way of banning, run to its end: the drive asked again under growing bans until a road is accepted,
         until nothing new can be banned, or until the bound of rounds is reached."""
@@ -113,7 +121,7 @@ class DriveCheck:
             return _Found(asked=0, refusal=DriveRefusal.TOO_MUCH_UNPAVED)
         asked = 0
         for _ in range(self._max_rounds):
-            drawn = self._ask(store, origin, destination, access=access, bans=bans)
+            drawn = self._ask(store, origin, destination, access=access, bans=bans, links_m=links_m)
             asked += 1
             if drawn is None:
                 return _Found(asked=asked, refusal=DriveRefusal.NO_ROAD)
@@ -135,7 +143,14 @@ class DriveCheck:
         return bans if longest is None else bans.with_piece_banned(longest)
 
     def _ask(
-        self, store: ShapeStore, origin: Coordinate, destination: Coordinate, *, access: Access, bans: RoadBans
+        self,
+        store: ShapeStore,
+        origin: Coordinate,
+        destination: Coordinate,
+        *,
+        access: Access,
+        bans: RoadBans,
+        links_m: int = 0,
     ) -> _Drawn | _Unreadable | None:
         """The road the road map draws under those bans and what its surface holds; nothing at all when it draws no
         road, and a road that cannot be read where the answer cannot be read (D587)."""
@@ -149,4 +164,4 @@ class DriveCheck:
         metres = self._road_surface.metres_of(edges)
         if edges is None or metres is None:
             return _UNREADABLE
-        return _Drawn(road, edges, metres)
+        return _Drawn(road, edges, metres.with_more(SurfaceMetres(links_m, 0)))

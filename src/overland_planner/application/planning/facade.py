@@ -38,9 +38,11 @@ from overland_planner.application.planning.run_geometry import (
 )
 from overland_planner.application.planning.run_road_shapes import RunRoadShapes, road_legs
 from overland_planner.application.planning.run_stints_service import RunStintsService, StintsRefusedError
+from overland_planner.application.planning.table_check import CheckedTable, TableCheck
 from overland_planner.application.planning.town_refusals import TownsRefusedError
 
 __all__ = [
+    "CheckedTable",
     "ClosestTownService",
     "CornerPlan",
     "CornerPlanOutcome",
@@ -72,6 +74,7 @@ __all__ = [
     "RunStintsService",
     "StintsRefusedError",
     "StoredRun",
+    "TableCheck",
     "TownsRefusedError",
     "road_legs",
 ]
