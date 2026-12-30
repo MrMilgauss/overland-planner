@@ -3,7 +3,11 @@
 from overland_planner.application.catalog.anchor_service import AnchorService, ItemNotFoundError
 from overland_planner.application.catalog.import_warning_service import ImportWarningService, WarningNotFoundError
 from overland_planner.application.catalog.poi_service import PoiService
-from overland_planner.application.catalog.project_service import ProjectNotFoundError, ProjectService
+from overland_planner.application.catalog.project_service import (
+    ProjectNotFoundError,
+    ProjectService,
+    UnpavedRoadsCannotBeAvoidedError,
+)
 from overland_planner.application.catalog.track_details_service import (
     FieldNotForItemTypeError,
     ItemDetails,
@@ -71,6 +75,7 @@ __all__ = [
     "TripCopyService",
     "TripDeletionService",
     "TripPlanning",
+    "UnpavedRoadsCannotBeAvoidedError",
     "WarningNotFoundError",
     "canonical_file_sha256",
     "canonical_points_file",

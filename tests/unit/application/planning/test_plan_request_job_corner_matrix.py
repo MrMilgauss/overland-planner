@@ -37,13 +37,16 @@ from overland_planner.application.ports.tour_solver import (
     TourOutcome,
     ignore_incumbents,
 )
-from overland_planner.application.routing.facade import LegResolver, ShapeStore
+from overland_planner.application.ports.unread_surfaces import SAYS_EVERY_SURFACE
+from overland_planner.application.routing.facade import LegResolver, RoadSurface, ShapeStore
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.poi import PoiItem
 from overland_planner.domain.catalog.unpaved_roads import DEFAULT_UNPAVED_ROADS, UnpavedRoads
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
 from overland_planner.domain.planning.tour_model import TourModel
 from overland_planner.domain.routing.compromise import Snap
+from overland_planner.domain.routing.drawn_edge import DrawnEdge
+from overland_planner.domain.routing.drawn_edges import DrawnEdges
 from overland_planner.domain.routing.leg_surface import LegSurface
 from overland_planner.domain.routing.road_leg import RoadMeasure
 from overland_planner.domain.routing.road_shape import RoadShape
@@ -145,9 +148,18 @@ class _Engine:
             seconds=measure.duration_s + 60 * steps,
         )
 
-    def unpaved_metres(self, shape: Sequence[Coordinate], *, metres: int) -> int | None:
-        """The unpaved metres of the road just drawn, read from its ends; nothing at all for a road nobody can read."""
-        return UNPAVED_M.get((shape[0], shape[-1]))
+    def drawn_edges(self, shape: Sequence[Coordinate], *, metres: int) -> DrawnEdges | None:
+        """The edges of the road just drawn, read from its ends: its unpaved metres on one way and the rest on
+        another; nothing at all for a road nobody can read."""
+        unpaved = UNPAVED_M.get((shape[0], shape[-1]))
+        if unpaved is None:
+            return None
+        return DrawnEdges(
+            [
+                DrawnEdge(way=1, metres=max(metres - unpaved, 0), unpaved_by_the_engine=False),
+                DrawnEdge(way=2, metres=unpaved, unpaved_by_the_engine=True),
+            ]
+        )
 
     def _measure(self, source: Coordinate, target: Coordinate) -> RoadMeasure | None:
         if source == target:
@@ -228,7 +240,7 @@ def _planned(objective: str, unpaved_roads: UnpavedRoads = DEFAULT_UNPAVED_ROADS
         FakeClock(),
         RecordingEventLog(),
         InMemoryFileStore(),
-        corners=CornerPlan(road_map.store),
+        corners=CornerPlan(road_map.store, RoadSurface(SAYS_EVERY_SURFACE)),
     )
     job.run(PROJECT, _Progress())
     return planning.runs[-1], road_map

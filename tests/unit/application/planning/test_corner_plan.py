@@ -19,7 +19,8 @@ import pytest
 
 from overland_planner.application.planning.facade import CornerPlan
 from overland_planner.application.ports.routing_provider import ProviderUnreachable
-from overland_planner.application.routing.facade import ShapeStore
+from overland_planner.application.ports.unread_surfaces import SAYS_EVERY_SURFACE
+from overland_planner.application.routing.facade import RoadSurface, ShapeStore
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.corner_limit import CornerLimit
 from overland_planner.domain.catalog.unpaved_roads import UnpavedRoads
@@ -29,6 +30,8 @@ from overland_planner.domain.planning.run_messages import (
     run_messages,
 )
 from overland_planner.domain.routing.compromise import Access, Compromise, Snap
+from overland_planner.domain.routing.drawn_edge import DrawnEdge
+from overland_planner.domain.routing.drawn_edges import DrawnEdges
 from overland_planner.domain.routing.leg_surface import LegSurface
 from overland_planner.domain.routing.leg_variant import LeftOutCause, LegVariant
 from overland_planner.domain.routing.road_leg import LegTable, RoadLeg, RoadPair
@@ -139,7 +142,7 @@ def test_a_failed_look_up_on_one_drive_never_fails_the_plan() -> None:
     pairs = order(3)
     road_map = RoadMap(fails=[pairs[1]])
 
-    outcome = CornerPlan(road_map).of(pairs, legs_of(pairs), LIMIT, UNPAVED)
+    outcome = CornerPlan(road_map, READS_THE_LIST).of(pairs, legs_of(pairs), LIMIT, UNPAVED)
 
     figures = outcome.choice.figures
     assert figures.not_compared == 1, "the drive whose look-up failed is the one left out"
@@ -163,11 +166,13 @@ def test_a_plan_cut_short_is_still_made_from_the_drives_compared(why: str) -> No
 
     if why == "stop":
         stop.set()
-        outcome = CornerPlan(road_map).of(pairs, legs_of(pairs), LIMIT, UNPAVED, stop=stop)
+        outcome = CornerPlan(road_map, READS_THE_LIST).of(pairs, legs_of(pairs), LIMIT, UNPAVED, stop=stop)
         assert road_map.asked == [], "a plan stopped before the first drive draws nothing"
         assert outcome.choice.figures.not_compared == len(pairs)
     else:
-        outcome = CornerPlan(road_map).of(pairs, legs_of(pairs), LIMIT, UNPAVED, within_time=within_time)
+        outcome = CornerPlan(road_map, READS_THE_LIST).of(
+            pairs, legs_of(pairs), LIMIT, UNPAVED, within_time=within_time
+        )
         assert {pair for pair, _ in road_map.asked} == {pairs[0]}, "only the drive inside the deadline is drawn"
         assert outcome.choice.figures.not_compared == len(pairs) - 1
 
@@ -177,11 +182,11 @@ def test_a_plan_cut_short_is_still_made_from_the_drives_compared(why: str) -> No
 
 def test_a_road_map_that_moves_under_the_plan_leaves_every_drive_out() -> None:
     pairs = order(2)
-    steady = CornerPlan(RoadMap()).of(pairs, legs_of(pairs), LIMIT, UNPAVED)
+    steady = CornerPlan(RoadMap(), READS_THE_LIST).of(pairs, legs_of(pairs), LIMIT, UNPAVED)
     assert steady.choice.figures.not_compared == 0, "a map that stays leaves nothing out"
     road_map = RoadMap(moves_after=3)
 
-    moved = CornerPlan(road_map).of(pairs, legs_of(pairs), LIMIT, UNPAVED)
+    moved = CornerPlan(road_map, READS_THE_LIST).of(pairs, legs_of(pairs), LIMIT, UNPAVED)
 
     assert road_map.served[0] == "engine-2027-01", "the map moved while the roads were drawn"
     assert moved.choice.figures.not_compared == len(pairs)
@@ -193,8 +198,12 @@ def test_a_road_map_that_moves_under_the_plan_leaves_every_drive_out() -> None:
 
 def test_the_two_sentences_are_never_both_said() -> None:
     pairs = order(2)
-    left_out = CornerPlan(RoadMap(fails=[pairs[0]])).of(pairs, legs_of(pairs), LIMIT, UNPAVED).choice.figures
-    no_curvier = CornerPlan(RoadMap()).of(pairs, legs_of(pairs), CornerLimit.of(0), UNPAVED).choice.figures
+    left_out = (
+        CornerPlan(RoadMap(fails=[pairs[0]]), READS_THE_LIST).of(pairs, legs_of(pairs), LIMIT, UNPAVED).choice.figures
+    )
+    no_curvier = (
+        CornerPlan(RoadMap(), READS_THE_LIST).of(pairs, legs_of(pairs), CornerLimit.of(0), UNPAVED).choice.figures
+    )
 
     said = [run_messages(None, corners=figures) for figures in (left_out, no_curvier)]
 
@@ -205,13 +214,15 @@ def test_the_two_sentences_are_never_both_said() -> None:
 # ------------------------------------------- D25, D44, D49, D58: what each drive offers and what the table answers
 
 PAVED = UnpavedRoads.AVOIDED
+# The list of a road map that says the surface of every way its engine answers: the read of a drive is the engine's.
+READS_THE_LIST = RoadSurface(SAYS_EVERY_SURFACE)
 PAVED_STYLES = corner_styles(PAVED)
 PAVED_BASELINE_STYLE = PAVED_STYLES[0]
 
 
 class SurfaceReadingEngine(Engine):
-    """A road map that also reads the surface of the roads it draws (D60): the unpaved metres `unpaved` names for a
-    pair, and nothing at all for a pair it does not name. Records the shapes it was asked about."""
+    """A road map that also reads the roads it draws (D60, D586): one edge of the unpaved metres `unpaved` names
+    for a pair, and nothing at all for a pair it does not name. Records the shapes it was asked about."""
 
     def __init__(
         self,
@@ -237,10 +248,18 @@ class SurfaceReadingEngine(Engine):
             return RoadShape(drawn.points, available=True, metres=0, seconds=0)
         return drawn
 
-    def unpaved_metres(self, shape: Sequence[Coordinate], *, metres: int) -> int | None:
+    def drawn_edges(self, shape: Sequence[Coordinate], *, metres: int) -> DrawnEdges | None:
         pair = (shape[0], shape[-1])
         self._read.append(pair)
-        return self._unpaved.get(pair)
+        unpaved = self._unpaved.get(pair)
+        if unpaved is None:
+            return None
+        return DrawnEdges(
+            [
+                DrawnEdge(way=1, metres=max(metres - unpaved, 0), unpaved_by_the_engine=False),
+                DrawnEdge(way=2, metres=unpaved, unpaved_by_the_engine=True),
+            ]
+        )
 
 
 class SurfaceReadingRoadMap(RoadMap):
@@ -271,9 +290,9 @@ def test_only_a_plan_that_avoids_unpaved_roads_reads_the_surface_of_the_roads_it
     pairs = order(2)
     unpaved = {pairs[0]: 0, pairs[1]: 5_000}
 
-    paved_plan = CornerPlan(SurfaceReadingRoadMap(unpaved)).of(pairs, legs_of(pairs), LIMIT, PAVED)
+    paved_plan = CornerPlan(SurfaceReadingRoadMap(unpaved), READS_THE_LIST).of(pairs, legs_of(pairs), LIMIT, PAVED)
     unpaved_map = SurfaceReadingRoadMap(unpaved)
-    unpaved_plan = CornerPlan(unpaved_map).of(pairs, legs_of(pairs), LIMIT, UNPAVED)
+    unpaved_plan = CornerPlan(unpaved_map, READS_THE_LIST).of(pairs, legs_of(pairs), LIMIT, UNPAVED)
 
     assert [paved_plan.roads[pair].surface for pair in pairs] == [LegSurface.PAVED, LegSurface.UNPAVED]
     assert [paved_plan.roads[pair].unpaved_m for pair in pairs] == [0, 5_000]
@@ -290,7 +309,7 @@ def test_a_drive_whose_road_the_map_cannot_draw_keeps_the_road_the_table_holds(c
     cannot_draw = {"no road at all": {"undrawable": [pairs[1]]}, "no metres and no seconds": {"no_metres": [pairs[1]]}}
     road_map = SurfaceReadingRoadMap(**cannot_draw[cannot])  # type: ignore[arg-type]
 
-    outcome = CornerPlan(road_map).of(pairs, legs_of(pairs), LIMIT, PAVED)
+    outcome = CornerPlan(road_map, READS_THE_LIST).of(pairs, legs_of(pairs), LIMIT, PAVED)
 
     assert outcome.choice.left_out == (LeftOutCause.UNDRAWABLE,)
     assert outcome.roads[pairs[1]] == LegVariant(PAVED_BASELINE_STYLE, 10_000, 600, 0, drawn=False)
@@ -339,7 +358,7 @@ def test_a_drive_the_ladder_did_not_answer_plainly_is_no_candidate_and_is_never_
     legs = LegTable(laddered[ladder], no_road=[second] if ladder == "no road" else ())
     road_map = SurfaceReadingRoadMap({drives[0]: 0})  # every road of the plain drive is read, and read as paved
 
-    outcome = CornerPlan(road_map).of(drives, legs, LIMIT, PAVED)
+    outcome = CornerPlan(road_map, READS_THE_LIST).of(drives, legs, LIMIT, PAVED)
 
     assert outcome.choice.left_out == (), "a drive that is no candidate is never left out of the choice"
     assert outcome.choice.figures.not_compared == 0
@@ -367,7 +386,7 @@ def test_the_table_the_plan_answers_holds_the_chosen_roads_and_what_the_ladder_s
         ]
     )
 
-    outcome = CornerPlan(SurfaceReadingRoadMap()).of(pairs, legs, LIMIT, PAVED)
+    outcome = CornerPlan(SurfaceReadingRoadMap(), READS_THE_LIST).of(pairs, legs, LIMIT, PAVED)
 
     chosen = outcome.roads[pairs[0]]
     answered = outcome.legs

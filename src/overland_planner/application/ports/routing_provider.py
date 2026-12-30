@@ -19,6 +19,7 @@ from typing import Protocol, runtime_checkable
 from overland_planner.application.ports.probe import Probeable
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.routing.compromise import Access, Snap
+from overland_planner.domain.routing.drawn_edges import DrawnEdges
 from overland_planner.domain.routing.road_leg import OffNetwork, RoadMeasure
 from overland_planner.domain.routing.road_shape import RoadShape
 from overland_planner.domain.routing.road_style import RoadStyle
@@ -90,9 +91,11 @@ class Restyleable(Protocol):
 
 @runtime_checkable
 class SurfaceReader(Protocol):
-    """A road map that can read the surface of a road it drew (D60): the whole unpaved metres of that shape, or
-    nothing at all when no answer can be read, which the planner reads as a road not checked (D58). A road map that
-    cannot read a surface answers nothing for every road, so a Paved only plan over it offers no curvier road and
-    says that its roads could not be compared."""
+    """A road map that can read the road it drew (D60, D586): the edges of that shape, each with the way it belongs
+    to, its metres and what the engine makes of its surface, or nothing at all when no answer can be read, which the
+    planner reads as a road not checked (D58). The engine's answer about an unread way is never trusted: the map's
+    own list decides for those (D587), which is why the ways are answered too. A road map that cannot read a road
+    answers nothing for every one of them, so a plan that avoids unpaved roads over it offers no road at all and
+    says that the roads could not be compared."""
 
-    def unpaved_metres(self, shape: Sequence[Coordinate], *, metres: int) -> int | None: ...
+    def drawn_edges(self, shape: Sequence[Coordinate], *, metres: int) -> DrawnEdges | None: ...

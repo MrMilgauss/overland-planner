@@ -79,6 +79,7 @@ from typing import TypeGuard, cast
 
 import yaml
 
+from overland_planner.adapters.routing.scripted_unread_surfaces import UNREAD_MINOR_WAY, UNREAD_PUBLIC_WAY
 from overland_planner.application.ports.probe import ProbeCheck, ProbeResult, first_failure
 from overland_planner.application.ports.routing_provider import (
     ProviderUnavailable,
@@ -90,6 +91,8 @@ from overland_planner.application.ports.routing_provider import (
 from overland_planner.domain.catalog.coordinate import MEAN_EARTH_RADIUS_M, Coordinate, CoordinateOutOfRangeError
 from overland_planner.domain.catalog.unpaved_roads import UnpavedRoads
 from overland_planner.domain.routing.compromise import CONFIRMED_SNAP_M, Access, Snap
+from overland_planner.domain.routing.drawn_edge import DrawnEdge
+from overland_planner.domain.routing.drawn_edges import DrawnEdges
 from overland_planner.domain.routing.road_leg import NOTHING_TO_DRIVE, OffNetwork, RoadMeasure, RoadPair
 from overland_planner.domain.routing.road_shape import RoadShape
 from overland_planner.domain.routing.road_style import CURVATURE_STRENGTHS, DEFAULT_ROAD_STYLE, RoadStyle
@@ -108,7 +111,9 @@ _KNOWN_PAIR_TOLERANCE_M = 1
 _KNOWN_PAIR_TOLERANCE_S = 1
 _PAIR_KEYS = frozenset({"from", "to", "distance_m", "duration_s", "level", "roads", "measures"})
 _ROAD_KEYS = frozenset({"strength", "distance_m", "duration_s", "shape"})
-_ROAD_SURFACE_KEYS = frozenset({"surface", "unpaved_m"})  # D65: what the road map knows of a road's surface
+_ROAD_SURFACE_KEYS = frozenset({"surface", "unpaved_m", "unknown_m"})
+# D65, D586: the way of the scripted road map whose surface its list says, holding every metre but the two unread
+_SAID_WAY = 1
 _MEASURE_KEYS = frozenset({"strength", "distance_m", "duration_s"})
 _SURFACE_WORDS = {"paved": UnpavedRoads.AVOIDED, "unpaved": UnpavedRoads.ALLOWED}
 _PAIR_MANDATORY_KEYS = frozenset({"from", "to"})
@@ -168,7 +173,8 @@ class AwayFromTheRoad:
 @dataclass(frozen=True)
 class DrawnRoad:
     """A road the map draws for one pair at one curvature strength: its shape, its metres, its seconds, the surface
-    it belongs to (none: both) and the unpaved metres the map answers for it (none: its surface cannot be read)."""
+    it belongs to (none: both), the unpaved metres the map answers for it (none: its surface cannot be read) and the
+    metres of it nobody can check, which are the metres of a public road the map leaves unread (D586)."""
 
     strength: float
     metres: int
@@ -176,6 +182,7 @@ class DrawnRoad:
     shape: tuple[Coordinate, ...]
     surface: UnpavedRoads | None = None
     unpaved_m: int | None = None
+    unknown_m: int = 0
 
 
 @dataclass(frozen=True)
@@ -271,7 +278,8 @@ def _roads(index: int, listed: object) -> list[DrawnRoad]:
         where = f"pairs[{index}] roads[{place}]"
         if not isinstance(entry, dict) or not _ROAD_KEYS <= set(entry) <= _ROAD_KEYS | _ROAD_SURFACE_KEYS:
             raise ValueError(
-                f"{where} must have strength, distance_m, duration_s and shape, and may have surface and unpaved_m"
+                f"{where} must have strength, distance_m, duration_s and shape, and may have surface, unpaved_m "
+                f"and unknown_m"
             )
         strength = entry["strength"]
         if not _is_number(strength) or not 0.0 <= float(strength) <= 1.0:
@@ -289,6 +297,7 @@ def _roads(index: int, listed: object) -> list[DrawnRoad]:
             tuple(_point(where, point) for point in shape),
             _surface(where, entry.get("surface")),
             _unpaved_m(where, entry.get("unpaved_m")),
+            _unknown_m(where, entry.get("unknown_m")),
         )
         if roads.setdefault((road.strength, road.surface), road) != road:
             raise ValueError(f"{where} lists the strength {road.strength} again with another road")
@@ -311,6 +320,30 @@ def _unpaved_m(where: str, value: object) -> int | None:
     if not _is_whole(value) or not isinstance(value, int) or value < 0:
         raise ValueError(f"{where} unpaved_m must be a whole number of metres, 0 or more")
     return value
+
+
+def _unknown_m(where: str, value: object) -> int:
+    """The metres of a road nobody can check: the metres of a public way the map leaves unread (D586). None at all
+    is a road every metre of which the map says the surface of."""
+    if value is None:
+        return 0
+    if not _is_whole(value) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{where} unknown_m must be a whole number of metres, 0 or more")
+    return value
+
+
+def _edges_of(road: DrawnRoad, metres: int) -> DrawnEdges:
+    """The road as edges the planner reads: its unpaved metres on the unread minor way of the scripted list, the
+    metres nobody can check on its unread public way, and the rest on a way whose surface the map says."""
+    unpaved = 0 if road.unpaved_m is None else road.unpaved_m
+    said = max(metres - unpaved - road.unknown_m, 0)
+    return DrawnEdges(
+        [
+            DrawnEdge(way=_SAID_WAY, metres=said, unpaved_by_the_engine=False),
+            DrawnEdge(way=UNREAD_MINOR_WAY, metres=unpaved, unpaved_by_the_engine=True),
+            DrawnEdge(way=UNREAD_PUBLIC_WAY, metres=road.unknown_m, unpaved_by_the_engine=False),
+        ]
+    )
 
 
 def _points(listed: object) -> dict[Coordinate, AwayFromTheRoad]:
@@ -562,13 +595,15 @@ class MockRoutingProvider:
             return RoadShape.straight_line(origin, destination)
         return RoadShape(drawn.shape, available=True, metres=drawn.metres, seconds=drawn.seconds)
 
-    def unpaved_metres(self, shape: Sequence[Coordinate], *, metres: int) -> int | None:
-        """The unpaved metres this road map answers for the road it drew with that shape (D65); nothing at all for a
-        road that names none, which is a road whose surface cannot be read, and for a shape it never drew."""
+    def drawn_edges(self, shape: Sequence[Coordinate], *, metres: int) -> DrawnEdges | None:
+        """The edges this road map answers for the road it drew with that shape (D65, D586): one for its unpaved
+        metres, one for the metres nobody can check and one for the rest, each on the way the scripted list knows
+        it by. Nothing at all for a road that names no unpaved metres, which is a road whose surface cannot be read,
+        and for a shape it never drew."""
         for roads in self._roads.values():
             for road in roads:
                 if road.shape == tuple(shape):
-                    return road.unpaved_m
+                    return None if road.unpaved_m is None else _edges_of(road, metres)
         return None
 
     def _drawn_road(self, origin: Coordinate, destination: Coordinate) -> DrawnRoad | None:

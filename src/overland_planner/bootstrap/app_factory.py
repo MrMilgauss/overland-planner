@@ -76,6 +76,7 @@ from overland_planner.adapters.routing.mock_routing_provider import (
     RoadMapScript,
     read_road_map,
 )
+from overland_planner.adapters.routing.scripted_unread_surfaces import ScriptedUnreadSurfaces
 from overland_planner.adapters.routing.valhalla_routing_provider import ValhallaRoutingProvider
 from overland_planner.adapters.solver.ortools_tour_solver import OrToolsTourSolver
 from overland_planner.application.catalog.facade import (
@@ -117,9 +118,15 @@ from overland_planner.application.ports.host import MountTable
 from overland_planner.application.ports.routing_provider import Restyleable, RoutingProvider, RoutingProviderError
 from overland_planner.application.ports.served_map import ServedMap
 from overland_planner.application.ports.tour_solver import SolveLimits, TourSolver
-from overland_planner.application.ports.unread_surfaces import SAYS_EVERY_SURFACE, UnreadSurfaces
+from overland_planner.application.ports.unread_surfaces import UnreadSurfaces
 from overland_planner.application.roadmap.facade import CoverageService, PlaceSearchService, RoadMapService
-from overland_planner.application.routing.facade import KnownRoadsService, LegResolver, PointClassifier, ShapeStore
+from overland_planner.application.routing.facade import (
+    KnownRoadsService,
+    LegResolver,
+    PointClassifier,
+    RoadSurface,
+    ShapeStore,
+)
 from overland_planner.bootstrap.registry import ProbeRegistry
 from overland_planner.bootstrap.settings import InvalidSettingsError, Settings
 from overland_planner.bootstrap.startup import StartupGate
@@ -212,7 +219,7 @@ class _Wiring:
         self.unread_surfaces: UnreadSurfaces = (
             TilesetUnreadSurfaces(settings.road_map_dir, lambda: self._road_map.served().name)
             if settings.routing_provider == "valhalla"
-            else SAYS_EVERY_SURFACE
+            else ScriptedUnreadSurfaces()
         )
         self._tour_solver = ports.tour_solver or OrToolsTourSolver()
         self._upload_limits = UploadLimits(
@@ -330,7 +337,7 @@ class _Wiring:
             event_log=self._event_log,
             files=self._file_store,
             memo=FingerprintMemo(self._tour_solver.identity),
-            corners=CornerPlan(self._shape_store),
+            corners=CornerPlan(self._shape_store, RoadSurface(self.unread_surfaces)),
             limits=SolveLimits(self._settings.feasibility_limit_s, self._settings.optimisation_limit_s),
         )
 

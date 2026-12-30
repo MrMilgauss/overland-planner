@@ -5,7 +5,8 @@ Expected figures come from the written rules, not from the adapter's own arithme
 - One /trace_attributes call with shape_match edge_walk; on error 443, and only then, one more with map_snap; any
   other refusal, any unreadable answer and any engine failure leave the road not checked.
 - An answer counts only when its edges cover the drawn length within the larger of 100 m and half a percent and
-  every edge states a surface. The unpaved metres are the summed length of the edges at or worse than compacted.
+  every edge states a surface, a length and the way it belongs to. The unpaved metres of a road whose every way the
+  map says the surface of are the summed length of the edges at or worse than compacted.
 - The request body carries the style's own costing options: use_trails 0.5 for Unpaved allowed and 0 for Paved only,
   and never exclude_unpaved, which the motorcycle costing does not read.
 Test Budget: 5 behaviors (the two match modes and when the second is asked; the unpaved metres summed; a short
@@ -49,7 +50,19 @@ class _Engine(httpx.BaseTransport):
 
 
 def edges(*lengths_and_surfaces: tuple[float, str]) -> dict[str, Any]:
-    return {"edges": [{"length": length, "surface": surface} for length, surface in lengths_and_surfaces]}
+    """A scripted answer: one edge per length and surface, each on a way of its own, as the engine answers them."""
+    return {
+        "edges": [
+            {"length": length, "surface": surface, "way_id": 100 + place}
+            for place, (length, surface) in enumerate(lengths_and_surfaces)
+        ]
+    }
+
+
+def unpaved_metres(reader: SurfaceReader, shape: tuple[Coordinate, ...], *, metres: int) -> int | None:
+    """What the adapter's read of that road means for a plan whose map says the surface of every way (D586)."""
+    read = reader.drawn_edges(shape, metres=metres)
+    return None if read is None else read.metres({}).unpaved_m
 
 
 def refusal(code: int) -> dict[str, Any]:
@@ -65,7 +78,7 @@ def surface_reader(engine: _Engine, surface: UnpavedRoads = UnpavedRoads.ALLOWED
 def test_an_edge_walk_answer_is_summed_into_the_unpaved_metres() -> None:
     engine = _Engine((200, edges((30.0, "paved"), (12.0, "gravel"), (8.0, "compacted"))))
 
-    read = surface_reader(engine).unpaved_metres(SHAPE, metres=DRAWN_M)
+    read = unpaved_metres(surface_reader(engine), SHAPE, metres=DRAWN_M)
 
     assert read == 20_000, "the edges at or worse than compacted are the unpaved metres"
     assert [asked["shape_match"] for asked in engine.asked] == ["edge_walk"], "one call, edge by edge"
@@ -75,7 +88,7 @@ def test_an_edge_walk_answer_is_summed_into_the_unpaved_metres() -> None:
 def test_only_error_443_is_asked_again_with_map_snap() -> None:
     engine = _Engine((400, refusal(443)), (200, edges((50.0, "paved_rough"))))
 
-    read = surface_reader(engine).unpaved_metres(SHAPE, metres=DRAWN_M)
+    read = unpaved_metres(surface_reader(engine), SHAPE, metres=DRAWN_M)
 
     assert read == 0, "the second answer is read: this road holds no unpaved metre"
     assert [asked["shape_match"] for asked in engine.asked] == ["edge_walk", "map_snap"]
@@ -85,14 +98,14 @@ def test_only_error_443_is_asked_again_with_map_snap() -> None:
 def test_any_other_refusal_leaves_the_road_not_checked(code: int) -> None:
     engine = _Engine((400, refusal(code)))
 
-    assert surface_reader(engine).unpaved_metres(SHAPE, metres=DRAWN_M) is None
+    assert unpaved_metres(surface_reader(engine), SHAPE, metres=DRAWN_M) is None
     assert [asked["shape_match"] for asked in engine.asked] == ["edge_walk"], "map_snap is asked after 443 alone"
 
 
 def test_a_map_snap_refusal_after_443_leaves_the_road_not_checked() -> None:
     engine = _Engine((400, refusal(443)), (400, refusal(154)))
 
-    assert surface_reader(engine).unpaved_metres(SHAPE, metres=DRAWN_M) is None
+    assert unpaved_metres(surface_reader(engine), SHAPE, metres=DRAWN_M) is None
     assert len(engine.asked) == 2, "the shape is never asked a third time"
 
 
@@ -101,7 +114,8 @@ def test_a_map_snap_refusal_after_443_leaves_the_road_not_checked() -> None:
     [
         (edges((30.0, "paved"), (19.0, "gravel")), "the edges fall 1 km short of the drawn road"),
         (edges((30.0, "paved"), (21.0, "gravel")), "the edges run 1 km beyond the drawn road"),
-        ({"edges": [{"length": 50.0}]}, "an edge states no surface"),
+        ({"edges": [{"length": 50.0, "way_id": 1}]}, "an edge states no surface"),
+        ({"edges": [{"length": 50.0, "surface": "paved"}]}, "an edge states no way"),
         ({"edges": []}, "no edge at all was matched"),
         ({"trip": {}}, "the answer holds no edges"),
     ],
@@ -109,17 +123,17 @@ def test_a_map_snap_refusal_after_443_leaves_the_road_not_checked() -> None:
 def test_an_answer_that_does_not_cover_the_road_leaves_it_not_checked(answer: dict[str, Any], why: str) -> None:
     engine = _Engine((200, answer))
 
-    assert surface_reader(engine).unpaved_metres(SHAPE, metres=DRAWN_M) is None, why
+    assert unpaved_metres(surface_reader(engine), SHAPE, metres=DRAWN_M) is None, why
 
 
 def test_the_tolerance_is_the_larger_of_100_m_and_half_a_percent() -> None:
     short_trip = _Engine((200, edges((1.0, "paved"), (0.08, "gravel"))))
     long_trip = _Engine((200, edges((99.8, "paved"), (0.2, "gravel"))))
 
-    assert short_trip and surface_reader(short_trip).unpaved_metres(SHAPE, metres=1_000) == 80, (
+    assert short_trip and unpaved_metres(surface_reader(short_trip), SHAPE, metres=1_000) == 80, (
         "80 m over a 1 km road is inside the 100 m floor"
     )
-    assert surface_reader(long_trip).unpaved_metres(SHAPE, metres=100_000) == 200, (
+    assert unpaved_metres(surface_reader(long_trip), SHAPE, metres=100_000) == 200, (
         "200 m over a 100 km road is inside the half percent"
     )
 
@@ -132,14 +146,14 @@ def test_a_failing_engine_never_fails_the_plan() -> None:
     styled = provider(transport=_Down()).for_style(corner_styles(UnpavedRoads.AVOIDED)[0])
     assert isinstance(styled, SurfaceReader)
 
-    assert styled.unpaved_metres(SHAPE, metres=DRAWN_M) is None, "the surface of a road never fails a plan"
+    assert unpaved_metres(styled, SHAPE, metres=DRAWN_M) is None, "the surface of a road never fails a plan"
 
 
 @pytest.mark.parametrize(("surface", "use_trails"), [(UnpavedRoads.AVOIDED, 0.0), (UnpavedRoads.ALLOWED, 0.5)])
 def test_the_request_carries_the_costing_options_of_its_answer(surface: UnpavedRoads, use_trails: float) -> None:
     engine = _Engine((200, edges((50.0, "paved"))))
 
-    surface_reader(engine, surface).unpaved_metres(SHAPE, metres=DRAWN_M)
+    unpaved_metres(surface_reader(engine, surface), SHAPE, metres=DRAWN_M)
 
     options = engine.asked[0]["costing_options"]["motorcycle"]
     assert engine.asked[0]["costing"] == "motorcycle"
@@ -151,6 +165,6 @@ def test_a_road_with_no_shape_or_no_length_is_never_asked() -> None:
     engine = _Engine()
     reader = surface_reader(engine)
 
-    assert reader.unpaved_metres((TORINO,), metres=DRAWN_M) is None
-    assert reader.unpaved_metres(SHAPE, metres=0) is None
+    assert unpaved_metres(reader, (TORINO,), metres=DRAWN_M) is None
+    assert unpaved_metres(reader, SHAPE, metres=0) is None
     assert engine.asked == [], "a road the engine never drew is never read"

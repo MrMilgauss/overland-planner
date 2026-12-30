@@ -43,9 +43,9 @@ from overland_planner.application.catalog.facade import (
     TrackChangeRefusedError,
     TrackFilesRefusedError,
     TripBeingPlannedError,
+    UnpavedRoadsCannotBeAvoidedError,
     WarningNotFoundError,
 )
-from overland_planner.application.catalog.project_service import UnpavedRoadsCannotBeAvoidedError
 from overland_planner.application.export.facade import (
     FailedRunExportError,
     RoadMapChangedError,

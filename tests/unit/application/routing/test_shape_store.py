@@ -21,6 +21,8 @@ from overland_planner.adapters.routing.mock_routing_provider import MockRoutingP
 from overland_planner.application.routing.facade import RoadMapKey, ShapeStore
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.routing.compromise import Access
+from overland_planner.domain.routing.drawn_edge import DrawnEdge
+from overland_planner.domain.routing.drawn_edges import DrawnEdges
 from overland_planner.domain.routing.road_shape import RoadShape
 from tests.common.state_delta import assert_state_delta, set_to
 
@@ -107,8 +109,8 @@ def test_a_shape_is_kept_per_access(wanted: list[tuple[Coordinate, Coordinate]])
 
 
 class _SurfaceReadingRoadMap(_SpyRoadMap):
-    """A road map that reads the surface of the roads it draws (D60): the unpaved metres of a pair, counted per
-    shape asked, and nothing at all for a pair it cannot read."""
+    """A road map that reads the roads it draws (D60, D586): the edges of a pair, counted per shape asked, and
+    nothing at all for a pair it cannot read."""
 
     def __init__(self, unread: tuple[Coordinate, Coordinate] | None = None) -> None:
         super().__init__(available=True)
@@ -119,11 +121,11 @@ class _SurfaceReadingRoadMap(_SpyRoadMap):
         drawn = super().route_shape(origin, destination, access=access)
         return RoadShape(drawn.points, available=drawn.available, metres=ROAD_M, seconds=600)
 
-    def unpaved_metres(self, shape: Sequence[Coordinate], *, metres: int) -> int | None:
+    def drawn_edges(self, shape: Sequence[Coordinate], *, metres: int) -> DrawnEdges | None:
         self.surfaces_asked[tuple(shape)] += 1
         if self._unread is not None and (shape[0], shape[-1]) == self._unread:
             return None
-        return metres // 4
+        return DrawnEdges([DrawnEdge(way=7, metres=metres // 4, unpaved_by_the_engine=True)])
 
 
 def _road(store: ShapeStore, pair: tuple[Coordinate, Coordinate], road_map: RoadMapKey) -> RoadShape:
@@ -141,13 +143,13 @@ def test_the_surface_of_a_road_is_read_once_per_road_map_and_pair_whoever_asks_a
     drawn = _road(store, pair, road_map_a)
 
     answers = [
-        store.unpaved_metres(pair[0], pair[1], drawn, road_map=road_map_a),
-        store.unpaved_metres(pair[0], pair[1], drawn, road_map=road_map_a),
-        store.unpaved_metres(pair[0], pair[1], drawn, road_map=road_map_a, access="permissive"),
-        store.unpaved_metres(pair[0], pair[1], drawn, road_map=road_map_b),
+        store.drawn_edges(pair[0], pair[1], drawn, road_map=road_map_a),
+        store.drawn_edges(pair[0], pair[1], drawn, road_map=road_map_a),
+        store.drawn_edges(pair[0], pair[1], drawn, road_map=road_map_a, access="permissive"),
+        store.drawn_edges(pair[0], pair[1], drawn, road_map=road_map_b),
     ]
 
-    assert answers == [ROAD_M // 4] * 4
+    assert [one.metres({}).unpaved_m for one in answers if one is not None] == [ROAD_M // 4] * 4
     assert engine.surfaces_asked == Counter({tuple(drawn.points): 3}), (
         "once for the road map and access it was first asked at, once for the other access and once for the other map"
     )
@@ -162,7 +164,7 @@ def test_an_answer_that_cannot_be_read_is_never_kept_so_the_next_plan_reads_the_
     store = ShapeStore(engine)
     drawn = _road(store, pair, road_map)
 
-    answers = [store.unpaved_metres(pair[0], pair[1], drawn, road_map=road_map) for _ in range(3)]
+    answers = [store.drawn_edges(pair[0], pair[1], drawn, road_map=road_map) for _ in range(3)]
 
     assert answers == [None, None, None]
     assert engine.surfaces_asked == Counter({tuple(drawn.points): 3})
@@ -178,9 +180,9 @@ def test_a_road_with_nothing_to_read_leaves_the_rider_told_it_is_not_checked() -
     drawn = _road(store, pair, road_map)
 
     unreadable = [
-        store.unpaved_metres(pair[0], pair[1], RoadShape(drawn.points, available=False), road_map=road_map),
-        store.unpaved_metres(pair[0], pair[1], RoadShape(drawn.points, available=True, metres=0), road_map=road_map),
-        ShapeStore(_SpyRoadMap(available=True)).unpaved_metres(pair[0], pair[1], drawn, road_map=road_map),
+        store.drawn_edges(pair[0], pair[1], RoadShape(drawn.points, available=False), road_map=road_map),
+        store.drawn_edges(pair[0], pair[1], RoadShape(drawn.points, available=True, metres=0), road_map=road_map),
+        ShapeStore(_SpyRoadMap(available=True)).drawn_edges(pair[0], pair[1], drawn, road_map=road_map),
     ]
 
     assert unreadable == [None, None, None]
@@ -198,11 +200,11 @@ def test_a_road_and_its_surface_are_asked_at_the_legal_access_unless_another_is_
     plainly = store.shape(pair[0], pair[1], road_map=road_map)
     legally = store.shape(pair[0], pair[1], road_map=road_map, access="legal")
     read = [
-        store.unpaved_metres(pair[0], pair[1], plainly, road_map=road_map),
-        store.unpaved_metres(pair[0], pair[1], legally, road_map=road_map, access="legal"),
+        store.drawn_edges(pair[0], pair[1], plainly, road_map=road_map),
+        store.drawn_edges(pair[0], pair[1], legally, road_map=road_map, access="legal"),
     ]
 
     assert plainly == legally
     assert engine.asked_at == Counter({(*pair, "legal"): 1})
-    assert read == [ROAD_M // 4] * 2
+    assert [one.metres({}).unpaved_m for one in read if one is not None] == [ROAD_M // 4] * 2
     assert engine.surfaces_asked == Counter({tuple(plainly.points): 1})

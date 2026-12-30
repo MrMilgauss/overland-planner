@@ -56,6 +56,8 @@ from overland_planner.application.ports.routing_provider import (
 )
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.routing.compromise import NEAREST_ROAD_SEARCH_M, Access, Snap
+from overland_planner.domain.routing.drawn_edge import DrawnEdge
+from overland_planner.domain.routing.drawn_edges import DrawnEdges
 from overland_planner.domain.routing.polyline import decode_polyline6
 from overland_planner.domain.routing.road_leg import OffNetwork, RoadMeasure
 from overland_planner.domain.routing.road_shape import RoadShape
@@ -228,13 +230,13 @@ class ValhallaRoutingProvider:
     ) -> Sequence[Snap | None]:
         return self._post_locate(points, access, observer)
 
-    def unpaved_metres(self, shape: Sequence[Coordinate], *, metres: int) -> int | None:
-        """The whole unpaved metres of a road this engine drew, or nothing at all when no answer can be read (D60).
+    def drawn_edges(self, shape: Sequence[Coordinate], *, metres: int) -> DrawnEdges | None:
+        """The edges of a road this engine drew, or nothing at all when no answer can be read (D60, D586).
 
         One /trace_attributes call with shape_match edge_walk; when, and only when, it answers error 443, one more
         call for the same shape with map_snap. Anything else leaves the road not checked, an engine failure included,
         because the surface of a road never fails a plan. An answer counts only when its edges cover the drawn length
-        within the larger of 100 m and half a percent and every edge states a surface.
+        within the larger of 100 m and half a percent and every edge states a surface and the way it belongs to.
         """
         if len(shape) < _TWO_POINTS or metres <= 0:
             return None
@@ -243,7 +245,7 @@ class ValhallaRoutingProvider:
             edges = self._traced(shape, _MAP_SNAP)
         if edges is None or isinstance(edges, _Refused):
             return None
-        return _unpaved_of(edges, metres)
+        return _drawn_edges_of(edges, metres)
 
     def _traced(self, shape: Sequence[Coordinate], match: str) -> list[dict[str, Any]] | _Refused | None:
         """The edges the engine matched to `shape`; `_REFUSED_EDGE_WALK` for the one error map_snap is tried after,
@@ -260,7 +262,7 @@ class ValhallaRoutingProvider:
                     "costing_options": self._style.costing_options(LEGAL),
                     "shape_match": match,
                     "units": "kilometers",
-                    "filters": {"attributes": ["edge.surface", "edge.length"], "action": "include"},
+                    "filters": {"attributes": ["edge.surface", "edge.length", "edge.way_id"], "action": "include"},
                 },
             )
         except RoutingProviderError:  # the surface of a road never fails a plan (D60)
@@ -506,20 +508,26 @@ class _Refused:
 _REFUSED_EDGE_WALK = _Refused()
 
 
-def _unpaved_of(edges: Sequence[dict[str, Any]], metres: int) -> int | None:
-    """The unpaved metres of the matched edges, or nothing at all when they do not cover the drawn length or one of
-    them states no surface (D60)."""
+def _drawn_edges_of(edges: Sequence[dict[str, Any]], metres: int) -> DrawnEdges | None:
+    """The matched edges as the planner reads them, or nothing at all when they do not cover the drawn length or one
+    of them states no surface, no length or no way (D60, D586)."""
     try:
-        lengths = [round(float(edge["length"]) * _METRES_PER_KM) for edge in edges]
-        surfaces = [str(edge["surface"]) for edge in edges]
+        drawn = [
+            DrawnEdge(
+                way=int(edge["way_id"]),
+                metres=round(float(edge["length"]) * _METRES_PER_KM),
+                unpaved_by_the_engine=str(edge["surface"]) in _UNPAVED_SURFACES,
+            )
+            for edge in edges
+        ]
     except (ValueError, KeyError, TypeError):
         return None
-    if not edges:
+    if not drawn:
         return None
     tolerance = max(_COVERAGE_FLOOR_M, round(metres * _COVERAGE_SHARE))
-    if abs(sum(lengths) - metres) > tolerance:
+    if abs(sum(edge.metres for edge in drawn) - metres) > tolerance:
         return None
-    return sum(length for length, surface in zip(lengths, surfaces, strict=True) if surface in _UNPAVED_SURFACES)
+    return DrawnEdges(drawn)
 
 
 def _error_code(answer: httpx.Response) -> object:

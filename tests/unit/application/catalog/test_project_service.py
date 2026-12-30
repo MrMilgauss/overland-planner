@@ -28,8 +28,8 @@ from overland_planner.application.catalog.facade import (
     PoiService,
     ProjectNotFoundError,
     ProjectService,
+    UnpavedRoadsCannotBeAvoidedError,
 )
-from overland_planner.application.catalog.project_service import UnpavedRoadsCannotBeAvoidedError
 from overland_planner.application.ports.probe import ProbeResult
 from overland_planner.application.ports.unread_surfaces import UnreadSurfacesNotReadyError
 from overland_planner.domain.catalog.coordinate import Coordinate
