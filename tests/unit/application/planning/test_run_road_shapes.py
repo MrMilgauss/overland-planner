@@ -5,6 +5,7 @@ Driving port: `RunRoadShapes.of` from the planning facade, with the legs `road_l
 ports: the road map of each style (a double of the routing port's `route_shape` and `locate`, behind one
 process-wide `ShapeStore` per style) and its identity. Observable universe: the answer per leg (row, points, missing)
 and the road-map calls made, with the style each was asked in.
+Slice avoid-unpaved: a drive the plan accepted only under bans is drawn under those bans (D592).
 Test Budget: 10 behaviors (every leg answered at most 2 at a time; a held shape asks nothing; a compromise leg's
 straight links; legs between identical places; the first engine failure cancels the rest, nothing unanswered kept;
 identity unreadable; identity different; no road found; a leg planned at a strength drawn through that strength;
@@ -66,7 +67,7 @@ class Styled:
         bans: RoadBans = NOTHING_BANNED,
     ) -> RoadShape:
         self._engine.profiles.append(self._style.profile)
-        return self._engine.route_shape(origin, destination, access=access)
+        return self._engine.route_shape(origin, destination, access=access, bans=bans)
 
     def locate(self, points: Sequence[Coordinate], access: Access, observer: object = None) -> Sequence[Snap | None]:
         return self._engine.locate(points, access, observer)
@@ -82,6 +83,9 @@ def stores(engine: Engine) -> Callable[[RoadStyle], ShapeStore]:
         return kept[style]
 
     return of
+
+
+_ROUND_ABOUT = Coordinate(41.0, 8.0)  # the midpoint of the road the engine draws once something is banned
 
 
 class Engine:
@@ -106,6 +110,7 @@ class Engine:
         self._away = away or {}
         self._lock = threading.Lock()
         self.asked: list[tuple[Coordinate, Coordinate, Access]] = []
+        self.banned: list[RoadBans] = []
         self.profiles: list[str] = []
         self.most_at_once = 0
         self._in_flight = 0
@@ -120,6 +125,7 @@ class Engine:
     ) -> RoadShape:
         with self._lock:
             self.asked.append((origin, destination, access))
+            self.banned.append(bans)
             self._in_flight += 1
             self.most_at_once = max(self.most_at_once, self._in_flight)
         try:
@@ -127,6 +133,8 @@ class Engine:
                 raise ProviderUnreachable("the engine is down")
             if (origin, destination) in self._no_road:
                 return RoadShape.straight_line(origin, destination, available=False)
+            if not bans.is_empty:  # another road: the one left when what the plan banned is out
+                return RoadShape((origin, _ROUND_ABOUT, destination), available=True)
             return RoadShape((origin, bent(origin, destination), destination), available=True)
         finally:
             with self._lock:
@@ -161,7 +169,10 @@ def place(number: int, where: Coordinate, *, compromise: bool = False) -> PlanSt
 
 
 def run_of(
-    stops: Sequence[PlanStop], road_map: RoadMapKey = ROAD_MAP, styles: tuple[float | None, ...] = ()
+    stops: Sequence[PlanStop],
+    road_map: RoadMapKey = ROAD_MAP,
+    styles: tuple[float | None, ...] = (),
+    bans: dict[int, RoadBans] | None = None,
 ) -> PlanRunDetail:
     return PlanRunDetail(
         "run-1",
@@ -173,6 +184,7 @@ def run_of(
         provider_id=road_map[0],
         profile=road_map[1],
         corner_styles=styles,
+        leg_bans=bans or {},
     )
 
 
@@ -331,3 +343,17 @@ def test_a_run_planned_under_another_profile_of_the_same_road_map_is_no_change()
 
     assert [shape.missing for shape in shapes] == [None] * len(legs)
     assert engine.profiles == ["moto.c50.unpaved.v1"] * len(legs)
+
+
+def test_a_drive_the_plan_banned_something_on_is_drawn_under_those_bans() -> None:
+    """D592: the map line and the exported file follow the road that was planned, never the engine's first one. The
+    bans of a drive travel with the run, so the same road is asked for again."""
+    run, legs = trip(3)
+    bans = RoadBans(lines=((at(1), at(2)),), points=(bent(at(1), at(2)),))
+    engine = Engine(legs=legs)
+
+    shapes = answer(engine, run_of(list(run.stops), bans={2: bans}))
+
+    assert engine.banned == [bans, NOTHING_BANNED], "only the drive that needed a ban is asked under it"
+    assert shapes[0].points == (at(1), _ROUND_ABOUT, at(2)), "the planned road, not the first one"
+    assert shapes[1].points == (at(2), bent(at(2), at(3)), at(3))

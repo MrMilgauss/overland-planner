@@ -47,6 +47,7 @@ from overland_planner.domain.planning.planned_town import PlannedTown, PlannedTo
 from overland_planner.domain.planning.stints import Stint, Stints
 from overland_planner.domain.planning.surface_refusal import SurfaceRefusal
 from overland_planner.domain.routing.leg_surface import LegSurface
+from overland_planner.domain.routing.road_bans import RoadBans
 from overland_planner.domain.routing.road_leg import RoadLeg
 from overland_planner.domain.routing.way_surface import WaySurface
 
@@ -317,6 +318,7 @@ def _read(row: RowMapping) -> PlanRunDetail:
         items_planned=_items_planned(row["inputs"]),
         corners=CornerFigures.of_stored((row["inputs"] or {}).get("corners")),
         corner_styles=_corner_styles(row["inputs"]),
+        leg_bans=_leg_bans(row["inputs"]),
         provider_id=row["provider_id"],
         profile=row["profile"],
         objective=Objective.stored(row["objective"]),
@@ -325,6 +327,16 @@ def _read(row: RowMapping) -> PlanRunDetail:
         created_at=read_utc(row["created_at"]),
         before_06b=_before_06b(row["itinerary"]),
     )
+
+
+def _leg_bans(inputs: dict[str, Any] | None) -> dict[int, RoadBans]:
+    """What the road into a row may not use, by row (D592); nothing at all for a run stored before, or for a plan
+    that needed no ban. A row that cannot be read as a number is left out, as a run of the base has none."""
+    stored = (inputs or {}).get("leg_bans")
+    if not isinstance(stored, dict):
+        return {}
+    bans = {row: RoadBans.of_stored(stored[row]) for row in stored if str(row).lstrip("-").isdigit()}
+    return {int(row): banned for row, banned in bans.items() if not banned.is_empty}
 
 
 def _corner_styles(inputs: dict[str, Any] | None) -> tuple[float | None, ...]:

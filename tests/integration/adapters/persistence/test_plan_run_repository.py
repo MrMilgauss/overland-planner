@@ -37,6 +37,7 @@ from overland_planner.domain.planning.consideration import ConsideredItem
 from overland_planner.domain.planning.corner_choice import CornerFigures
 from overland_planner.domain.planning.plan_run import RETRACE_REASON, PlanReport, PlanStop, RunWarning, Totals
 from overland_planner.domain.planning.stints import Stint, Stints
+from overland_planner.domain.routing.road_bans import RoadBans
 from tests.common.catalog_fakes import RecordingEventLog
 from tests.common.fakes import FakeClock
 from tests.common.workspace import workspace_data_dir
@@ -474,3 +475,31 @@ def test_runs_stored_before_0006_slice_04_and_06b_read_with_no_changes_no_report
         (False, True, 2),
         (False, False, 2),
     ]
+
+
+def test_a_run_reads_back_the_bans_of_each_drive_and_one_stored_before_reads_none(database: SqliteDatabase) -> None:
+    """D592: what a plan banned on a drive travels with the run, so the map and the file ask the same road again."""
+    line = [[45.1, 7.1], [45.2, 7.2]]
+    stored_run = replace(
+        _run(_stops()),
+        inputs={
+            "included_item_ids": ["t1"],
+            "leg_bans": {"2": {"lines": [line], "points": [[[45.15, 7.15]]]}, "3": {"lines": [], "points": [[]]}},
+        },
+    )
+
+    with SqlAlchemyUnitOfWork(database) as work:
+        repository = SqlAlchemyPlanRunRepository(work.connection)
+        repository.add(stored_run)
+        repository.add(replace(_run(_stops()), id="r0", number=2))
+        work.commit()
+
+    with SqlAlchemyUnitOfWork(database) as work:
+        repository = SqlAlchemyPlanRunRepository(work.connection)
+        banned, before = repository.get("r1"), repository.get("r0")
+
+    assert banned is not None and before is not None
+    assert banned.leg_bans == {
+        2: RoadBans(lines=((Coordinate(45.1, 7.1), Coordinate(45.2, 7.2)),), points=(Coordinate(45.15, 7.15),))
+    }, f"a row that banned nothing is left out: {banned.leg_bans}"
+    assert before.leg_bans == {}, "a run stored before the bans reads none"

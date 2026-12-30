@@ -49,6 +49,7 @@ from overland_planner.domain.planning.tour_model import TourModel
 from overland_planner.domain.routing.compromise import Snap
 from overland_planner.domain.routing.drawn_edge import DrawnEdge
 from overland_planner.domain.routing.drawn_edges import DrawnEdges
+from overland_planner.domain.routing.leg_surface import LegSurface
 from overland_planner.domain.routing.road_bans import NOTHING_BANNED, RoadBans
 from overland_planner.domain.routing.road_leg import RoadMeasure
 from overland_planner.domain.routing.road_shape import RoadShape
@@ -65,6 +66,9 @@ PASS = Coordinate(45.40, 7.10)
 AWAY = Coordinate(45.60, 6.90)
 PAIR_M = 10_000
 PAIR_S = 600
+DETOUR = Coordinate(45.30, 7.00)  # the midpoint of the paved road a ban leaves
+DETOUR_M = 12_000
+DETOUR_S = 780
 GRAVEL_M = 4_000  # far above the 200 m a drive may hold, in every round, so the pass is never reached on a paved road
 
 
@@ -96,19 +100,29 @@ class _Engine:
         dies_after: int | None = None,
         unpaved_m: Callable[[Coordinate, Coordinate], int] = _unpaved_m,
         no_road_to: Coordinate | None = None,
+        a_ban_finds_a_paved_road: bool = False,
     ) -> None:
         self._style = style
         self.drawn = drawn
         self._dies_after = dies_after
         self._unpaved_m = unpaved_m
         self._no_road_to = no_road_to
+        self._a_ban_finds_a_paved_road = a_ban_finds_a_paved_road
+        self.banned: list[RoadBans] = []
 
     @property
     def profile(self) -> str:
         return self._style.profile
 
     def for_style(self, style: RoadStyle) -> _Engine:
-        return _Engine(style, self.drawn, self._dies_after, self._unpaved_m, self._no_road_to)
+        return _Engine(
+            style,
+            self.drawn,
+            self._dies_after,
+            self._unpaved_m,
+            self._no_road_to,
+            self._a_ban_finds_a_paved_road,
+        )
 
     def probe(self) -> ProbeResult:
         return ProbeResult(outcome="ok")
@@ -135,14 +149,17 @@ class _Engine:
         bans: RoadBans = NOTHING_BANNED,
     ) -> RoadShape:
         self.drawn.append((origin, destination))
+        self.banned.append(bans)
         if self._dies_after is not None and len(self.drawn) > self._dies_after:
             raise ProviderUnreachable("the routing engine cannot be reached")
         if self._no_road_to in (origin, destination):  # no road at all, before anything is banned
             return RoadShape.straight_line(origin, destination, available=False)
+        if self._a_ban_finds_a_paved_road and not bans.is_empty:  # the road left when the gravel is out: longer
+            return RoadShape((origin, DETOUR, destination), available=True, metres=DETOUR_M, seconds=DETOUR_S)
         return RoadShape((origin, destination), available=True, metres=PAIR_M, seconds=PAIR_S)
 
     def drawn_edges(self, shape: Sequence[Coordinate], *, metres: int) -> DrawnEdges | None:
-        unpaved = self._unpaved_m(shape[0], shape[-1])
+        unpaved = 0 if DETOUR in shape else self._unpaved_m(shape[0], shape[-1])
         return DrawnEdges(
             [
                 DrawnEdge(
@@ -226,9 +243,12 @@ class _RoadMap:
         dies_after: int | None = None,
         unpaved_m: Callable[[Coordinate, Coordinate], int] = _unpaved_m,
         no_road_to: Coordinate | None = None,
+        a_ban_finds_a_paved_road: bool = False,
     ) -> None:
         self.drawn: list[tuple[Coordinate, Coordinate]] = []
-        self.engine = _Engine(DEFAULT_ROAD_STYLE, self.drawn, dies_after, unpaved_m, no_road_to)
+        self.engine = _Engine(
+            DEFAULT_ROAD_STYLE, self.drawn, dies_after, unpaved_m, no_road_to, a_ban_finds_a_paved_road
+        )
         styles = [RoadStyle.of_goal(goal, answer) for goal in Objective for answer in UnpavedRoads]
         self._stores = {style: ShapeStore(self.engine.for_style(style)) for style in styles}
 
@@ -244,6 +264,7 @@ def _planned(
     dies_after: int | None = None,
     unpaved_m: Callable[[Coordinate, Coordinate], int] = _unpaved_m,
     no_road_to: Coordinate | None = None,
+    a_ban_finds_a_paved_road: bool = False,
 ) -> tuple[NewPlanRun, _Progress]:
     items = (
         PoiItem(id="home", project_id=PROJECT, name="Casa", location=HOME),
@@ -254,7 +275,7 @@ def _planned(
     planning = InMemoryPlanning()
     planning.add_project(PROJECT, ProjectSnapshot("home", "away", items, unpaved_roads=unpaved_roads))
     planning.stamps[PROJECT] = ProjectStamp(revision=3, objective="distance")
-    road_map = _RoadMap(dies_after, unpaved_m, no_road_to)
+    road_map = _RoadMap(dies_after, unpaved_m, no_road_to, a_ban_finds_a_paved_road)
     progress = _Progress(stopped)
     job = PlanRequestJob(
         planning.unit_of_work,
@@ -381,3 +402,24 @@ def test_a_check_cut_short_by_stop_stores_no_itinerary() -> None:
     assert run.status != "Ready", f"a plan whose drives were not all read was served as ready: {run.status}"
     assert run.failure_reason == "stopped", f"the run does not say what cut the check short: {run.failure_reason}"
     assert run.stops == (), f"a cut-short check stored an itinerary: {run.stops}"
+
+
+def test_a_drive_accepted_under_bans_keeps_them_with_the_run_and_the_figures_of_that_road() -> None:
+    """D592: what is needed to ask for the very same road again travels with the run, and the metres and the surface
+    the plan shows are that road's, not those of the road the engine offered first."""
+    run, _ = _planned(UnpavedRoads.AVOIDED, a_ban_finds_a_paved_road=True)
+
+    stored_bans = run.inputs.get("leg_bans") or {}
+    assert isinstance(stored_bans, dict)
+    rows = {int(row): RoadBans.of_stored(banned) for row, banned in stored_bans.items()}
+    assert rows, f"a plan that needed a ban keeps it: {run.inputs}"
+    assert all(not banned.is_empty for banned in rows.values()), rows
+    into_the_pass = [stop for stop in run.stops if stop.item_id == "pass"]
+    assert [(stop.leg_km, stop.leg_unpaved_m, stop.leg_surface) for stop in into_the_pass] == [
+        (DETOUR_M / 1000, 0, LegSurface.PAVED)
+    ], "the accepted road measures and surfaces that drive"
+    assert _row_of(run, "pass") in rows, f"the row of that drive keeps the bans: {rows}"
+
+
+def _row_of(run: NewPlanRun, item_id: str) -> int:
+    return next(row for row, stop in enumerate(run.stops, start=1) if stop.item_id == item_id)

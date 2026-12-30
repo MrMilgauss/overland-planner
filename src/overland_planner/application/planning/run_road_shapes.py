@@ -15,6 +15,9 @@ identity read, the locating of compromise places, or the leg's shape; from the f
 asked are cancelled); `not_found` when the road map found no road, or a compromise place cannot be located again; or
 `road_map_changed` when the identity was read and its road map is not the run's. A missing leg's points are the
 straight line between its places. Only shapes found are kept by the store.
+
+A drive the plan accepted only under bans is asked under the bans the run kept for that row (D592), so the line on
+the map and the points in the exported file are the road that was planned, not the first road the engine offers.
 """
 
 from __future__ import annotations
@@ -32,6 +35,7 @@ from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.planning.compromise_words import Check, checks_of
 from overland_planner.domain.planning.plan_run import PlanStop
 from overland_planner.domain.routing.compromise import Access, NearestRoad, RoadLimits, Snap
+from overland_planner.domain.routing.road_bans import NOTHING_BANNED
 from overland_planner.domain.routing.road_shape import RoadShape
 from overland_planner.domain.routing.road_style import DEFAULT_ROAD_STYLE, RoadStyle
 
@@ -110,10 +114,17 @@ class RunRoadShapes:
         failed = False
         with ThreadPoolExecutor(max_workers=_FETCHED_AT_ONCE) as pool:
             futures = [
-                pool.submit(store.shape, route.origin, route.destination, road_map=road_map, access=route.access)
+                pool.submit(
+                    store.shape,
+                    route.origin,
+                    route.destination,
+                    road_map=road_map,
+                    access=route.access,
+                    bans=run.leg_bans.get(leg.row, NOTHING_BANNED),  # D592: the road that was planned
+                )
                 if isinstance(route, Route)
                 else None
-                for route, (store, road_map) in zip(routes, drawings, strict=True)
+                for leg, route, (store, road_map) in zip(legs, routes, drawings, strict=True)
             ]
             for leg, route, future in zip(legs, routes, futures, strict=True):
                 if not isinstance(route, Route) or future is None:

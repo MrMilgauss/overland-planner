@@ -52,5 +52,35 @@ class RoadBans:
         middles = [piece.middle for piece in pieces if piece.middle is not None]
         return replace(self, points=(*self.points, *(point for point in middles if point not in self.points)))
 
+    def stored(self) -> dict[str, list[list[list[float]]]]:
+        """What a ready run keeps of these bans, so the map and the export ask for the same road again (D592)."""
+        return {
+            "lines": [[[point.latitude, point.longitude] for point in line] for line in self.lines],
+            "points": [[[point.latitude, point.longitude] for point in self.points]],
+        }
+
+    @classmethod
+    def of_stored(cls, stored: object) -> RoadBans:
+        """The bans a run kept; nothing banned for anything that is not the form `stored` writes."""
+        if not isinstance(stored, dict):
+            return NOTHING_BANNED
+        lines = tuple(_line_of(line) for line in _lines(stored.get("lines")))
+        points = next((_line_of(line) for line in _lines(stored.get("points"))), ())
+        return cls(lines=tuple(line for line in lines if line), points=points)
+
+
+def _lines(stored: object) -> list[object]:
+    return [line for line in stored] if isinstance(stored, list) else []
+
+
+def _line_of(stored: object) -> tuple[Coordinate, ...]:
+    if not isinstance(stored, list):
+        return ()
+    return tuple(
+        Coordinate(float(point[0]), float(point[1]))
+        for point in stored
+        if isinstance(point, list | tuple) and len(point) == 2
+    )
+
 
 NOTHING_BANNED = RoadBans()

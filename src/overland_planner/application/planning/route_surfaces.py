@@ -21,8 +21,14 @@ from overland_planner.application.planning.run_road_shapes import Route, road_le
 from overland_planner.application.ports.routing_provider import RoutingProviderError
 from overland_planner.application.routing.facade import RoadSurface, ShapeStore
 from overland_planner.domain.planning.plan_run import PlanStop
+from overland_planner.domain.routing.road_bans import NOTHING_BANNED, RoadBans
 from overland_planner.domain.routing.road_style import DEFAULT_ROAD_STYLE, RoadStyle
 from overland_planner.domain.routing.surface_metres import SurfaceMetres
+
+
+def _nothing_banned(row: int) -> RoadBans:
+    """What a plan with no stored ban forbids on any of its drives: nothing."""
+    return NOTHING_BANNED
 
 
 class RouteSurfaces:
@@ -33,25 +39,31 @@ class RouteSurfaces:
         self._road_surface = road_surface
 
     def of(
-        self, stops: Sequence[PlanStop], style_of_row: Callable[[int], RoadStyle]
+        self,
+        stops: Sequence[PlanStop],
+        style_of_row: Callable[[int], RoadStyle],
+        bans_of_row: Callable[[int], RoadBans | None] = _nothing_banned,
     ) -> dict[int, SurfaceMetres | None]:
-        """Per itinerary row with a road leg, what that road holds; nothing at all for a road nobody could read."""
+        """Per itinerary row with a road leg, what that road holds; nothing at all for a road nobody could read. A
+        drive the check accepted under bans is read under those bans, so the figures are the planned road's (D592)."""
         legs = road_legs(stops)
         if not legs:
             return {}
         routes = routes_of(legs, lambda: self._stores(DEFAULT_ROAD_STYLE).point_classifier())
         return {
-            leg.row: self._read(leg, route, self._stores(style_of_row(leg.row)))
+            leg.row: self._read(leg, route, self._stores(style_of_row(leg.row)), bans_of_row(leg.row) or NOTHING_BANNED)
             for leg, route in zip(legs, routes, strict=True)
         }
 
-    def _read(self, leg: RoadLeg, route: Route | str, store: ShapeStore) -> SurfaceMetres | None:
+    def _read(self, leg: RoadLeg, route: Route | str, store: ShapeStore, bans: RoadBans) -> SurfaceMetres | None:
         if not isinstance(route, Route):  # the places of a compromise drive could not be located again
             return None
         road_map = store.road_map
         try:
-            drawn = store.shape(route.origin, route.destination, road_map=road_map, access=route.access)
-            edges = store.drawn_edges(route.origin, route.destination, drawn, road_map=road_map, access=route.access)
+            drawn = store.shape(route.origin, route.destination, road_map=road_map, access=route.access, bans=bans)
+            edges = store.drawn_edges(
+                route.origin, route.destination, drawn, road_map=road_map, access=route.access, bans=bans
+            )
         except RoutingProviderError:  # Y4: one failed look-up never fails a plan
             return None
         read = self._road_surface.metres_of(edges)

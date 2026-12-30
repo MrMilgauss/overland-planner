@@ -152,6 +152,7 @@ from overland_planner.domain.planning.tour_model import TourModel
 from overland_planner.domain.routing.checked_drive import CheckedDrive, DriveRefusal
 from overland_planner.domain.routing.leg_key import e5
 from overland_planner.domain.routing.leg_surface import LegSurface
+from overland_planner.domain.routing.road_bans import RoadBans
 from overland_planner.domain.routing.road_leg import LegTable, RoadPair
 from overland_planner.domain.routing.road_style import RoadStyle
 from overland_planner.domain.routing.surface_metres import SurfaceMetres
@@ -216,6 +217,7 @@ class _Finding:
     search_m: int | None = None
     corners: CornerFigures | None = None
     corner_styles: tuple[float | None, ...] = ()  # D33: the strength of the road into each stop, in stop order
+    leg_bans: Mapping[int, RoadBans] = field(default_factory=dict)  # D592: by row, what that road may not use
     plan_run_id: str = field(default_factory=lambda: uuid.uuid4().hex)
 
 
@@ -287,13 +289,18 @@ class PlanRequestJob:
                 model,
                 progress,
                 drawn,
+                checked,
                 # D594: every stop has a paved road in and out, and no order of them keeps to paved roads
                 failure_reason=_no_order_of_paved_roads(outcome, checked),
             )
         return _ended(progress, stored)
 
     def _surfaced(
-        self, project: _PlannedProject, stops: Sequence[PlanStop], drawn: CornerPlanOutcome | None
+        self,
+        project: _PlannedProject,
+        stops: Sequence[PlanStop],
+        drawn: CornerPlanOutcome | None,
+        bans: Mapping[int, RoadBans] | None = None,
     ) -> tuple[PlanStop, ...]:
         """The stops with the surface of the road into each of them, read through the store of the style that drive
         was planned on (D586, owner 2026-12-30): every plan reads the roads it drives, whatever its goal and its
@@ -307,7 +314,8 @@ class PlanRequestJob:
             curvature = styles[row - 1] if 0 < row <= len(styles) else None
             return RoadStyle.stored(curvature, profile)
 
-        return _with_the_surface(stops, self.surfaces.of(stops, style_of_row))
+        banned = bans or {}
+        return _with_the_surface(stops, self.surfaces.of(stops, style_of_row, banned.get))
 
     def _check_surfaces(
         self,
@@ -461,10 +469,11 @@ class PlanRequestJob:
         model: TourModel,
         progress: PlanJobProgress,
         drawn: CornerPlanOutcome | None = None,
+        checked: CheckedTable | None = None,
         failure_reason: str | None = None,
     ) -> StoredRun:
         if isinstance(outcome, TourFound):
-            return self._finish_found(project, legs, outcome, model, progress, drawn)
+            return self._finish_found(project, legs, outcome, model, progress, drawn, checked)
         return self._store(
             project,
             _Finding(failure_reason=failure_reason or outcome.reason, reproducible=outcome.reproducible),
@@ -478,13 +487,15 @@ class PlanRequestJob:
         model: TourModel,
         progress: PlanJobProgress,
         drawn: CornerPlanOutcome | None = None,
+        checked: CheckedTable | None = None,
     ) -> StoredRun:
         guard = InvariantGuard(project.snapshot, legs)
         broken_order = guard.check_order(tour.order)  # first: the assembler raises on an unknown id
         if broken_order is not None:
             return self._store_violation(project, broken_order, tour.reproducible)
         stops, files = self._assemble(project.snapshot, legs, tour.visited_item_ids)
-        stops = self._surfaced(project, stops, drawn)  # D586: what was found about the road into each stop
+        bans = _bans_by_row(stops, checked)  # D592: the road that was planned is the road the map and the file draw
+        stops = self._surfaced(project, stops, drawn, bans)  # D586: what was found about the road into each stop
         broken_plan = guard.check_plan(stops, files)  # judged with those figures: a plan that avoids unpaved roads
         if broken_plan is not None:  # may hold no unpaved and no unread road of its own (ADR-009)
             return self._store_violation(project, broken_plan, tour.reproducible)
@@ -499,6 +510,7 @@ class PlanRequestJob:
             not_fully_optimised=tour.not_fully_optimised,
             corners=None if drawn is None else drawn.choice.figures,
             corner_styles=() if drawn is None else _styles_by_stop(stops, drawn.styles),
+            leg_bans=bans,
         )
         return self._store(project, finding)
 
@@ -697,6 +709,8 @@ class PlanRequestJob:
         if finding.corners is not None:
             inputs["corners"] = finding.corners.stored()
             inputs["corner_styles"] = list(finding.corner_styles)
+        if finding.leg_bans:  # D592: only a plan that needed a ban keeps one
+            inputs["leg_bans"] = {str(row): banned.stored() for row, banned in finding.leg_bans.items()}
         return inputs
 
 
@@ -882,6 +896,20 @@ def _retrace_hashes(files: dict[str, CanonicalFileEvidence], retraced: set[str])
     """The reversed points' hash of each retraced track whose file could be read as points."""
     found = {track_id: files[track_id].reversed_sha256 for track_id in retraced if track_id in files}
     return {track_id: sha256 for track_id, sha256 in found.items() if sha256 is not None}
+
+
+def _bans_by_row(stops: Sequence[PlanStop], checked: CheckedTable | None) -> dict[int, RoadBans]:
+    """Per itinerary row, what the road into it may not use (D592): the bans the check accepted that drive under, so
+    the map line, the exported file and the surface read of the plan all ask for the very road that was planned. A
+    plan that needed no ban, and every plan with unpaved roads allowed, keeps nothing."""
+    if checked is None:
+        return {}
+    bans = {}
+    for leg in road_legs(stops):
+        drive = checked.drives.get((leg.origin, leg.destination))
+        if drive is not None and drive.is_accepted and not drive.bans.is_empty:
+            bans[leg.row] = drive.bans
+    return bans
 
 
 def _with_the_surface(stops: Sequence[PlanStop], read: Mapping[int, SurfaceMetres | None]) -> tuple[PlanStop, ...]:

@@ -16,6 +16,7 @@ from overland_planner.domain.planning.planned_town import PlannedTown, PlannedTo
 from overland_planner.domain.planning.run_comparison import RunComparison
 from overland_planner.domain.planning.run_messages import NotFullyOptimised
 from overland_planner.domain.planning.stints import Stints
+from overland_planner.domain.routing.road_bans import RoadBans
 
 
 @dataclass(frozen=True)
@@ -81,6 +82,7 @@ class PlanRunDetail:
     profile: str | None = None
     corners: CornerFigures | None = None  # D33: the figures of a Most corners run; none for any other goal
     corner_styles: tuple[float | None, ...] = ()  # the strength of the road into each stop, in stop order
+    leg_bans: Mapping[int, RoadBans] = field(default_factory=dict)  # D592: by row, what the road into it may not use
     corner_notes: tuple[
         str, ...
     ] = ()  # D68: the sentences the rider reads under the figures; the run queries fill them
