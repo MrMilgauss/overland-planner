@@ -1,8 +1,9 @@
-"""The polyline decoder (Valhalla's Google encoding, 6 digits of precision): a pure function, its own driving port.
+"""The polyline codec (Valhalla's Google encoding, 6 digits of precision): pure functions, their own driving port.
 
-Test Budget: 2 behaviors (any encoded sequence of coordinates at 6 decimals decodes back to itself; the recorded
-answer of Valhalla for Torino to Susa decodes to as many points as it holds and ends where the question did) x 2 = 4;
-2 used. The encoder below is the published algorithm, written apart from the decoder, as the property's oracle.
+Test Budget: 3 behaviors (any encoded sequence of coordinates at 6 decimals decodes back to itself; the recorded
+answer of Valhalla for Torino to Susa decodes to as many points as it holds and ends where the question did; any
+sequence of coordinates encodes to the text the published algorithm writes, which is what a ban sends back) x 2 = 6;
+3 used. The encoder below is the published algorithm, written apart from the codec, as the properties' oracle.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from overland_planner.domain.catalog.coordinate import Coordinate
-from overland_planner.domain.routing.polyline import decode_polyline6
+from overland_planner.domain.routing.polyline import decode_polyline6, encode_polyline6
 from tests.contract.routing_port.recordings import recording
 
 MICRO = 1_000_000
@@ -47,6 +48,17 @@ def test_any_encoded_sequence_decodes_back_to_its_coordinates(points: list[tuple
     decoded = decode_polyline6(_encode(points))
 
     assert [(round(p.latitude * MICRO), round(p.longitude * MICRO)) for p in decoded] == points
+
+
+@given(points=st.lists(micro_points, max_size=40))
+@settings(max_examples=200, deadline=None)
+def test_any_sequence_of_coordinates_encodes_as_the_published_algorithm_writes_it(
+    points: list[tuple[int, int]],
+) -> None:
+    """D589: the engine reads a banned edge back from this text, so it must be the text the engine itself writes."""
+    coordinates = [Coordinate(latitude / MICRO, longitude / MICRO) for latitude, longitude in points]
+
+    assert encode_polyline6(coordinates) == _encode(points)
 
 
 def test_the_recorded_answer_for_torino_to_susa_decodes_to_its_points_between_its_ends() -> None:

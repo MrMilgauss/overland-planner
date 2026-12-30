@@ -25,7 +25,11 @@ from overland_planner.application.ports.routing_provider import (
     ProviderUnreachable,
 )
 from overland_planner.domain.catalog.coordinate import Coordinate
+from overland_planner.domain.routing.drawn_edge import DrawnEdge
+from overland_planner.domain.routing.polyline import decode_polyline6
+from overland_planner.domain.routing.road_bans import NOTHING_BANNED
 from overland_planner.domain.routing.road_shape import RoadShape
+from overland_planner.domain.routing.unpaved_piece import UnpavedPiece
 from tests.contract.routing_port.recordings import REPLAY_URL, ScriptedEngine, recording
 from tests.integration.adapters.routing.test_valhalla_routing_provider import JITTER_S, RETRY_WAITS, provider
 
@@ -164,6 +168,42 @@ def test_a_road_asked_with_access_ignored_is_the_recorded_question_and_its_shape
     (asked,) = engine.asked("route")
     assert {key: asked.get(key) for key in recorded["request"]} == recorded["request"]
     assert shape.available and len(shape.points) > 2
+
+
+def test_a_drive_that_bans_edges_sends_each_as_its_own_line_in_both_directions_with_factor_zero() -> None:
+    """D589, acceptance 7: a line of several edges is read as a preference for it, so each banned edge is one line,
+    and the points excluded for the drive travel with it."""
+    recorded = recording("route_torino_susa_4x4v1")
+    engine = ScriptedEngine(route=[httpx.Response(recorded["status"], json=recorded["response"])])
+    piece = UnpavedPiece.of(
+        [
+            DrawnEdge(way=1, metres=300, unpaved_by_the_engine=True, points=(TORINO, SUSA)),
+            DrawnEdge(way=2, metres=200, unpaved_by_the_engine=True, points=(SUSA, TORINO)),
+        ]
+    )
+    bans = NOTHING_BANNED.with_piece_banned(piece).with_a_point_in_each([piece])
+
+    provider(httpx.MockTransport(engine)).route_shape(TORINO, SUSA, bans=bans)
+
+    (asked,) = engine.asked("route")
+    assert [line["factor"] for line in asked["linear_cost_factors"]] == [0, 0, 0, 0], "a banned line is never used"
+    assert [decode_polyline6(line["shape"]) for line in asked["linear_cost_factors"]] == [
+        (TORINO, SUSA),
+        (SUSA, TORINO),
+        (SUSA, TORINO),
+        (TORINO, SUSA),
+    ], "each edge of the piece, once in each direction"
+    assert asked["exclude_locations"] == [{"lat": SUSA.latitude, "lon": SUSA.longitude}]
+
+
+def test_a_drive_that_bans_nothing_asks_exactly_what_it_asked_before() -> None:
+    recorded = recording("route_torino_susa_4x4v1")
+    engine = ScriptedEngine(route=[httpx.Response(recorded["status"], json=recorded["response"])])
+
+    provider(httpx.MockTransport(engine)).route_shape(TORINO, SUSA)
+
+    (asked,) = engine.asked("route")
+    assert "linear_cost_factors" not in asked and "exclude_locations" not in asked
 
 
 def _answered(response: dict[str, object]) -> RoadShape:

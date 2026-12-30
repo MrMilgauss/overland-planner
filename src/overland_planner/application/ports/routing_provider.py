@@ -20,6 +20,7 @@ from overland_planner.application.ports.probe import Probeable
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.routing.compromise import Access, Snap
 from overland_planner.domain.routing.drawn_edges import DrawnEdges
+from overland_planner.domain.routing.road_bans import NOTHING_BANNED, RoadBans
 from overland_planner.domain.routing.road_leg import OffNetwork, RoadMeasure
 from overland_planner.domain.routing.road_shape import RoadShape
 from overland_planner.domain.routing.road_style import RoadStyle
@@ -66,10 +67,18 @@ class RoutingProvider(Probeable, Protocol):
         or None when no road exists at any level."""
         ...
 
-    def route_shape(self, origin: Coordinate, destination: Coordinate, *, access: Access = "legal") -> RoadShape:
+    def route_shape(
+        self,
+        origin: Coordinate,
+        destination: Coordinate,
+        *,
+        access: Access = "legal",
+        bans: RoadBans = NOTHING_BANNED,
+    ) -> RoadShape:
         """The road from origin to destination: its shape, its whole metres and its whole seconds, which the engine
         answers together (D26). The straight line, marked not available and measuring nothing, when the road map has no
-        road there; one point for identical points."""
+        road there; one point for identical points. `bans` names what this drive forbids the road map to use (D589):
+        a road map that cannot ban anything answers as if nothing were banned, so the caller reads the road it drew."""
         ...
 
     def locate(

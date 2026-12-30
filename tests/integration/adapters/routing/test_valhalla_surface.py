@@ -25,6 +25,8 @@ import pytest
 from overland_planner.application.ports.routing_provider import SurfaceReader
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.unpaved_roads import UnpavedRoads
+from overland_planner.domain.routing.polyline import encode_polyline6
+from overland_planner.domain.routing.road_bans import NOTHING_BANNED
 from overland_planner.domain.routing.road_style import corner_styles
 from tests.integration.adapters.routing.test_valhalla_routing_provider import provider
 
@@ -159,6 +161,52 @@ def test_the_request_carries_the_costing_options_of_its_answer(surface: UnpavedR
     assert engine.asked[0]["costing"] == "motorcycle"
     assert options["use_trails"] == use_trails
     assert "exclude_unpaved" not in options, "the motorcycle costing never reads that flag"
+
+
+def test_each_edge_keeps_the_points_of_its_own_place_in_the_matched_shape() -> None:
+    """D589: a ban names an edge by its points, so they are read from the shape the engine matched them along; an
+    answer that names no shape, or an edge no place in it, leaves that edge with no points and bans nothing."""
+    matched = (TORINO, Coordinate(45.1, 7.4), SUSA)
+    answer = {
+        "shape": encode_polyline6(matched),
+        "edges": [
+            {"length": 20.0, "surface": "paved", "way_id": 11, "begin_shape_index": 0, "end_shape_index": 1},
+            {"length": 30.0, "surface": "gravel", "way_id": 12, "begin_shape_index": 1, "end_shape_index": 2},
+        ],
+    }
+
+    read = surface_reader(_Engine((200, answer))).drawn_edges(SHAPE, metres=DRAWN_M)
+
+    assert read is not None
+    piece = read.longest_unpaved_piece({})
+    assert piece is not None and piece.points == (matched[1], matched[2])
+    assert NOTHING_BANNED.with_piece_banned(piece).lines == (
+        (matched[1], matched[2]),
+        (matched[2], matched[1]),
+    )
+
+
+@pytest.mark.parametrize(
+    "spoil",
+    [
+        pytest.param(lambda answer: answer.pop("shape"), id="no shape at all"),
+        pytest.param(lambda answer: answer.update(shape="not a polyline"), id="a shape nobody can decode"),
+        pytest.param(lambda answer: answer["edges"][0].pop("begin_shape_index"), id="an edge with no place in it"),
+        pytest.param(lambda answer: answer["edges"][0].update(end_shape_index=9), id="an edge past the shape"),
+    ],
+)
+def test_an_answer_whose_shape_cannot_be_read_leaves_its_edges_without_points(spoil: Any) -> None:
+    answer: dict[str, Any] = {
+        "shape": encode_polyline6((TORINO, SUSA)),
+        "edges": [{"length": 50.0, "surface": "gravel", "way_id": 11, "begin_shape_index": 0, "end_shape_index": 1}],
+    }
+    spoil(answer)
+
+    read = surface_reader(_Engine((200, answer))).drawn_edges(SHAPE, metres=DRAWN_M)
+
+    assert read is not None, "a road whose edges hold no points is still read for its metres"
+    piece = read.longest_unpaved_piece({})
+    assert piece is not None and piece.points == ()
 
 
 def test_a_road_with_no_shape_or_no_length_is_never_asked() -> None:

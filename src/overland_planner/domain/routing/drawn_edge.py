@@ -9,16 +9,19 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.routing.way_surface import WaySurface
 
 
 @dataclass(frozen=True)
 class DrawnEdge:
-    """One edge of a drawn road: the way it belongs to, its metres, and the surface the engine states for it."""
+    """One edge of a drawn road: the way it belongs to, its metres, the surface the engine states for it and the
+    points of its own shape, which are empty for an answer read without them."""
 
     way: int
     metres: int
     unpaved_by_the_engine: bool
+    points: tuple[Coordinate, ...] = ()  # D589: its own shape, which a ban of this edge sends back to the engine
 
     def counts_as_unpaved(self, said: WaySurface) -> bool:
         """Whether this edge's metres are counted as unpaved: a way the map leaves unread as a minor road is never

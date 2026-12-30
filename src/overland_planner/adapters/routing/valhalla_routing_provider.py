@@ -58,7 +58,8 @@ from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.routing.compromise import NEAREST_ROAD_SEARCH_M, Access, Snap
 from overland_planner.domain.routing.drawn_edge import DrawnEdge
 from overland_planner.domain.routing.drawn_edges import DrawnEdges
-from overland_planner.domain.routing.polyline import decode_polyline6
+from overland_planner.domain.routing.polyline import decode_polyline6, encode_polyline6
+from overland_planner.domain.routing.road_bans import NOTHING_BANNED, RoadBans
 from overland_planner.domain.routing.road_leg import OffNetwork, RoadMeasure
 from overland_planner.domain.routing.road_shape import RoadShape
 from overland_planner.domain.routing.road_style import DEFAULT_ROAD_STYLE, LEGAL, RoadStyle
@@ -76,6 +77,18 @@ _NO_EDGE_WALK = 443  # the drawn shape cannot be walked edge by edge: the one er
 _EDGE_WALK, _MAP_SNAP = "edge_walk", "map_snap"
 # The engine's own rule for an unpaved road: a surface at or worse than compacted (D60).
 _UNPAVED_SURFACES = frozenset({"compacted", "dirt", "gravel", "path", "impassable"})
+# D586, D589: the surface of each edge, its way, its metres, and where it lies in the matched shape, so a banned
+# edge can be sent back to the engine as its own line.
+_TRACE_ATTRIBUTES = [
+    "edge.surface",
+    "edge.length",
+    "edge.way_id",
+    "edge.begin_shape_index",
+    "edge.end_shape_index",
+    "shape",
+]
+_BANNED_FACTOR = 0  # D589: a line the engine must not use at all
+_MAX_EXCLUDED_POINTS = 50  # the engine refuses a request with more excluded locations than this
 _COVERAGE_FLOOR_M = 100  # D60: the edges must cover the drawn length within the larger of this and half a percent
 _COVERAGE_SHARE = 0.005
 _BACKOFF_S = (0.5, 1.0, 2.0)
@@ -196,7 +209,14 @@ class ValhallaRoutingProvider:
                     answers[row + offset][column : column + len(answered)] = answered
         return answers
 
-    def route_shape(self, origin: Coordinate, destination: Coordinate, *, access: Access = LEGAL) -> RoadShape:
+    def route_shape(
+        self,
+        origin: Coordinate,
+        destination: Coordinate,
+        *,
+        access: Access = LEGAL,
+        bans: RoadBans = NOTHING_BANNED,
+    ) -> RoadShape:
         if origin == destination:
             return RoadShape.straight_line(origin, destination)
         answer = self._call(
@@ -209,6 +229,7 @@ class ValhallaRoutingProvider:
                 "costing_options": self._style.costing_options(access),
                 "units": "kilometers",
                 "directions_type": "none",
+                **_banned(bans),
             },
         )
         if answer.status_code != httpx.codes.OK:
@@ -240,16 +261,19 @@ class ValhallaRoutingProvider:
         """
         if len(shape) < _TWO_POINTS or metres <= 0:
             return None
-        edges = self._traced(shape, _EDGE_WALK)
-        if isinstance(edges, _Refused):
-            edges = self._traced(shape, _MAP_SNAP)
-        if edges is None or isinstance(edges, _Refused):
+        traced = self._traced(shape, _EDGE_WALK)
+        if isinstance(traced, _Refused):
+            traced = self._traced(shape, _MAP_SNAP)
+        if traced is None or isinstance(traced, _Refused):
             return None
-        return _drawn_edges_of(edges, metres)
+        matched, points = traced
+        return _drawn_edges_of(matched, metres, points)
 
-    def _traced(self, shape: Sequence[Coordinate], match: str) -> list[dict[str, Any]] | _Refused | None:
-        """The edges the engine matched to `shape`; `_REFUSED_EDGE_WALK` for the one error map_snap is tried after,
-        and nothing at all for every other answer it cannot read."""
+    def _traced(
+        self, shape: Sequence[Coordinate], match: str
+    ) -> tuple[list[dict[str, Any]], str | None] | _Refused | None:
+        """The edges the engine matched to `shape` and the shape it matched them along; `_REFUSED_EDGE_WALK` for the
+        one error map_snap is tried after, and nothing at all for every other answer it cannot read."""
         try:
             answer = self._call(
                 "POST",
@@ -262,7 +286,7 @@ class ValhallaRoutingProvider:
                     "costing_options": self._style.costing_options(LEGAL),
                     "shape_match": match,
                     "units": "kilometers",
-                    "filters": {"attributes": ["edge.surface", "edge.length", "edge.way_id"], "action": "include"},
+                    "filters": {"attributes": _TRACE_ATTRIBUTES, "action": "include"},
                 },
             )
         except RoutingProviderError:  # the surface of a road never fails a plan (D60)
@@ -270,10 +294,13 @@ class ValhallaRoutingProvider:
         if answer.status_code != httpx.codes.OK:
             return _REFUSED_EDGE_WALK if _error_code(answer) == _NO_EDGE_WALK and match == _EDGE_WALK else None
         try:
-            edges = answer.json()["edges"]
+            body = answer.json()
+            edges, matched = body["edges"], body.get("shape")
         except (ValueError, KeyError, TypeError, AttributeError):
             return None
-        return edges if isinstance(edges, list) else None
+        if not isinstance(edges, list):
+            return None
+        return edges, matched if isinstance(matched, str) else None
 
     def _post_locate(
         self,
@@ -508,15 +535,34 @@ class _Refused:
 _REFUSED_EDGE_WALK = _Refused()
 
 
-def _drawn_edges_of(edges: Sequence[dict[str, Any]], metres: int) -> DrawnEdges | None:
+def _banned(bans: RoadBans) -> dict[str, Any]:
+    """What a drive's bans add to a route request (D589): each banned edge as its own line, in both directions, with
+    the factor that forbids it, and the excluded points, the newest kept when there are more than the engine takes.
+    Nothing at all when nothing is banned, so a plain drive asks exactly what it asked before."""
+    sent: dict[str, Any] = {}
+    if bans.lines:
+        sent["linear_cost_factors"] = [
+            {"shape": encode_polyline6(line), "factor": _BANNED_FACTOR} for line in bans.lines
+        ]
+    if bans.points:
+        sent["exclude_locations"] = [
+            {"lat": point.latitude, "lon": point.longitude} for point in bans.points[-_MAX_EXCLUDED_POINTS:]
+        ]
+    return sent
+
+
+def _drawn_edges_of(edges: Sequence[dict[str, Any]], metres: int, shape: str | None = None) -> DrawnEdges | None:
     """The matched edges as the planner reads them, or nothing at all when they do not cover the drawn length or one
-    of them states no surface, no length or no way (D60, D586)."""
+    of them states no surface, no length or no way (D60, D586). An edge also keeps its own points, read from the
+    matched shape, so a ban can name it (D589); an answer without a readable shape leaves every edge without them."""
+    points = _matched_points(shape)
     try:
         drawn = [
             DrawnEdge(
                 way=int(edge["way_id"]),
                 metres=round(float(edge["length"]) * _METRES_PER_KM),
                 unpaved_by_the_engine=str(edge["surface"]) in _UNPAVED_SURFACES,
+                points=_edge_points(edge, points),
             )
             for edge in edges
         ]
@@ -528,6 +574,24 @@ def _drawn_edges_of(edges: Sequence[dict[str, Any]], metres: int) -> DrawnEdges 
     if abs(sum(edge.metres for edge in drawn) - metres) > tolerance:
         return None
     return DrawnEdges(drawn)
+
+
+def _matched_points(shape: str | None) -> tuple[Coordinate, ...]:
+    """The points of the shape the engine matched; none at all when it answered none or one it cannot decode."""
+    if not shape:
+        return ()
+    try:
+        return decode_polyline6(shape)
+    except ValueError:
+        return ()
+
+
+def _edge_points(edge: dict[str, Any], points: Sequence[Coordinate]) -> tuple[Coordinate, ...]:
+    """The points of one matched edge; none when the answer named no shape or this edge no place in it."""
+    first, last = edge.get("begin_shape_index"), edge.get("end_shape_index")
+    if not points or not isinstance(first, int) or not isinstance(last, int) or not 0 <= first <= last < len(points):
+        return ()
+    return tuple(points[first : last + 1])
 
 
 def _error_code(answer: httpx.Response) -> object:

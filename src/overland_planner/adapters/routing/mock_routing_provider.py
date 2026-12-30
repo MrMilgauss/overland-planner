@@ -93,6 +93,7 @@ from overland_planner.domain.catalog.unpaved_roads import UnpavedRoads
 from overland_planner.domain.routing.compromise import CONFIRMED_SNAP_M, Access, Snap
 from overland_planner.domain.routing.drawn_edge import DrawnEdge
 from overland_planner.domain.routing.drawn_edges import DrawnEdges
+from overland_planner.domain.routing.road_bans import NOTHING_BANNED, RoadBans
 from overland_planner.domain.routing.road_leg import NOTHING_TO_DRIVE, OffNetwork, RoadMeasure, RoadPair
 from overland_planner.domain.routing.road_shape import RoadShape
 from overland_planner.domain.routing.road_style import CURVATURE_STRENGTHS, DEFAULT_ROAD_STYLE, RoadStyle
@@ -587,9 +588,19 @@ class MockRoutingProvider:
         faults.answered(len(sources) * len(targets))
         return answer
 
-    def route_shape(self, origin: Coordinate, destination: Coordinate, *, access: Access = _LEGAL) -> RoadShape:
+    def route_shape(
+        self,
+        origin: Coordinate,
+        destination: Coordinate,
+        *,
+        access: Access = _LEGAL,
+        bans: RoadBans = NOTHING_BANNED,
+    ) -> RoadShape:
         """The drawn road of this style when the pair has one, else the straight line, available and measuring
-        nothing, at either access; neither the latency nor the fault plan touch it (D252)."""
+        nothing, at either access; neither the latency nor the fault plan touch it (D252). This road map holds one
+        road per pair and strength, so a drive that bans anything of that road has no other road to take (D589)."""
+        if not bans.is_empty:
+            return RoadShape.straight_line(origin, destination, available=False)
         drawn = self._drawn_road(origin, destination)
         if drawn is None:
             return RoadShape.straight_line(origin, destination)
