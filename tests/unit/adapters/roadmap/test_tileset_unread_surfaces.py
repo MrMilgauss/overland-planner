@@ -20,7 +20,7 @@ from overland_planner.adapters.roadmap.tileset_unread_surfaces import (
     UNREAD_LIST,
     TilesetUnreadSurfaces,
 )
-from overland_planner.adapters.roadmap.unread_way_records import HEADER
+from overland_planner.adapters.roadmap.unread_way_records import HEADER, KINDS
 from overland_planner.application.ports.unread_surfaces import (
     UnreadSurfacesNotReadyError,
     UnreadSurfacesUnavailableError,
@@ -28,12 +28,14 @@ from overland_planner.application.ports.unread_surfaces import (
 from overland_planner.domain.routing.way_surface import WaySurface
 
 SERVING = "20261230"
-# The ways of the list, from the first to the last, as the map update writes them: a minor road and a public one.
-UNREAD = ((17, True), (4_002, False), (900_719_925_474, True), (900_719_925_480, False))
+# The ways of the list, from the first to the last, as the map update writes them: one way of each kind it tells
+# apart, a track, a public road, a service road and a minor road of another kind.
+TRACK, PUBLIC, SERVICE, OTHER_MINOR = 1, 0, 2, 3
+UNREAD = ((17, TRACK), (4_002, PUBLIC), (900_719_925_474, SERVICE), (900_719_925_480, OTHER_MINOR))
 
 
-def records(ways: tuple[tuple[int, bool], ...]) -> bytes:
-    return HEADER + b"".join((way * 2 + int(minor)).to_bytes(8, "big") for way, minor in ways)
+def records(ways: tuple[tuple[int, int], ...]) -> bytes:
+    return HEADER + b"".join((way * KINDS + kind).to_bytes(8, "big") for way, kind in ways)
 
 
 def reader(root: Path, written: bytes | None = records(UNREAD), serving: str | None = SERVING) -> TilesetUnreadSurfaces:
@@ -52,10 +54,10 @@ def test_the_list_says_of_every_way_what_the_map_says_of_its_surface(tmp_path: P
     answered = reader(tmp_path).surfaces_of(asked)
 
     assert answered == {
-        17: WaySurface.UNREAD_MINOR,
+        17: WaySurface.UNREAD_TRACK,
         4_002: WaySurface.UNREAD_PUBLIC,
-        900_719_925_474: WaySurface.UNREAD_MINOR,
-        900_719_925_480: WaySurface.UNREAD_PUBLIC,
+        900_719_925_474: WaySurface.UNREAD_SERVICE,
+        900_719_925_480: WaySurface.UNREAD_OTHER_MINOR,
         18: WaySurface.SAID,
         1: WaySurface.SAID,
         900_719_925_481: WaySurface.SAID,
@@ -136,7 +138,7 @@ def test_the_list_is_opened_once_and_opened_again_when_another_map_serves(tmp_pa
     its place, and the next question is answered from that one."""
     serving = SERVING
     (tmp_path / SERVING).mkdir(parents=True)
-    (tmp_path / SERVING / UNREAD_LIST).write_bytes(records(((17, True),)))
+    (tmp_path / SERVING / UNREAD_LIST).write_bytes(records(((17, TRACK),)))
     (tmp_path / "20270105").mkdir()
     (tmp_path / "20270105" / UNREAD_LIST).write_bytes(records(((18, False),)))
     kept = TilesetUnreadSurfaces(tmp_path, lambda: serving)
@@ -145,7 +147,7 @@ def test_the_list_is_opened_once_and_opened_again_when_another_map_serves(tmp_pa
     serving = "20270105"
     after = kept.surfaces_of((17, 18))
 
-    assert before == {17: WaySurface.UNREAD_MINOR, 18: WaySurface.SAID}
+    assert before == {17: WaySurface.UNREAD_TRACK, 18: WaySurface.SAID}
     assert after == {17: WaySurface.SAID, 18: WaySurface.UNREAD_PUBLIC}, (
         f"WHAT: after the map update the reader answers {after}. WHY: the ways of a map are the ways of that map "
         "alone, so a new map is read again instead of answering from the one before it. HOW: keep the reading by "

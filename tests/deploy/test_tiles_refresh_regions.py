@@ -721,7 +721,7 @@ def test_the_unread_surfaces_of_the_new_map_travel_into_it_under_the_integrity_c
 def test_the_unread_surfaces_of_a_map_go_when_that_map_goes(serving: FakePi) -> None:  # noqa: F811
     """Law L5: the prune deletes a map's list of unread surfaces with the map it belongs to, and never another's."""
     for name in (KEPT, OLDER):
-        (serving.volume / "tilesets" / name / UNREAD_LIST).write_bytes((7 * 2 + 1).to_bytes(8, "big"))
+        (serving.volume / "tilesets" / name / UNREAD_LIST).write_bytes((7 * 4 + 1).to_bytes(8, "big"))
     env = regions_file(serving, [("portugal", GB)])
 
     result = serving.tiles_refresh(env=env)

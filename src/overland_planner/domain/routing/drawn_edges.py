@@ -60,6 +60,6 @@ class DrawnEdges:
         unpaved = sum(edge.metres for edge, state in states if edge.counts_as_unpaved(state))
         not_checked = sum(edge.metres for edge, state in states if state is WaySurface.UNREAD_PUBLIC)
         by_kind = sum(
-            edge.metres for edge, state in states if state is WaySurface.UNREAD_MINOR and not edge.unpaved_by_the_engine
+            edge.metres for edge, state in states if state.counts_as_unpaved and not edge.unpaved_by_the_engine
         )
         return SurfaceMetres(unpaved, not_checked, by_kind)

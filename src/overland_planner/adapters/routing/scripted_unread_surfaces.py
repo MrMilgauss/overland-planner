@@ -18,7 +18,7 @@ from overland_planner.domain.routing.way_surface import WaySurface
 
 UNREAD_MINOR_WAY = 9_000_000_000_001
 UNREAD_PUBLIC_WAY = 9_000_000_000_002
-_SAID_BY_WAY = {UNREAD_MINOR_WAY: WaySurface.UNREAD_MINOR, UNREAD_PUBLIC_WAY: WaySurface.UNREAD_PUBLIC}
+_SAID_BY_WAY = {UNREAD_MINOR_WAY: WaySurface.UNREAD_TRACK, UNREAD_PUBLIC_WAY: WaySurface.UNREAD_PUBLIC}
 
 
 class ScriptedUnreadSurfaces:

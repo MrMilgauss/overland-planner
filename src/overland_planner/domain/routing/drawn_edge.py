@@ -26,8 +26,8 @@ class DrawnEdge:
     def counts_as_unpaved(self, said: WaySurface) -> bool:
         """Whether this edge's metres are counted as unpaved: a way the map leaves unread as a minor road is never
         taken for paved, and for a way whose surface the map says the engine's own answer decides."""
-        if said is WaySurface.UNREAD_MINOR:
+        if said.counts_as_unpaved:
             return True
-        if said is WaySurface.UNREAD_PUBLIC:
+        if said.counts_as_not_checked:
             return False
         return self.unpaved_by_the_engine

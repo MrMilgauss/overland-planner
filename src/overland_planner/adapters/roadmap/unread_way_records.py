@@ -1,9 +1,10 @@
 """The records of one list of unread surfaces (D586): the ways of a map whose surface the map does not say.
 
-The file holds the 8 bytes `UNREAD01` and then one 8-byte big-endian record per way, `way_id * 2 + kind`, kind 1
-for a minor road and 0 for a public one, ascending. Big-endian keeps the records sorted by way as bytes, so this
-reader bisects the bytes of the file and never builds a collection of millions of ids. The first eight bytes say
-that the file is this list, so anything else that lies in its place is refused instead of read as ways.
+The file holds the 8 bytes `UNREAD02` and then one 8-byte big-endian record per way, `way_id * 4 + kind`, with kind
+0 for a public road, 1 for a track, 2 for a service road and 3 for a minor road of any other kind, ascending.
+Big-endian keeps the records sorted by way as bytes, so this reader bisects the bytes of the file and never builds a
+collection of millions of ids. The first eight bytes say that the file is this list, so anything else that lies in
+its place is refused instead of read as ways.
 
 The bytes come from a memory map the caller owns, which this type slices and never exports: the caller can close
 its map as soon as another one serves. This type opens nothing, closes nothing and holds no way of its own.
@@ -16,7 +17,8 @@ import mmap
 from overland_planner.domain.routing.way_surface import WaySurface
 
 RECORD_BYTES = 8
-HEADER = b"UNREAD01"  # what every list of unread surfaces begins with, whatever map it belongs to
+HEADER = b"UNREAD02"  # what every list of unread surfaces begins with, whatever map it belongs to
+KINDS = 4  # how many kinds of road one record tells apart, which is what its lowest bits hold
 
 
 class UnreadListUnreadableError(Exception):
@@ -32,12 +34,12 @@ class UnreadWayRecords:
         self._refuse_what_is_no_list()
 
     def surface_of(self, way: int) -> WaySurface:
-        """What the map says about this way: it says its surface, or it leaves it unread as a minor or a public
-        road. A way the list does not hold is a way the map says the surface of."""
-        found = self._at(self._first_from(way * 2))
-        if found is None or found // 2 != way:
+        """What the map says about this way: it says its surface, or it leaves it unread as a road of one kind. A
+        way the list does not hold is a way the map says the surface of."""
+        found = self._at(self._first_from(way * KINDS))
+        if found is None or found // KINDS != way:
             return WaySurface.SAID
-        return WaySurface.unread(minor=bool(found % 2))
+        return WaySurface.of_kind(found % KINDS)
 
     def _refuse_what_is_no_list(self) -> None:
         """A file that begins as this list begins and holds whole records whose ends are in order is read as the

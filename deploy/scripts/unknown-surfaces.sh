@@ -9,9 +9,11 @@
 # `smoothness` alone records no surface. Public kinds are motorway to residential with their links, `living_street`
 # and `road`; minor kinds are `track`, `service` and any other kind its own tags open to motor vehicles.
 #
-# Format: the 8 bytes `UNREAD01`, then one record per way, ascending: 8 bytes, big-endian, `way_id * 2 + kind`,
-# kind 1 for a minor road and 0 for a public one. Big-endian keeps the records sorted by id as bytes, so a reader
-# bisects a memory map of the file without reading it, and the id of a record is its first 63 bits. The first eight
+# Format: the 8 bytes `UNREAD02`, then one record per way, ascending: 8 bytes, big-endian, `way_id * 4 + kind`,
+# kind 0 for a public road, 1 for a track, 2 for a service road and 3 for a minor road of any other kind. The kind is
+# recorded, and not only that the road is a minor one, because a plan that fails names it to the rider (D594).
+# Big-endian keeps the records sorted by id as bytes, so a reader
+# bisects a memory map of the file without reading it, and the id of a record is its first 62 bits. The first eight
 # bytes say that the file is this list and not something else that happens to lie in its place. 8 bytes per way
 # bounds the file: the 188 thousand unread ways of Piemonte take 1.5 MB, a whole-Alps map of 3 million 24 MB.
 #
@@ -47,19 +49,19 @@ while (<STDIN>) {
   for my $key (qw(motorcar motor_vehicle vehicle access)) {
     if (exists $tag{$key}) { $motor = $tag{$key}; last; }
   }
-  my $minor;
+  my $kind_number;
   if ($public{$kind}) {
-    $minor = 0;
+    $kind_number = 0;
   } elsif ($minor_kind{$kind} && !(defined $motor && $shut{$motor})) {
-    $minor = 1;
+    $kind_number = $kind eq q{track} ? 1 : 2;
   } elsif (defined $motor && $open{$motor}) {
-    $minor = 1;
+    $kind_number = 3;
   } else {
     next;
   }
-  push @records, pack(q{Q>}, $id * 2 + $minor);
+  push @records, pack(q{Q>}, $id * 4 + $kind_number);
 }
-print q{UNREAD01};
+print q{UNREAD02};
 print for sort @records;
 PERL
   perl /tmp/unknown-surfaces.pl </tmp/unknown-unread.opl >"$2.partial"

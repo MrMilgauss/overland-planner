@@ -19,7 +19,7 @@ from overland_planner.domain.routing.unpaved_piece import UnpavedPiece
 from overland_planner.domain.routing.way_surface import WaySurface
 
 SAID = WaySurface.SAID
-UNREAD_MINOR = WaySurface.UNREAD_MINOR
+UNREAD_MINOR = WaySurface.UNREAD_TRACK
 UNREAD_PUBLIC = WaySurface.UNREAD_PUBLIC
 
 
