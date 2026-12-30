@@ -46,7 +46,7 @@ class CheckedDrives:
         kept = {
             LegKey.of(key, pair): RoadMeasure(drive.road.metres, drive.road.seconds)
             for pair, drive in drives.items()
-            if drive.is_accepted and drive.bans.is_empty and drive.road is not None
+            if drive.is_accepted and drive.bans.is_empty and drive.road is not None and not drive.remembered
         }
         if kept:
             self._store.keep(key, kept)

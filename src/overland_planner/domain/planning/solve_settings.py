@@ -15,3 +15,4 @@ class SolveSettings:
     budget: int
     solver_identity: str
     road_style: str | None = None  # D35: the profile of a styled plan, nothing at all for the default style
+    surfaces: str | None = None  # D595: the answer about unpaved roads and the list it was read with, when avoided

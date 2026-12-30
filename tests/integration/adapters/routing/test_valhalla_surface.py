@@ -2,6 +2,8 @@
 transport seam. No live engine, no network. The recorded answers of the real engine are the shared contract test T4.
 
 Expected figures come from the written rules, not from the adapter's own arithmetic.
+- An answer of the engine that it cannot read a road leaves the road unread; no answer at all (the connection lost,
+  a timeout, the engine failing) is raised on, because it says nothing about that road.
 - One /trace_attributes call with shape_match edge_walk; on error 443, and only then, one more with map_snap; any
   other refusal, any unreadable answer and any engine failure leave the road not checked.
 - A road longer than the engine answers for at all is asked for in pieces under that limit, joined at the point they
@@ -26,7 +28,7 @@ import httpx
 import pytest
 
 from overland_planner.adapters.routing.valhalla_routing_provider import TRACE_LIMIT_M
-from overland_planner.application.ports.routing_provider import SurfaceReader
+from overland_planner.application.ports.routing_provider import ProviderUnreachable, SurfaceReader
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.unpaved_roads import UnpavedRoads
 from overland_planner.domain.routing.polyline import encode_polyline6
@@ -186,7 +188,10 @@ def test_the_tolerance_is_the_larger_of_100_m_and_half_a_percent() -> None:
     )
 
 
-def test_a_failing_engine_never_fails_the_plan() -> None:
+def test_an_engine_that_gives_no_answer_at_all_is_raised_on() -> None:
+    """An engine that cannot be reached says nothing about this road: the drive may not be refused, or remembered as
+    refused, for it (D587, D590). Only an answer of the engine leaves a road unread."""
+
     class _Down(httpx.BaseTransport):
         def handle_request(self, request: httpx.Request) -> httpx.Response:
             raise httpx.ConnectError("the engine is down", request=request)
@@ -194,7 +199,15 @@ def test_a_failing_engine_never_fails_the_plan() -> None:
     styled = provider(transport=_Down()).for_style(corner_styles(UnpavedRoads.AVOIDED)[0])
     assert isinstance(styled, SurfaceReader)
 
-    assert unpaved_metres(styled, SHAPE, metres=DRAWN_M) is None, "the surface of a road never fails a plan"
+    with pytest.raises(ProviderUnreachable):
+        unpaved_metres(styled, SHAPE, metres=DRAWN_M)
+
+
+def test_an_engine_that_answers_that_it_cannot_read_the_road_leaves_it_unread() -> None:
+    """The other side of the same rule: the engine answered, with its own error code, so the road counts as unread."""
+    engine = _Engine((400, refusal(154)))
+
+    assert unpaved_metres(surface_reader(engine), SHAPE, metres=DRAWN_M) is None
 
 
 @pytest.mark.parametrize(("surface", "use_trails"), [(UnpavedRoads.AVOIDED, 0.0), (UnpavedRoads.ALLOWED, 0.5)])

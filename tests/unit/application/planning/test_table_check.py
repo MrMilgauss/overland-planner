@@ -6,21 +6,26 @@ Expected answers come from the written rules, not from the service's own arithme
 - A compromise drive is asked between the road points it was found with, at its own access, and its straight parts
   are judged with its road (D588).
 - Stop and the feasibility limit end the check between batches, and the check says it was cut short.
+- An engine that gives no answer at all ends the whole check, and nothing of that drive is kept (D590).
+- A drive an earlier plan of the same road map and list accepted as drawn is remembered, not read again (D590).
 Test Budget: 4 behaviors (which pairs are checked; what the table answers afterwards; a compromise drive's question;
 Stop and the time limit) x 2 = 8; 6 used.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+
+import pytest
 
 from overland_planner.application.planning.table_check import TableCheck
+from overland_planner.application.ports.routing_provider import ProviderUnreachable
 from overland_planner.application.routing.facade import ShapeStore
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.routing.checked_drive import CheckedDrive, DriveRefusal
 from overland_planner.domain.routing.compromise import Access, Compromise, NearestRoad, RoadLimits, Snap
 from overland_planner.domain.routing.road_bans import NOTHING_BANNED
-from overland_planner.domain.routing.road_leg import LegTable, NoRoadError, RoadLeg, RoadPair
+from overland_planner.domain.routing.road_leg import LegTable, NoRoadError, RoadLeg, RoadMeasure, RoadPair
 from overland_planner.domain.routing.road_shape import RoadShape
 from overland_planner.domain.routing.road_style import DEFAULT_ROAD_STYLE
 from overland_planner.domain.routing.surface_metres import SurfaceMetres
@@ -35,8 +40,9 @@ ON_THE_ROAD = Coordinate(45.3005, 7.3005)
 class _Checks:
     """A scripted check of one drive: what each pair answers, and what it was asked."""
 
-    def __init__(self, answers: dict[RoadPair, CheckedDrive]) -> None:
+    def __init__(self, answers: dict[RoadPair, CheckedDrive], fails_on: RoadPair | None = None) -> None:
         self._answers = answers
+        self._fails_on = fails_on
         self.asked: list[tuple[Coordinate, Coordinate, Access, int]] = []
 
     def of(
@@ -49,7 +55,32 @@ class _Checks:
         links_m: int = 0,
     ) -> CheckedDrive:
         self.asked.append((origin, destination, access, links_m))
+        if self._fails_on == (origin, destination):
+            raise ProviderUnreachable("the routing engine cannot be reached")
         return self._answers.get((origin, destination), CheckedDrive.refused(DriveRefusal.NO_ROAD, asked=1))
+
+
+class _Engine:
+    """Nothing of the road map but its name: the scripted check never asks it for a road."""
+
+    provider_id = "road-map"
+    profile = "4x4.v1"
+
+
+class _Kept:
+    """The store of what earlier plans found (D590): what it was asked to keep, and what it answers."""
+
+    def __init__(self, known: dict[RoadPair, RoadMeasure] | None = None) -> None:
+        self.known = known or {}
+        self.written: list[Mapping[RoadPair, CheckedDrive]] = []
+
+    def accepted(
+        self, road_map: tuple[str, str], surfaces: str, pairs: Sequence[RoadPair]
+    ) -> Mapping[RoadPair, RoadMeasure]:
+        return {pair: measure for pair, measure in self.known.items() if pair in pairs}
+
+    def keep(self, road_map: tuple[str, str], surfaces: str, drives: Mapping[RoadPair, CheckedDrive]) -> None:
+        self.written.append(drives)
 
 
 class _Classifier:
@@ -74,11 +105,17 @@ def _table(legs: Sequence[RoadLeg], no_road: Sequence[RoadPair] = ()) -> LegTabl
     return LegTable(legs, no_road)
 
 
-def _checked(table: LegTable, checks: _Checks, **options: object) -> object:
-    return TableCheck(lambda style: ShapeStore(None), checks, _Classifier().limits).of(  # type: ignore[arg-type]
+def _checked(table: LegTable, checks: _Checks, kept: _Kept | None = None, **options: object) -> object:
+    return TableCheck(
+        lambda style: ShapeStore(_Engine()),  # type: ignore[arg-type]
+        checks,  # type: ignore[arg-type]
+        _Classifier().limits,
+        kept=kept,  # type: ignore[arg-type]
+    ).of(
         table,
         DEFAULT_ROAD_STYLE,
         _Classifier(),  # type: ignore[arg-type]
+        surfaces="avoided:a-list",
         **options,  # type: ignore[arg-type]
     )
 
@@ -134,6 +171,32 @@ def test_a_compromise_drive_is_asked_between_its_road_points_at_its_own_access_w
 
     assert checks.asked == [(HOME, ON_THE_ROAD, "permissive", 120)]
     assert checked.refused_pairs == ()
+
+
+def test_an_engine_that_gives_no_answer_for_the_last_drive_ends_the_whole_check() -> None:
+    """An engine failure is no answer about a surface: it leaves the check, and nothing of that drive is kept, so no
+    later plan is served a refusal nobody ever read (D587, D590)."""
+    table = _table([RoadLeg(HOME, LAKE, 10_000, 600), RoadLeg(LAKE, PASS, 20_000, 1_200)])
+    checks = _Checks({(HOME, LAKE): _accepted(9_000, 540)}, fails_on=(LAKE, PASS))
+    kept = _Kept()
+
+    with pytest.raises(ProviderUnreachable):
+        _checked(table, checks, kept)
+
+    assert all((LAKE, PASS) not in written for written in kept.written), f"a failed drive was kept: {kept.written}"
+
+
+def test_a_drive_an_earlier_plan_accepted_as_drawn_is_not_read_again() -> None:
+    """D590: what an earlier plan of this road map and this list accepted as the engine drew it is remembered."""
+    table = _table([RoadLeg(HOME, LAKE, 10_000, 600), RoadLeg(LAKE, PASS, 20_000, 1_200)])
+    checks = _Checks({(LAKE, PASS): _accepted(21_000, 1_300)})
+    kept = _Kept({(HOME, LAKE): RoadMeasure(11_000, 700)})
+
+    checked = _checked(table, checks, kept)
+
+    assert [(origin, destination) for origin, destination, _, _ in checks.asked] == [(LAKE, PASS)]
+    assert checked.legs.km_and_s(HOME, LAKE) == (11.0, 700), "the remembered road measures that drive"  # type: ignore[attr-defined]
+    assert [pair for written in kept.written for pair in written] == [(LAKE, PASS)], "only what was read is kept"
 
 
 def test_stop_ends_the_check_and_says_it_was_cut_short() -> None:

@@ -291,24 +291,26 @@ class ValhallaRoutingProvider:
         self, shape: Sequence[Coordinate], match: str
     ) -> tuple[list[dict[str, Any]], str | None] | _Refused | None:
         """The edges the engine matched to `shape` and the shape it matched them along; `_REFUSED_EDGE_WALK` for the
-        one error map_snap is tried after, and nothing at all for every other answer it cannot read."""
-        try:
-            answer = self._call(
-                "POST",
-                "/trace_attributes",
-                None,
-                json={
-                    # the shape of a road already drawn: its points are the engine's own, so none is snapped again
-                    "shape": [{"lat": point.latitude, "lon": point.longitude} for point in shape],
-                    "costing": self._style.costing,
-                    "costing_options": self._style.costing_options(LEGAL),
-                    "shape_match": match,
-                    "units": "kilometers",
-                    "filters": {"attributes": _TRACE_ATTRIBUTES, "action": "include"},
-                },
-            )
-        except RoutingProviderError:  # the surface of a road never fails a plan (D60)
-            return None
+        one error map_snap is tried after, and nothing at all for every other answer it cannot read.
+
+        An answer of the engine that it cannot read this road is an answer: the road counts as unread (D587). No
+        answer at all - the connection lost, a timeout, or a failure of the engine itself - is raised on, because it
+        says nothing about this road, and a drive may never be refused, or remembered as refused, for it (D590).
+        """
+        answer = self._call(
+            "POST",
+            "/trace_attributes",
+            None,
+            json={
+                # the shape of a road already drawn: its points are the engine's own, so none is snapped again
+                "shape": [{"lat": point.latitude, "lon": point.longitude} for point in shape],
+                "costing": self._style.costing,
+                "costing_options": self._style.costing_options(LEGAL),
+                "shape_match": match,
+                "units": "kilometers",
+                "filters": {"attributes": _TRACE_ATTRIBUTES, "action": "include"},
+            },
+        )
         if answer.status_code != httpx.codes.OK:
             return _REFUSED_EDGE_WALK if _error_code(answer) == _NO_EDGE_WALK and match == _EDGE_WALK else None
         try:

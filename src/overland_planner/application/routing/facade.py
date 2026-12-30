@@ -1,5 +1,6 @@
 """Routing module facade (brief §3, §11 contract 6): the only `application.routing` import other modules may use."""
 
+from overland_planner.application.routing.checked_drives import CheckedDrives
 from overland_planner.application.routing.known_roads_service import (
     KnownRoads,
     KnownRoadsService,
@@ -14,6 +15,7 @@ from overland_planner.application.routing.shape_store import ShapeStore
 from overland_planner.domain.routing.leg_key import RoadMapKey
 
 __all__ = [
+    "CheckedDrives",
     "KnownRoads",
     "KnownRoadsService",
     "LegResolver",

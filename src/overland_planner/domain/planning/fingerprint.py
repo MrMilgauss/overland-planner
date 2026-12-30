@@ -26,6 +26,7 @@ from overland_planner.domain.planning.tour_model import TourModel
 
 FINGERPRINT_SCHEME = "fp2"
 STYLED_FINGERPRINT_SCHEME = "fp3"  # D35, ADR-028: a plan asked in a road style of its own
+SURFACE_FINGERPRINT_SCHEME = "fp4"  # D595: a plan that avoids unpaved roads, keyed on the list it was read with
 _COORDINATE_DECIMALS = 6  # about 0.1 m
 
 
@@ -35,7 +36,7 @@ class Fingerprint:
 
     @classmethod
     def of(cls, snapshot: ProjectSnapshot, model: TourModel, settings: SolveSettings) -> Fingerprint:
-        scheme = FINGERPRINT_SCHEME if settings.road_style is None else STYLED_FINGERPRINT_SCHEME
+        scheme = _scheme_of(settings)
         canonical = {
             "scheme": scheme,
             "nodes": [_node(snapshot.item(item_id)) for item_id in model.node_item_ids],
@@ -53,8 +54,18 @@ class Fingerprint:
         }
         if settings.road_style is not None:  # D35: a plan for distance or time keeps the fp2 text byte for byte
             canonical["road_style"] = settings.road_style
+        if settings.surfaces is not None:  # D595: never served a plan made with another answer or another list
+            canonical["surfaces"] = settings.surfaces
         text = json.dumps(canonical, sort_keys=True, separators=(",", ":"))
         return cls(f"{scheme}:{hashlib.sha256(text.encode()).hexdigest()}")
+
+
+def _scheme_of(settings: SolveSettings) -> str:
+    """Which text this fingerprint is of: a plan that avoids unpaved roads keys on the answer and on the list of
+    unread ways it was read with (D595); a styled plan on its profile (D35); every other plan keeps the fp2 text."""
+    if settings.surfaces is not None:
+        return SURFACE_FINGERPRINT_SCHEME
+    return FINGERPRINT_SCHEME if settings.road_style is None else STYLED_FINGERPRINT_SCHEME
 
 
 def _node(item: CatalogItem) -> list[object]:

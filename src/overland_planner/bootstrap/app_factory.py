@@ -124,6 +124,7 @@ from overland_planner.application.ports.tour_solver import SolveLimits, TourSolv
 from overland_planner.application.ports.unread_surfaces import UnreadSurfaces
 from overland_planner.application.roadmap.facade import CoverageService, PlaceSearchService, RoadMapService
 from overland_planner.application.routing.facade import (
+    CheckedDrives,
     KnownRoadsService,
     LegResolver,
     PointClassifier,
@@ -342,11 +343,13 @@ class _Wiring:
             memo=FingerprintMemo(self._tour_solver.identity),
             corners=CornerPlan(self._shape_store, RoadSurface(self.unread_surfaces)),
             surfaces=RouteSurfaces(self._shape_store, RoadSurface(self.unread_surfaces)),
+            unread_surfaces=self.unread_surfaces,
             surface_check=TableCheck(
                 self._shape_store,
                 DriveCheck(RoadSurface(self.unread_surfaces)),
                 self._settings.road_limits(),
                 at_once=self._settings.valhalla_concurrency,
+                kept=CheckedDrives(self._leg_store),  # D590: what earlier plans found, forgotten with the roads
             ),
             limits=SolveLimits(self._settings.feasibility_limit_s, self._settings.optimisation_limit_s),
         )

@@ -9,6 +9,9 @@ The accepted road's metres and seconds replace the pair's in the table, and a re
 reach model and the solver work on accepted roads only. The drives are answered to the caller as well, because a
 plan that fails names the stops it cannot reach from what each drive found (D594).
 
+What an earlier plan of the same road map and the same list of unread ways accepted as the engine drew it is not
+read again (D590); everything else is.
+
 The check runs a few drives at a time; the one semaphore of the road map still bounds what the engine is asked at
 once. Stop and the feasibility limit end it between batches, and a check ended that way is answered as cut short: a
 plan that has not checked every drive may never be served as ready.
@@ -21,11 +24,12 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from overland_planner.application.planning.drive_check import DriveCheck
-from overland_planner.application.routing.facade import PointClassifier, ShapeStore
+from overland_planner.application.routing.facade import CheckedDrives, PointClassifier, ShapeStore
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.routing.checked_drive import CheckedDrive, DriveRefusal
 from overland_planner.domain.routing.compromise import Access, RoadLimits
-from overland_planner.domain.routing.road_leg import LegTable, RoadPair
+from overland_planner.domain.routing.road_leg import LegTable, RoadMeasure, RoadPair
+from overland_planner.domain.routing.road_shape import RoadShape
 from overland_planner.domain.routing.road_style import RoadStyle
 
 CHECKED_AT_ONCE = 4  # how many drives are asked for at a time; the road map's own semaphore bounds the engine
@@ -66,11 +70,13 @@ class TableCheck:
         limits: RoadLimits | None = None,
         *,
         at_once: int = CHECKED_AT_ONCE,
+        kept: CheckedDrives | None = None,
     ) -> None:
         self._stores = stores
         self._drive_check = drive_check
         self._limits = limits if limits is not None else RoadLimits()
         self._at_once = max(1, at_once)
+        self._kept = kept
 
     def of(
         self,
@@ -78,23 +84,43 @@ class TableCheck:
         style: RoadStyle,
         classifier: PointClassifier,
         *,
+        surfaces: str | None = None,
         heard: Callable[[int, int], None] = lambda checked, total: None,
         stopped: Callable[[], bool] = lambda: False,
         within_time: Callable[[], bool] = lambda: True,
     ) -> CheckedTable:
         """The table to plan on and what each drive found, read through the store of the style the legs were found
-        under; `heard` is told how many drives of how many are done."""
+        under; `heard` is told how many drives of how many are done. `surfaces` names the list of unread ways these
+        answers belong to, under which the drives accepted as drawn are kept for the next plan (D590)."""
         store = self._stores(style)
         pairs = legs.connected_pairs
-        drives: dict[RoadPair, CheckedDrive] = {}
+        drives: dict[RoadPair, CheckedDrive] = dict(self._remembered(store, surfaces, pairs))
+        heard(len(drives), len(pairs))
+        unread = [pair for pair in pairs if pair not in drives]
         with ThreadPoolExecutor(max_workers=self._at_once) as pool:
-            for batch in _batches(pairs, self._at_once):
+            for batch in _batches(unread, self._at_once):
                 if stopped() or not within_time():
                     return CheckedTable(legs, drives, _asked_of(drives), cut_short=True)
                 checked = pool.map(lambda pair: self._of_pair(pair, legs, store, classifier), batch)
-                drives.update(zip(batch, checked, strict=True))
+                asked = dict(zip(batch, checked, strict=True))
+                drives.update(asked)
+                self._keep(store, surfaces, asked)
                 heard(len(drives), len(pairs))
         return CheckedTable(_planned_on(legs, drives), drives, _asked_of(drives))
+
+    def _remembered(
+        self, store: ShapeStore, surfaces: str | None, pairs: Sequence[RoadPair]
+    ) -> Mapping[RoadPair, CheckedDrive]:
+        """The drives an earlier plan of this road map and this list already accepted as the engine drew them, which
+        are not read again (D590); none at all while no such store or no list is named."""
+        if self._kept is None or surfaces is None:
+            return {}
+        known = self._kept.accepted(store.road_map, surfaces, pairs)
+        return {pair: CheckedDrive.remembered_as(_road_of(pair, measure)) for pair, measure in known.items()}
+
+    def _keep(self, store: ShapeStore, surfaces: str | None, asked: Mapping[RoadPair, CheckedDrive]) -> None:
+        if self._kept is not None and surfaces is not None:
+            self._kept.keep(store.road_map, surfaces, asked)
 
     def _of_pair(self, pair: RoadPair, legs: LegTable, store: ShapeStore, classifier: PointClassifier) -> CheckedDrive:
         asked = self._asked_for(pair, legs, classifier)
@@ -113,6 +139,12 @@ class TableCheck:
         if any(one is None for one in sent):
             return None
         return _Asked(sent[0].point, sent[1].point, access, compromise.links_m)  # type: ignore[union-attr]
+
+
+def _road_of(pair: RoadPair, measure: RoadMeasure) -> RoadShape:
+    """The road a remembered drive was accepted with: its ends and what the engine measured it as. Its shape is not
+    kept, and nothing asks for one: the map and the GPX file draw a drive from what its own run stored (D592)."""
+    return RoadShape(pair, available=True, metres=measure.distance_m, seconds=measure.duration_s)
 
 
 def _planned_on(legs: LegTable, drives: Mapping[RoadPair, CheckedDrive]) -> LegTable:

@@ -46,12 +46,14 @@ class FingerprintMemo:
         provider_id: str,
         budget: int,
         road_style: RoadStyle | None = None,
+        surfaces: str | None = None,
     ) -> Fingerprint:
         """The key of this solve. A plan asked in a road style of its own carries that style's profile, so it never
         shares a memo with a plan for Shortest distance or Shortest time; the default style carries nothing, which
-        keeps those plans on the unchanged fp2 value (D35)."""
+        keeps those plans on the unchanged fp2 value (D35). A plan that avoids unpaved roads carries the answer and
+        the list of unread ways it was read with, so it is never served a plan made with another (D595)."""
         styled = None if road_style is None or road_style.is_default else road_style.profile
-        settings = SolveSettings(objective, provider_id, budget, self.solver_identity, styled)
+        settings = SolveSettings(objective, provider_id, budget, self.solver_identity, styled, surfaces)
         return Fingerprint.of(snapshot, model, settings)
 
     def source(self, uow: PlanningUnitOfWork, project_id: str, fingerprint: Fingerprint) -> MemoSource | None:

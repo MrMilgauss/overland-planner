@@ -118,6 +118,7 @@ from overland_planner.application.ports.tour_solver import (
     TourStopped,
     TourTimedOut,
 )
+from overland_planner.application.ports.unread_surfaces import UnreadSurfaces, UnreadSurfacesUnavailableError
 from overland_planner.application.routing.facade import LegResolver, LegsFound, PointClassifier, RoadMapKey
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.item import TrackItem
@@ -232,6 +233,7 @@ class PlanRequestJob:
     corners: CornerPlan | None = None  # the roads of a Most corners plan, drawn after the order is solved (D21)
     surfaces: RouteSurfaces | None = None  # the surface of the road into each stop of the route (D586)
     surface_check: TableCheck | None = None  # every drive read and banned before the order is solved (D589)
+    unread_surfaces: UnreadSurfaces | None = None  # the list a plan that avoids unpaved roads is read with (D595)
 
     def run(self, project_id: str, progress: PlanJobProgress, *, ignore_memo: bool = False) -> StoredRun:
         """With a memo, a ready run of the project with the inputs' fingerprint gives the order and the solver is not
@@ -331,6 +333,7 @@ class PlanRequestJob:
                 legs,
                 RoadStyle.of_goal(project.goal, project.snapshot.unpaved_roads),
                 located,
+                surfaces=self._surfaces_read_with(project),
                 heard=lambda done, total: progress.note(drives_checked=done, drives_total=total),
                 stopped=lambda: stop is not None and stop.is_set(),
                 within_time=lambda: self.clock.monotonic() < give_up_at_s,
@@ -347,6 +350,17 @@ class PlanRequestJob:
         cut_by_stop = stop is not None and stop.is_set()
         reason = TourStopped.reason if cut_by_stop else TourTimedOut.reason
         return self._store(project, _Finding(failure_reason=reason, reproducible=False))
+
+    def _surfaces_read_with(self, project: _PlannedProject) -> str | None:
+        """What tells the answer about unpaved roads and the list of unread ways of this plan from another (D590,
+        D595); nothing at all for a plan that allows them, and for a planner with no such list, whose answers are
+        then neither kept nor reused."""
+        if not project.snapshot.unpaved_roads.reads_the_road or self.unread_surfaces is None:
+            return None
+        try:
+            return f"{project.snapshot.unpaved_roads.value}:{self.unread_surfaces.identity()}"
+        except UnreadSurfacesUnavailableError:
+            return None
 
     def _draw_roads(
         self,
@@ -604,6 +618,7 @@ class PlanRequestJob:
             budget=self.budget,
             # a plan in its own style, the answer about unpaved roads included, keys on its own memo (D35, D57)
             road_style=RoadStyle.of_goal(project.goal, project.snapshot.unpaved_roads),
+            surfaces=self._surfaces_read_with(project),  # D595: never a plan made with another list
         )
         source = None
         if not project.ignore_memo:
