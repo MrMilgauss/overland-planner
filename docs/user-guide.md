@@ -121,6 +121,16 @@ A stop can also fail because **its pin lies beside a track or a service road**, 
 reads the few metres from the pin to that way as unpaved, and the stop has no paved road even though the village has
 one. Move the pin onto the paved street and plan again.
 
+**How far a pin may lie from a road.** Up to 250 m from a road, the planner takes the stop as standing at that road:
+the ground between the pin and the road is not counted, and the stop is planned as any other. Farther than 250 m, the
+planner drives to the road and crosses the last part in a straight line. That straight part counts as unpaved, and it
+is always more than the 200 m a drive may hold, so **with unpaved roads avoided such a stop always fails and is
+named**. Move the pin nearer to a road, or plan with unpaved roads allowed.
+
+**A trail whose far end loses its roads.** If every road away from the end of an imported trail is unpaved, the plan
+fails and names the trail, even when the trail could be driven back to its start and left there on a paved road. The
+planner does not look for that way back. Drive the trail in the other direction, or exclude it.
+
 If every stop has a paved road in and out but no order of them keeps to paved roads, the plan says so: "No order of
 your stops keeps to paved roads. Plan again with unpaved roads allowed, or exclude some stops."
 

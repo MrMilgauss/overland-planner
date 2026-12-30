@@ -197,3 +197,17 @@ def test_a_road_a_ban_cannot_change_ends_the_drive_at_once() -> None:
 
     assert drive.refusal is DriveRefusal.TOO_MUCH_UNPAVED
     assert drive.asked == 3, "the road first proposed, then one round of each way"
+
+
+def test_a_straight_link_over_the_limit_fails_its_drive_although_the_road_is_paved() -> None:
+    """D588: the ground between a place and the road it is reached from counts as unpaved metres of that drive, so a
+    pin farther from a road than a drive may hold unpaved metres can never be planned with unpaved roads avoided.
+    A pin nearer than `confirmed_snap_m` has no straight link at all and is not touched by this."""
+    road_map = _RoadMap([_road(0), _road(0), _road(0)])
+    store = ShapeStore(road_map)  # type: ignore[arg-type]
+    check = DriveCheck(RoadSurface(ScriptedUnreadSurfaces()))
+
+    drive = check.of(store, HOME, LAKE, links_m=260)
+
+    assert not drive.is_accepted and drive.road is None
+    assert drive.first_metres == SurfaceMetres(260, 0), "the straight link is the unpaved part of the drive"
