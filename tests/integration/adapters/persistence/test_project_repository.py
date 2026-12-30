@@ -131,7 +131,7 @@ def test_the_trips_import_rules_survive_an_import_an_added_place_and_a_new_speed
     with database.engine.connect() as connection:
         stored = connection.exec_driver_sql("SELECT settings FROM projects").scalar_one()
     assert json.loads(stored) == {
-        "corner_surface": "paved_only",
+        "unpaved_roads": "allowed",
         "offroad_speed_kmh": 20.0,
         "loop_distance_m": 100,
         "jump_threshold_km": 2.0,
@@ -208,6 +208,73 @@ def test_a_stored_extra_time_limit_outside_its_range_reads_50_percent_with_one_w
     assert project is not None
     assert project.corner_limit.percent == 50
     assert log.fields_of("catalog.settings.invalid") == [{"project_id": "p1", "field": "corner_extra_pct"}]
+
+
+# ------------------------------------------- the one answer about unpaved roads, for every goal (D585)
+GOALS = ("distance", "time", "corners")
+OLD_ANSWERS: dict[str, dict[str, object]] = {
+    "absent": {},
+    "paved_only": {"corner_surface": "paved_only"},
+    "unpaved_allowed": {"corner_surface": "unpaved_allowed"},
+    "unreadable": {"corner_surface": "gravel"},
+}
+NEW_ANSWERS: dict[str, dict[str, object]] = {
+    "absent": {},
+    "allowed": {"unpaved_roads": "allowed"},
+    "avoided": {"unpaved_roads": "avoided"},
+    "unreadable": {"unpaved_roads": 7},
+}
+
+
+def _answer_expected(goal: str, old: str, new: str) -> str:
+    """What the planner must read for one row of the table (D585): the trip's own answer when it has a readable one;
+    otherwise Avoided only for a Most corners trip that stored Paved only, the one trip that was really asked."""
+    if new in ("allowed", "avoided"):
+        return new
+    return "avoided" if goal == "corners" and old == "paved_only" else "allowed"
+
+
+def test_every_trip_reads_the_answer_about_unpaved_roads_that_its_rider_really_gave(
+    database: SqliteDatabase,
+) -> None:
+    """D585 over the whole table: three goals x four stored answers to the old Most corners question x four stored
+    answers to the new one. The old question was shown for Most corners alone, so a stored Paved only proves the
+    rider chose it only there; everywhere else the planner wrote it without being asked.
+
+    bypass: the rows are written straight into `projects`, because no screen can make a trip of every combination.
+    """
+    log = RecordingEventLog()
+    cases = {f"{goal}-{old}-{new}": (goal, old, new) for goal in GOALS for old in OLD_ANSWERS for new in NEW_ANSWERS}
+    with database.engine.begin() as connection:
+        for row_id, (goal, old, new) in cases.items():
+            connection.execute(
+                insert(projects).values(
+                    id=row_id,
+                    name=row_id,
+                    objective=goal,
+                    settings={**OLD_ANSWERS[old], **NEW_ANSWERS[new]},
+                    revision=1,
+                    created_at=CREATED,
+                )
+            )
+        repository = SqlAlchemyProjectRepository(connection, log)
+        read = {row_id: repository.get(row_id) for row_id in cases}
+
+    assert [row_id for row_id, project in read.items() if project is None] == []
+    answered = {row_id: project.unpaved_roads.value for row_id, project in read.items() if project is not None}
+    expected = {row_id: _answer_expected(*case) for row_id, case in cases.items()}
+    assert answered == expected, (
+        "WHAT: the planner read another answer about unpaved roads than the rider gave. "
+        "WHY: a trip planned with unpaved roads avoided that the rider never asked for would fail his plan, and a "
+        "trip he did ask would send him down gravel. "
+        "HOW: read the new answer when the trip holds a readable one, and otherwise Avoided only for a Most corners "
+        "trip that stored Paved only."
+    )
+    unreadable = sorted(row_id for row_id, case in cases.items() if case[2] == "unreadable")
+    assert sorted(str(field["project_id"]) for field in log.fields_of("catalog.settings.invalid")) == unreadable, (
+        "a stored answer the planner cannot read is one warning per trip, naming that trip"
+    )
+    assert {str(field["field"]) for field in log.fields_of("catalog.settings.invalid")} == {"unpaved_roads"}
 
 
 TRIP_TABLES = (

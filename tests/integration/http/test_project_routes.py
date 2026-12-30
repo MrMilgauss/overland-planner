@@ -92,6 +92,72 @@ def test_an_extra_time_limit_outside_the_rule_answers_422_with_its_reason_and_ch
     assert client.get(url).json() == created
 
 
+GOALS = ("distance", "time", "corners")
+
+
+def test_a_trip_of_any_goal_allows_unpaved_roads_until_its_rider_avoids_them(data_dir: Path) -> None:
+    """The one answer about unpaved roads belongs to the trip, whatever it is planned for: a new trip of each goal
+    allows them, the rider's Avoided is kept, and it survives a new planner process.
+
+    One test over the three goals, because the wiring is the same for all three and the goals are the population.
+    """
+    client = _planner(data_dir)
+    urls = {goal: f"/api/projects/{client.post('/api/projects', json={'name': goal}).json()['id']}" for goal in GOALS}
+    for goal, url in urls.items():
+        client.patch(url, json={"objective": goal})
+
+    avoided = {goal: client.patch(url, json={"unpaved_roads": "avoided"}).json() for goal, url in urls.items()}
+
+    before = _planner(data_dir)
+    assert {goal: answer["unpaved_roads"] for goal, answer in avoided.items()} == dict.fromkeys(GOALS, "avoided")
+    assert {goal: before.get(url).json()["unpaved_roads"] for goal, url in urls.items()} == (
+        dict.fromkeys(GOALS, "avoided")
+    ), "read back by a new planner process"
+
+
+def test_the_words_of_the_old_most_corners_question_are_no_answer_and_change_nothing(data_dir: Path) -> None:
+    """`paved_only` is no longer an answer about unpaved roads: sending it is refused with the two words that are,
+    and it changes neither the answer nor the goal beside it."""
+    client = _planner(data_dir)
+    created = client.post("/api/projects", json={"name": "Alpi"}).json()
+    url = f"/api/projects/{created['id']}"
+
+    refused = client.patch(url, json={"objective": "corners", "unpaved_roads": "paved_only"})
+
+    assert (refused.status_code, refused.json()["code"]) == (422, "validation_error")
+    assert "`allowed` or `avoided`" in refused.json()["message"]
+    assert client.get(url).json() == created
+
+
+def test_a_copy_of_a_trip_keeps_its_answer_about_unpaved_roads(data_dir: Path) -> None:
+    """D585: the copy is planned the way the trip it was made from is planned, so the rider does not have to answer
+    again."""
+    client = _planner(data_dir)
+    trip = f"/api/projects/{client.post('/api/projects', json={'name': 'Alpi'}).json()['id']}"
+    client.patch(trip, json={"unpaved_roads": "avoided"})
+
+    made = client.post(f"{trip}/copies", json={"name": "Alpi short"})
+
+    assert made.status_code == 201
+    assert made.json()["unpaved_roads"] == "avoided"
+
+
+@pytest.mark.parametrize("sent", ["unpaved_allowed", "gravel", ""])
+def test_an_answer_about_unpaved_roads_nobody_can_plan_for_answers_422_and_changes_nothing(
+    data_dir: Path, sent: str
+) -> None:
+    """Every other text the screen could send is refused the same way, so no trip is ever planned for a surface
+    answer nobody can plan for."""
+    client = _planner(data_dir)
+    created = client.post("/api/projects", json={"name": "Alpi"}).json()
+    url = f"/api/projects/{created['id']}"
+
+    refused = client.patch(url, json={"objective": "corners", "unpaved_roads": sent})
+
+    assert (refused.status_code, refused.json()["code"]) == (422, "validation_error")
+    assert client.get(url).json() == created
+
+
 GPX = (
     b'<?xml version="1.0"?><gpx version="1.1" creator="t" xmlns="http://www.topografix.com/GPX/1/1"><trk>'
     b'<name>Assietta</name><trkseg><trkpt lat="45.0" lon="7.0"/><trkpt lat="45.01" lon="7.0"/>'

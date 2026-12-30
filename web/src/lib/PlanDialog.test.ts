@@ -1,30 +1,34 @@
-// The dialog that asks what to plan for (card t-1224, most corners D6, K13): it offers the three goals, and with
-// Most corners it asks how much longer than the fastest route the whole trip may take, as whole percent, with the
-// answer the trip holds already in the box, and whether unpaved roads may be used, with the answer the trip holds
-// already chosen. The press hands the goal, that limit and that surface to the page; a limit that is not a whole
-// number from 0 to 200 is refused here, before any plan is asked for. The page's `onstart` is the port.
+// The dialog that asks what to plan for (card t-1224, most corners D6, K13; avoid-unpaved D585): it offers the three
+// goals, it asks for every goal whether unpaved roads are allowed or avoided, with the answer the trip holds already
+// chosen, and with Most corners it also asks how much longer than the fastest route the whole trip may take, as whole
+// percent, with the answer the trip holds already in the box. The press hands the goal, that limit and that answer to
+// the page; a limit that is not a whole number from 0 to 200 is refused here, before any plan is asked for. The page's
+// `onstart` is the port.
 // bypass: no Hypothesis in the web stack (EXEMPT FROM PARADIGM); the cases are a small table.
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import PlanDialog from './PlanDialog.svelte';
-import type { CornerSurface, Objective } from './api';
+import type { Objective, UnpavedRoads } from './api';
 
 afterEach(cleanup);
 
 const LIMIT_LABEL = 'How much longer than the fastest route may the whole trip take?';
-const SURFACE_QUESTION = 'May the planner use unpaved roads?';
+const UNPAVED_QUESTION = 'Unpaved roads';
+const ALLOWED_SAYS = 'Gravel and dirt roads may be used.';
+const AVOIDED_SAYS =
+  'The plan fails if a drive needs more than 200 m of unpaved road. Your imported trails are always driven.';
 
 function open(
   objective: Objective = 'distance',
   cornerExtraPct = 50,
-  cornerSurface: CornerSurface = 'paved_only',
+  unpavedRoads: UnpavedRoads = 'allowed',
 ) {
   const onstart = vi
-    .fn<(goal: Objective, pct: number, surface: CornerSurface) => Promise<void>>()
+    .fn<(goal: Objective, pct: number, unpaved: UnpavedRoads) => Promise<void>>()
     .mockResolvedValue();
   const onclose = vi.fn();
-  render(PlanDialog, { props: { objective, cornerExtraPct, cornerSurface, onstart, onclose } });
+  render(PlanDialog, { props: { objective, cornerExtraPct, unpavedRoads, onstart, onclose } });
   return { dialog: screen.getByRole('dialog', { name: 'Plan the route' }), onstart, onclose };
 }
 
@@ -58,7 +62,7 @@ describe('the plan dialog', () => {
     await fireEvent.input(within(dialog).getByLabelText(LIMIT_LABEL), { target: { value: '80' } });
     await fireEvent.click(within(dialog).getByRole('button', { name: 'Start planning' }));
 
-    expect(onstart).toHaveBeenCalledWith('corners', 80, 'paved_only');
+    expect(onstart).toHaveBeenCalledWith('corners', 80, 'allowed');
   });
 
   it('hands no limit question and the trip’s own limit for another goal', async () => {
@@ -66,7 +70,7 @@ describe('the plan dialog', () => {
 
     await fireEvent.click(within(dialog).getByRole('button', { name: 'Start planning' }));
 
-    expect(onstart).toHaveBeenCalledWith('distance', 25, 'paved_only');
+    expect(onstart).toHaveBeenCalledWith('distance', 25, 'allowed');
   });
 
   it.each([
@@ -85,24 +89,39 @@ describe('the plan dialog', () => {
     expect(onstart).not.toHaveBeenCalled();
   });
 
-  it('asks the surface only for Most corners, with the answer the trip holds already chosen', async () => {
-    const { dialog } = open('time', 25, 'unpaved_allowed');
+  it.each([
+    ['distance', 'Shortest distance'],
+    ['time', 'Shortest time'],
+    ['corners', 'Most corners'],
+  ] as ReadonlyArray<[Objective, string]>)(
+    'asks about unpaved roads for %s as well, with the trip’s own answer already chosen',
+    async (goal) => {
+      const { dialog } = open(goal, 25, 'avoided');
 
-    expect(dialog).not.toHaveTextContent(SURFACE_QUESTION);
-    await fireEvent.click(within(dialog).getByRole('radio', { name: 'Most corners' }));
+      expect(dialog).toHaveTextContent(UNPAVED_QUESTION);
+      expect(within(dialog).getByRole('radio', { name: 'Avoided' })).toBeChecked();
+      expect(within(dialog).getByRole('radio', { name: 'Allowed' })).not.toBeChecked();
+    },
+  );
 
-    expect(dialog).toHaveTextContent(SURFACE_QUESTION);
-    expect(within(dialog).getByRole('radio', { name: 'Unpaved allowed' })).toBeChecked();
-    expect(within(dialog).getByRole('radio', { name: 'Paved only' })).not.toBeChecked();
+  it('says what each answer about unpaved roads does, and asks the old question no more', () => {
+    const { dialog } = open('corners');
+
+    expect(within(dialog).getByRole('radio', { name: 'Allowed' })).toBeChecked();
+    expect(dialog).toHaveTextContent(ALLOWED_SAYS);
+    expect(dialog).toHaveTextContent(AVOIDED_SAYS);
+    expect(within(dialog).queryByRole('radio', { name: 'Paved only' })).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole('radio', { name: 'Unpaved allowed' }),
+    ).not.toBeInTheDocument();
   });
 
-  it('hands the surface the rider chose to the page, Paved only until the trip answers', async () => {
-    const { dialog, onstart } = open('corners', 25);
+  it('hands the answer about unpaved roads the rider chose to the page', async () => {
+    const { dialog, onstart } = open('time', 25);
 
-    expect(within(dialog).getByRole('radio', { name: 'Paved only' })).toBeChecked();
-    await fireEvent.click(within(dialog).getByRole('radio', { name: 'Unpaved allowed' }));
+    await fireEvent.click(within(dialog).getByRole('radio', { name: 'Avoided' }));
     await fireEvent.click(within(dialog).getByRole('button', { name: 'Start planning' }));
 
-    expect(onstart).toHaveBeenCalledWith('corners', 25, 'unpaved_allowed');
+    expect(onstart).toHaveBeenCalledWith('time', 25, 'avoided');
   });
 });
