@@ -79,10 +79,12 @@ Local machine: about 10 GB of free disk. No docker, flock or shellcheck here; CI
 
 ## Slices
 
+The thin slices of this change, each one shippable on its own and reviewable on its own. They deliver the same
+request; they do not change it.
+
 1. **The one switch.** `unpaved_roads` (`allowed`, `avoided`) replaces `corner_surface` in the domain, the stored
-   trip, the API and the Plan dialog, for every goal, read as D585 says; no plan fails for a surface yet, and Most
-   corners keeps the road reading it has today, under `avoided` where it read Paved only (delivers 7 and the setting
-   half of 1, 2, 14, 18).
+   trip, the API and the Plan dialog, for every goal, read as D585 says; nothing is checked yet and every plan is
+   planned as Allowed (delivers 7 and the setting half of 1, 2, 14, 18).
 2. **The list of unknown surfaces.** The map update makes it beside the town list and moves it into the tileset
    under the same SHA256SUMS; a map without it never serves (delivers 1 and 12).
 3. **The reader of the list.** The planner reads the list of the serving map, with its named outcomes and its probe;
