@@ -752,7 +752,9 @@ class CheckResource(BaseModel):
 
 class TotalsResource(BaseModel):
     """The plan's road, off-road and total driving (FR-6.2), in km and seconds, unrounded: rounding is the web's.
-    `stop_s` is the time spent at the places (D392), included in `total_s`; 0 on a run stored before visits."""
+    `stop_s` is the time spent at the places (D392), included in `total_s`; 0 on a run stored before visits.
+    `unpaved_km` and `unknown_km` are the unpaved km of the whole plan and the km of it nobody could check (D586,
+    D587); both are null on a run whose drives hold no surface at all, which every run stored before them does."""
 
     road_km: float
     road_s: int
@@ -761,6 +763,8 @@ class TotalsResource(BaseModel):
     total_km: float
     total_s: float
     stop_s: float
+    unpaved_km: float | None = None
+    unknown_km: float | None = None
 
     @classmethod
     def of(cls, totals: Totals) -> TotalsResource:

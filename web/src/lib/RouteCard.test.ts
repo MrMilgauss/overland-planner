@@ -235,6 +235,36 @@ describe('RouteCard', () => {
     );
   });
 
+  // The surface of the whole plan, under the parts (D586, D587, owner 2026-12-30).
+  it('names the unpaved km of the plan and the km nobody could check, 0 as 0', () => {
+    const totals = { ...TOTALS, unpaved_km: 0, unknown_km: 0 };
+
+    render(RouteCard, { props: { run: run(false, { totals }), look: ready, exportUrl: '/x' } });
+
+    expect(screen.getByText(/^Unpaved/)).toHaveTextContent(
+      /^Unpaved 0\.0 km · surface not checked 0\.0 km$/,
+    );
+  });
+
+  it('names what the plan read of its roads where it read some', () => {
+    const totals = { ...TOTALS, unpaved_km: 5.04, unknown_km: 1.25 };
+
+    render(RouteCard, { props: { run: run(false, { totals }), look: ready, exportUrl: '/x' } });
+
+    expect(screen.getByText(/^Unpaved/)).toHaveTextContent(
+      /^Unpaved 5\.0 km · surface not checked 1\.2 km$/,
+    );
+  });
+
+  it('says that an earlier plan recorded no unpaved km, so it still reads', () => {
+    render(RouteCard, {
+      props: { run: run(false, { totals: TOTALS }), look: ready, exportUrl: '/x' },
+    });
+
+    expect(screen.getByText('This plan recorded no unpaved km.')).toBeInTheDocument();
+    expect(screen.queryByText(/^Unpaved/)).not.toBeInTheDocument();
+  });
+
   it('shows the card without numbers for a run stored before the totals', () => {
     render(RouteCard, {
       props: { run: run(false, { totals: null }), look: ready, exportUrl: '/x' },

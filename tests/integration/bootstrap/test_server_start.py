@@ -10,6 +10,7 @@ import json
 import sqlite3
 import time
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -25,6 +26,7 @@ from overland_planner.bootstrap.app_factory import ExternalPorts, create_app
 from overland_planner.bootstrap.startup import StartupRefusedError
 from overland_planner.domain.catalog.item import TrackItem
 from overland_planner.domain.planning.plan_run import PlanStop
+from overland_planner.domain.routing.leg_surface import LegSurface
 from tests.acceptance.overland_route_planner_mvp.steps.places import trail_file_bytes
 from tests.acceptance.overland_route_planner_mvp.steps.planner import ServerPlanner
 from tests.common.catalog_fakes import RecordingEventLog
@@ -42,7 +44,7 @@ LEVEL_KEYS = ("confidence", "reason", "leg_confidence", "leg_reason")  # 07-06
 SHOWN_STOP_KEYS = {
     *{"name", "type", "leg_km", "entry", "exit", "visit_s", *COLUMNS, *LEVEL_KEYS},  # visit_s: D392
     *{"check", "leg_link_from_m", "leg_link_to_m"},  # the words and the straight parts (D457)
-    *{"leg_surface", "leg_unpaved_m"},  # what a Paved only plan found about the road into the stop (D58)
+    *{"leg_surface", "leg_unpaved_m", "leg_unknown_m"},  # what the plan found about the road into the stop (D586)
     "added_by_planner",  # the mark of a town the planner added (slice closest town, D40)
 }
 STORED_STOP_KEYS = {
@@ -62,8 +64,9 @@ STORED_STOP_KEYS = {
     "leg_closed_road",  # a compromise leg's data, null on a Confirmed leg (D457)
     "leg_link_from_m",
     "leg_link_to_m",
-    "leg_surface",  # the state of the road into the stop and its unpaved metres (D58), null for any other plan
+    "leg_surface",  # the state of the road into the stop, its unpaved metres and the metres nobody checked (D586)
     "leg_unpaved_m",
+    "leg_unknown_m",
     *COLUMNS,
 }
 
@@ -315,8 +318,13 @@ def test_a_plan_stores_every_stop_field_in_item_order_and_http_shows_the_contrac
     for item_id, stop in zip(in_order, saved, strict=True):
         leg = None if stop["leg_km"] is None else (stop["leg_km"], stop["leg_s"])
         level = None if stop["leg_confidence"] is None else (stop["leg_confidence"], stop["leg_reason"])
-        expected.append(PlanStop.driving(items.item(item_id), leg, items.offroad_speed, level).ending(expected))
+        driving = PlanStop.driving(items.item(item_id), leg, items.offroad_speed, level).ending(expected)
+        # The offline estimate draws no road and reads no surface, so every drive of this plan is not checked and
+        # keeps no metres at all (D587).
+        expected.append(driving if leg is None else replace(driving, leg_surface=LegSurface.NOT_CHECKED))
     assert stored.stops == tuple(expected), "a column did not survive SQLite"
+    assert stored.totals is not None
+    assert (stored.totals.unpaved_km, stored.totals.unknown_km) == (None, None)
     track = items.item(item_ids[ASSIETTA])
     assert isinstance(track, TrackItem)
     assert (saved[2]["entry"], saved[2]["exit"]) == tuple(

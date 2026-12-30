@@ -109,6 +109,29 @@ describe('the parts of a stop', () => {
     },
   );
 
+  // The surface of the road into the stop (D586, D587, owner 2026-12-30): named only where there are metres to name.
+  const SURFACE_CASES: [number | null, number | null, string][] = [
+    [null, null, 'drive 1h20'],
+    [0, 0, 'drive 1h20'],
+    [300, 0, 'drive 1h20 · unpaved 0.3 km'],
+    [0, 1200, 'drive 1h20 · not checked 1.2 km'],
+    [5000, 1200, 'drive 1h20 · unpaved 5.0 km · not checked 1.2 km'],
+    [150, 0, 'drive 1h20 · unpaved 0.1 km'], // 0.15 km reads as every km of the page does (legKm, D538)
+  ];
+
+  it.each(SURFACE_CASES)(
+    'a road of %s unpaved metres and %s metres nobody checked reads "%s"',
+    (unpaved, unknown, line) => {
+      const stop = {
+        ...stored('poi', 4800, null, 'none'),
+        leg_unpaved_m: unpaved,
+        leg_unknown_m: unknown,
+      };
+
+      expect(partsLine(stop)).toBe(line);
+    },
+  );
+
   it('reads a trail of 8h10 as its drive and its trail, under the total in bold', () => {
     const figures = draw(stored('track', 4800, 24600, 'none'));
 

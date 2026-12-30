@@ -22,7 +22,11 @@ class PlanStopResource(BaseModel):
     retrace. `check` is what the row asks to check on the ground, a short `tag` and its `sentence` (D457), null when
     nothing; `leg_link_from_m`/`leg_link_to_m` the straight parts of a compromise road in metres, included in
     `leg_km`/`leg_s`, null without one and on a run stored before slice 06b. `added_by_planner` marks a town the
-    planner added at a stint cut (D11, D37): false on every stop Marco entered himself."""
+    planner added at a stint cut (D11, D37): false on every stop Marco entered himself.
+    `leg_surface` is what the plan found about the road into the stop (D58, D586): "paved", "unpaved" or
+    "not_checked", with `leg_unpaved_m` the metres it counts as unpaved, the straight parts of the drive included,
+    and `leg_unknown_m` the metres of it nobody could check, 0 as 0. The three are null together on a stop no road
+    with metres leads to, on a road nobody could read, and on a run stored before they were kept."""
 
     name: str
     type: StopKind
@@ -44,6 +48,7 @@ class PlanStopResource(BaseModel):
     leg_link_to_m: int | None
     leg_surface: str | None = None
     leg_unpaved_m: int | None = None
+    leg_unknown_m: int | None = None
     added_by_planner: bool = False
 
     @classmethod
@@ -71,5 +76,6 @@ class PlanStopResource(BaseModel):
             leg_link_to_m=stop.leg_link_to_m,
             leg_surface=None if stop.leg_surface is None else stop.leg_surface.value,
             leg_unpaved_m=stop.leg_unpaved_m,
+            leg_unknown_m=stop.leg_unknown_m,
             added_by_planner=added_by_planner,
         )

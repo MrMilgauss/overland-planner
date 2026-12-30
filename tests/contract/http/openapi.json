@@ -2714,7 +2714,7 @@
         "type": "object"
       },
       "PlanStopResource": {
-        "description": "One stop of the itinerary (FR-6.1): the first has no road leg; a track shows its entry and exit (HC-1), its\nlength and off-road time, a POI none. Km and seconds are unrounded; a run stored before them shows them null.\nA retrace is its own row, `type` \"retrace\", right after its track, with its own `confidence` and `reason`; a stop\nreached by road shows the `leg_confidence` of that road and, when Unconfirmed, its `leg_reason`. A track's\n`offroad_s` is the owner's own time when set, its retrace's always the time of its length (D392, D401); a place's\n`visit_s` is its visit (0 at the Start and the End, and on a run stored before visits), null on a track or a\nretrace. `check` is what the row asks to check on the ground, a short `tag` and its `sentence` (D457), null when\nnothing; `leg_link_from_m`/`leg_link_to_m` the straight parts of a compromise road in metres, included in\n`leg_km`/`leg_s`, null without one and on a run stored before slice 06b. `added_by_planner` marks a town the\nplanner added at a stint cut (D11, D37): false on every stop Marco entered himself.",
+        "description": "One stop of the itinerary (FR-6.1): the first has no road leg; a track shows its entry and exit (HC-1), its\nlength and off-road time, a POI none. Km and seconds are unrounded; a run stored before them shows them null.\nA retrace is its own row, `type` \"retrace\", right after its track, with its own `confidence` and `reason`; a stop\nreached by road shows the `leg_confidence` of that road and, when Unconfirmed, its `leg_reason`. A track's\n`offroad_s` is the owner's own time when set, its retrace's always the time of its length (D392, D401); a place's\n`visit_s` is its visit (0 at the Start and the End, and on a run stored before visits), null on a track or a\nretrace. `check` is what the row asks to check on the ground, a short `tag` and its `sentence` (D457), null when\nnothing; `leg_link_from_m`/`leg_link_to_m` the straight parts of a compromise road in metres, included in\n`leg_km`/`leg_s`, null without one and on a run stored before slice 06b. `added_by_planner` marks a town the\nplanner added at a stint cut (D11, D37): false on every stop Marco entered himself.\n`leg_surface` is what the plan found about the road into the stop (D58, D586): \"paved\", \"unpaved\" or\n\"not_checked\", with `leg_unpaved_m` the metres it counts as unpaved, the straight parts of the drive included,\nand `leg_unknown_m` the metres of it nobody could check, 0 as 0. The three are null together on a stop no road\nwith metres leads to, on a road nobody could read, and on a run stored before they were kept.",
         "properties": {
           "added_by_planner": {
             "default": false,
@@ -2868,6 +2868,17 @@
               }
             ],
             "title": "Leg Surface"
+          },
+          "leg_unknown_m": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leg Unknown M"
           },
           "leg_unpaved_m": {
             "anyOf": [
@@ -3922,7 +3933,7 @@
         "type": "object"
       },
       "TotalsResource": {
-        "description": "The plan's road, off-road and total driving (FR-6.2), in km and seconds, unrounded: rounding is the web's.\n`stop_s` is the time spent at the places (D392), included in `total_s`; 0 on a run stored before visits.",
+        "description": "The plan's road, off-road and total driving (FR-6.2), in km and seconds, unrounded: rounding is the web's.\n`stop_s` is the time spent at the places (D392), included in `total_s`; 0 on a run stored before visits.\n`unpaved_km` and `unknown_km` are the unpaved km of the whole plan and the km of it nobody could check (D586,\nD587); both are null on a run whose drives hold no surface at all, which every run stored before them does.",
         "properties": {
           "offroad_km": {
             "title": "Offroad Km",
@@ -3951,6 +3962,28 @@
           "total_s": {
             "title": "Total S",
             "type": "number"
+          },
+          "unknown_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unknown Km"
+          },
+          "unpaved_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unpaved Km"
           }
         },
         "required": [

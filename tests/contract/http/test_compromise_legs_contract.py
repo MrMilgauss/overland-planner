@@ -67,13 +67,22 @@ def test_a_stop_answers_its_check_and_its_straight_parts(planned: tuple[TestClie
 
     rows = [(stop["name"], stop["check"], stop["leg_link_from_m"], stop["leg_link_to_m"]) for stop in detail["stops"]]
 
-    lake_to = "Lago is 1.2 km from the nearest road. The last part is a straight line."
-    lake_from = "Lago is 1.2 km from the nearest road. The first part is a straight line."
+    # This road map says nothing about the surface of the roads it draws, so every drive of the plan is not checked
+    # and the sentence of that state follows the straight parts' own sentence (D63, D587).
+    not_checked = "The surface of this road was not checked. It may be unpaved."
+    lake_to = f"Lago is 1.2 km from the nearest road. The last part is a straight line. {not_checked}"
+    lake_from = f"Lago is 1.2 km from the nearest road. The first part is a straight line. {not_checked}"
     assert rows == [
         ("Casa", None, None, None),
         ("Lago", {"tag": "1.2 km off road", "sentence": lake_to}, None, 1200),
         ("Casa", {"tag": "1.2 km off road", "sentence": lake_from}, 1200, None),
     ]
+    assert [(stop["leg_surface"], stop["leg_unpaved_m"], stop["leg_unknown_m"]) for stop in detail["stops"]] == [
+        (None, None, None),
+        ("not_checked", None, None),
+        ("not_checked", None, None),
+    ], "a road nobody could read keeps no metres at all (D587)"
+    assert (detail["totals"]["unpaved_km"], detail["totals"]["unknown_km"]) == (None, None)
 
 
 @pytest.mark.parametrize("planned", [2100], indirect=True)

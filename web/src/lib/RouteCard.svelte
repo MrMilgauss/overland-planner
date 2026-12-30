@@ -26,6 +26,9 @@
   import { clearedLine, stintsText } from './stintText';
   import { townsAdded } from './stintLayout';
 
+  /** What a plan that kept no surface at all says, so an older plan still reads (owner 2026-12-30). */
+  const NO_SURFACE_LINE = 'This plan recorded no unpaved km.';
+
   let {
     run,
     look,
@@ -81,6 +84,17 @@
     if (totals.stop_s) line.push(`stops ${durationText(totals.stop_s)}`);
     if (stints.length > 0) line.push(stintsText(stints.length));
     return line.join(' · ');
+  });
+
+  // The surface of the roads of the whole plan, under the parts (D586, D587, owner 2026-12-30): the unpaved km and
+  // the km nobody could check, 0 as 0 so the rider sees that the plan read its roads. A plan that read no road at
+  // all says so, which every plan stored before this was kept does.
+  const surface = $derived.by((): string => {
+    if (!totals) return '';
+    const unpaved = totals.unpaved_km ?? null;
+    const unknown = totals.unknown_km ?? null;
+    if (unpaved === null || unknown === null) return NO_SURFACE_LINE;
+    return `Unpaved ${legKmText(unpaved)} · surface not checked ${legKmText(unknown)}`;
   });
 
   // What a Most corners route cost and bought, under the parts of the totals (D33); nothing for any other goal.
@@ -165,6 +179,7 @@
         {@render status()}
       </p>
       <p class="parts">{parts}</p>
+      <p class="parts">{surface}</p>
       {#if corners}
         <p class="parts">{corners}</p>
       {/if}

@@ -171,10 +171,13 @@ export interface PlanStop {
   /** The straight parts of a compromise road into the stop, in metres (slice 06b); null or absent when none. */
   leg_link_from_m?: number | null;
   leg_link_to_m?: number | null;
-  /** What a Most corners plan with Paved only found about the road into the stop (D58): `paved`, `unpaved` with its
-   * whole metres, or `not_checked`; null or absent for every other plan and for a stop no road leads to. */
+  /** What the plan found about the road into the stop (D58, D586): `paved`, `unpaved` or `not_checked`, with its
+   * unpaved whole metres (the straight parts of the drive included) and the whole metres of it nobody could check,
+   * 0 as 0; null or absent together for a stop no road leads to, for a road nobody could read and for a run stored
+   * before they were kept. */
   leg_surface?: LegSurface | null;
   leg_unpaved_m?: number | null;
+  leg_unknown_m?: number | null;
 }
 
 /** The three states a plan keeps for the road into a stop; only `paved` says nothing to the rider. */
@@ -195,6 +198,10 @@ export interface PlanTotals {
   total_s: number;
   /** The time at the places, included in `total_s`; absent or 0 before visits (D392). */
   stop_s?: number;
+  /** The unpaved km of the whole plan and the km of it nobody could check (D586, D587); null or absent together on
+   * a run whose drives hold no surface at all, which every run stored before them does. */
+  unpaved_km?: number | null;
+  unknown_km?: number | null;
 }
 
 /** One item of the trip as a plan run considered it (D331): `positions` are its 1-based itinerary rows. */

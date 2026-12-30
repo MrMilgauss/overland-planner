@@ -23,6 +23,7 @@
   // it up (owner decision 2026-12-14): "drive D" on every row, then " · trail T" on a trail or a trail driven back,
   // then " · visit V" when Marco stays. No detail line under the name: the km are in the route's totals and the GPX.
   import { durationText, minutesText } from './duration';
+  import { legKmText } from './legKm';
   import type { StopFigures } from './stintLayout';
 
   /** A town the planner added at a stint cut (D11, D37): the one mark that tells it from a stop Marco entered. */
@@ -30,11 +31,20 @@
   const PLANNER_LINE = 'The planner added this town for the night at the end of the stint';
 
   /** The second figure line: the parts of the stop's time, in the words the owner chose, joined by " · ". */
-  function partsLine(parts: StopFigures): string {
+  function partsLine(parts: StopFigures, stop: PlanStop): string {
     const said = [`drive ${durationText(parts.drive_s)}`];
     if (parts.trail_s !== null) said.push(`trail ${durationText(parts.trail_s)}`);
     if (parts.visit_s !== null) said.push(`visit ${durationText(parts.visit_s)}`);
-    return said.join(' · ');
+    return [...said, ...surfaceParts(stop)].join(' · ');
+  }
+
+  /** The surface of the road into the stop (D586, D587): each figure only where there are metres to name, so a road
+   * read as paved from end to end adds nothing to the row. The whole plan always names both in its totals. */
+  function surfaceParts(stop: PlanStop): string[] {
+    const said = [];
+    if (stop.leg_unpaved_m) said.push(`unpaved ${legKmText(stop.leg_unpaved_m / 1000)}`);
+    if (stop.leg_unknown_m) said.push(`not checked ${legKmText(stop.leg_unknown_m / 1000)}`);
+    return said;
   }
 
   let {
@@ -65,7 +75,7 @@
   {#if figures}
     <span class="figures">
       <strong class="total">total {minutesText(figures.total_min)}</strong>
-      <span class="parts">{partsLine(figures)}</span>
+      <span class="parts">{partsLine(figures, stop)}</span>
     </span>
   {/if}
 </span>
