@@ -6,6 +6,7 @@ Records describe the planner on their date; later releases can have changed it. 
 
 | Date | Release | What it added |
 | --- | --- | --- |
+| 2026-12-30 | [Unpaved roads avoided](2026-12-30-avoid-unpaved-roads.md) | One switch for every goal: a plan that needs unpaved road fails and names every stop it cannot reach |
 | 2026-12-29 | [One day of map data](2026-12-29-same-day-map-update.md) | Every region of a map update comes from the same day |
 | 2026-12-28 | [Copy a trip](2026-12-28-copy-a-trip.md) | A trip can be copied under a new name |
 | 2026-12-26 | [Plan dialog and Most corners](2026-12-26-most-corners.md) | A goal asked at every plan; routes with the most corners, within a time limit; Valhalla 3.9.3 |

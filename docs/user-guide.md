@@ -86,6 +86,17 @@ A plan on the offline road map is marked "estimate" (a pill and a map chip), and
 - **Shortest time**: the least driving time on roads.
 - **Most corners**: the most winding roads, see [below](#a-route-with-the-most-corners).
 
+Under the goals, every plan asks one more thing:
+
+- **Unpaved roads** — **Allowed**: gravel and dirt roads may be used. **Avoided**: the plan fails if a drive needs
+  more than 200 m of unpaved road. Your imported trails are always driven.
+- A road whose surface the map does not record counts as unpaved when it is a track or a service road, and as paved
+  when it is a public road. The kilometres of a public road the map says nothing about are shown as "surface
+  unknown".
+- **Avoided** needs a map that says which surfaces are unknown. On an older map the answer cannot be chosen:
+  "Update the road map first: this map does not say which surfaces are unknown." Update the map on the
+  [Road map screen](#the-road-map-screen).
+
 The answers of the trip's last plan are already chosen. **Start planning** keeps the answers with the trip and starts
 the plan. **Cancel**, the ✕ and the Escape key leave the trip as it was.
 
@@ -96,18 +107,32 @@ minutes. **Stop and use best so far** ends the search and keeps the best route f
 If a place or trail cannot be reached, the plan fails and names it. Nothing is left out in silence. Your previous route
 stays on the page.
 
+**When unpaved roads are avoided.** The planner reads every drive it could use before it chooses the order, so a
+stop that only gravel reaches never ends up in the route in silence. The plan then fails, under "Couldn't plan":
+
+- "Unpaved roads are avoided, and 3 stops have no paved road."
+- one line for each of them: "Colle dell'Assietta: the road to it has 9.2 km unpaved."
+- where the map does not record a surface: "Alpe X: the road to it has 1.4 km unpaved. The map does not record the
+  surface of 1.1 km of that; it is a track, so it counts as unpaved."
+- a stop the planner can reach but not leave: "Trail Y (trail): the road away from its end has 0.6 km unpaved."
+- "Plan again with unpaved roads allowed, or exclude these stops."
+
+A stop can also fail because **its pin lies beside a track or a service road**, not on the street. The planner then
+reads the few metres from the pin to that way as unpaved, and the stop has no paved road even though the village has
+one. Move the pin onto the paved street and plan again.
+
+If every stop has a paved road in and out but no order of them keeps to paved roads, the plan says so: "No order of
+your stops keeps to paved roads. Plan again with unpaved roads allowed, or exclude some stops."
+
 ## A route with the most corners
 
 **Most corners** is for a motorcycle or a sports car. The route still visits every included place and trail, and it
 drives through as many corners as the extra time you allow can buy. A corner is a turn of at least 45 degrees within
-100 metres of road. The dialog asks two more things:
+100 metres of road. The dialog asks one more thing:
 
 - **How much longer than the fastest route may the whole trip take?** A whole percentage from 0 to 200; a new trip
   starts at 50. It counts driving time on roads, over the whole trip, so the planner spends the extra time where it
   buys the most corners. The stops keep the order of the fastest route.
-- **May the planner use unpaved roads?** **Paved only** uses paved roads wherever the planner finds one.
-  **Unpaved allowed** may use gravel and dirt roads as well. Trails you added are always driven.
-
 **Your route** says what the extra time bought: "Most corners · 13% more driving time · 307 corners instead of 226".
 Under that line it can add:
 
@@ -118,17 +143,20 @@ Under that line it can add:
 - "Some roads could not be compared, so the plan may drive fewer corners than it could": the planner could not
   draw or check some roads this time.
 
-With **Paved only**, a stop says when the road into it is not known to be paved. "Uses an unpaved road" gives the
-unpaved kilometres and means that the planner found no paved road into that stop within your extra driving time. "The
-surface of this road was not checked" means that it may be unpaved. The map data can be wrong about a surface, so look
-at the road before you ride it.
+With **Unpaved roads: avoided**, Most corners offers only roads it has read as paved, at every strength, so the
+curvier road it chooses is a paved road. The map data can be wrong about a surface, so look at the road before you
+ride it.
 
 ## Reading the route
 
 ![Step 3: the planned route on the map, with the list of stops](images/your-route.png)
 
 **Your route** shows the distance and the time of the whole trip, divided into road and off-road, and then the stops in
-order. The number of a stop is the same in the list and on the map. Press a stop to see it on the map; **Show whole
+order. Under the totals it says what the roads hold: "On the roads: 0.14 km unpaved · 11.6 km surface unknown", and
+each stop says the same of the road into it: "Road 38 km · 0.14 km unpaved · 2.1 km surface unknown". Both are shown
+for every goal and for either answer about unpaved roads, also when the unpaved part is under 200 m, and 0 is shown
+as 0. A plan made before this was recorded says so: "On the roads: this plan did not record unpaved km. Plan again to
+see them." The number of a stop is the same in the list and on the map. Press a stop to see it on the map; **Show whole
 route** goes back. On the map, roads are blue and trails are green, with arrows in the direction of driving.
 
 On a phone the map comes first and the stops follow under it:

@@ -37,7 +37,8 @@ have the topic in the file name; from 021 on, a tool names the files `ADR-NNN.md
 | [027](ADR-027.md) | Most corners: one road chosen per drive, on a fixed order |
 | [028](ADR-028.md) | The road style in the fingerprint of a styled plan only |
 | [029](ADR-029.md) | A road style is the profile of the routing provider |
-| [033](ADR-033.md) | Paved drives as a term of the choice |
+| [033](ADR-033.md) | Paved drives as a term of the choice (partly superseded by 034) |
+| [034](ADR-034.md) | Unpaved roads avoided or allowed, on every goal, with the list of unread surfaces |
 
 ### Superseded
 

@@ -80,7 +80,8 @@ planner writes the request into the volume `overland_road-map`, and the helper o
 2. It asks Geofabrik which day of map data each region has now, takes the day that all the regions have, and
    downloads every region of that day. A change of regions downloads only the new ones, of the day the kept downloads
    hold; if that day has gone from the service, it downloads every region again.
-3. It merges them, makes the list of towns, and builds the new map. Planning is paused during the build.
+3. It merges them, makes the list of towns and the list of unknown surfaces, and builds the new map. Planning is
+   paused during the build.
 4. It switches to the new map. If any step fails, the old map stays in service.
 
 `bash scripts/road-map-helper.sh status` in the install directory says whether the helper is installed. A deploy installs
@@ -93,6 +94,14 @@ still gets one day. If one region has no file of that day, the update stops with
 merge and before the routing engine stops, and the old map keeps serving; if the service does not answer at all, the
 code is `download`. Both end as "Not applied" in the app, with the reason in plain words. Geofabrik keeps the files of
 the last seven days, so a kept download older than that is downloaded again.
+
+**The list of unknown surfaces.** Every update also writes `unknown-surfaces.bin` into the new map, beside the town
+list and under the same `SHA256SUMS`. It holds the ways whose surface the map does not record, with the kind of each
+(track, service road, other minor road, public road), and the planner needs it for "Unpaved roads: avoided". If the
+merge leaves no list, the update stops with its own code before the routing engine stops, and the old map keeps
+serving. A map loaded before this list existed serves everything else; until the owner updates it, "Avoided" cannot
+be chosen in the Plan dialog, and the API refuses a plan that asks for it. The file is at most 512 MB; a larger file
+is read as unreadable, never as a map with nothing unknown. Piemonte's list is 1.8 MB.
 
 ## Planner settings
 
