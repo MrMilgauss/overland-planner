@@ -11,10 +11,12 @@ Test Budget: 4 behaviors (the pieces of a road; the longest; the lines of a ban;
 
 from __future__ import annotations
 
+import pytest
+
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.routing.drawn_edge import DrawnEdge
 from overland_planner.domain.routing.drawn_edges import DrawnEdges
-from overland_planner.domain.routing.road_bans import NOTHING_BANNED
+from overland_planner.domain.routing.road_bans import NOTHING_BANNED, RoadBans
 from overland_planner.domain.routing.unpaved_piece import UnpavedPiece
 from overland_planner.domain.routing.way_surface import WaySurface
 
@@ -111,3 +113,35 @@ def test_a_ban_of_a_point_holds_one_point_inside_each_piece() -> None:
     assert bans.points == (_point(1), _point(11))
     assert bans.lines == (), "the second way of banning sends no line"
     assert bans.with_a_point_in_each(pieces).points == bans.points, "the same pieces add no point twice"
+
+
+def test_a_piece_holds_at_least_one_edge() -> None:
+    """A piece is what a ban names, so a piece of nothing could name nothing to the engine."""
+    with pytest.raises(ValueError, match="an unpaved piece holds at least one edge"):
+        UnpavedPiece.of([])
+
+
+def test_a_piece_counts_its_metres_reads_each_shared_point_once_and_names_one_point_inside() -> None:
+    piece = UnpavedPiece.of([_edge(2, 300, unpaved=True, points=3, first=2), _edge(3, 200, unpaved=True, first=4)])
+
+    assert piece.metres == 500
+    assert piece.points == (_point(2), _point(3), _point(4), _point(5)), "the point two edges share is read once"
+    assert piece.middle == _point(4), "the point a ban of a point excludes lies inside the piece"
+
+
+def test_a_piece_of_edges_answered_without_points_names_no_point_at_all() -> None:
+    piece = UnpavedPiece.of([DrawnEdge(way=2, metres=300, unpaved_by_the_engine=True)])
+
+    assert piece.points == () and piece.middle is None
+
+
+def test_the_bans_of_a_drive_travel_with_the_run_and_read_back_as_they_were() -> None:
+    """D592: the map line and the exported file ask the same road again, so the bans are stored and read back."""
+    road = DrawnEdges([_edge(1, 1_000, unpaved=False, first=0), _edge(2, 300, unpaved=True, first=2)])
+    bans = NOTHING_BANNED.with_piece_banned(road.unpaved_pieces({1: SAID, 2: UNREAD_MINOR})[0])
+
+    read = RoadBans.of_stored(bans.stored())
+
+    assert read == bans and not read.is_empty
+    assert RoadBans.of_stored({}) == NOTHING_BANNED, "a run that banned nothing reads back as nothing banned"
+    assert RoadBans.of_stored({"lines": [], "points": [[]]}) == NOTHING_BANNED

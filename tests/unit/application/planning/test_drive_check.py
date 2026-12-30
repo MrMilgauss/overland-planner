@@ -61,6 +61,7 @@ class _RoadMap:
     def __init__(self, answers: Sequence[DrawnEdges | str | None], *, fails_after: int | None = None) -> None:
         self._answers = list(answers)
         self.asked: list[RoadBans] = []
+        self.access: list[Access] = []  # the access of every round, the bans rounds included
         self._fails_after = fails_after
 
     @property
@@ -91,6 +92,7 @@ class _RoadMap:
         bans: RoadBans = NOTHING_BANNED,
     ) -> RoadShape:
         self.asked.append(bans)
+        self.access.append(access)
         if self._fails_after is not None and len(self.asked) > self._fails_after:
             raise RoutingProviderError("the road map is down")
         if self._answer() is None:
@@ -169,8 +171,23 @@ def test_a_drive_the_road_map_cannot_draw_at_all_is_refused_before_any_ban() -> 
 
 
 def test_a_road_whose_surface_cannot_be_read_is_never_taken_for_a_paved_one() -> None:
-    """D587: the drive counts as not possible, and the reason is its own."""
-    assert _checked(_RoadMap(["unreadable"])).refusal is DriveRefusal.NOT_CHECKED
+    """D587: the drive counts as not possible, the reason is its own, and the road map was asked once."""
+    drive = _checked(_RoadMap(["unreadable"]))
+
+    assert drive.refusal is DriveRefusal.NOT_CHECKED and drive.asked == 1
+    assert drive.first_metres is None, "nothing could be read of that road, so nothing is kept about it"
+
+
+def test_every_round_of_a_drive_is_asked_at_the_access_the_drive_was_given() -> None:
+    """D588: a compromise drive is sent at its own access, and a ban round of it may not quietly ask at another:
+    the road it finds then is a road the rider may not take."""
+    road_map = _RoadMap([_road(5_000, at=1), _road(201, at=2), _road(0)])
+    store = ShapeStore(road_map)  # type: ignore[arg-type]
+
+    drive = DriveCheck(RoadSurface(ScriptedUnreadSurfaces())).of(store, HOME, LAKE, access="permissive", links_m=0)
+
+    assert drive.is_accepted and drive.asked == 3
+    assert road_map.access == ["permissive", "permissive", "permissive"]
 
 
 def test_an_engine_that_fails_during_the_check_fails_the_plan_in_the_engines_words() -> None:
