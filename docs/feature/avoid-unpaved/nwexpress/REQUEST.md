@@ -77,6 +77,30 @@ Host decisions (record as D585 and on; change one only with a recorded reason):
 The host keeps a real engine for you on this Mac: see the file `.scratch/ENGINE.md` of the lane (address, start command, the list of unknown ways of the test map). Use it for the engine cases; CI has no engine, so the committed cases use recordings, made with the same means as `tests/contract/fixtures`.
 Local machine: about 10 GB of free disk. No docker, flock or shellcheck here; CI runs them.
 
+## Slices
+
+The thin slices of this change, each one shippable on its own and reviewable on its own. They deliver the same
+request; they do not change it.
+
+1. **The one switch.** `unpaved_roads` (`allowed`, `avoided`) replaces `corner_surface` in the domain, the stored
+   trip, the API and the Plan dialog, for every goal, read as D585 says; nothing is checked yet and every plan is
+   planned as Allowed (delivers 7 and the setting half of 1, 2, 14, 18).
+2. **The list of unknown surfaces.** The map update makes it beside the town list and moves it into the tileset
+   under the same SHA256SUMS; a map without it never serves (delivers 1 and 12).
+3. **The reader of the list.** The planner reads the list of the serving map, with its named outcomes and its probe;
+   with no list "Avoided" is disabled in the dialog and refused by the API (delivers 2 and 13).
+4. **The surface of a drawn road, shown.** Unpaved metres, unknown metres and the metres counted so only by the kind
+   of road, read for every goal, stored with the run, shown per stop and in total, on Your route, on an earlier plan
+   and through the API; old plans say they recorded none (delivers 3, 9 and 10).
+5. **Avoided: the strict check.** Every possible drive is read before the order is solved, banned and asked again
+   both ways, and a plan that cannot reach or leave a stop fails and names it; the answers are kept, the guard
+   checks a ready run again, the fingerprint keys on the setting and the list, and the poll shows the check
+   (delivers 4, 5, 6, 7, 8, 15, 16 and the Allowed half of 5).
+6. **The planned road is the drawn road.** The bans of each drive travel with the run, so the map line and the GPX
+   file follow the accepted road, and Most corners with Avoided offers accepted roads only (delivers 11).
+7. **The documents and the records.** ADR-034, the amendment for the new file, the user guide, the operations page,
+   REQUIREMENTS.md and the evolution record (delivers 18).
+
 ## Acceptance
 
 1. The dialog shows the one switch for every goal [domain: the product's goals] with the approved texts, opened at the trip's stored answer; the question of Most corners is gone. Checked by web unit cases and one browser case.
