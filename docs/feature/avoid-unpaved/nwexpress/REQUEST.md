@@ -79,9 +79,6 @@ Local machine: about 10 GB of free disk. No docker, flock or shellcheck here; CI
 
 ## Slices
 
-The thin slices of this change, each one shippable on its own and reviewable on its own. They deliver the same
-request; they do not change it.
-
 1. **The one switch.** `unpaved_roads` (`allowed`, `avoided`) replaces `corner_surface` in the domain, the stored
    trip, the API and the Plan dialog, for every goal, read as D585 says; nothing is checked yet and every plan is
    planned as Allowed (delivers 7 and the setting half of 1, 2, 14, 18).
