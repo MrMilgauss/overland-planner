@@ -61,3 +61,13 @@ The request is in `docs/feature/avoid-unpaved/`; the trials behind it are in
 is [ADR-034](../product/architecture/ADR-034.md), with Amendment 6 of
 [ADR-020](../product/architecture/adr-020-road-map-regions-chosen-in-the-app.md) and Amendment 1 of
 [ADR-022](../product/architecture/ADR-022.md).
+
+## What was decided while it was built (2026-12-30)
+
+- An anchor with no paved road is named itself, as an addition to D594: the run ends as `no paved road` and names the
+  Start, the End, or both; the stops it cuts off are not named. Measured on the real engine: a 60-stop trip with
+  Berzano di Tortona as the End fails after 71.0 s and names Berzano alone.
+- A pin up to 250 m from a road stands at that road and holds no straight link; farther than that, its link counts as
+  unpaved metres and is always over the 200 m limit, so the stop fails and is named.
+- A trail whose far end loses every road to the check is cut off and named, although it could be driven back to its
+  entry and left on a paved road. The way back is not looked for; the user guide states the limit.
