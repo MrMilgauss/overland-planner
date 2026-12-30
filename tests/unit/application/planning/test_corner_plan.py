@@ -34,6 +34,7 @@ from overland_planner.domain.routing.drawn_edge import DrawnEdge
 from overland_planner.domain.routing.drawn_edges import DrawnEdges
 from overland_planner.domain.routing.leg_surface import LegSurface
 from overland_planner.domain.routing.leg_variant import LeftOutCause, LegVariant
+from overland_planner.domain.routing.road_bans import NOTHING_BANNED, RoadBans
 from overland_planner.domain.routing.road_leg import LegTable, RoadLeg, RoadPair
 from overland_planner.domain.routing.road_shape import RoadShape
 from overland_planner.domain.routing.road_style import RoadStyle, corner_styles
@@ -89,7 +90,14 @@ class Engine:
     def profile(self) -> str:
         return self._style.profile
 
-    def route_shape(self, origin: Coordinate, destination: Coordinate, *, access: Access = "legal") -> RoadShape:
+    def route_shape(
+        self,
+        origin: Coordinate,
+        destination: Coordinate,
+        *,
+        access: Access = "legal",
+        bans: RoadBans = NOTHING_BANNED,
+    ) -> RoadShape:
         self._asked.append(((origin, destination), self._style))
         if self._moves_after is not None and len(self._asked) >= self._moves_after:
             self._served[0] = "engine-2027-01"  # B4: the map moves under the drawing
@@ -240,7 +248,14 @@ class SurfaceReadingEngine(Engine):
         self._undrawable = set(undrawable)
         self._no_metres = set(no_metres)
 
-    def route_shape(self, origin: Coordinate, destination: Coordinate, *, access: Access = "legal") -> RoadShape:
+    def route_shape(
+        self,
+        origin: Coordinate,
+        destination: Coordinate,
+        *,
+        access: Access = "legal",
+        bans: RoadBans = NOTHING_BANNED,
+    ) -> RoadShape:
         drawn = super().route_shape(origin, destination, access=access)
         if (origin, destination) in self._undrawable:
             return RoadShape(drawn.points, available=False)

@@ -11,9 +11,13 @@ that far, because avoiding them is refused while the list cannot be read (D586).
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from overland_planner.application.ports.unread_surfaces import UnreadSurfaces, UnreadSurfacesUnavailableError
 from overland_planner.domain.routing.drawn_edges import DrawnEdges
 from overland_planner.domain.routing.surface_metres import SurfaceMetres
+from overland_planner.domain.routing.unpaved_piece import UnpavedPiece
+from overland_planner.domain.routing.way_surface import WaySurface
 
 
 class RoadSurface:
@@ -26,8 +30,23 @@ class RoadSurface:
         """The unpaved metres and the unchecked metres of that road; nothing at all for a road nobody could read."""
         if edges is None:
             return None
+        said = self._said_of(edges)
+        return None if said is None else edges.metres(said)
+
+    def unpaved_pieces_of(self, edges: DrawnEdges) -> tuple[UnpavedPiece, ...]:
+        """The unbroken unpaved pieces of that road, which a ban of it names (D589); none while the list cannot be
+        read, because then nothing about that road is known to ban."""
+        said = self._said_of(edges)
+        return () if said is None else edges.unpaved_pieces(said)
+
+    def longest_unpaved_piece_of(self, edges: DrawnEdges) -> UnpavedPiece | None:
+        """The piece the first way of banning names (D589); nothing where there is none to name."""
+        said = self._said_of(edges)
+        return None if said is None else edges.longest_unpaved_piece(said)
+
+    def _said_of(self, edges: DrawnEdges) -> Mapping[int, WaySurface] | None:
+        """What the map's own list says of the ways of that road; nothing at all while it cannot be read."""
         try:
-            said = self._unread_surfaces.surfaces_of(edges.ways)
+            return self._unread_surfaces.surfaces_of(edges.ways)
         except UnreadSurfacesUnavailableError:  # the surface of a road never fails a plan that allows unpaved roads
             return None
-        return edges.metres(said)

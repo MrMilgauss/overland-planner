@@ -51,6 +51,7 @@ from overland_planner.domain.routing.compromise import Snap
 from overland_planner.domain.routing.drawn_edge import DrawnEdge
 from overland_planner.domain.routing.drawn_edges import DrawnEdges
 from overland_planner.domain.routing.leg_surface import LegSurface
+from overland_planner.domain.routing.road_bans import NOTHING_BANNED, RoadBans
 from overland_planner.domain.routing.road_leg import RoadMeasure
 from overland_planner.domain.routing.road_shape import RoadShape
 from overland_planner.domain.routing.road_style import DEFAULT_ROAD_STYLE, RoadStyle, corner_styles
@@ -137,7 +138,14 @@ class _Engine:
                 self.asked.append((self.profile, (source, target)))
         return [[self._measure(source, target) for target in targets] for source in sources]
 
-    def route_shape(self, origin: Coordinate, destination: Coordinate, *, access: str = "legal") -> RoadShape:
+    def route_shape(
+        self,
+        origin: Coordinate,
+        destination: Coordinate,
+        *,
+        access: str = "legal",
+        bans: RoadBans = NOTHING_BANNED,
+    ) -> RoadShape:
         self.asked.append((self.profile, (origin, destination)))
         if (origin, destination) == UNDRAWABLE:
             raise ProviderUnreachable("no road is drawn for this drive")

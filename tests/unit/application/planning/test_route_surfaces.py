@@ -28,6 +28,7 @@ from overland_planner.domain.planning.plan_run import PlanStop
 from overland_planner.domain.routing.compromise import Access, Snap
 from overland_planner.domain.routing.drawn_edge import DrawnEdge
 from overland_planner.domain.routing.drawn_edges import DrawnEdges
+from overland_planner.domain.routing.road_bans import NOTHING_BANNED, RoadBans
 from overland_planner.domain.routing.road_shape import RoadShape
 from overland_planner.domain.routing.road_style import DEFAULT_ROAD_STYLE, RoadStyle
 from overland_planner.domain.routing.surface_metres import SurfaceMetres
@@ -60,7 +61,14 @@ class _RoadMap:
     def matrix(self, *args: object, **kwargs: object) -> Sequence[Sequence[int | None]]:
         raise AssertionError("a surface read never asks for a matrix")
 
-    def route_shape(self, origin: Coordinate, destination: Coordinate, *, access: Access = "legal") -> RoadShape:
+    def route_shape(
+        self,
+        origin: Coordinate,
+        destination: Coordinate,
+        *,
+        access: Access = "legal",
+        bans: RoadBans = NOTHING_BANNED,
+    ) -> RoadShape:
         self.asked.append((origin, destination, access))
         if (origin, destination) not in self._edges and (destination, origin) not in self._edges:
             return RoadShape.straight_line(origin, destination)  # no road there: not available
@@ -117,7 +125,7 @@ def test_an_unread_way_counts_by_its_kind_and_the_rest_by_what_the_engine_said()
     )
     stops = [_place("home", HOME, None), _place("lake", LAKE, 10.0)]
 
-    assert _read(road_map, stops) == {2: SurfaceMetres(2_000, 1_000)}
+    assert _read(road_map, stops) == {2: SurfaceMetres(2_000, 1_000, by_kind_m=2_000)}
 
 
 def test_the_straight_parts_of_a_drive_count_as_unpaved_metres_of_it() -> None:
@@ -142,7 +150,14 @@ def test_a_road_the_engine_cannot_draw_or_cannot_read_leaves_the_drive_not_check
 
 def test_a_failing_road_map_never_fails_the_plan() -> None:
     class _Down(_RoadMap):
-        def route_shape(self, origin: Coordinate, destination: Coordinate, *, access: Access = "legal") -> RoadShape:
+        def route_shape(
+            self,
+            origin: Coordinate,
+            destination: Coordinate,
+            *,
+            access: Access = "legal",
+            bans: RoadBans = NOTHING_BANNED,
+        ) -> RoadShape:
             raise RoutingProviderError("the road map is down")
 
     stops = [_place("home", HOME, None), _place("lake", LAKE, 10.0)]

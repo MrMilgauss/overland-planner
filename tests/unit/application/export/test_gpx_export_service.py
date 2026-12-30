@@ -54,6 +54,7 @@ from overland_planner.domain.planning.plan_run import PlanStop
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
 from overland_planner.domain.planning.stints import Stint, Stints
 from overland_planner.domain.routing.compromise import Access
+from overland_planner.domain.routing.road_bans import NOTHING_BANNED, RoadBans
 from overland_planner.domain.routing.road_shape import RoadShape
 from tests.common.catalog_fakes import InMemoryCatalog, InMemoryFileStore, RecordingEventLog
 from tests.common.fakes import FakeClock
@@ -84,7 +85,14 @@ class _Engine:
         self.no_road = no_road
         self.asked: list[tuple[Coordinate, Coordinate]] = []
 
-    def route_shape(self, origin: Coordinate, destination: Coordinate, *, access: Access = "legal") -> RoadShape:
+    def route_shape(
+        self,
+        origin: Coordinate,
+        destination: Coordinate,
+        *,
+        access: Access = "legal",
+        bans: RoadBans = NOTHING_BANNED,
+    ) -> RoadShape:
         self.asked.append((origin, destination))
         if self.fail_from is not None and len(self.asked) >= self.fail_from:
             raise ProviderUnreachable("the engine is down")

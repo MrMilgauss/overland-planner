@@ -23,6 +23,7 @@ from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.routing.compromise import Access
 from overland_planner.domain.routing.drawn_edge import DrawnEdge
 from overland_planner.domain.routing.drawn_edges import DrawnEdges
+from overland_planner.domain.routing.road_bans import NOTHING_BANNED, RoadBans
 from overland_planner.domain.routing.road_shape import RoadShape
 from tests.common.state_delta import assert_state_delta, set_to
 
@@ -43,7 +44,14 @@ class _SpyRoadMap(MockRoutingProvider):
         self.shapes_asked: Counter[tuple[Coordinate, Coordinate]] = Counter()
         self.asked_at: Counter[tuple[Coordinate, Coordinate, Access]] = Counter()
 
-    def route_shape(self, origin: Coordinate, destination: Coordinate, *, access: Access = "legal") -> RoadShape:
+    def route_shape(
+        self,
+        origin: Coordinate,
+        destination: Coordinate,
+        *,
+        access: Access = "legal",
+        bans: RoadBans = NOTHING_BANNED,
+    ) -> RoadShape:
         self.shapes_asked[origin, destination] += 1
         self.asked_at[origin, destination, access] += 1
         shape = super().route_shape(origin, destination, access=access)
@@ -117,7 +125,14 @@ class _SurfaceReadingRoadMap(_SpyRoadMap):
         self.surfaces_asked: Counter[tuple[Coordinate, ...]] = Counter()
         self._unread = unread
 
-    def route_shape(self, origin: Coordinate, destination: Coordinate, *, access: Access = "legal") -> RoadShape:
+    def route_shape(
+        self,
+        origin: Coordinate,
+        destination: Coordinate,
+        *,
+        access: Access = "legal",
+        bans: RoadBans = NOTHING_BANNED,
+    ) -> RoadShape:
         drawn = super().route_shape(origin, destination, access=access)
         return RoadShape(drawn.points, available=drawn.available, metres=ROAD_M, seconds=600)
 

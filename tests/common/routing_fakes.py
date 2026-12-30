@@ -28,6 +28,7 @@ from typing import Any
 from overland_planner.application.ports.probe import ProbeResult
 from overland_planner.application.ports.routing_provider import RoadCell, RoutingObserver, RoutingProvider
 from overland_planner.domain.catalog.coordinate import Coordinate
+from overland_planner.domain.routing.road_bans import NOTHING_BANNED, RoadBans
 from overland_planner.domain.routing.road_leg import RoadPair
 from overland_planner.domain.routing.road_shape import RoadShape
 
@@ -79,7 +80,14 @@ class CountingRoutingProvider:
     def probe(self) -> ProbeResult:
         return self.road_map.probe()
 
-    def route_shape(self, origin: Coordinate, destination: Coordinate, *, access: str = LEGAL) -> RoadShape:
+    def route_shape(
+        self,
+        origin: Coordinate,
+        destination: Coordinate,
+        *,
+        access: str = LEGAL,
+        bans: RoadBans = NOTHING_BANNED,
+    ) -> RoadShape:
         with self._lock:
             self._shapes.append((origin, destination))
         if access == LEGAL:

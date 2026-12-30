@@ -56,10 +56,10 @@ class DrawnEdges:
     def metres(self, said: Mapping[int, WaySurface]) -> SurfaceMetres:
         """The unpaved metres and the unchecked metres of this road, from what the map says of each of its ways; a
         way the caller did not ask about is a way whose surface the map says."""
-        unpaved = sum(
-            edge.metres for edge in self._edges if edge.counts_as_unpaved(said.get(edge.way, WaySurface.SAID))
+        states = [(edge, said.get(edge.way, WaySurface.SAID)) for edge in self._edges]
+        unpaved = sum(edge.metres for edge, state in states if edge.counts_as_unpaved(state))
+        not_checked = sum(edge.metres for edge, state in states if state is WaySurface.UNREAD_PUBLIC)
+        by_kind = sum(
+            edge.metres for edge, state in states if state is WaySurface.UNREAD_MINOR and not edge.unpaved_by_the_engine
         )
-        not_checked = sum(
-            edge.metres for edge in self._edges if said.get(edge.way, WaySurface.SAID) is WaySurface.UNREAD_PUBLIC
-        )
-        return SurfaceMetres(unpaved, not_checked)
+        return SurfaceMetres(unpaved, not_checked, by_kind)

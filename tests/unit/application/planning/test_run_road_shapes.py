@@ -28,6 +28,7 @@ from overland_planner.application.routing.facade import RoadMapKey, ShapeStore
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.planning.plan_run import PlanStop
 from overland_planner.domain.routing.compromise import Access, Snap
+from overland_planner.domain.routing.road_bans import NOTHING_BANNED, RoadBans
 from overland_planner.domain.routing.road_shape import RoadShape
 from overland_planner.domain.routing.road_style import RoadStyle
 
@@ -56,7 +57,14 @@ class Styled:
     def profile(self) -> str:
         return self._style.profile
 
-    def route_shape(self, origin: Coordinate, destination: Coordinate, *, access: Access = "legal") -> RoadShape:
+    def route_shape(
+        self,
+        origin: Coordinate,
+        destination: Coordinate,
+        *,
+        access: Access = "legal",
+        bans: RoadBans = NOTHING_BANNED,
+    ) -> RoadShape:
         self._engine.profiles.append(self._style.profile)
         return self._engine.route_shape(origin, destination, access=access)
 
@@ -102,7 +110,14 @@ class Engine:
         self.most_at_once = 0
         self._in_flight = 0
 
-    def route_shape(self, origin: Coordinate, destination: Coordinate, *, access: Access = "legal") -> RoadShape:
+    def route_shape(
+        self,
+        origin: Coordinate,
+        destination: Coordinate,
+        *,
+        access: Access = "legal",
+        bans: RoadBans = NOTHING_BANNED,
+    ) -> RoadShape:
         with self._lock:
             self.asked.append((origin, destination, access))
             self._in_flight += 1

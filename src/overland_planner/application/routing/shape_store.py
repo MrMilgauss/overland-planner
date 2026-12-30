@@ -29,6 +29,7 @@ from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.routing.compromise import Access, RoadLimits
 from overland_planner.domain.routing.drawn_edges import DrawnEdges
 from overland_planner.domain.routing.leg_key import RoadMapKey
+from overland_planner.domain.routing.road_bans import NOTHING_BANNED, RoadBans
 from overland_planner.domain.routing.road_leg import RoadPair
 from overland_planner.domain.routing.road_shape import RoadShape
 
@@ -37,8 +38,8 @@ class ShapeStore:
     def __init__(self, provider: RoutingProvider, limits: RoadLimits | None = None) -> None:
         self._provider = provider
         self._limits = limits if limits is not None else RoadLimits()
-        self._kept: dict[tuple[RoadMapKey, Access, RoadPair], RoadShape] = {}
-        self._surfaces: dict[tuple[RoadMapKey, Access, RoadPair], DrawnEdges] = {}
+        self._kept: dict[tuple[RoadMapKey, Access, RoadPair, RoadBans], RoadShape] = {}
+        self._surfaces: dict[tuple[RoadMapKey, Access, RoadPair, RoadBans], DrawnEdges] = {}
         self._lock = threading.Lock()
 
     @property
@@ -47,14 +48,20 @@ class ShapeStore:
         return (self._provider.provider_id, self._provider.profile)
 
     def shape(
-        self, origin: Coordinate, destination: Coordinate, *, road_map: RoadMapKey, access: Access = "legal"
+        self,
+        origin: Coordinate,
+        destination: Coordinate,
+        *,
+        road_map: RoadMapKey,
+        access: Access = "legal",
+        bans: RoadBans = NOTHING_BANNED,
     ) -> RoadShape:
-        key = (road_map, access, (origin, destination))
+        key = (road_map, access, (origin, destination), bans)
         with self._lock:
             held = self._kept.get(key)
         if held is not None:
             return held
-        found = self._provider.route_shape(origin, destination, access=access)
+        found = self._provider.route_shape(origin, destination, access=access, bans=bans)
         if found.available:
             with self._lock:
                 self._kept[key] = found
@@ -68,12 +75,13 @@ class ShapeStore:
         *,
         road_map: RoadMapKey,
         access: Access = "legal",
+        bans: RoadBans = NOTHING_BANNED,
     ) -> DrawnEdges | None:
-        """The edges of the road this store drew between the two places, or nothing at all when they cannot be read,
-        which the planner reads as a road not checked (D58, D60, D586)."""
+        """The edges of the road this store drew between the two places under those bans, or nothing at all when
+        they cannot be read, which the planner reads as a road not checked (D58, D60, D586)."""
         if not road.available or road.metres <= 0 or not isinstance(self._provider, SurfaceReader):
             return None
-        key = (road_map, access, (origin, destination))
+        key = (road_map, access, (origin, destination), bans)
         with self._lock:
             held = self._surfaces.get(key)
         if held is not None:

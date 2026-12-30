@@ -39,6 +39,7 @@ from overland_planner.domain.catalog.track import TrackPoint
 from overland_planner.domain.planning.compromise_words import checks_of
 from overland_planner.domain.planning.plan_run import RETRACE_REASON, PlanStop
 from overland_planner.domain.routing.compromise import Access, Snap
+from overland_planner.domain.routing.road_bans import NOTHING_BANNED, RoadBans
 from overland_planner.domain.routing.road_leg import RoadLevel
 from overland_planner.domain.routing.road_shape import RoadShape
 from tests.common.catalog_fakes import InMemoryFileStore, RecordingEventLog
@@ -85,7 +86,14 @@ class Engine:
         self.most_at_once = 0
         self._in_flight = 0
 
-    def route_shape(self, origin: Coordinate, destination: Coordinate, *, access: Access = "legal") -> RoadShape:
+    def route_shape(
+        self,
+        origin: Coordinate,
+        destination: Coordinate,
+        *,
+        access: Access = "legal",
+        bans: RoadBans = NOTHING_BANNED,
+    ) -> RoadShape:
         with self._lock:
             self.asked.append((origin, destination))
             self.asked_at.append((origin, destination, access))
