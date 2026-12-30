@@ -12,6 +12,10 @@ baseline road and is left out of the choice (D44); the plan is still made from t
 failed look-up never fails a plan. When the served road map changes between the first drawn road and the last, every
 drive is left out, so the plan is the fastest route (B4).
 
+With unpaved roads avoided, every strength of every drive goes through the same check as the table's drives (D591):
+it bans an unpaved piece and asks again, and only a road it accepts is offered beside the accepted baseline. The bans
+of the chosen road travel with the run, so the map and the export draw that very road (D592).
+
 The chosen roads come back as a leg table laid over the resolved one, so the stops, the totals and the exported file
 all read the road each drive was planned on, and the style of each drive comes back beside them for the stored run.
 """
@@ -21,6 +25,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
+from overland_planner.application.planning.drive_check import DriveCheck
 from overland_planner.application.ports.routing_provider import RoutingProviderError
 from overland_planner.application.ports.tour_solver import NEVER_STOPPED, StopSignal
 from overland_planner.application.routing.facade import RoadSurface, ShapeStore
@@ -29,6 +34,7 @@ from overland_planner.domain.catalog.unpaved_roads import UnpavedRoads
 from overland_planner.domain.planning.corner_choice import ChoiceOutcome, CornerChoice
 from overland_planner.domain.routing.bend_count import BendCount
 from overland_planner.domain.routing.leg_variant import LeftOutCause, LegVariant, VariantSet
+from overland_planner.domain.routing.road_bans import NOTHING_BANNED, RoadBans
 from overland_planner.domain.routing.road_leg import LegTable, RoadLeg, RoadPair
 from overland_planner.domain.routing.road_shape import RoadShape
 from overland_planner.domain.routing.road_style import RoadStyle, corner_styles
@@ -56,9 +62,15 @@ class CornerPlanOutcome:
 class CornerPlan:
     """Draws and counts the roads of each drive of an order, then calls the chooser."""
 
-    def __init__(self, stores: Callable[[RoadStyle], ShapeStore], road_surface: RoadSurface) -> None:
+    def __init__(
+        self,
+        stores: Callable[[RoadStyle], ShapeStore],
+        road_surface: RoadSurface,
+        drive_check: DriveCheck | None = None,
+    ) -> None:
         self._stores = stores
         self._road_surface = road_surface
+        self._drive_check = drive_check
 
     def of(
         self,
@@ -75,6 +87,7 @@ class CornerPlan:
             self._stores,
             corner_styles(unpaved_roads),
             self._road_surface,
+            self._drive_check if unpaved_roads.reads_the_road else None,
             reads_surface=unpaved_roads.reads_the_road,
         )
         served = drawing.served_road_map()
@@ -90,6 +103,15 @@ class CornerPlan:
         return CornerPlanOutcome(legs.merged_with(_table_of(chosen, legs)), choice, chosen)
 
 
+@dataclass(frozen=True)
+class _Road:
+    """One road a strength offers: its shape, its unpaved metres as far as they are known, and its bans."""
+
+    shape: RoadShape
+    unpaved_m: int | None = None
+    bans: RoadBans = NOTHING_BANNED
+
+
 class _Drawing:
     """The road maps of one plan: the stores of the four strengths of the answer that plan asks for."""
 
@@ -98,12 +120,14 @@ class _Drawing:
         stores: Callable[[RoadStyle], ShapeStore],
         styles: Sequence[RoadStyle],
         road_surface: RoadSurface,
+        drive_check: DriveCheck | None = None,
         *,
         reads_surface: bool,
     ) -> None:
         self._stores = stores
         self._styles = tuple(styles)
         self._road_surface = road_surface
+        self._drive_check = drive_check
         self._reads_surface = reads_surface
 
     def served_road_map(self) -> str:
@@ -120,27 +144,38 @@ class _Drawing:
         if stop.is_set() or not within_time():
             return VariantSet.of((from_the_table,), LeftOutCause.CUT_SHORT)
         try:
-            drawn = [(style, self._drawn(style, pair)) for style in self._styles]
+            drawn = [(style, self._road_of(style, pair)) for style in self._styles]
         except RoutingProviderError:  # Y4: one failed look-up never fails a plan
             return VariantSet.of((from_the_table,), LeftOutCause.LOOKUP_FAILED)
         roads = [
             LegVariant(
                 style,
-                shape.metres,
-                shape.seconds,
-                BendCount.of(shape),
-                unpaved_m=self._unpaved_metres(style, pair, shape),
+                road.shape.metres,
+                road.shape.seconds,
+                BendCount.of(road.shape),
+                unpaved_m=road.unpaved_m,
+                bans=road.bans,
             )
-            for style, shape in drawn
-            if shape.available and shape.seconds > 0 and shape.metres > 0
+            for style, road in drawn
+            if road is not None and road.shape.seconds > 0 and road.shape.metres > 0
         ]
         if not roads or roads[0].style != self._styles[0]:  # K11, B5: no baseline road to measure the others from
             return VariantSet.of((from_the_table,), LeftOutCause.UNDRAWABLE)
         return VariantSet.of(roads, reads_surface=self._reads_surface)
 
-    def _drawn(self, style: RoadStyle, pair: RoadPair) -> RoadShape:
+    def _road_of(self, style: RoadStyle, pair: RoadPair) -> _Road | None:
+        """The road this strength offers for the drive: with unpaved roads avoided, the road the same check as the
+        table's accepts, banning an unpaved piece and asking again, so only accepted roads are offered (D591); with
+        them allowed, the road the strength draws and what the engine said of its surface. Nothing at all for a
+        strength with no road to offer."""
         store = self._stores(style)
-        return store.shape(pair[0], pair[1], road_map=store.road_map)
+        if self._drive_check is not None:
+            drive = self._drive_check.of(store, pair[0], pair[1])
+            if drive.road is None or drive.metres is None:
+                return None
+            return _Road(drive.road, drive.metres.unpaved_m, drive.bans)
+        shape = store.shape(pair[0], pair[1], road_map=store.road_map)
+        return None if not shape.available else _Road(shape, self._unpaved_metres(style, pair, shape))
 
     def _unpaved_metres(self, style: RoadStyle, pair: RoadPair, shape: RoadShape) -> int | None:
         """What the road map says of this road's surface (D49, D60); nothing at all for a plan that reads none, so a

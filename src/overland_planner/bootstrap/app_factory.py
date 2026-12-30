@@ -341,7 +341,11 @@ class _Wiring:
             event_log=self._event_log,
             files=self._file_store,
             memo=FingerprintMemo(self._tour_solver.identity),
-            corners=CornerPlan(self._shape_store, RoadSurface(self.unread_surfaces)),
+            corners=CornerPlan(
+                self._shape_store,
+                RoadSurface(self.unread_surfaces),
+                DriveCheck(RoadSurface(self.unread_surfaces)),  # D591: a curvier road is checked as a drive is
+            ),
             surfaces=RouteSurfaces(self._shape_store, RoadSurface(self.unread_surfaces)),
             unread_surfaces=self.unread_surfaces,
             surface_check=TableCheck(

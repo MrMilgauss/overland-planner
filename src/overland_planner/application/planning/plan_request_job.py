@@ -152,7 +152,8 @@ from overland_planner.domain.planning.tour_model import TourModel
 from overland_planner.domain.routing.checked_drive import CheckedDrive, DriveRefusal
 from overland_planner.domain.routing.leg_key import e5
 from overland_planner.domain.routing.leg_surface import LegSurface
-from overland_planner.domain.routing.road_bans import RoadBans
+from overland_planner.domain.routing.leg_variant import LegVariant
+from overland_planner.domain.routing.road_bans import NOTHING_BANNED, RoadBans
 from overland_planner.domain.routing.road_leg import LegTable, RoadPair
 from overland_planner.domain.routing.road_style import RoadStyle
 from overland_planner.domain.routing.surface_metres import SurfaceMetres
@@ -494,7 +495,9 @@ class PlanRequestJob:
         if broken_order is not None:
             return self._store_violation(project, broken_order, tour.reproducible)
         stops, files = self._assemble(project.snapshot, legs, tour.visited_item_ids)
-        bans = _bans_by_row(stops, checked)  # D592: the road that was planned is the road the map and the file draw
+        bans = _bans_by_row(
+            stops, checked, drawn
+        )  # D592: the road that was planned is the road the map and the file draw
         stops = self._surfaced(project, stops, drawn, bans)  # D586: what was found about the road into each stop
         broken_plan = guard.check_plan(stops, files)  # judged with those figures: a plan that avoids unpaved roads
         if broken_plan is not None:  # may hold no unpaved and no unread road of its own (ADR-009)
@@ -898,18 +901,32 @@ def _retrace_hashes(files: dict[str, CanonicalFileEvidence], retraced: set[str])
     return {track_id: sha256 for track_id, sha256 in found.items() if sha256 is not None}
 
 
-def _bans_by_row(stops: Sequence[PlanStop], checked: CheckedTable | None) -> dict[int, RoadBans]:
-    """Per itinerary row, what the road into it may not use (D592): the bans the check accepted that drive under, so
-    the map line, the exported file and the surface read of the plan all ask for the very road that was planned. A
-    plan that needed no ban, and every plan with unpaved roads allowed, keeps nothing."""
-    if checked is None:
-        return {}
+def _bans_by_row(
+    stops: Sequence[PlanStop], checked: CheckedTable | None, drawn: CornerPlanOutcome | None = None
+) -> dict[int, RoadBans]:
+    """Per itinerary row, what the road into it may not use (D592): the bans the road of that drive was found under,
+    so the map line, the exported file and the surface read of the plan all ask for the very road that was planned.
+    A Most corners drive keeps the bans of the road chosen for it, which is the curvier road the same check accepted
+    (D591), and the bans of the checked baseline when the table's own road was kept. A plan that needed no ban, and
+    every plan with unpaved roads allowed, keeps nothing."""
     bans = {}
     for leg in road_legs(stops):
-        drive = checked.drives.get((leg.origin, leg.destination))
-        if drive is not None and drive.is_accepted and not drive.bans.is_empty:
-            bans[leg.row] = drive.bans
+        pair = (leg.origin, leg.destination)
+        drive = None if checked is None else checked.drives.get(pair)
+        chosen = None if drawn is None else drawn.roads.get(pair)
+        banned = _banned(drive, chosen)
+        if not banned.is_empty:
+            bans[leg.row] = banned
     return bans
+
+
+def _banned(drive: CheckedDrive | None, chosen: LegVariant | None) -> RoadBans:
+    """What one drive's road may not use: the chosen curvier road's bans, else the accepted baseline's."""
+    if chosen is not None and chosen.drawn:
+        return chosen.bans
+    if drive is not None and drive.is_accepted:
+        return drive.bans
+    return NOTHING_BANNED
 
 
 def _with_the_surface(stops: Sequence[PlanStop], read: Mapping[int, SurfaceMetres | None]) -> tuple[PlanStop, ...]:

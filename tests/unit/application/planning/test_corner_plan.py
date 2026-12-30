@@ -17,7 +17,7 @@ from collections.abc import Mapping, Sequence
 
 import pytest
 
-from overland_planner.application.planning.facade import CornerPlan
+from overland_planner.application.planning.facade import CornerPlan, DriveCheck
 from overland_planner.application.ports.routing_provider import ProviderUnreachable
 from overland_planner.application.ports.unread_surfaces import SAYS_EVERY_SURFACE
 from overland_planner.application.routing.facade import RoadSurface, ShapeStore
@@ -226,6 +226,7 @@ PAVED = UnpavedRoads.AVOIDED
 READS_THE_LIST = RoadSurface(SAYS_EVERY_SURFACE)
 PAVED_STYLES = corner_styles(PAVED)
 PAVED_BASELINE_STYLE = PAVED_STYLES[0]
+BANNED_AWAY = Coordinate(43.9, 8.9)  # the last point of the road the engine draws once something is banned
 
 
 class SurfaceReadingEngine(Engine):
@@ -241,8 +242,10 @@ class SurfaceReadingEngine(Engine):
         read: list[RoadPair],
         undrawable: Sequence[RoadPair] = (),
         no_metres: Sequence[RoadPair] = (),
+        refuses_a_ban: Sequence[RoadPair] = (),
     ) -> None:
         super().__init__(style, asked, served)
+        self._refuses_a_ban = set(refuses_a_ban)
         self._unpaved = unpaved
         self._read = read
         self._undrawable = set(undrawable)
@@ -257,6 +260,10 @@ class SurfaceReadingEngine(Engine):
         bans: RoadBans = NOTHING_BANNED,
     ) -> RoadShape:
         drawn = super().route_shape(origin, destination, access=access)
+        if not bans.is_empty:  # the road left when what the check banned is out: a paved one, a little longer
+            if (origin, destination) in self._refuses_a_ban:
+                return drawn
+            return RoadShape((*drawn.points, BANNED_AWAY), available=True, metres=drawn.metres, seconds=drawn.seconds)
         if (origin, destination) in self._undrawable:
             return RoadShape(drawn.points, available=False)
         if (origin, destination) in self._no_metres:
@@ -264,6 +271,9 @@ class SurfaceReadingEngine(Engine):
         return drawn
 
     def drawn_edges(self, shape: Sequence[Coordinate], *, metres: int) -> DrawnEdges | None:
+        if shape[-1] == BANNED_AWAY:  # the road found once the unpaved piece was banned holds none of it
+            self._read.append((shape[0], shape[-2]))
+            return DrawnEdges([DrawnEdge(way=1, metres=metres, unpaved_by_the_engine=False)])
         pair = (shape[0], shape[-1])
         self._read.append(pair)
         unpaved = self._unpaved.get(pair)
@@ -271,8 +281,8 @@ class SurfaceReadingEngine(Engine):
             return None
         return DrawnEdges(
             [
-                DrawnEdge(way=1, metres=max(metres - unpaved, 0), unpaved_by_the_engine=False),
-                DrawnEdge(way=2, metres=unpaved, unpaved_by_the_engine=True),
+                DrawnEdge(way=1, metres=max(metres - unpaved, 0), unpaved_by_the_engine=False, points=(pair[0],)),
+                DrawnEdge(way=2, metres=unpaved, unpaved_by_the_engine=True, points=pair),
             ]
         )
 
@@ -285,13 +295,21 @@ class SurfaceReadingRoadMap(RoadMap):
         unpaved: Mapping[RoadPair, int] | None = None,
         undrawable: Sequence[RoadPair] = (),
         no_metres: Sequence[RoadPair] = (),
+        refuses_a_ban: Sequence[RoadPair] = (),
     ) -> None:
         super().__init__()
         self.read: list[RoadPair] = []
         self._stores = {
             style: ShapeStore(
                 SurfaceReadingEngine(
-                    style, self.asked, self.served, dict(unpaved or {}), self.read, undrawable, no_metres
+                    style,
+                    self.asked,
+                    self.served,
+                    dict(unpaved or {}),
+                    self.read,
+                    undrawable,
+                    no_metres,
+                    refuses_a_ban,
                 )
             )
             for answer in UnpavedRoads
@@ -420,3 +438,33 @@ def test_the_table_the_plan_answers_holds_the_chosen_roads_and_what_the_ladder_s
         legs.distance_m(*pairs[1]),
         legs.duration_s(*pairs[1]),
     ), "a drive the ladder did not answer plainly keeps the road the table holds, its links included"
+
+
+def test_a_curvier_road_is_offered_only_after_the_same_check_accepts_it() -> None:
+    """D591: with unpaved roads avoided, each strength goes through the check of a drive: a road that holds too much
+    unpaved is banned and asked again, and the road that comes back is offered, with the bans it was found under so
+    the map and the export draw it again (D592)."""
+    pairs = order(2)
+    unpaved = {pairs[0]: 0, pairs[1]: 5_000}
+    road_map = SurfaceReadingRoadMap(unpaved)
+
+    plan = CornerPlan(road_map, READS_THE_LIST, DriveCheck(READS_THE_LIST)).of(pairs, legs_of(pairs), LIMIT, PAVED)
+
+    banned = plan.roads[pairs[1]]
+    assert banned.unpaved_m == 0, "the road offered is the one the check accepted"
+    assert not banned.bans.is_empty, "it travels with what it was found under"
+    assert plan.roads[pairs[0]].bans.is_empty, "a drive whose first road is paved bans nothing"
+
+
+def test_a_curvier_road_the_check_refuses_leaves_the_drive_with_the_road_of_the_table() -> None:
+    """Only accepted roads are offered (D591): a strength whose road stays unpaved however it is banned offers none,
+    so that drive keeps the road the checked table holds for it."""
+    pairs = order(2)
+    road_map = SurfaceReadingRoadMap({pairs[0]: 0, pairs[1]: 5_000}, refuses_a_ban=[pairs[1]])
+    legs = legs_of(pairs)
+
+    plan = CornerPlan(road_map, READS_THE_LIST, DriveCheck(READS_THE_LIST)).of(pairs, legs, LIMIT, PAVED)
+
+    kept = plan.roads[pairs[1]]
+    assert not kept.drawn, "no strength offered a road: the table's own road stands"
+    assert kept.metres == legs.distance_m(*pairs[1]) and kept.bans.is_empty

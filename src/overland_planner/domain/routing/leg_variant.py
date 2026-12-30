@@ -22,6 +22,7 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 
 from overland_planner.domain.routing.leg_surface import LegSurface
+from overland_planner.domain.routing.road_bans import NOTHING_BANNED, RoadBans
 from overland_planner.domain.routing.road_style import RoadStyle
 
 
@@ -46,6 +47,7 @@ class LegVariant:
     bends: int
     drawn: bool = True  # D25: false for the road the leg table already holds, which no style drew
     unpaved_m: int | None = None  # D58: the unpaved metres the engine answered, nothing when nobody read them
+    bans: RoadBans = NOTHING_BANNED  # D591, D592: what this road was found under, so it can be asked for again
 
     @property
     def surface(self) -> LegSurface:
