@@ -21,6 +21,12 @@ class DrawnEdges:
     def __init__(self, edges: Sequence[DrawnEdge]) -> None:
         self._edges = tuple(edges)
 
+    @classmethod
+    def joined(cls, parts: Sequence[DrawnEdges]) -> DrawnEdges:
+        """One reading of a road read in parts, the parts in the order they are driven: a road too long for one
+        question to the engine is asked for piece by piece and counted as the one road it is."""
+        return cls([edge for part in parts for edge in part._edges])
+
     def __eq__(self, other: object) -> bool:
         """Two readings of a road are the same reading when they hold the same edges in the same order."""
         return isinstance(other, DrawnEdges) and other._edges == self._edges

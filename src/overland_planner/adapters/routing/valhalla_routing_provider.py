@@ -41,6 +41,7 @@ import threading
 import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from itertools import pairwise
 from typing import Any
 
 import httpx
@@ -89,6 +90,8 @@ _TRACE_ATTRIBUTES = [
 ]
 _BANNED_FACTOR = 0  # D589: a line the engine must not use at all
 _MAX_EXCLUDED_POINTS = 50  # the engine refuses a request with more excluded locations than this
+TRACE_LIMIT_M = 150_000  # the engine answers /trace_attributes up to a distance of its own (200 km by default): a
+# longer road is asked for in pieces under this, which leaves room for the shape being longer than the straight sum
 _COVERAGE_FLOOR_M = 100  # D60: the edges must cover the drawn length within the larger of this and half a percent
 _COVERAGE_SHARE = 0.005
 _BACKOFF_S = (0.5, 1.0, 2.0)
@@ -254,13 +257,28 @@ class ValhallaRoutingProvider:
     def drawn_edges(self, shape: Sequence[Coordinate], *, metres: int) -> DrawnEdges | None:
         """The edges of a road this engine drew, or nothing at all when no answer can be read (D60, D586).
 
-        One /trace_attributes call with shape_match edge_walk; when, and only when, it answers error 443, one more
-        call for the same shape with map_snap. Anything else leaves the road not checked, an engine failure included,
-        because the surface of a road never fails a plan. An answer counts only when its edges cover the drawn length
-        within the larger of 100 m and half a percent and every edge states a surface and the way it belongs to.
+        A road the engine answers for in one question is asked for in one: /trace_attributes with shape_match
+        edge_walk; when, and only when, it answers error 443, one more call for the same shape with map_snap.
+        Anything else leaves the road not checked, an engine failure included, because the surface of a road never
+        fails a plan. An answer counts only when its edges cover the drawn length within the larger of 100 m and half
+        a percent and every edge states a surface and the way it belongs to.
+
+        A road longer than the engine answers for at all (its own trace distance limit) is asked for piece by piece,
+        each piece under that limit, and the pieces are counted as the one road they are: a road of 300 km is read,
+        and is never taken for a road nobody can read, which would refuse the drive (D587).
         """
         if len(shape) < _TWO_POINTS or metres <= 0:
             return None
+        pieces = _pieces_of(shape, metres)
+        if len(pieces) == 1:
+            return self._read(shape, metres)
+        read = [self._read(part, part_m) for part, part_m in pieces]
+        if any(part is None for part in read):
+            return None  # a road is read whole or not at all: a piece nobody could read leaves it unchecked
+        return DrawnEdges.joined([part for part in read if part is not None])
+
+    def _read(self, shape: Sequence[Coordinate], metres: int) -> DrawnEdges | None:
+        """One question about one road, or one piece of it: edge_walk, then map_snap for the one error it names."""
         traced = self._traced(shape, _EDGE_WALK)
         if isinstance(traced, _Refused):
             traced = self._traced(shape, _MAP_SNAP)
@@ -549,6 +567,24 @@ def _banned(bans: RoadBans) -> dict[str, Any]:
             {"lat": point.latitude, "lon": point.longitude} for point in bans.points[-_MAX_EXCLUDED_POINTS:]
         ]
     return sent
+
+
+def _pieces_of(shape: Sequence[Coordinate], metres: int) -> list[tuple[Sequence[Coordinate], int]]:
+    """The road, or the pieces it is asked for in when it is longer than the engine answers for: each piece under the
+    trace limit, each with the share of the drawn metres its own points cover, and each joined to the next by the
+    point they share, so that no metre of the road falls between two pieces. The whole road is one piece."""
+    steps = [one.great_circle_distance_m(other) for one, other in pairwise(shape)]  # the shape as it is driven
+    whole = sum(steps)
+    if metres <= TRACE_LIMIT_M or whole <= 0:
+        return [(shape, metres)]
+    pieces: list[tuple[Sequence[Coordinate], int]] = []
+    start, run = 0, 0.0
+    for index, step in enumerate(steps, start=1):
+        run += step
+        if run >= TRACE_LIMIT_M or index == len(steps):
+            pieces.append((shape[start : index + 1], round(metres * run / whole)))
+            start, run = index, 0.0
+    return pieces
 
 
 def _drawn_edges_of(edges: Sequence[dict[str, Any]], metres: int, shape: str | None = None) -> DrawnEdges | None:

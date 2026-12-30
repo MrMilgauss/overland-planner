@@ -111,6 +111,7 @@ from overland_planner.application.ports.tour_solver import (
     SolveLimits,
     StopSignal,
     TourFound,
+    TourNoRoute,
     TourOptimizerFailed,
     TourOutcome,
     TourSolver,
@@ -141,6 +142,7 @@ from overland_planner.domain.planning.run_messages import (
 )
 from overland_planner.domain.planning.solver_model_builder import SolverModelBuilder
 from overland_planner.domain.planning.surface_refusal import (
+    NO_PAVED_ORDER_REASON,
     NO_PAVED_ROAD_REASON,
     RoadDirection,
     SurfaceRefusal,
@@ -276,7 +278,16 @@ class PlanRequestJob:
         drawn = self._draw_roads(project, legs, outcome, progress, stages)
         progress.enter("finalising")
         with stages.timing("guard_persist"):
-            stored = self._finish(project, drawn.legs if drawn else legs, outcome, model, progress, drawn)
+            stored = self._finish(
+                project,
+                drawn.legs if drawn else legs,
+                outcome,
+                model,
+                progress,
+                drawn,
+                # D594: every stop has a paved road in and out, and no order of them keeps to paved roads
+                failure_reason=_no_order_of_paved_roads(outcome, checked),
+            )
         return _ended(progress, stored)
 
     def _surfaced(
@@ -436,10 +447,14 @@ class PlanRequestJob:
         model: TourModel,
         progress: PlanJobProgress,
         drawn: CornerPlanOutcome | None = None,
+        failure_reason: str | None = None,
     ) -> StoredRun:
         if isinstance(outcome, TourFound):
             return self._finish_found(project, legs, outcome, model, progress, drawn)
-        return self._store(project, _Finding(failure_reason=outcome.reason, reproducible=outcome.reproducible))
+        return self._store(
+            project,
+            _Finding(failure_reason=failure_reason or outcome.reason, reproducible=outcome.reproducible),
+        )
 
     def _finish_found(
         self,
@@ -743,16 +758,26 @@ def _considered(snapshot: ProjectSnapshot, finding: _Finding) -> PlanReport:
     )
 
 
+def _no_order_of_paved_roads(outcome: TourOutcome, checked: CheckedTable | None) -> str | None:
+    """The reason a search that found no order is stored with: its own when a drive of this trip was refused for its
+    surface, so the rider is not told that no route exists at all although every stop has a paved road in and out
+    (D594); the outcome's own reason otherwise."""
+    if isinstance(outcome, TourNoRoute) and checked is not None and checked.refused_pairs:
+        return NO_PAVED_ORDER_REASON
+    return None
+
+
 def _no_paved_road(
     snapshot: ProjectSnapshot, cut_off: Sequence[str], checked: CheckedTable | None
 ) -> dict[str, SurfaceRefusal]:
     """What the road of each place with no paved road held (D594): the road the engine first proposed for the refused
     drive from the nearest other stop, named as the road to that place, or, where every road to it was accepted and
-    none away from its end was, as the road away from its end. A place no road reaches at all is not named here: it
-    keeps the words it has today."""
+    none away from its end was, as the road away from its end. A drive the road map drew no road for before anything
+    was banned is the ladder's own case, not a refusal about a surface (D588): it keeps the words it has today, and a
+    drive that lost its road only once its unpaved piece was banned is a refusal about a surface."""
     if checked is None:
         return {}
-    refused = {pair: drive for pair, drive in checked.drives.items() if drive.refusal is not DriveRefusal.NO_ROAD}
+    refused = {pair: drive for pair, drive in checked.drives.items() if drive.first_metres is not None}
     arrive = _arrival_points(snapshot, cut_off)
     refusals: dict[str, SurfaceRefusal] = {}
     for item_id in cut_off:

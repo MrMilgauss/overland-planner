@@ -31,5 +31,9 @@ class ScriptedUnreadSurfaces:
         """A plan that avoids unpaved roads can always be made on the scripted road map."""
         return True
 
+    def identity(self) -> str:
+        """One scripted list, which never changes while the planner runs."""
+        return "scripted"
+
     def probe(self) -> ProbeResult:
         return ProbeResult(outcome="ok")

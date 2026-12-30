@@ -47,6 +47,9 @@ class MapThatSaysEverySurface:
     def ready(self) -> bool:
         return True
 
+    def identity(self) -> str:
+        return "says-every-surface"
+
     def probe(self) -> ProbeResult:
         return ProbeResult(outcome="ok")
 
@@ -65,4 +68,9 @@ class UnreadSurfaces(Probeable, Protocol):
         It answers the question the Plan dialog and the trip settings ask before anything is planned, so neither has
         to catch a refusal to find out.
         """
+        ...
+
+    def identity(self) -> str:
+        """What tells one list from another, so that nothing read with one list is ever served for another (D590,
+        D595); raises `UnreadSurfacesUnavailableError` when no list can be read."""
         ...

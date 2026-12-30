@@ -39,6 +39,9 @@ _LABELS: dict[str, str] = {
 }
 _FAILED: dict[str, str] = {
     "timeout": "No valid route found within the time limit.",
+    "no_paved_road_order": (
+        "No order of your stops keeps to paved roads. Plan again with unpaved roads allowed, or exclude some stops."
+    ),
     "stopped": "stopped before a valid route was found",
 }
 ENGINE_UNREACHABLE_REASON = "routing_engine_unreachable"

@@ -4,6 +4,8 @@ transport seam. No live engine, no network. The recorded answers of the real eng
 Expected figures come from the written rules, not from the adapter's own arithmetic.
 - One /trace_attributes call with shape_match edge_walk; on error 443, and only then, one more with map_snap; any
   other refusal, any unreadable answer and any engine failure leave the road not checked.
+- A road longer than the engine answers for at all is asked for in pieces under that limit, joined at the point they
+  share, and the pieces are counted as the one road they are; a piece nobody can read leaves the whole road unread.
 - An answer counts only when its edges cover the drawn length within the larger of 100 m and half a percent and
   every edge states a surface, a length and the way it belongs to. The unpaved metres of a road whose every way the
   map says the surface of are the summed length of the edges at or worse than compacted.
@@ -17,11 +19,13 @@ surface) x 2 = 10; 7 used.
 from __future__ import annotations
 
 import json
+from itertools import pairwise
 from typing import Any
 
 import httpx
 import pytest
 
+from overland_planner.adapters.routing.valhalla_routing_provider import TRACE_LIMIT_M
 from overland_planner.application.ports.routing_provider import SurfaceReader
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.unpaved_roads import UnpavedRoads
@@ -75,6 +79,48 @@ def surface_reader(engine: _Engine, surface: UnpavedRoads = UnpavedRoads.ALLOWED
     styled = provider(transport=engine).for_style(corner_styles(surface)[3])
     assert isinstance(styled, SurfaceReader), "the adapter reads the surface of a road it drew"
     return styled
+
+
+# A road of 300 km, its points about 10 km apart, which no engine answers for in one question (D60, the trace limit).
+LONG_SHAPE = tuple(Coordinate(45.0 + step * 0.09, 7.0) for step in range(31))
+LONG_DRAWN_M = 300_000
+
+
+def long_pieces_km() -> tuple[float, float]:
+    """How long each piece of `LONG_SHAPE` is, from the shape itself: the adapter asks for pieces under the engine's
+    own trace limit, and each answer must cover its piece."""
+    steps = [one.great_circle_distance_m(other) for one, other in pairwise(LONG_SHAPE)]
+    whole = sum(steps)
+    first = next(index for index, _ in enumerate(steps, start=1) if sum(steps[:index]) >= TRACE_LIMIT_M)
+    share = LONG_DRAWN_M / whole / 1000
+    return (sum(steps[:first]) * share, sum(steps[first:]) * share)
+
+
+def test_a_road_too_long_for_one_question_is_read_piece_by_piece() -> None:
+    """A long road was refused as "not checked" and refused the drive with it; it is now asked for in pieces."""
+    first_km, second_km = long_pieces_km()
+    engine = _Engine(
+        (200, edges((first_km, "paved"))),
+        (200, edges((second_km - 10.0, "paved"), (10.0, "gravel"))),
+    )
+
+    read = unpaved_metres(surface_reader(engine), LONG_SHAPE, metres=LONG_DRAWN_M)
+
+    assert read == 10_000, "the pieces are counted as the one road they are"
+    assert len(engine.asked) == 2, f"the road is asked for in pieces under the limit: {len(engine.asked)} questions"
+    first, second = (asked["shape"] for asked in engine.asked)
+    assert first[-1] == second[0], "the pieces share the point that joins them, so no metre falls between them"
+    assert [point for point in first] + [point for point in second[1:]] == [
+        {"lat": point.latitude, "lon": point.longitude} for point in LONG_SHAPE
+    ], "the pieces together are the road the engine drew"
+
+
+def test_a_piece_nobody_can_read_leaves_the_whole_long_road_not_checked() -> None:
+    engine = _Engine((200, edges((long_pieces_km()[0], "paved"))), (400, refusal(154)))
+
+    assert unpaved_metres(surface_reader(engine), LONG_SHAPE, metres=LONG_DRAWN_M) is None, (
+        "a road is read whole or not at all (D587)"
+    )
 
 
 def test_an_edge_walk_answer_is_summed_into_the_unpaved_metres() -> None:

@@ -61,6 +61,13 @@ class TilesetUnreadSurfaces:
             return False
         return True
 
+    def identity(self) -> str:
+        """What tells this list from another: the map that serves, and when the list was written and how large it
+        is, so a list made by another map update is never taken for this one (D590, D595)."""
+        self._records_of_the_serving_map()  # refuses as the readings do when no list can be read
+        name, written_ns, size = self._marks(self._list_of_the_serving_map())
+        return f"{name}:{written_ns}:{size}"
+
     def probe(self) -> ProbeResult:
         """No way is read: a list the planner cannot read at all is the one fault to report, and a map that holds no
         list yet is well, because the next map update makes it and only Avoided is refused until then (K7)."""

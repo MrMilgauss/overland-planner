@@ -18,6 +18,7 @@ from typing import Literal
 from overland_planner.domain.routing.way_surface import WaySurface
 
 NO_PAVED_ROAD_REASON = "no_paved_road"  # D594: a reason of its own, never `unreachable`
+NO_PAVED_ORDER_REASON = "no_paved_road_order"  # D594: every stop has a paved road, and no order joins them
 RoadDirection = Literal["to_it", "away_from_its_end"]
 
 

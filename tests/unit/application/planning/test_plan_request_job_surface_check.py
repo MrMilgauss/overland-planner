@@ -18,7 +18,7 @@ early) x 2 = 8; 6 tests used.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from itertools import pairwise, permutations
 
 import pytest
@@ -34,6 +34,7 @@ from overland_planner.application.ports.tour_solver import (
     SolveLimits,
     StopSignal,
     TourFound,
+    TourNoRoute,
     TourOutcome,
     ignore_incumbents,
 )
@@ -72,24 +73,42 @@ def _unpaved_m(origin: Coordinate, destination: Coordinate) -> int:
     return GRAVEL_M if PASS in (origin, destination) else 0
 
 
+def _one_gravel_road(origin: Coordinate, destination: Coordinate) -> int:
+    """One drive of the trip holds gravel, and every other road is paved: an order that leaves that road out
+    remains, so every place is still planned."""
+    return GRAVEL_M if {origin, destination} == {HOME, PASS} else 0
+
+
+def _between_the_middle_stops(origin: Coordinate, destination: Coordinate) -> int:
+    """The one road every order of this trip needs holds gravel: each place still has a paved road in and out."""
+    return GRAVEL_M if {origin, destination} == {LAKE, PASS} else 0
+
+
 class _Engine:
     """One road map in one style: a road of 10 km between any two places, and the edges of the road it just drew."""
 
     provider_id = "road-map-double"
 
     def __init__(
-        self, style: RoadStyle, drawn: list[tuple[Coordinate, Coordinate]], dies_after: int | None = None
+        self,
+        style: RoadStyle,
+        drawn: list[tuple[Coordinate, Coordinate]],
+        dies_after: int | None = None,
+        unpaved_m: Callable[[Coordinate, Coordinate], int] = _unpaved_m,
+        no_road_to: Coordinate | None = None,
     ) -> None:
         self._style = style
         self.drawn = drawn
         self._dies_after = dies_after
+        self._unpaved_m = unpaved_m
+        self._no_road_to = no_road_to
 
     @property
     def profile(self) -> str:
         return self._style.profile
 
     def for_style(self, style: RoadStyle) -> _Engine:
-        return _Engine(style, self.drawn, self._dies_after)
+        return _Engine(style, self.drawn, self._dies_after, self._unpaved_m, self._no_road_to)
 
     def probe(self) -> ProbeResult:
         return ProbeResult(outcome="ok")
@@ -118,10 +137,12 @@ class _Engine:
         self.drawn.append((origin, destination))
         if self._dies_after is not None and len(self.drawn) > self._dies_after:
             raise ProviderUnreachable("the routing engine cannot be reached")
+        if self._no_road_to in (origin, destination):  # no road at all, before anything is banned
+            return RoadShape.straight_line(origin, destination, available=False)
         return RoadShape((origin, destination), available=True, metres=PAIR_M, seconds=PAIR_S)
 
     def drawn_edges(self, shape: Sequence[Coordinate], *, metres: int) -> DrawnEdges | None:
-        unpaved = _unpaved_m(shape[0], shape[-1])
+        unpaved = self._unpaved_m(shape[0], shape[-1])
         return DrawnEdges(
             [
                 DrawnEdge(
@@ -157,13 +178,20 @@ class _CheapestTourSolver:
     ) -> TourOutcome:
         between = [node for node in range(len(model.node_item_ids)) if node not in (model.start_node, model.end_node)]
         tours = [(model.start_node, *order, model.end_node) for order in permutations(between)]
-        best = min(tours, key=lambda tour: _cost(model, tour))
-        return TourFound(order=tuple(model.node_item_ids[node] for node in best))
+        drivable = [tour for tour in tours if _cost(model, tour) < _NO_ROAD]
+        if not drivable:  # every order needs a road the table holds none for
+            return TourNoRoute()
+        return TourFound(
+            order=tuple(model.node_item_ids[node] for node in min(drivable, key=lambda t: _cost(model, t)))
+        )
+
+
+_NO_ROAD = 10**9
 
 
 def _cost(model: TourModel, tour: Sequence[int]) -> int:
     arcs = [model.arc_m[a][b] for a, b in pairwise(tour)]
-    return sum(arc for arc in arcs if arc is not None) if None not in arcs else 10**9
+    return sum(arc for arc in arcs if arc is not None) if None not in arcs else _NO_ROAD
 
 
 class _Progress(_RecordingProgress):
@@ -193,9 +221,14 @@ class _Stop:
 class _RoadMap:
     """One road map and the store of each style, as the composition root builds them."""
 
-    def __init__(self, dies_after: int | None = None) -> None:
+    def __init__(
+        self,
+        dies_after: int | None = None,
+        unpaved_m: Callable[[Coordinate, Coordinate], int] = _unpaved_m,
+        no_road_to: Coordinate | None = None,
+    ) -> None:
         self.drawn: list[tuple[Coordinate, Coordinate]] = []
-        self.engine = _Engine(DEFAULT_ROAD_STYLE, self.drawn, dies_after)
+        self.engine = _Engine(DEFAULT_ROAD_STYLE, self.drawn, dies_after, unpaved_m, no_road_to)
         styles = [RoadStyle.of_goal(goal, answer) for goal in Objective for answer in UnpavedRoads]
         self._stores = {style: ShapeStore(self.engine.for_style(style)) for style in styles}
 
@@ -204,7 +237,13 @@ class _RoadMap:
 
 
 def _planned(
-    unpaved_roads: UnpavedRoads, *, stopped: bool = False, within_s: int = 600, dies_after: int | None = None
+    unpaved_roads: UnpavedRoads,
+    *,
+    stopped: bool = False,
+    within_s: int = 600,
+    dies_after: int | None = None,
+    unpaved_m: Callable[[Coordinate, Coordinate], int] = _unpaved_m,
+    no_road_to: Coordinate | None = None,
 ) -> tuple[NewPlanRun, _Progress]:
     items = (
         PoiItem(id="home", project_id=PROJECT, name="Casa", location=HOME),
@@ -215,7 +254,7 @@ def _planned(
     planning = InMemoryPlanning()
     planning.add_project(PROJECT, ProjectSnapshot("home", "away", items, unpaved_roads=unpaved_roads))
     planning.stamps[PROJECT] = ProjectStamp(revision=3, objective="distance")
-    road_map = _RoadMap(dies_after)
+    road_map = _RoadMap(dies_after, unpaved_m, no_road_to)
     progress = _Progress(stopped)
     job = PlanRequestJob(
         planning.unit_of_work,
@@ -291,6 +330,33 @@ def test_the_failed_run_names_the_road_of_the_place_with_no_paved_road() -> None
     assert surface is not None, f"the run kept no facts about the road: {failed[0]}"
     assert (surface.direction, surface.unpaved_m) == ("to_it", GRAVEL_M), f"the wrong road is named: {surface}"
     assert run.failure_reason == "no_paved_road", f"the run's own reason: {run.failure_reason}"
+
+
+def test_one_refused_drive_between_places_another_road_connects_never_fails_the_plan() -> None:
+    """A drive refused on its own takes that road out of the order and nothing else; the pass is still planned."""
+    run, progress = _planned(UnpavedRoads.AVOIDED, unpaved_m=_one_gravel_road)
+
+    assert progress.last("drives_refused") == 1, f"that one road is the only refusal: {progress.notes}"
+    assert "Colle" in _names(run), f"the place another paved road reaches is left out: {_names(run)}"
+    assert run.failure_reason is None, f"one refused drive failed the whole plan: {run.failure_reason}"
+
+
+def test_a_plan_whose_every_order_needs_an_unpaved_road_says_so() -> None:
+    """D594: every stop has a paved road in and out, and no order of them keeps to paved roads."""
+    run, _ = _planned(UnpavedRoads.AVOIDED, unpaved_m=_between_the_middle_stops)
+
+    assert run.failure_reason == "no_paved_road_order", f"the run's reason: {run.failure_reason}"
+    assert run.report is not None and run.report.reason == "no paved road joins the stops", f"{run.report}"
+
+
+def test_a_drive_the_road_map_draws_no_road_for_keeps_the_words_it_has_today() -> None:
+    """D588: no road at all before anything is banned is the ladder's own case, never a surface refusal (D594)."""
+    run, _ = _planned(UnpavedRoads.AVOIDED, unpaved_m=_one_gravel_road, no_road_to=PASS)
+
+    failed = [item for item in (run.report.considered if run.report else ()) if item.status == "failed"]
+    assert [(item.item_id, item.reason) for item in failed] == [("pass", "unreachable")], f"{failed}"
+    assert all(item.surface is None for item in failed), f"a road nobody drew named a surface: {failed}"
+    assert run.failure_reason == "unreachable", f"the run's reason: {run.failure_reason}"
 
 
 def test_a_plan_that_allows_unpaved_roads_checks_no_drive_at_all() -> None:

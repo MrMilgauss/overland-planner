@@ -31,6 +31,7 @@ _PRODUCT_WORDS = {
     "optimizer_failed": "optimizer failed",
     "timeout": "timeout",
     "no_paved_road": "no paved road",
+    "no_paved_road_order": "no paved road joins the stops",
     "unreachable": "unreachable",
 }
 
