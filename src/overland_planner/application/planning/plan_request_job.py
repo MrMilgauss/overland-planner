@@ -82,7 +82,7 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 
@@ -806,21 +806,33 @@ def _no_paved_road(
     drive from the nearest other stop, named as the road to that place, or, where every road to it was accepted and
     none away from its end was, as the road away from its end. A drive the road map drew no road for before anything
     was banned is the ladder's own case, not a refusal about a surface (D588): it keeps the words it has today, and a
-    drive that lost its road only once its unpaved piece was banned is a refusal about a surface."""
+    drive that lost its road only once its unpaved piece was banned is a refusal about a surface.
+
+    Only a place no accepted drive reaches, or none leaves, is named here (acceptance 4): a place that still has a
+    paved road in and out is cut off by another place, not by its own surface, and keeps the words it has today."""
     if checked is None:
         return {}
     refused = {pair: drive for pair, drive in checked.drives.items() if drive.first_metres is not None}
+    accepted = {pair for pair, drive in checked.drives.items() if drive.is_accepted}
     arrive = _arrival_points(snapshot, cut_off)
     refusals: dict[str, SurfaceRefusal] = {}
     for item_id in cut_off:
-        into = _nearest_refused(refused, arrive[item_id], towards=True)
+        reached, left = arrive[item_id], left_at(snapshot.item(item_id))
+        into = (
+            None if _any_accepted(accepted, reached, towards=True) else _nearest_refused(refused, reached, towards=True)
+        )
         if into is not None:
             refusals[item_id] = _refusal_of(into, "to_it")
             continue
-        away = _nearest_refused(refused, left_at(snapshot.item(item_id)), towards=False)
+        away = None if _any_accepted(accepted, left, towards=False) else _nearest_refused(refused, left, towards=False)
         if away is not None:
             refusals[item_id] = _refusal_of(away, "away_from_its_end")
     return refusals
+
+
+def _any_accepted(accepted: Iterable[RoadPair], place: Coordinate | None, *, towards: bool) -> bool:
+    """Whether any drive the check accepted reaches that place, or leaves it."""
+    return any((pair[1] if towards else pair[0]) == place for pair in accepted)
 
 
 def _nearest_refused(

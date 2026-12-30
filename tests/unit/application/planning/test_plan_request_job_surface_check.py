@@ -60,6 +60,7 @@ from tests.unit.application.planning.planning_doubles import InMemoryPlanning
 from tests.unit.application.planning.test_plan_request_job import _RecordingProgress
 
 PROJECT = "p"
+NO_PAVED_ROAD_REASON = "no_paved_road"
 HOME = Coordinate(45.07, 7.68)
 LAKE = Coordinate(45.20, 7.40)
 PASS = Coordinate(45.40, 7.10)
@@ -423,3 +424,26 @@ def test_a_drive_accepted_under_bans_keeps_them_with_the_run_and_the_figures_of_
 
 def _row_of(run: NewPlanRun, item_id: str) -> int:
     return next(row for row, stop in enumerate(run.stops, start=1) if stop.item_id == item_id)
+
+
+def test_a_stop_with_a_paved_road_in_and_out_is_never_named_as_having_no_paved_road() -> None:
+    """Acceptance 4: the report names no stop that has an accepted drive in and out. A stop cut off because another
+    stop has no paved road is cut off by that stop, not by its own surface, and keeps the words it has today.
+
+    Open with the owner: when the Start or the End itself has no paved road, the arcs cut off the stops around it and
+    not the anchor, so the run reads `unreachable` and no stop is named. D594 says what to say about a stop with no
+    paved road; it does not say what to say about an anchor with none."""
+    run, _ = _planned(UnpavedRoads.AVOIDED, unpaved_m=_only_the_end_is_an_end_of_gravel)
+
+    assert run.status == "failed", run.status
+    assert run.report is not None
+    cut_off = [item.name for item in run.report.considered if item.status == "failed"]
+    named = [item.name for item in run.report.considered if item.surface is not None]
+    assert len(cut_off) > 1, f"the End with no paved road cuts the stops after it off: {cut_off}"
+    assert named == [], f"a stop with a paved road in and out is never named for the surface: {named}"
+
+
+def _only_the_end_is_an_end_of_gravel(origin: Coordinate, destination: Coordinate) -> int:
+    """Every road the End is an end of holds gravel: no order reaches the End, so every stop is cut off, and every
+    stop but the End still has a paved road in and out."""
+    return GRAVEL_M if AWAY in (origin, destination) else 0

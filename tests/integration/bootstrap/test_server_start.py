@@ -260,6 +260,7 @@ def test_a_plan_stores_every_stop_field_in_item_order_and_http_shows_the_contrac
         *("state", "reason", "message", "plan_run_id", "elapsed_s", "memo_hit", "ignore_memo"),
         *("stage_ms", "legs_total", "legs_new", "legs_cached", "items_included", "incumbent", "stoppable"),
         *("second_pass_pairs", "retried", "notices"),  # 09-05: the poll shows them (brief section 5 field table)
+        *("drives_total", "drives_checked"),  # D593: how many drives of how many the surface check has read
     }
     assert (job["state"], job["reason"], job["message"], job["stoppable"]) == ("done", None, None, False)
     assert (job["retried"], job["second_pass_pairs"]) == (False, 0)
