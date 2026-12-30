@@ -88,7 +88,7 @@ from overland_planner.application.ports.routing_provider import (
     RoutingProviderError,
 )
 from overland_planner.domain.catalog.coordinate import MEAN_EARTH_RADIUS_M, Coordinate, CoordinateOutOfRangeError
-from overland_planner.domain.catalog.surface import Surface
+from overland_planner.domain.catalog.unpaved_roads import UnpavedRoads
 from overland_planner.domain.routing.compromise import CONFIRMED_SNAP_M, Access, Snap
 from overland_planner.domain.routing.road_leg import NOTHING_TO_DRIVE, OffNetwork, RoadMeasure, RoadPair
 from overland_planner.domain.routing.road_shape import RoadShape
@@ -110,7 +110,7 @@ _PAIR_KEYS = frozenset({"from", "to", "distance_m", "duration_s", "level", "road
 _ROAD_KEYS = frozenset({"strength", "distance_m", "duration_s", "shape"})
 _ROAD_SURFACE_KEYS = frozenset({"surface", "unpaved_m"})  # D65: what the road map knows of a road's surface
 _MEASURE_KEYS = frozenset({"strength", "distance_m", "duration_s"})
-_SURFACE_WORDS = {"paved": Surface.PAVED_ONLY, "unpaved": Surface.UNPAVED_ALLOWED}
+_SURFACE_WORDS = {"paved": UnpavedRoads.AVOIDED, "unpaved": UnpavedRoads.ALLOWED}
 _PAIR_MANDATORY_KEYS = frozenset({"from", "to"})
 _UNCONFIRMED_PREFIX = "unconfirmed:"
 _TOP_LEVEL_KEYS = frozenset({"detour_factor", "pairs", "latency", "off_network", "faults", "points"})
@@ -174,7 +174,7 @@ class DrawnRoad:
     metres: int
     seconds: int
     shape: tuple[Coordinate, ...]
-    surface: Surface | None = None
+    surface: UnpavedRoads | None = None
     unpaved_m: int | None = None
 
 
@@ -266,7 +266,7 @@ def _roads(index: int, listed: object) -> list[DrawnRoad]:
     """The drawn roads of one pair; the same strength and surface listed twice with another road is refused."""
     if not isinstance(listed, list) or not listed:
         raise ValueError(f"pairs[{index}] roads must be a list of {{strength, distance_m, duration_s, shape}}")
-    roads: dict[tuple[float, Surface | None], DrawnRoad] = {}
+    roads: dict[tuple[float, UnpavedRoads | None], DrawnRoad] = {}
     for place, entry in enumerate(listed):
         where = f"pairs[{index}] roads[{place}]"
         if not isinstance(entry, dict) or not _ROAD_KEYS <= set(entry) <= _ROAD_KEYS | _ROAD_SURFACE_KEYS:
@@ -295,7 +295,7 @@ def _roads(index: int, listed: object) -> list[DrawnRoad]:
     return list(roads.values())
 
 
-def _surface(where: str, value: object) -> Surface | None:
+def _surface(where: str, value: object) -> UnpavedRoads | None:
     """The surface a drawn road belongs to; none at all for a road that names none, which belongs to both."""
     if value is None:
         return None
@@ -577,7 +577,7 @@ class MockRoutingProvider:
         roads = [
             road
             for road in self._roads.get((_matched(origin), _matched(destination)), ())
-            if road.surface in (None, self._style.surface)
+            if road.surface in (None, self._style.unpaved_roads)
         ]
         if not roads:
             return None

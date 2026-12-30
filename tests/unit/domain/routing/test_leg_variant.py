@@ -18,12 +18,12 @@ from __future__ import annotations
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from overland_planner.domain.catalog.surface import DEFAULT_SURFACE
+from overland_planner.domain.catalog.unpaved_roads import DEFAULT_UNPAVED_ROADS
 from overland_planner.domain.routing.leg_surface import UNPAVED_THRESHOLD_M, LegSurface
 from overland_planner.domain.routing.leg_variant import LegVariant, VariantSet
 from overland_planner.domain.routing.road_style import corner_styles
 
-STYLES = corner_styles(DEFAULT_SURFACE)
+STYLES = corner_styles(DEFAULT_UNPAVED_ROADS)
 PAVED = 0
 GRAVEL = UNPAVED_THRESHOLD_M + 1_000
 

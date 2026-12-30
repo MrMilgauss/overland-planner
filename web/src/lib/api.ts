@@ -5,8 +5,9 @@ import type { MapConfig, RunGeometry } from './runMap';
 
 export type Objective = 'distance' | 'time' | 'corners';
 
-/** Whether Most corners may use unpaved roads (D58); a trip that never answered reads `paved_only`. */
-export type CornerSurface = 'paved_only' | 'unpaved_allowed';
+/** The rider's one answer about unpaved roads, asked for every goal (D585); a trip that never chose reads
+ * `allowed`. */
+export type UnpavedRoads = 'allowed' | 'avoided';
 
 export interface Project {
   id: string;
@@ -16,8 +17,8 @@ export interface Project {
   /** The extra driving time Most corners may spend on the whole trip, as whole percent (D6); absent in an answer
    * older than it. */
   corner_extra_pct?: number;
-  /** Whether Most corners may send Marco down unpaved roads; absent in an answer older than it. */
-  corner_surface?: CornerSurface;
+  /** What the trip answers about unpaved roads; absent in an answer older than the question. */
+  unpaved_roads?: UnpavedRoads;
   /** The trip settings (D389, D409); the screen says "gap warning" for `jump_threshold_km`. */
   offroad_speed_kmh?: number;
   loop_distance_m?: number;
@@ -560,18 +561,18 @@ export function mergeTracks(projectId: string, itemIds: string[]): Promise<Item>
   );
 }
 
-/** Changes the project's objective, and with Most corners the extra driving time it may spend and whether unpaved
- * roads may be used; the planner answers the project as it now is. */
+/** Changes the project's objective, its answer about unpaved roads, and with Most corners the extra driving time it
+ * may spend; the planner answers the project as it now is. */
 export function setObjective(
   projectId: string,
   objective: Objective,
   cornerExtraPct?: number,
-  cornerSurface?: CornerSurface,
+  unpavedRoads?: UnpavedRoads,
 ): Promise<Project> {
   const body = {
     objective,
     ...(cornerExtraPct === undefined ? {} : { corner_extra_pct: cornerExtraPct }),
-    ...(cornerSurface === undefined ? {} : { corner_surface: cornerSurface }),
+    ...(unpavedRoads === undefined ? {} : { unpaved_roads: unpavedRoads }),
   };
   return call(
     `/api/projects/${encodeURIComponent(projectId)}`,

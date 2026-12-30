@@ -420,10 +420,10 @@ describe('Workspace page: the dialog that asks what to plan for', () => {
       call.body ? JSON.parse(String(call.body)) : null,
     ]);
 
-  // The goals of the dialog, not the trip list's own radio buttons behind it.
+  // The goals of the dialog, not its answers about unpaved roads and not the trip list's own radio buttons behind it.
   const goals = () =>
     within(screen.getByRole('dialog'))
-      .getAllByRole('radio')
+      .getAllByRole('radio', { name: /Shortest|Most corners/ })
       .map((radio) => [
         radio.getAttribute('aria-label') ?? radio.getAttribute('value'),
         (radio as HTMLInputElement).checked,
@@ -510,7 +510,7 @@ describe('Workspace page: the dialog that asks what to plan for', () => {
       screen.getByLabelText('How much longer than the fastest route may the whole trip take?'),
       { target: { value: '25' } },
     );
-    await fireEvent.click(screen.getByRole('radio', { name: 'Unpaved allowed' }));
+    await fireEvent.click(screen.getByRole('radio', { name: 'Avoided' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Start planning' }));
 
     await vi.waitFor(() =>
@@ -518,7 +518,7 @@ describe('Workspace page: the dialog that asks what to plan for', () => {
         [
           'PATCH',
           '/api/projects/p1',
-          { objective: 'corners', corner_extra_pct: 25, corner_surface: 'unpaved_allowed' },
+          { objective: 'corners', corner_extra_pct: 25, unpaved_roads: 'avoided' },
         ],
         ['POST', '/api/projects/p1/plan-runs', null],
       ]),

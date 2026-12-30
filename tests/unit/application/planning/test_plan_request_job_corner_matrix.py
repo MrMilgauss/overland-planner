@@ -40,7 +40,7 @@ from overland_planner.application.ports.tour_solver import (
 from overland_planner.application.routing.facade import LegResolver, ShapeStore
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.poi import PoiItem
-from overland_planner.domain.catalog.surface import DEFAULT_SURFACE
+from overland_planner.domain.catalog.unpaved_roads import DEFAULT_UNPAVED_ROADS, UnpavedRoads
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
 from overland_planner.domain.planning.tour_model import TourModel
 from overland_planner.domain.routing.compromise import Snap
@@ -88,7 +88,7 @@ MOTO_S: Mapping[tuple[Coordinate, Coordinate], int] = {
     (PASS, LAKE): 100,
     (LAKE, AWAY): 100,
 }
-CORNER_STYLES = corner_styles(DEFAULT_SURFACE)  # the styles of a trip that never answered the surface question
+CORNER_STYLES = corner_styles(DEFAULT_UNPAVED_ROADS)  # the styles of a trip that never chose (D585: Allowed)
 BASELINE_CORNER_STYLE = CORNER_STYLES[0]
 UNDRAWABLE = (LAKE, AWAY)  # the last drive of the motorcycle order: no road is drawn, so it has no variants (D25)
 # What the road map reads of the surface of each road it draws (D60); a pair it does not name cannot be read at all.
@@ -191,7 +191,11 @@ class _RoadMap:
     def __init__(self) -> None:
         self.asked: list[tuple[str, tuple[Coordinate, Coordinate]]] = []
         self.engine = _Engine(DEFAULT_ROAD_STYLE, self.asked)
-        self._stores = {style: ShapeStore(self.engine.for_style(style)) for style in CORNER_STYLES}
+        self._stores = {
+            style: ShapeStore(self.engine.for_style(style))
+            for answer in UnpavedRoads
+            for style in corner_styles(answer)
+        }
 
     def store(self, style: RoadStyle) -> ShapeStore:
         return self._stores[style]
@@ -200,7 +204,7 @@ class _RoadMap:
         return {profile for profile, _ in self.asked}
 
 
-def _trip() -> InMemoryPlanning:
+def _trip(unpaved_roads: UnpavedRoads = DEFAULT_UNPAVED_ROADS) -> InMemoryPlanning:
     items = (
         PoiItem(id="home", project_id=PROJECT, name="Casa", location=HOME),
         PoiItem(id="lake", project_id=PROJECT, name="Lago", location=LAKE),
@@ -208,12 +212,12 @@ def _trip() -> InMemoryPlanning:
         PoiItem(id="away", project_id=PROJECT, name="Rifugio", location=AWAY),
     )
     planning = InMemoryPlanning()
-    planning.add_project(PROJECT, ProjectSnapshot("home", "away", items))
+    planning.add_project(PROJECT, ProjectSnapshot("home", "away", items, unpaved_roads=unpaved_roads))
     return planning
 
 
-def _planned(objective: str) -> tuple[NewPlanRun, _RoadMap]:
-    planning = _trip()
+def _planned(objective: str, unpaved_roads: UnpavedRoads = DEFAULT_UNPAVED_ROADS) -> tuple[NewPlanRun, _RoadMap]:
+    planning = _trip(unpaved_roads)
     planning.stamps[PROJECT] = ProjectStamp(revision=3, objective=objective)
     road_map = _RoadMap()
     job = PlanRequestJob(
@@ -255,8 +259,9 @@ def test_a_corners_plan_measures_its_baseline_in_motorcycle_seconds() -> None:
 
 def test_each_stop_of_a_corners_plan_keeps_what_the_plan_found_about_the_road_into_it() -> None:
     """D58: the state of the road really driven is kept with the stop it leads to, and its unpaved metres only when
-    it is unpaved. The Start has no road into it; the drive the map could not draw was never read."""
-    run, _ = _planned("corners")
+    it is unpaved. The Start has no road into it; the drive the map could not draw was never read. Only a plan
+    that avoids unpaved roads reads the surface at all (D49, D585)."""
+    run, _ = _planned("corners", UnpavedRoads.AVOIDED)
 
     assert [(stop.item_id, stop.leg_surface, stop.leg_unpaved_m) for stop in run.stops] == [
         ("home", None, None),

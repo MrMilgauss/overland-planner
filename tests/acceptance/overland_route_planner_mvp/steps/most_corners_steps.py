@@ -25,7 +25,7 @@ PINs (the design names the facts, this oracle fixes the spelling, confirmed by t
   answers the straight line at every strength, so every road map file written before this feature keeps working.
 - The trip: `objective` takes the value `corners`, and `corner_extra_pct` is the most extra driving time the rider
   allows, a whole percentage. Every trip of this slice plans with unpaved roads allowed, the one surface it is
-  about, so it sends `corner_surface` with the goal; the rider's choice between the two surfaces is another slice.
+  about, so it sends `unpaved_roads` with the goal; the rider's choice between the two answers is another slice.
 - The result of a plan run: `corners` carries `{limit_pct, baseline_s, extra_pct, bends, fastest_bends}`, and is null
   for a plan that was not made for corners. `baseline_s` is the driving time of the fast road on every drive, which is
   what the extra time is measured against; `bends` and `fastest_bends` are the corners of the plan and of that fast
@@ -511,13 +511,13 @@ def given_marcos_trip(world: PlannerWorld) -> None:
     converters={"percent": int},
 )
 def given_marco_has_chosen_most_corners(world: PlannerWorld, percent: int) -> None:
-    choose(world, objective="corners", corner_extra_pct=percent, corner_surface=UNPAVED_ALLOWED)
+    choose(world, objective="corners", corner_extra_pct=percent, unpaved_roads=ALLOWED)
     require_success(world, f"choose Most corners with {percent} percent")
 
 
 @given("Marco has chosen Most corners and allows no extra driving time at all")
 def given_marco_allows_no_extra_time(world: PlannerWorld) -> None:
-    choose(world, objective="corners", corner_extra_pct=0, corner_surface=UNPAVED_ALLOWED)
+    choose(world, objective="corners", corner_extra_pct=0, unpaved_roads=ALLOWED)
     require_success(world, "choose Most corners with no extra driving time")
 
 
@@ -539,7 +539,7 @@ def given_marco_has_pressed_plan(world: PlannerWorld) -> None:
     converters={"percent": int},
 )
 def when_marco_chooses_most_corners(world: PlannerWorld, percent: int) -> None:
-    choose(world, objective="corners", corner_extra_pct=percent, corner_surface=UNPAVED_ALLOWED)
+    choose(world, objective="corners", corner_extra_pct=percent, unpaved_roads=ALLOWED)
 
 
 @when("Marco presses Plan")
@@ -752,7 +752,7 @@ def then_the_result_says_nothing_about_corners(world: PlannerWorld) -> None:
     assert spoken == [], f"a plan for Shortest time says {spoken}"
 
 
-# =========================================================== the road surface Marco chooses (Paved only / Unpaved)
+# ======================================================== the answer Marco gives about unpaved roads (D49, D585)
 # The rider answers one more question for a Most corners plan: whether the planner may use unpaved roads. The trip
 # below is scripted so that each thing the choice must get right can be read off one plan:
 #
@@ -769,8 +769,8 @@ def then_the_result_says_nothing_about_corners(world: PlannerWorld) -> None:
 #
 # PINs (the design names the facts, this oracle fixes the spelling):
 #
-# - The trip: `corner_surface` is `paved_only` or `unpaved_allowed`; a trip that never answered reads `paved_only`,
-#   and any other value is refused.
+# - The trip: `unpaved_roads` is `allowed` or `avoided`; a trip that never answered reads `allowed` (D585), and
+#   any other value is refused.
 # - The road map script: a pair may carry `measures`, `[{strength, distance_m, duration_s}]`, the cell a style of
 #   that curvature strength answers; a style the list does not name answers the pair's own `distance_m` and
 #   `duration_s`, so every road map written before this slice keeps its meaning. A drawn road of `roads` may carry
@@ -783,7 +783,7 @@ def then_the_result_says_nothing_about_corners(world: PlannerWorld) -> None:
 #   sentence "The surface of this road was not checked. It may be unpaved."; a stop answers one note, so where it
 #   already warns of something (a road the map is unsure of, a compromise, a trail driven back) it keeps that tag and
 #   its sentence and the surface sentence follows after one space, and a paved road adds nothing at all.
-# - The result: each stop of a Paved only plan carries `leg_surface`, one of `paved`, `unpaved` and `not_checked`,
+# - The result: each stop of an Avoided plan carries `leg_surface`, one of `paved`, `unpaved` and `not_checked`,
 #   and `leg_unpaved_m`, its unpaved metres when it is unpaved. Both are null on every stop of a plan made for
 #   another goal or with unpaved roads allowed, and on a stop no road leads to.
 
@@ -795,9 +795,9 @@ AT_PRAGELATO = (45.014000, 6.940000)
 AT_SAUZE = (45.029000, 6.859000)
 AT_NOVALESA = (45.187000, 7.010000)
 
-PAVED_ONLY = "paved_only"
-UNPAVED_ALLOWED = "unpaved_allowed"
-SURFACE_WORDS = {"Paved only": PAVED_ONLY, "Unpaved allowed": UNPAVED_ALLOWED}
+AVOIDED = "avoided"
+ALLOWED = "allowed"
+UNPAVED_WORDS = {"Avoided": AVOIDED, "Allowed": ALLOWED}
 PAVED = "paved"
 UNPAVED = "unpaved"
 NOT_CHECKED = "not_checked"
@@ -937,16 +937,16 @@ def surface_cell(drive: Drive, *, motorcycle: bool) -> tuple[int, int]:
 
 def _options(drive: Drive, surface: str) -> tuple[Alternative, ...]:
     """The roads of this drive a plan for that surface may take: its baseline, and the others that may be offered
-    beside it. A Paved only plan reads the surface of every road first and offers only the roads read as paved; a
+    beside it. An Avoided plan reads the surface of every road first and offers only the roads read as paved; a
     drive the road map draws nothing for offers the road of the leg table alone."""
-    of_the_style = PAVED if surface == PAVED_ONLY else UNPAVED
+    of_the_style = PAVED if surface == AVOIDED else UNPAVED
     drawn = [road for road in SURFACE_SCRIPT.get(drive, ()) if road.surface in (None, of_the_style)]
     if not drawn:
         metres, seconds = surface_cell(drive, motorcycle=True)
         return (Alternative(FAST, None, (), metres, seconds, 0, None),)
     baseline = next(road for road in drawn if road.strength == FAST)
     others = [road for road in drawn if road.strength != FAST]
-    if surface == PAVED_ONLY:
+    if surface == AVOIDED:
         others = [road for road in others if road.state == PAVED]
     return (baseline, *others)
 
@@ -963,7 +963,7 @@ def surface_best(surface: str, way: tuple[Drive, ...] = SURFACE_WAY) -> dict[Dri
         seconds = sum(road.seconds for road in taken)
         if seconds > ceiling:
             continue
-        paved = sum(1 for road in taken if road.state == PAVED) if surface == PAVED_ONLY else 0
+        paved = sum(1 for road in taken if road.state == PAVED) if surface == AVOIDED else 0
         ranked.append(((paved, sum(road.corners for road in taken), -seconds), choice))
     best = max(value for value, _ in ranked)
     winners = [choice for value, choice in ranked if value == best]
@@ -971,10 +971,10 @@ def surface_best(surface: str, way: tuple[Drive, ...] = SURFACE_WAY) -> dict[Dri
     return winners[0]
 
 
-PAVED_CHOICE = surface_best(PAVED_ONLY)
-UNPAVED_CHOICE = surface_best(UNPAVED_ALLOWED)
-SURFACE_BASELINE_S = sum(_options(drive, PAVED_ONLY)[0].seconds for drive in SURFACE_WAY)
-SURFACE_BASELINE_CORNERS = sum(_options(drive, PAVED_ONLY)[0].corners for drive in SURFACE_WAY)
+PAVED_CHOICE = surface_best(AVOIDED)
+UNPAVED_CHOICE = surface_best(ALLOWED)
+SURFACE_BASELINE_S = sum(_options(drive, AVOIDED)[0].seconds for drive in SURFACE_WAY)
+SURFACE_BASELINE_CORNERS = sum(_options(drive, AVOIDED)[0].corners for drive in SURFACE_WAY)
 
 
 def surface_plan(choice: dict[Drive, Alternative]) -> dict[str, Any]:
@@ -1045,7 +1045,7 @@ def check_the_surface_script() -> None:
     is as long as it says; the motorcycle roads and the 4x4 roads give different orders; the paved road into
     Pragelato holds fewer corners than the gravel road it replaces; the gravel road out of Torino is faster than the
     paved one and holds more corners, so a planner that drops the slower road before it looks at the surface loses
-    it; and the three states each appear once in the Paved only plan."""
+    it; and the three states each appear once in the Avoided plan."""
     for drive, roads in SURFACE_SCRIPT.items():
         for road in roads:
             where = f"the road of {drive} at strength {road.strength} ({road.surface or 'either surface'})"
@@ -1065,7 +1065,7 @@ def check_the_surface_script() -> None:
         "the gravel road out of Torino does not shadow the paved one, so dropping the slower road first would pass"
     )
     into_pragelato = PAVED_CHOICE[(ASSIETTA_OUT, AT_PRAGELATO)]
-    baseline = _options((ASSIETTA_OUT, AT_PRAGELATO), PAVED_ONLY)[0]
+    baseline = _options((ASSIETTA_OUT, AT_PRAGELATO), AVOIDED)[0]
     assert into_pragelato.state == PAVED and into_pragelato.corners < baseline.corners, (
         "the paved road into Pragelato is not the one taken, or does not hold fewer corners than the gravel baseline"
     )
@@ -1202,41 +1202,41 @@ def given_marcos_trip_over_both_surfaces(world: PlannerWorld) -> None:
 
 @given(
     parsers.re(
-        r"Marco has chosen Most corners with (?P<surface>Paved only|Unpaved allowed) and allows at most "
+        r"Marco has chosen Most corners with unpaved roads (?P<surface>Avoided|Allowed) and allows at most "
         r"(?P<percent>\d+) percent more driving time"
     ),
     converters={"percent": int},
 )
 def given_marco_has_chosen_a_surface(world: PlannerWorld, surface: str, percent: int) -> None:
-    choose(world, objective="corners", corner_extra_pct=percent, corner_surface=SURFACE_WORDS[surface])
+    choose(world, objective="corners", corner_extra_pct=percent, unpaved_roads=UNPAVED_WORDS[surface])
     require_success(world, f"choose Most corners with {surface} and {percent} percent")
 
 
 # ---------------------------------------------------------------------------------------------------- When
 @when(
     parsers.re(
-        r"Marco chooses Most corners with (?P<surface>Paved only|Unpaved allowed) and allows at most "
+        r"Marco chooses Most corners with unpaved roads (?P<surface>Avoided|Allowed) and allows at most "
         r"(?P<percent>\d+) percent more driving time"
     ),
     converters={"percent": int},
 )
 def when_marco_chooses_a_surface(world: PlannerWorld, surface: str, percent: int) -> None:
-    choose(world, objective="corners", corner_extra_pct=percent, corner_surface=SURFACE_WORDS[surface])
+    choose(world, objective="corners", corner_extra_pct=percent, unpaved_roads=UNPAVED_WORDS[surface])
 
 
-@when("Marco's screen sends a road surface the planner does not know")
+@when("Marco's screen sends an answer about unpaved roads the planner does not know")
 def when_an_unknown_surface_is_sent(world: PlannerWorld) -> None:
     """The surface travels with the goal, as the Plan dialog sends it, so what is refused is the surface itself and
     not a request that asks for nothing."""
     world.scratch["trip_before_the_bad_answer"] = trip(world)
-    choose(world, objective="corners", corner_surface="gravel roads only")
+    choose(world, objective="corners", unpaved_roads="gravel roads only")
 
 
 @when("Marco allows unpaved roads and plans the same trip again")
 def when_marco_allows_unpaved_and_plans_again(world: PlannerWorld) -> None:
     """The second plan of the same world, with every road of the first already known, so what it says of a surface
     cannot come from what was kept with those roads."""
-    choose(world, objective="corners", corner_extra_pct=SURFACE_LIMIT_PCT, corner_surface=UNPAVED_ALLOWED)
+    choose(world, objective="corners", corner_extra_pct=SURFACE_LIMIT_PCT, unpaved_roads=ALLOWED)
     require_success(world, "allow unpaved roads")
     press_calculate(world)
     wait_for_plan(world)
@@ -1250,47 +1250,47 @@ def when_marco_plans_again(world: PlannerWorld) -> None:
 
 
 # ---------------------------------------------------------------------------------------------------- Then
-@then("the trip reads Paved only until he answers, and keeps Unpaved allowed afterwards")
-def then_the_trip_keeps_the_surface(world: PlannerWorld) -> None:
+@then("the trip reads Allowed until he answers, and keeps Avoided afterwards")
+def then_the_trip_keeps_the_answer(world: PlannerWorld) -> None:
     assert world.response is not None and world.response.status_code < 300, (
-        "WHAT: the planner refused the road surface Marco chose "
+        "WHAT: the planner refused the answer about unpaved roads Marco gave "
         f"({world.response.status_code if world.response else 'nothing'} "
         f"{world.response.text[:200] if world.response else ''}).\n"
-        "WHY: whether unpaved roads may be used is the rider's choice, kept with the trip like the goal and the "
-        "limit, so the Plan dialog opens on his last answer.\n"
-        "HOW: PATCH /api/projects/{id} must accept `corner_surface`."
+        "WHY: whether unpaved roads are allowed or avoided is the rider's choice, kept with the trip like the goal "
+        "and the limit, so the Plan dialog opens on his last answer.\n"
+        "HOW: PATCH /api/projects/{id} must accept `unpaved_roads`."
     )
-    before = world.scratch["trip_before_he_answered"].get("corner_surface")
-    assert before == PAVED_ONLY, (
-        f"WHAT: a trip that never answered reads {before!r}.\nWHY: the planner uses paved roads unless Marco says "
-        "otherwise, so a trip he never asked about must read Paved only.\nHOW: answer `paved_only` for a trip whose "
-        "settings hold no surface."
+    before = world.scratch["trip_before_he_answered"].get("unpaved_roads")
+    assert before == ALLOWED, (
+        f"WHAT: a trip that never answered reads {before!r}.\nWHY: the planner allows unpaved roads unless Marco "
+        "avoids them, so a trip he never asked about must read Allowed (D585).\nHOW: answer `allowed` for a trip "
+        "whose settings hold no answer."
     )
-    assert trip(world).get("corner_surface") == UNPAVED_ALLOWED, (
-        f"the trip keeps {trip(world).get('corner_surface')!r} after Marco allowed unpaved roads"
+    assert trip(world).get("unpaved_roads") == AVOIDED, (
+        f"the trip keeps {trip(world).get('unpaved_roads')!r} after Marco avoided unpaved roads"
     )
 
 
-@then("the planner refuses it and the trip keeps the surface it had")
-def then_an_unknown_surface_is_refused(world: PlannerWorld) -> None:
+@then("the planner refuses it and the trip keeps the answer it had")
+def then_an_unknown_answer_is_refused(world: PlannerWorld) -> None:
     assert world.response is not None and world.response.status_code >= 400, (
-        "WHAT: the planner took a road surface it does not know "
+        "WHAT: the planner took an answer about unpaved roads it cannot plan for "
         f"({world.response.status_code if world.response else 'nothing'}).\n"
-        "WHY: a surface nobody can plan for would be kept with the trip and silently planned as something else.\n"
-        "HOW: refuse any value of `corner_surface` but `paved_only` and `unpaved_allowed`."
+        "WHY: an answer nobody can plan for would be kept with the trip and silently planned as something else.\n"
+        "HOW: refuse any value of `unpaved_roads` but `allowed` and `avoided`."
     )
     kept, before = trip(world), world.scratch["trip_before_the_bad_answer"]
-    assert kept.get("corner_surface") in (PAVED_ONLY, UNPAVED_ALLOWED), (
-        f"WHAT: after the refusal the trip reads {kept.get('corner_surface')!r} as its road surface.\nWHY: a trip "
-        "always stands on one of the two surfaces Marco can choose, whatever his screen sent.\nHOW: keep the surface "
+    assert kept.get("unpaved_roads") in (ALLOWED, AVOIDED), (
+        f"WHAT: after the refusal the trip reads {kept.get('unpaved_roads')!r} about unpaved roads.\nWHY: a trip "
+        "always stands on one of the two answers Marco can give, whatever his screen sent.\nHOW: keep the answer "
         "the trip had and answer it."
     )
-    assert (kept.get("corner_surface"), kept.get("objective")) == (
-        before.get("corner_surface"),
+    assert (kept.get("unpaved_roads"), kept.get("objective")) == (
+        before.get("unpaved_roads"),
         before.get("objective"),
     ), (
-        f"WHAT: the trip now reads {kept.get('objective')!r} and {kept.get('corner_surface')!r}, not the "
-        f"{before.get('objective')!r} and {before.get('corner_surface')!r} it had.\nWHY: a refused answer changes "
+        f"WHAT: the trip now reads {kept.get('objective')!r} and {kept.get('unpaved_roads')!r}, not the "
+        f"{before.get('objective')!r} and {before.get('unpaved_roads')!r} it had.\nWHY: a refused answer changes "
         "nothing of the trip, so Marco's screen cannot half-change it.\nHOW: refuse the whole request."
     )
 
@@ -1369,11 +1369,9 @@ def then_the_result_says_roads_could_not_be_compared(world: PlannerWorld) -> Non
     )
 
 
-@then(
-    parsers.re(r"the plan drives the roads of (?P<surface>Paved only|Unpaved allowed) within the extra time he allowed")
-)
+@then(parsers.re(r"the plan drives the roads of (?P<surface>Avoided|Allowed) within the extra time he allowed"))
 def then_the_plan_drives_the_roads_of_that_surface(world: PlannerWorld, surface: str) -> None:
-    wanted = PAVED_PLAN if SURFACE_WORDS[surface] == PAVED_ONLY else UNPAVED_PLAN
+    wanted = PAVED_PLAN if UNPAVED_WORDS[surface] == AVOIDED else UNPAVED_PLAN
     result = plan_run(world)
     figures = corner_figures(world)
     shown = [stop["leg_s"] for stop in stops(world)]
@@ -1412,9 +1410,9 @@ def then_no_stop_says_anything_about_the_surface(world: PlannerWorld) -> None:
         )
 
 
-@then(parsers.re(r"the map and the exported file follow the roads of (?P<surface>Paved only|Unpaved allowed)"))
+@then(parsers.re(r"the map and the exported file follow the roads of (?P<surface>Avoided|Allowed)"))
 def then_the_map_and_the_file_follow_that_surface(world: PlannerWorld, surface: str) -> None:
-    choice = PAVED_CHOICE if SURFACE_WORDS[surface] == PAVED_ONLY else UNPAVED_CHOICE
+    choice = PAVED_CHOICE if UNPAVED_WORDS[surface] == AVOIDED else UNPAVED_CHOICE
     wanted = surface_shapes(choice)
     drawn = [points_of(line) for line in world.scratch["drives_on_the_map"]]
     drawn_roads = [road for road in drawn if len(road) > 2]
@@ -1425,7 +1423,7 @@ def then_the_map_and_the_file_follow_that_surface(world: PlannerWorld, surface: 
         "draw each drive through the road map of the strength and the surface that drive was planned on."
     )
     exported = list(gpx_tracks(exported_file(world)).values())
-    other = surface_shapes(UNPAVED_CHOICE if SURFACE_WORDS[surface] == PAVED_ONLY else PAVED_CHOICE)
+    other = surface_shapes(UNPAVED_CHOICE if UNPAVED_WORDS[surface] == AVOIDED else PAVED_CHOICE)
     for road in wanted:
         assert len(road) <= 2 or road in exported, (
             f"WHAT: a drive of the plan is missing from the exported file, or is exported on another road.\nWHY: the "
@@ -1499,7 +1497,7 @@ def then_the_time_plan_follows_the_4x4_roads(world: PlannerWorld) -> None:
 #   into Cuneo               the curviest road is the one at 0.85, not the one at 1.0, so the route with the most
 #                            corners cannot be guessed from the curvature strength
 #
-# Every curvier road of the script is unpaved and every fast road is paved, so a Paved only plan has no curvier route
+# Every curvier road of the script is unpaved and every fast road is paved, so an Avoided plan has no curvier route
 # to rule out at all, while the same trip with unpaved roads allowed has one.
 #
 # PINs (the design names the facts in D39, this oracle fixes the spelling, for the design owner):
@@ -1570,13 +1568,13 @@ def _ruled_out_roads(
     roads = script[drive]
     baseline = next(road for road in roads if road.strength == FAST)
     others = [road for road in roads if road.strength != FAST]
-    if surface == PAVED_ONLY:
+    if surface == AVOIDED:
         others = [road for road in others if road.state == PAVED]
     return (baseline, *others)
 
 
 def ruled_out_best(
-    script: dict[Drive, tuple[Alternative, ...]], *, surface: str = UNPAVED_ALLOWED, limit_pct: int | None
+    script: dict[Drive, tuple[Alternative, ...]], *, surface: str = ALLOWED, limit_pct: int | None
 ) -> dict[Drive, Alternative]:
     """The route this road map leaves: at most one road per drive, the most drives on a road read as paved first, then
     the most corners, then the least driving time. `limit_pct` None is the route with the most corners of all, which no
@@ -1588,7 +1586,7 @@ def ruled_out_best(
         seconds = sum(road.seconds for road in taken)
         if ceiling is not None and seconds > ceiling:
             continue
-        paved = sum(1 for road in taken if road.state == PAVED) if surface == PAVED_ONLY else 0
+        paved = sum(1 for road in taken if road.state == PAVED) if surface == AVOIDED else 0
         ranked.append(
             ((paved, sum(road.corners for road in taken), -seconds), dict(zip(FASTEST_WAY, taken, strict=True)))
         )
@@ -1632,7 +1630,7 @@ def check_the_ruled_out_script() -> None:
     long as it says; the fastest way round is the one the road map orders; the route with the most corners holds
     exactly a quarter more corners than the plan the limit allows, needs a share of extra time that is not whole, and
     fits the limit the figure names and no lower one; the curviest road into Cuneo is not the strongest one, so a
-    planner that reads the strength instead of the drawn road answers another figure; and with Paved only there is no
+    planner that reads the strength instead of the drawn road answers another figure; and with Avoided there is no
     curvier route at all, because every curvier road of the script is unpaved."""
     for script in (MUCH_CURVIER_SCRIPT, A_FIFTH_MORE_SCRIPT):
         for drive, roads in script.items():
@@ -1683,8 +1681,8 @@ def check_the_ruled_out_script() -> None:
     )
     assert at_the_limit[:3] == PLAN_AT_THE_LIMIT[:3], "the other road map plans another route at the same limit"
     assert a_fifth.seconds == MUCH_CURVIER_ROUTE.seconds, "the other road map's curviest route costs other time"
-    paved = Route.of(ruled_out_best(MUCH_CURVIER_SCRIPT, surface=PAVED_ONLY, limit_pct=None))
-    assert paved[:3] == FASTEST_ROUTE[:3], f"a Paved only plan has a curvier route after all: {paved}"
+    paved = Route.of(ruled_out_best(MUCH_CURVIER_SCRIPT, surface=AVOIDED, limit_pct=None))
+    assert paved[:3] == FASTEST_ROUTE[:3], f"an Avoided plan has a curvier route after all: {paved}"
 
 
 def ruled_out_cell(drive: Drive) -> tuple[int, int]:
@@ -1745,7 +1743,7 @@ def given_the_road_map_draws_slightly_curvier_roads(world: PlannerWorld) -> None
 def when_marco_allows_unpaved_and_plans_this_trip_again(world: PlannerWorld) -> None:
     world.scratch["what_the_paved_plan_said"] = said(world)
     world.scratch["what_the_paved_plan_showed"] = corner_figures(world).get("notes")
-    choose(world, objective="corners", corner_extra_pct=RULED_OUT_LIMIT_PCT, corner_surface=UNPAVED_ALLOWED)
+    choose(world, objective="corners", corner_extra_pct=RULED_OUT_LIMIT_PCT, unpaved_roads=ALLOWED)
     require_success(world, "allow unpaved roads")
     press_calculate(world)
     wait_for_plan(world)
@@ -1852,20 +1850,20 @@ def then_the_much_curvier_route_is_driven(world: PlannerWorld, corners: int, per
     )
 
 
-@then("the Paved only plan said nothing about a much curvier route")
-def then_the_paved_only_plan_said_nothing(world: PlannerWorld) -> None:
+@then("the Avoided plan said nothing about a much curvier route")
+def then_the_avoided_plan_said_nothing(world: PlannerWorld) -> None:
     spoken = world.scratch["what_the_paved_plan_said"]
     assert [line for line in spoken if RULED_OUT.search(line)] == [], (
-        f"WHAT: the Paved only plan told Marco about a much curvier route: {spoken}.\nWHY: every curvier road of "
+        f"WHAT: the Avoided plan told Marco about a much curvier route: {spoken}.\nWHY: every curvier road of "
         "this trip is unpaved, and he asked for paved roads, so the planner would never have driven that route and "
         "raising his limit would not buy it.\nHOW: measure the ruled-out route on the same roads the plan was "
         "allowed to choose from."
     )
     assert any(NO_CURVIER_ROUTE.search(line) for line in spoken), (
-        f"the Paved only plan says nothing about its limit at all: {spoken}"
+        f"the Avoided plan says nothing about its limit at all: {spoken}"
     )
     assert world.scratch["what_the_paved_plan_showed"] == [NO_CURVIER_NOTE], (
-        f"WHAT: the Paved only plan showed {world.scratch['what_the_paved_plan_showed']!r} under its figures.\n"
+        f"WHAT: the Avoided plan showed {world.scratch['what_the_paved_plan_showed']!r} under its figures.\n"
         "WHY: no paved road of this trip is curvier, so the one thing the rider must read is that no curvier route "
         "fits what he allowed, and nothing about a route he would never drive.\n"
         "HOW: carry that sentence alone in the notes of the corner figures."

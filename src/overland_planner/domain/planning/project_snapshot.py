@@ -12,7 +12,7 @@ from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.corner_limit import DEFAULT_CORNER_LIMIT, CornerLimit
 from overland_planner.domain.catalog.item import CatalogItem, TrackItem
 from overland_planner.domain.catalog.project import DEFAULT_OFFROAD_SPEED, OffroadSpeed
-from overland_planner.domain.catalog.surface import DEFAULT_SURFACE, Surface
+from overland_planner.domain.catalog.unpaved_roads import DEFAULT_UNPAVED_ROADS, UnpavedRoads
 from overland_planner.domain.planning.plan_run import RunWarning
 from overland_planner.domain.routing.road_leg import RoadPair
 
@@ -40,7 +40,7 @@ class ProjectSnapshot:
     offroad_speed: OffroadSpeed = DEFAULT_OFFROAD_SPEED
     warnings: tuple[RunWarning, ...] = ()
     corner_limit: CornerLimit = DEFAULT_CORNER_LIMIT  # the extra driving time Most corners may spend (K7)
-    corner_surface: Surface = DEFAULT_SURFACE  # whether Most corners may use unpaved roads (D41, D49)
+    unpaved_roads: UnpavedRoads = DEFAULT_UNPAVED_ROADS  # the rider's one answer about unpaved roads (D585)
 
     def missing_anchor(self) -> Anchor | None:
         """The anchor to set first: with both missing, the Start."""

@@ -22,7 +22,7 @@ from overland_planner.application.ports.routing_provider import ProviderUnreacha
 from overland_planner.application.routing.facade import ShapeStore
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.corner_limit import CornerLimit
-from overland_planner.domain.catalog.surface import Surface
+from overland_planner.domain.catalog.unpaved_roads import UnpavedRoads
 from overland_planner.domain.planning.run_messages import (
     NO_CURVIER_ROUTE_MESSAGE,
     NOT_COMPARED_MESSAGE,
@@ -36,7 +36,7 @@ from overland_planner.domain.routing.road_shape import RoadShape
 from overland_planner.domain.routing.road_style import RoadStyle, corner_styles
 
 LIMIT = CornerLimit.of(50)
-UNPAVED = Surface.UNPAVED_ALLOWED
+UNPAVED = UnpavedRoads.ALLOWED
 CORNER_STYLES = corner_styles(UNPAVED)  # the styles of a plan that may use unpaved roads
 BASELINE_CORNER_STYLE = CORNER_STYLES[0]
 
@@ -92,7 +92,7 @@ class Engine:
             self._served[0] = "engine-2027-01"  # B4: the map moves under the drawing
         if (origin, destination) in self._fails:
             raise ProviderUnreachable("the engine is down")
-        steps = corner_styles(self._style.surface).index(self._style)
+        steps = corner_styles(self._style.unpaved_roads).index(self._style)
         return RoadShape(
             road(origin, destination, 1 + steps),
             available=True,
@@ -115,8 +115,8 @@ class RoadMap:
         self.served = ["engine-2026-12"]
         self._stores = {
             style: ShapeStore(Engine(style, self.asked, self.served, fails, moves_after))
-            for surface in Surface
-            for style in corner_styles(surface)
+            for answer in UnpavedRoads
+            for style in corner_styles(answer)
         }
 
     def __call__(self, style: RoadStyle) -> ShapeStore:
@@ -204,7 +204,7 @@ def test_the_two_sentences_are_never_both_said() -> None:
 
 # ------------------------------------------- D25, D44, D49, D58: what each drive offers and what the table answers
 
-PAVED = Surface.PAVED_ONLY
+PAVED = UnpavedRoads.AVOIDED
 PAVED_STYLES = corner_styles(PAVED)
 PAVED_BASELINE_STYLE = PAVED_STYLES[0]
 
@@ -260,14 +260,14 @@ class SurfaceReadingRoadMap(RoadMap):
                     style, self.asked, self.served, dict(unpaved or {}), self.read, undrawable, no_metres
                 )
             )
-            for surface in Surface
-            for style in corner_styles(surface)
+            for answer in UnpavedRoads
+            for style in corner_styles(answer)
         }
 
 
-def test_only_a_paved_only_plan_reads_the_surface_of_the_roads_it_draws() -> None:
-    """D49, D58: a Paved only plan keeps with each drive what the road map said of its road; a plan that may use
-    unpaved roads asks nothing about any surface and holds no surface fact at all (L10)."""
+def test_only_a_plan_that_avoids_unpaved_roads_reads_the_surface_of_the_roads_it_draws() -> None:
+    """D49, D58: a plan that avoids unpaved roads keeps with each drive what the road map said of its road; a plan
+    that allows them asks nothing about any surface and holds no surface fact at all (L10)."""
     pairs = order(2)
     unpaved = {pairs[0]: 0, pairs[1]: 5_000}
 

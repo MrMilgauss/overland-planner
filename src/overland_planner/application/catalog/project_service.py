@@ -25,7 +25,7 @@ from overland_planner.domain.catalog.project import (
     Project,
     ProjectName,
 )
-from overland_planner.domain.catalog.surface import Surface
+from overland_planner.domain.catalog.unpaved_roads import UnpavedRoads
 
 
 class ProjectNotFoundError(LookupError):
@@ -125,26 +125,27 @@ class ProjectService:
         loop_distance_m: float | None = None,
         jump_threshold_km: float | None = None,
         corner_extra_pct: float | None = None,
-        corner_surface: str | None = None,
+        unpaved_roads: str | None = None,
     ) -> Project:
         """Raises `ProjectNotFoundError`, `NothingToChangeError` for no setting, `ObjectiveUnknownError`,
         `OffroadSpeedNotDrivableError`, `ImportRuleOutOfRangeError`, `CornerLimitOutOfRangeError` or
-        `SurfaceUnknownError`; nothing changes then, so a screen that sends a surface the planner does not know
-        changes neither the surface nor the goal beside it. One more revision when the objective, the speed, the
-        extra-time limit or the road surface differs, none otherwise: the import rules never raise it (D391). A
+        `UnpavedRoadsUnknownError`; nothing changes then, so a screen that sends an answer the planner cannot plan
+        for changes neither that answer nor the goal beside it. One more revision when the objective, the speed, the
+        extra-time limit or the answer about unpaved roads differs, none otherwise: the import rules never raise it
+        (D391). A
         change of the import rules logs `project.import_rules.changed`."""
-        settings = (objective, offroad_speed_kmh, loop_distance_m, jump_threshold_km, corner_extra_pct, corner_surface)
+        settings = (objective, offroad_speed_kmh, loop_distance_m, jump_threshold_km, corner_extra_pct, unpaved_roads)
         if all(value is None for value in settings):
             raise NothingToChangeError()
         chosen = None if objective is None else Objective.parse(objective)
         limit = None if corner_extra_pct is None else CornerLimit.of(corner_extra_pct)
-        surface = None if corner_surface is None else Surface.parse(corner_surface)
+        answer = None if unpaved_roads is None else UnpavedRoads.parse(unpaved_roads)
         speed = None if offroad_speed_kmh is None else OffroadSpeed(offroad_speed_kmh)
         loop = None if loop_distance_m is None else LoopDistance(loop_distance_m)
         jump = None if jump_threshold_km is None else JumpThreshold(jump_threshold_km)
         with self._unit_of_work() as uow:
             before = existing_project(uow, project_id)
-            project = before.with_settings(chosen, speed, limit, surface).with_import_rules(loop, jump)
+            project = before.with_settings(chosen, speed, limit, answer).with_import_rules(loop, jump)
             uow.projects.update(project)
             uow.commit()
         rules = (project.loop_distance, project.jump_threshold)

@@ -40,7 +40,7 @@
     setItemIncluded,
     setItemsIncluded,
     setObjective,
-    type CornerSurface,
+    type UnpavedRoads,
     type ImportOutcome,
     type NewPlace,
     type Objective,
@@ -86,8 +86,8 @@
   const objective = $derived<Objective>(project?.objective ?? 'distance');
   // The extra driving time the trip allows Most corners, as the planner answered it (50 percent until it says).
   const cornerExtra = $derived<number>(project?.corner_extra_pct ?? 50);
-  // Whether unpaved roads may be used, as the planner answered it (paved only until the trip says).
-  const cornerSurface = $derived<CornerSurface>(project?.corner_surface ?? 'paved_only');
+  // The trip's answer about unpaved roads, as the planner answered it (allowed until the trip says, D585).
+  const unpavedRoads = $derived<UnpavedRoads>(project?.unpaved_roads ?? 'allowed');
   // Whether the trip has an End: without one the planner can make no plan, so the dialog says so instead of
   // starting one (the Start is the trip page's own reason, beside "Plan the route").
   const hasEnd = $derived(
@@ -291,18 +291,18 @@
   async function startPlanning(
     choice: Objective,
     cornerExtraPct: number,
-    surface: CornerSurface,
+    unpaved: UnpavedRoads,
   ): Promise<void> {
     problem = '';
     const asksCorners = choice === 'corners';
-    const cornerChanged =
-      asksCorners && (cornerExtraPct !== cornerExtra || surface !== cornerSurface);
-    if (choice !== objective || cornerChanged) {
+    const cornerChanged = asksCorners && cornerExtraPct !== cornerExtra;
+    const unpavedChanged = unpaved !== unpavedRoads;
+    if (choice !== objective || cornerChanged || unpavedChanged) {
       project = await setObjective(
         projectId,
         choice,
         asksCorners ? cornerExtraPct : undefined,
-        asksCorners ? surface : undefined,
+        unpavedChanged ? unpaved : undefined,
       );
     }
     planAsked = false;
@@ -385,7 +385,7 @@
   <PlanDialog
     {objective}
     cornerExtraPct={cornerExtra}
-    {cornerSurface}
+    {unpavedRoads}
     {hasEnd}
     onstart={startPlanning}
     onclose={() => (planAsked = false)}

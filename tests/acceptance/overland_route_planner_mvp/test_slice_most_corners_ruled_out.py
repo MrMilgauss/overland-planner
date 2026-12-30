@@ -46,7 +46,10 @@ def test_a_route_with_only_a_fifth_more_corners_is_not_worth_telling_about() -> 
 
 
 @solver_child
-@scenario(FEATURE, "With Paved only there is no curvier route to tell Marco about, with unpaved roads allowed there is")
+@scenario(
+    FEATURE,
+    "With unpaved roads Avoided there is no curvier route to tell Marco about, with unpaved roads Allowed there is",
+)
 def test_with_paved_only_there_is_no_curvier_route_to_tell_about() -> None:
     """The ruled-out route is measured on the roads the plan was allowed to choose from, so an unpaved road never
     makes a route much curvier for a rider who asked for paved ones."""

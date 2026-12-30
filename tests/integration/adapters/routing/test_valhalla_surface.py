@@ -23,7 +23,7 @@ import pytest
 
 from overland_planner.application.ports.routing_provider import SurfaceReader
 from overland_planner.domain.catalog.coordinate import Coordinate
-from overland_planner.domain.catalog.surface import Surface
+from overland_planner.domain.catalog.unpaved_roads import UnpavedRoads
 from overland_planner.domain.routing.road_style import corner_styles
 from tests.integration.adapters.routing.test_valhalla_routing_provider import provider
 
@@ -56,7 +56,7 @@ def refusal(code: int) -> dict[str, Any]:
     return {"error_code": code, "error": f"scripted refusal {code}"}
 
 
-def surface_reader(engine: _Engine, surface: Surface = Surface.UNPAVED_ALLOWED) -> SurfaceReader:
+def surface_reader(engine: _Engine, surface: UnpavedRoads = UnpavedRoads.ALLOWED) -> SurfaceReader:
     styled = provider(transport=engine).for_style(corner_styles(surface)[3])
     assert isinstance(styled, SurfaceReader), "the adapter reads the surface of a road it drew"
     return styled
@@ -129,14 +129,14 @@ def test_a_failing_engine_never_fails_the_plan() -> None:
         def handle_request(self, request: httpx.Request) -> httpx.Response:
             raise httpx.ConnectError("the engine is down", request=request)
 
-    styled = provider(transport=_Down()).for_style(corner_styles(Surface.PAVED_ONLY)[0])
+    styled = provider(transport=_Down()).for_style(corner_styles(UnpavedRoads.AVOIDED)[0])
     assert isinstance(styled, SurfaceReader)
 
     assert styled.unpaved_metres(SHAPE, metres=DRAWN_M) is None, "the surface of a road never fails a plan"
 
 
-@pytest.mark.parametrize(("surface", "use_trails"), [(Surface.PAVED_ONLY, 0.0), (Surface.UNPAVED_ALLOWED, 0.5)])
-def test_the_request_carries_the_costing_options_of_its_surface(surface: Surface, use_trails: float) -> None:
+@pytest.mark.parametrize(("surface", "use_trails"), [(UnpavedRoads.AVOIDED, 0.0), (UnpavedRoads.ALLOWED, 0.5)])
+def test_the_request_carries_the_costing_options_of_its_answer(surface: UnpavedRoads, use_trails: float) -> None:
     engine = _Engine((200, edges((50.0, "paved"))))
 
     surface_reader(engine, surface).unpaved_metres(SHAPE, metres=DRAWN_M)

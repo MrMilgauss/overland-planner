@@ -35,7 +35,7 @@ from overland_planner.domain.catalog.project import (
     ProjectName,
     ProjectNameRequiredError,
 )
-from overland_planner.domain.catalog.surface import Surface
+from overland_planner.domain.catalog.unpaved_roads import UnpavedRoads
 from tests.common.catalog_fakes import InMemoryCatalog, InMemoryFileStore, RecordingEventLog
 from tests.common.fakes import FakeClock
 
@@ -93,7 +93,7 @@ class Desk:
                     loop_distance=LoopDistance(300),
                     jump_threshold=JumpThreshold(8),
                     corner_limit=CornerLimit.of(70),
-                    corner_surface=Surface.UNPAVED_ALLOWED,
+                    unpaved_roads=UnpavedRoads.ALLOWED,
                 )
             )
             for item in (TORINO, ASSIETTA, SUSA, TOWN):

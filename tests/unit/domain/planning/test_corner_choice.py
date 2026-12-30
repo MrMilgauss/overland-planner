@@ -17,13 +17,13 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from overland_planner.domain.catalog.corner_limit import CornerLimit
-from overland_planner.domain.catalog.surface import DEFAULT_SURFACE
+from overland_planner.domain.catalog.unpaved_roads import DEFAULT_UNPAVED_ROADS
 from overland_planner.domain.planning.corner_choice import CornerChoice, CornerFigures
 from overland_planner.domain.routing.leg_surface import UNPAVED_THRESHOLD_M
 from overland_planner.domain.routing.leg_variant import LeftOutCause, LegVariant, VariantSet
 from overland_planner.domain.routing.road_style import corner_styles
 
-CORNER_STYLES = corner_styles(DEFAULT_SURFACE)
+CORNER_STYLES = corner_styles(DEFAULT_UNPAVED_ROADS)
 BASELINE_STYLE = CORNER_STYLES[0]
 
 

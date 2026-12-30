@@ -24,7 +24,7 @@ from overland_planner.domain.catalog.project import (
     Project,
     ProjectName,
 )
-from overland_planner.domain.catalog.surface import DEFAULT_SURFACE, Surface
+from overland_planner.domain.catalog.unpaved_roads import UnpavedRoads
 
 # `projects.settings` (brief §9, JSON since 0001): a project written before slice 02 has `{}` and drives 15 km/h; one
 # written before slices 07/08 has no import rules and reads 200 m and 5 km (D389). `update` rewrites the whole JSON
@@ -33,7 +33,10 @@ _OFFROAD_SPEED_KEY = "offroad_speed_kmh"
 _LOOP_DISTANCE_KEY = "loop_distance_m"
 _JUMP_THRESHOLD_KEY = "jump_threshold_km"
 _CORNER_LIMIT_KEY = "corner_extra_pct"  # D37: a trip written before Most corners has no such key and reads +50 %
-_CORNER_SURFACE_KEY = "corner_surface"  # D37: a trip written before the surface question reads Paved only
+_UNPAVED_ROADS_KEY = "unpaved_roads"  # D585: the rider's one answer, asked for every goal
+# The question asked before it, for Most corners alone. `update` wrote it for every trip, so it is read to derive
+# the answer of a trip that never answered the new question (D585) and is never written again.
+_CORNER_SURFACE_KEY = "corner_surface"
 
 
 class SqlAlchemyProjectRepository:
@@ -87,6 +90,7 @@ class SqlAlchemyProjectRepository:
 
     def _project(self, row: Any) -> Project:
         project_id, settings = row["id"], row["settings"]
+        objective = Objective.stored(row["objective"])
         return Project(
             id=project_id,
             name=ProjectName(row["name"]),
@@ -94,20 +98,30 @@ class SqlAlchemyProjectRepository:
             created_at=row["created_at"],
             anchors=Anchors(start_item_id=row["start_item_id"], end_item_id=row["end_item_id"]),
             offroad_speed=self._setting(project_id, settings, _OFFROAD_SPEED_KEY, OffroadSpeed, DEFAULT_OFFROAD_SPEED),
-            objective=Objective.stored(row["objective"]),
+            objective=objective,
             loop_distance=self._setting(project_id, settings, _LOOP_DISTANCE_KEY, LoopDistance, DEFAULT_LOOP_DISTANCE),
             jump_threshold=self._setting(
                 project_id, settings, _JUMP_THRESHOLD_KEY, JumpThreshold, DEFAULT_JUMP_THRESHOLD
             ),
             corner_limit=self._setting(project_id, settings, _CORNER_LIMIT_KEY, CornerLimit.of, DEFAULT_CORNER_LIMIT),
-            corner_surface=self._chosen(project_id, settings, _CORNER_SURFACE_KEY, Surface.parse, DEFAULT_SURFACE),
+            unpaved_roads=self._answer_about_unpaved_roads(project_id, settings, objective),
         )
+
+    def _answer_about_unpaved_roads(
+        self, project_id: str, settings: dict[str, Any], objective: Objective
+    ) -> UnpavedRoads:
+        """The answer the trip's rider really gave about unpaved roads (D585): the one stored under the new key, or,
+        for a trip that never answered that question, the one its stored answer to the Most corners question of
+        slice 02 derives. A new answer outside its rule warns and reads as the derived one, never as the text."""
+        asked_before = settings.get(_CORNER_SURFACE_KEY)
+        derived = UnpavedRoads.of_corner_surface(objective, asked_before if isinstance(asked_before, str) else None)
+        return self._chosen(project_id, settings, _UNPAVED_ROADS_KEY, UnpavedRoads.parse, derived)
 
     def _chosen[T](
         self, project_id: str, settings: dict[str, Any], key: str, make: Callable[[str], T], default: T
     ) -> T:
-        """A setting stored as one of a few texts (the road surface): the choice it names, or the default with the
-        same warning a number outside its rule raises."""
+        """A setting stored as one of a few texts (the answer about unpaved roads): the choice it names, or the
+        default with the same warning a number outside its rule raises."""
         stored = settings.get(key)
         if stored is None:
             return default
@@ -140,5 +154,5 @@ def _settings(project: Project) -> dict[str, Any]:
         _LOOP_DISTANCE_KEY: project.loop_distance.value,
         _JUMP_THRESHOLD_KEY: project.jump_threshold.value,
         _CORNER_LIMIT_KEY: project.corner_limit.percent,
-        _CORNER_SURFACE_KEY: project.corner_surface.value,
+        _UNPAVED_ROADS_KEY: project.unpaved_roads.value,
     }

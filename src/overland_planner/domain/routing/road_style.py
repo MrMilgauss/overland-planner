@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from overland_planner.domain.catalog.objective import Objective
-from overland_planner.domain.catalog.surface import Surface
+from overland_planner.domain.catalog.unpaved_roads import UnpavedRoads
 from overland_planner.domain.routing.compromise import Access
 
 LEGAL: Access = "legal"
@@ -23,8 +23,9 @@ DEFAULT_COSTING = "auto"
 CORNER_COSTING = "motorcycle"
 NEUTRAL_CURVATURE = 0.5  # Valhalla `use_curvature`: 0.0 straight, 0.5 neutral, 1.0 curvy (K10)
 CURVATURE_STRENGTHS = (0.5, 0.7, 0.85, 1.0)  # K10: the four strengths the planner draws, the first the baseline
-_SURFACE_WORDS = {Surface.PAVED_ONLY: "paved", Surface.UNPAVED_ALLOWED: "unpaved"}  # their place in the profile
-_USE_TRAILS = {Surface.PAVED_ONLY: 0.0, Surface.UNPAVED_ALLOWED: 0.5}  # D61, read in motorcyclecost.cc at 3.9.3
+# The words the profile has always carried: a profile key never changes when the rider's answer is renamed (L12).
+_SURFACE_WORDS = {UnpavedRoads.AVOIDED: "paved", UnpavedRoads.ALLOWED: "unpaved"}
+_USE_TRAILS = {UnpavedRoads.AVOIDED: 0.0, UnpavedRoads.ALLOWED: 0.5}  # D61, read in motorcyclecost.cc at 3.9.3
 _ACCESS_IGNORED: dict[str, Any] = {
     "ignore_access": True,
     "ignore_closures": True,
@@ -81,13 +82,13 @@ class RoadStyle:
 
     costing: str
     curvature: float
-    surface: Surface
+    unpaved_roads: UnpavedRoads
 
     def __init__(
         self,
         costing: str,
         curvature: float = NEUTRAL_CURVATURE,
-        surface: Surface = Surface.UNPAVED_ALLOWED,
+        unpaved_roads: UnpavedRoads = UnpavedRoads.ALLOWED,
     ) -> None:
         if costing not in _OPTIONS:
             raise RoadStyleUnknownError(costing)
@@ -95,7 +96,7 @@ class RoadStyle:
             raise CurvatureOutOfRangeError(curvature)
         object.__setattr__(self, "costing", costing)
         object.__setattr__(self, "curvature", float(curvature))
-        object.__setattr__(self, "surface", surface)
+        object.__setattr__(self, "unpaved_roads", unpaved_roads)
 
     @classmethod
     def stored(cls, curvature: float | None, profile: str | None = None) -> RoadStyle:
@@ -109,19 +110,19 @@ class RoadStyle:
         return cls(CORNER_COSTING, curvature, _surface_of(profile))
 
     @classmethod
-    def of_goal(cls, objective: Objective, surface: Surface) -> RoadStyle:
+    def of_goal(cls, objective: Objective, unpaved_roads: UnpavedRoads) -> RoadStyle:
         """The style a plan for this goal and this surface answer is measured and drawn on (D21, D25, D66): the
         baseline corner style of that surface for Most corners, whose matrix orders its stops, the default 4x4 style
         for every other goal, byte for byte as it has always been asked for (L8). One owner, so the matrix, the
         drawn roads, the stored profile, the known-roads store and the surface of a plan cannot disagree."""
-        return corner_styles(surface)[0] if objective is Objective.CORNERS else DEFAULT_ROAD_STYLE
+        return corner_styles(unpaved_roads)[0] if objective is Objective.CORNERS else DEFAULT_ROAD_STYLE
 
     @property
     def profile(self) -> str:
         """The provider profile: what the known-roads store and the stored run keep a leg of this style under."""
         if self.costing not in _READS_CURVATURE:
             return "4x4.v1"
-        return f"moto.c{round(self.curvature * 100)}.{_SURFACE_WORDS[self.surface]}.v1"
+        return f"moto.c{round(self.curvature * 100)}.{_SURFACE_WORDS[self.unpaved_roads]}.v1"
 
     @property
     def is_default(self) -> bool:
@@ -133,25 +134,25 @@ class RoadStyle:
         options = dict(_OPTIONS[self.costing])
         if self.costing in _READS_CURVATURE:
             options["use_curvature"] = self.curvature
-            options["use_trails"] = _USE_TRAILS[self.surface]
+            options["use_trails"] = _USE_TRAILS[self.unpaved_roads]
         if access != LEGAL:
             options.update(_ACCESS_IGNORED)
         return {self.costing: options}
 
 
-def _surface_of(profile: str | None) -> Surface:
-    """The surface a stored profile text names; the unpaved surface for a profile that names none (D67, L12)."""
-    for surface, word in _SURFACE_WORDS.items():
+def _surface_of(profile: str | None) -> UnpavedRoads:
+    """The answer a stored profile text names; Allowed for a profile that names none (D67, L12)."""
+    for unpaved_roads, word in _SURFACE_WORDS.items():
         if profile is not None and f".{word}." in profile:
-            return surface
-    return Surface.UNPAVED_ALLOWED
+            return unpaved_roads
+    return UnpavedRoads.ALLOWED
 
 
-def corner_styles(surface: Surface) -> tuple[RoadStyle, ...]:
-    """The four strengths Most corners draws on that surface, the first of them its baseline (K10, D24)."""
-    return tuple(RoadStyle(CORNER_COSTING, strength, surface) for strength in CURVATURE_STRENGTHS)
+def corner_styles(unpaved_roads: UnpavedRoads) -> tuple[RoadStyle, ...]:
+    """The four strengths Most corners draws on that answer, the first of them its baseline (K10, D24)."""
+    return tuple(RoadStyle(CORNER_COSTING, strength, unpaved_roads) for strength in CURVATURE_STRENGTHS)
 
 
 DEFAULT_ROAD_STYLE = RoadStyle(DEFAULT_COSTING, NEUTRAL_CURVATURE)
-CORNER_STYLES = corner_styles(Surface.UNPAVED_ALLOWED)
+CORNER_STYLES = corner_styles(UnpavedRoads.ALLOWED)
 BASELINE_CORNER_STYLE = CORNER_STYLES[0]

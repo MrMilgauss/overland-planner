@@ -25,7 +25,7 @@ from overland_planner.application.ports.routing_provider import RoutingProviderE
 from overland_planner.application.ports.tour_solver import NEVER_STOPPED, StopSignal
 from overland_planner.application.routing.facade import ShapeStore
 from overland_planner.domain.catalog.corner_limit import CornerLimit
-from overland_planner.domain.catalog.surface import Surface
+from overland_planner.domain.catalog.unpaved_roads import UnpavedRoads
 from overland_planner.domain.planning.corner_choice import ChoiceOutcome, CornerChoice
 from overland_planner.domain.routing.bend_count import BendCount
 from overland_planner.domain.routing.leg_variant import LeftOutCause, LegVariant, VariantSet
@@ -64,13 +64,13 @@ class CornerPlan:
         pairs: Sequence[RoadPair],
         legs: LegTable,
         limit: CornerLimit,
-        surface: Surface,
+        unpaved_roads: UnpavedRoads,
         *,
         stop: StopSignal = NEVER_STOPPED,
         within_time: Callable[[], bool] = _ALWAYS,
     ) -> CornerPlanOutcome:
-        """The roads of `pairs`, drawn at every strength of `surface`, counted and chosen within `limit`."""
-        drawing = _Drawing(self._stores, corner_styles(surface), reads_surface=surface.reads_the_road)
+        """The roads of `pairs`, drawn at every strength of that answer, counted and chosen within `limit`."""
+        drawing = _Drawing(self._stores, corner_styles(unpaved_roads), reads_surface=unpaved_roads.reads_the_road)
         served = drawing.served_road_map()
         drawn = [drawing.variants_of(pair, legs, stop=stop, within_time=within_time) for pair in pairs]
         if drawing.served_road_map() != served:  # B4: the map under the plan is not the map it was measured on
@@ -85,7 +85,7 @@ class CornerPlan:
 
 
 class _Drawing:
-    """The road maps of one plan: the stores of the four strengths of the surface that plan asks for."""
+    """The road maps of one plan: the stores of the four strengths of the answer that plan asks for."""
 
     def __init__(
         self, stores: Callable[[RoadStyle], ShapeStore], styles: Sequence[RoadStyle], *, reads_surface: bool
@@ -132,7 +132,7 @@ class _Drawing:
 
     def _unpaved_metres(self, style: RoadStyle, pair: RoadPair, shape: RoadShape) -> int | None:
         """What the road map says of this road's surface (D49, D60); nothing at all for a plan that reads none, so a
-        plan with Unpaved allowed holds no surface fact and reads every road as it read it before this slice."""
+        plan that allows unpaved roads holds no surface fact and reads every road as it read it before."""
         if not self._reads_surface:
             return None
         store = self._stores(style)

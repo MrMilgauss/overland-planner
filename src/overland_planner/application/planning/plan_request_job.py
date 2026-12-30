@@ -285,7 +285,7 @@ class PlanRequestJob:
                 pairs,
                 legs,
                 project.snapshot.corner_limit,
-                project.snapshot.corner_surface,
+                project.snapshot.unpaved_roads,
                 stop=progress.stop_signal(),
                 within_time=lambda: self.clock.monotonic() < deadline_s,
             )
@@ -378,7 +378,7 @@ class PlanRequestJob:
         broken_plan = guard.check_plan(stops, files)
         if broken_plan is not None:
             return self._store_violation(project, broken_plan, tour.reproducible)
-        if drawn is not None and project.snapshot.corner_surface.reads_the_road:
+        if drawn is not None and project.snapshot.unpaved_roads.reads_the_road:
             stops = _with_the_surface(stops, drawn.roads)  # D58: what was found about the road into each stop
         counts = model.counts_of_order(tour.order)  # the stored plan's, read from the model's real tables
         if counts is not None:
@@ -434,7 +434,7 @@ class PlanRequestJob:
         the baseline motorcycle style and keeps its legs under that profile, because a road time measured under the
         4x4 costing cannot be compared with one measured under the motorcycle costing; every other goal keeps the
         default style and sends request for request what it sends today (L8)."""
-        return self.legs.for_style(RoadStyle.of_goal(project.goal, project.snapshot.corner_surface))
+        return self.legs.for_style(RoadStyle.of_goal(project.goal, project.snapshot.unpaved_roads))
 
     def _resolve_legs(
         self, project: _PlannedProject, progress: PlanJobProgress, asked: LegResolver
@@ -508,8 +508,8 @@ class PlanRequestJob:
             objective=project.stamp.objective,
             provider_id=project.provider_id,
             budget=self.budget,
-            # a plan in its own style, surface included, keys on its own memo (D35, D57)
-            road_style=RoadStyle.of_goal(project.goal, project.snapshot.corner_surface),
+            # a plan in its own style, the answer about unpaved roads included, keys on its own memo (D35, D57)
+            road_style=RoadStyle.of_goal(project.goal, project.snapshot.unpaved_roads),
         )
         source = None
         if not project.ignore_memo:

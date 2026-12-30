@@ -41,12 +41,12 @@ Feature: The much curvier route the extra-time limit ruled out
     And the result also says what the extra driving time he allowed bought
     And the result page shows no sentence under the figures
 
-  Scenario: With Paved only there is no curvier route to tell Marco about, with unpaved roads allowed there is
+  Scenario: With unpaved roads Avoided there is no curvier route to tell Marco about, with unpaved roads Allowed there is
     Given the road map draws, for every drive of Marco's trip, a fast road and much curvier ones that cost far more time
     And Marco's trip runs from home in Torino to Cuneo, through Bardonecchia, the Assietta trail and Lago del Moncenisio, which only an unpaved road reaches
-    And Marco has chosen Most corners with Paved only and allows at most 10 percent more driving time
+    And Marco has chosen Most corners with unpaved roads Avoided and allows at most 10 percent more driving time
     And Marco has pressed Plan
     When Marco allows unpaved roads and plans this trip again
-    Then the Paved only plan said nothing about a much curvier route
+    Then the Avoided plan said nothing about a much curvier route
     And the result says that a much curvier route was ruled out and needs 29 percent more driving time
     And the result page shows that sentence under the figures, and nothing else

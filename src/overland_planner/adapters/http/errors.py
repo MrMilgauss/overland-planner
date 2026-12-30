@@ -72,7 +72,7 @@ from overland_planner.domain.catalog.project import (
     OffroadSpeedNotDrivableError,
     ProjectNameRequiredError,
 )
-from overland_planner.domain.catalog.surface import SurfaceUnknownError
+from overland_planner.domain.catalog.unpaved_roads import UnpavedRoadsUnknownError
 
 _CODE_BY_STATUS = {
     401: "unauthorized",
@@ -98,7 +98,7 @@ _REFUSED_WITH_REASON: dict[type[Exception], int] = {
     AnchorNotAPlaceError: _INVALID,
     OffroadSpeedNotDrivableError: _INVALID,
     ObjectiveUnknownError: _INVALID,
-    SurfaceUnknownError: _INVALID,
+    UnpavedRoadsUnknownError: _INVALID,
     CornerLimitOutOfRangeError: _INVALID,
     NothingToChangeError: _INVALID,
     ImportRuleOutOfRangeError: _INVALID,

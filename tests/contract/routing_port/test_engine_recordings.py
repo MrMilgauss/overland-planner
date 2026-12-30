@@ -45,7 +45,7 @@ import respx
 
 from overland_planner.adapters.routing.valhalla_routing_provider import ValhallaRoutingProvider
 from overland_planner.domain.catalog.coordinate import Coordinate
-from overland_planner.domain.catalog.surface import Surface
+from overland_planner.domain.catalog.unpaved_roads import UnpavedRoads
 from overland_planner.domain.routing.polyline import decode_polyline6
 from overland_planner.domain.routing.road_style import corner_styles
 from tests.contract.routing_port.recordings import FIXTURES, REPLAY_URL, REPO, recording
@@ -358,7 +358,7 @@ def test_the_planner_reads_the_unpaved_metres_of_a_road_from_the_recorded_answer
             max_matrix_pairs=2500,
             concurrency=1,
             snap_m=250,
-            style=corner_styles(Surface.PAVED_ONLY)[0],
+            style=corner_styles(UnpavedRoads.AVOIDED)[0],
         )
 
         assert paved_only.unpaved_metres(shape, metres=metres) == unpaved_m
