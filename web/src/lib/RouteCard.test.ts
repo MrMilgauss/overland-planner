@@ -241,18 +241,18 @@ describe('RouteCard', () => {
 
     render(RouteCard, { props: { run: run(false, { totals }), look: ready, exportUrl: '/x' } });
 
-    expect(screen.getByText(/^Unpaved/)).toHaveTextContent(
-      /^Unpaved 0\.0 km · surface not checked 0\.0 km$/,
+    expect(screen.getByText(/^On the roads/)).toHaveTextContent(
+      /^On the roads: 0\.0 km unpaved · 0\.0 km surface unknown$/,
     );
   });
 
   it('names what the plan read of its roads where it read some', () => {
-    const totals = { ...TOTALS, unpaved_km: 5.04, unknown_km: 1.25 };
+    const totals = { ...TOTALS, unpaved_km: 0.14, unknown_km: 11.6 };
 
     render(RouteCard, { props: { run: run(false, { totals }), look: ready, exportUrl: '/x' } });
 
-    expect(screen.getByText(/^Unpaved/)).toHaveTextContent(
-      /^Unpaved 5\.0 km · surface not checked 1\.2 km$/,
+    expect(screen.getByText(/^On the roads/)).toHaveTextContent(
+      /^On the roads: 0\.14 km unpaved · 11\.6 km surface unknown$/,
     );
   });
 
@@ -261,8 +261,12 @@ describe('RouteCard', () => {
       props: { run: run(false, { totals: TOTALS }), look: ready, exportUrl: '/x' },
     });
 
-    expect(screen.getByText('This plan recorded no unpaved km.')).toBeInTheDocument();
-    expect(screen.queryByText(/^Unpaved/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'On the roads: this plan did not record unpaved km. Plan again to see them.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/km unpaved/)).not.toBeInTheDocument();
   });
 
   it('shows the card without numbers for a run stored before the totals', () => {

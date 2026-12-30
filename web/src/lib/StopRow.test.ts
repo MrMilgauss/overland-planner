@@ -113,10 +113,10 @@ describe('the parts of a stop', () => {
   const SURFACE_CASES: [number | null, number | null, string][] = [
     [null, null, 'drive 1h20'],
     [0, 0, 'drive 1h20'],
-    [300, 0, 'drive 1h20 · unpaved 0.3 km'],
-    [0, 1200, 'drive 1h20 · not checked 1.2 km'],
-    [5000, 1200, 'drive 1h20 · unpaved 5.0 km · not checked 1.2 km'],
-    [150, 0, 'drive 1h20 · unpaved 0.1 km'], // 0.15 km reads as every km of the page does (legKm, D538)
+    [300, 0, 'drive 1h20 · 0.3 km unpaved'],
+    [0, 1200, 'drive 1h20 · 1.2 km surface unknown'],
+    [5000, 1200, 'drive 1h20 · 5.0 km unpaved · 1.2 km surface unknown'],
+    [140, 0, 'drive 1h20 · 0.14 km unpaved'], // a small piece is never rounded away (owner 2026-12-30)
   ];
 
   it.each(SURFACE_CASES)(

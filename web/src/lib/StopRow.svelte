@@ -23,7 +23,7 @@
   // it up (owner decision 2026-12-14): "drive D" on every row, then " · trail T" on a trail or a trail driven back,
   // then " · visit V" when Marco stays. No detail line under the name: the km are in the route's totals and the GPX.
   import { durationText, minutesText } from './duration';
-  import { legKmText } from './legKm';
+  import { surfaceKmText } from './surfaceKm';
   import type { StopFigures } from './stintLayout';
 
   /** A town the planner added at a stint cut (D11, D37): the one mark that tells it from a stop Marco entered. */
@@ -42,8 +42,9 @@
    * read as paved from end to end adds nothing to the row. The whole plan always names both in its totals. */
   function surfaceParts(stop: PlanStop): string[] {
     const said = [];
-    if (stop.leg_unpaved_m) said.push(`unpaved ${legKmText(stop.leg_unpaved_m / 1000)}`);
-    if (stop.leg_unknown_m) said.push(`not checked ${legKmText(stop.leg_unknown_m / 1000)}`);
+    if (stop.leg_unpaved_m) said.push(`${surfaceKmText(stop.leg_unpaved_m / 1000)} unpaved`);
+    if (stop.leg_unknown_m)
+      said.push(`${surfaceKmText(stop.leg_unknown_m / 1000)} surface unknown`);
     return said;
   }
 
