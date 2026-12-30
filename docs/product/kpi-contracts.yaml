@@ -30,7 +30,8 @@ events:
   health.startup.degraded: [reason]
   plan.job.refused: [project_id, http_status, reason]          # synchronous refusals (422/409/503): no job row
   plan.job.finished: [job_id, project_id, terminal_state, plan_run_id, items_included, legs_total, legs_new,
-                      legs_cached, points_located, points_new, second_pass_pairs, retried, memo_hit, ignore_memo,
+                      legs_cached, drives_total, drives_checked, drives_asked, drives_refused,
+                      points_located, points_new, second_pass_pairs, retried, memo_hit, ignore_memo,
                       stage_ms, solver_solutions, incumbents, reproducible, not_fully_optimised_reason,
                       unconfirmed_legs, retraces, provider_id, elapsed_ms,
                       error_class, reason, exit_code, signal]   # NEW (DV-6); one line per job, mirrors plan_job_log; the last four appear only on the endings they describe

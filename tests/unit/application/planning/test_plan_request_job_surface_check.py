@@ -1,0 +1,260 @@
+"""A plan that avoids unpaved roads checks every drive of its table before the order is solved (D589, D593).
+
+Driving port: `PlanRequestJob.run(project_id, progress)` over the real `LegResolver`, the real `TableCheck` and the
+real `DriveCheck`, with a scripted road map.
+Driven ports: `RoutingProvider` (`_Engine`, one sibling per style), `PlanningUnitOfWork` (in-memory), `TourSolver`
+(the cheapest order of the model it is given), `EventLog` (recording) and `Clock` (fake).
+Observable: the states the job entered, the drive counts it noted, and the stored run.
+- With Avoided the job enters `checking_surfaces`, says how many drives of how many it has read, and the order is
+  solved on accepted roads only: a place that only unpaved roads reach is not in the itinerary.
+- With Allowed no drive is checked at all: the job never enters that state and notes no counts.
+- A check that Stop or the feasibility limit cut short stores no itinerary: the run fails, because the drives that
+  were not read may need unpaved roads.
+Test Budget: 3 behaviors (the checked plan, the unchecked plan, the cut-short check) x 2 = 6; 4 tests used.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from itertools import pairwise, permutations
+
+from overland_planner.application.planning.facade import DriveCheck, PlanRequestJob, TableCheck
+from overland_planner.application.ports.plan_run_repository import NewPlanRun
+from overland_planner.application.ports.probe import ProbeResult
+from overland_planner.application.ports.project_snapshot_reader import ProjectStamp
+from overland_planner.application.ports.routing_provider import RoutingObserver
+from overland_planner.application.ports.tour_solver import (
+    IncumbentObserver,
+    SolveDeadlines,
+    SolveLimits,
+    StopSignal,
+    TourFound,
+    TourOutcome,
+    ignore_incumbents,
+)
+from overland_planner.application.ports.unread_surfaces import SAYS_EVERY_SURFACE
+from overland_planner.application.routing.facade import LegResolver, RoadSurface, ShapeStore
+from overland_planner.domain.catalog.coordinate import Coordinate
+from overland_planner.domain.catalog.objective import Objective
+from overland_planner.domain.catalog.poi import PoiItem
+from overland_planner.domain.catalog.unpaved_roads import UnpavedRoads
+from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
+from overland_planner.domain.planning.tour_model import TourModel
+from overland_planner.domain.routing.compromise import Snap
+from overland_planner.domain.routing.drawn_edge import DrawnEdge
+from overland_planner.domain.routing.drawn_edges import DrawnEdges
+from overland_planner.domain.routing.road_bans import NOTHING_BANNED, RoadBans
+from overland_planner.domain.routing.road_leg import RoadMeasure
+from overland_planner.domain.routing.road_shape import RoadShape
+from overland_planner.domain.routing.road_style import DEFAULT_ROAD_STYLE, RoadStyle
+from tests.common.catalog_fakes import InMemoryFileStore, RecordingEventLog
+from tests.common.fakes import FakeClock
+from tests.unit.application.planning.planning_doubles import InMemoryPlanning
+from tests.unit.application.planning.test_plan_request_job import _RecordingProgress
+
+PROJECT = "p"
+HOME = Coordinate(45.07, 7.68)
+LAKE = Coordinate(45.20, 7.40)
+PASS = Coordinate(45.40, 7.10)
+AWAY = Coordinate(45.60, 6.90)
+PAIR_M = 10_000
+PAIR_S = 600
+GRAVEL_M = 4_000  # far above the 200 m a drive may hold, in every round, so the pass is never reached on a paved road
+
+
+# Every road the pass is an end of is gravel, whatever is banned; every other road of the trip is paved.
+def _unpaved_m(origin: Coordinate, destination: Coordinate) -> int:
+    return GRAVEL_M if PASS in (origin, destination) else 0
+
+
+class _Engine:
+    """One road map in one style: a road of 10 km between any two places, and the edges of the road it just drew."""
+
+    provider_id = "road-map-double"
+
+    def __init__(self, style: RoadStyle, drawn: list[tuple[Coordinate, Coordinate]]) -> None:
+        self._style = style
+        self.drawn = drawn
+
+    @property
+    def profile(self) -> str:
+        return self._style.profile
+
+    def for_style(self, style: RoadStyle) -> _Engine:
+        return _Engine(style, self.drawn)
+
+    def probe(self) -> ProbeResult:
+        return ProbeResult(outcome="ok")
+
+    def locate(self, points: Sequence[Coordinate], access: str, observer: RoutingObserver | None = None) -> list[Snap]:
+        return [Snap(point, 0, "permissive" if access == "permissive" else "legal") for point in points]
+
+    def matrix(
+        self,
+        sources: Sequence[Coordinate],
+        targets: Sequence[Coordinate],
+        observer: RoutingObserver | None = None,
+        *,
+        access: str = "legal",
+    ) -> Sequence[Sequence[RoadMeasure | None]]:
+        return [[self._measure(source, target) for target in targets] for source in sources]
+
+    def route_shape(
+        self,
+        origin: Coordinate,
+        destination: Coordinate,
+        *,
+        access: str = "legal",
+        bans: RoadBans = NOTHING_BANNED,
+    ) -> RoadShape:
+        self.drawn.append((origin, destination))
+        return RoadShape((origin, destination), available=True, metres=PAIR_M, seconds=PAIR_S)
+
+    def drawn_edges(self, shape: Sequence[Coordinate], *, metres: int) -> DrawnEdges | None:
+        unpaved = _unpaved_m(shape[0], shape[-1])
+        return DrawnEdges(
+            [
+                DrawnEdge(
+                    way=1,
+                    metres=max(metres - unpaved, 0),
+                    unpaved_by_the_engine=False,
+                    points=(shape[0], shape[-1]),
+                ),
+                DrawnEdge(way=2, metres=unpaved, unpaved_by_the_engine=True, points=(shape[0], shape[-1])),
+            ]
+        )
+
+    def _measure(self, source: Coordinate, target: Coordinate) -> RoadMeasure | None:
+        return RoadMeasure(0, 0) if source == target else RoadMeasure(PAIR_M, PAIR_S)
+
+
+class _CheapestTourSolver:
+    """The order of least arc cost in the model it is given: the solver this trip's small model deserves."""
+
+    identity = "cheapest-tour-solver"
+
+    def probe(self) -> ProbeResult:
+        return ProbeResult(outcome="ok")
+
+    def solve(
+        self,
+        model: TourModel,
+        budget: int,
+        on_incumbent: IncumbentObserver = ignore_incumbents,
+        *,
+        deadlines: SolveDeadlines | None = None,
+        stop: StopSignal | None = None,
+    ) -> TourOutcome:
+        between = [node for node in range(len(model.node_item_ids)) if node not in (model.start_node, model.end_node)]
+        tours = [(model.start_node, *order, model.end_node) for order in permutations(between)]
+        best = min(tours, key=lambda tour: _cost(model, tour))
+        return TourFound(order=tuple(model.node_item_ids[node] for node in best))
+
+
+def _cost(model: TourModel, tour: Sequence[int]) -> int:
+    arcs = [model.arc_m[a][b] for a, b in pairwise(tour)]
+    return sum(arc for arc in arcs if arc is not None) if None not in arcs else 10**9
+
+
+class _Progress(_RecordingProgress):
+    """The job's progress, this slice's `checking_surfaces` state included (D593)."""
+
+    def __init__(self, stopped: bool = False) -> None:
+        super().__init__()
+        self.states: list[str] = []
+        self._stopped = stopped
+
+    def enter(self, state: str) -> None:
+        assert state in {"computing_legs", "checking_surfaces", "solving", "finalising"}, f"not a state: {state}"
+        self.states.append(state)
+
+    def stop_signal(self) -> StopSignal:
+        return _Stop(self._stopped)
+
+
+class _Stop:
+    def __init__(self, stopped: bool) -> None:
+        self._stopped = stopped
+
+    def is_set(self) -> bool:
+        return self._stopped
+
+
+class _RoadMap:
+    """One road map and the store of each style, as the composition root builds them."""
+
+    def __init__(self) -> None:
+        self.drawn: list[tuple[Coordinate, Coordinate]] = []
+        self.engine = _Engine(DEFAULT_ROAD_STYLE, self.drawn)
+        styles = [RoadStyle.of_goal(goal, answer) for goal in Objective for answer in UnpavedRoads]
+        self._stores = {style: ShapeStore(self.engine.for_style(style)) for style in styles}
+
+    def store(self, style: RoadStyle) -> ShapeStore:
+        return self._stores[style]
+
+
+def _planned(
+    unpaved_roads: UnpavedRoads, *, stopped: bool = False, within_s: int = 600
+) -> tuple[NewPlanRun, _Progress]:
+    items = (
+        PoiItem(id="home", project_id=PROJECT, name="Casa", location=HOME),
+        PoiItem(id="lake", project_id=PROJECT, name="Lago", location=LAKE),
+        PoiItem(id="pass", project_id=PROJECT, name="Colle", location=PASS),
+        PoiItem(id="away", project_id=PROJECT, name="Rifugio", location=AWAY),
+    )
+    planning = InMemoryPlanning()
+    planning.add_project(PROJECT, ProjectSnapshot("home", "away", items, unpaved_roads=unpaved_roads))
+    planning.stamps[PROJECT] = ProjectStamp(revision=3, objective="distance")
+    road_map = _RoadMap()
+    progress = _Progress(stopped)
+    job = PlanRequestJob(
+        planning.unit_of_work,
+        LegResolver(road_map.engine),
+        _CheapestTourSolver(),
+        500,
+        FakeClock(),
+        RecordingEventLog(),
+        InMemoryFileStore(),
+        surface_check=TableCheck(road_map.store, DriveCheck(RoadSurface(SAYS_EVERY_SURFACE)), at_once=2),
+        limits=SolveLimits(within_s, max(within_s, 600)),
+    )
+    job.run(PROJECT, progress)
+    return planning.runs[-1], progress
+
+
+def _names(run: NewPlanRun) -> list[str]:
+    return [stop.name for stop in run.stops]
+
+
+def test_an_avoided_plan_checks_every_drive_and_says_how_many_it_has_read() -> None:
+    _run, progress = _planned(UnpavedRoads.AVOIDED)
+
+    assert "checking_surfaces" in progress.states, f"the drives were checked in no state of their own: {progress}"
+    assert progress.last("drives_total") == 6, f"the trip's 6 drives were not counted: {progress.notes}"
+    assert progress.last("drives_checked") == 6, f"not every drive was read: {progress.notes}"
+    assert progress.last("drives_refused") == 4, f"the gravel drives were not refused: {progress.notes}"
+
+
+def test_an_avoided_plan_fails_on_the_place_no_paved_road_reaches() -> None:
+    run, _ = _planned(UnpavedRoads.AVOIDED)
+
+    assert run.status != "Ready", f"a plan over a gravel road was served as ready: {run.status}"
+    assert run.stops == (), f"the plan named an itinerary although a stop has no paved road: {_names(run)}"
+    failed = [item.item_id for item in (run.report.considered if run.report else ()) if item.status == "failed"]
+    assert failed == ["pass"], f"the plan does not name the place no paved road reaches: {failed}"
+
+
+def test_a_plan_that_allows_unpaved_roads_checks_no_drive_at_all() -> None:
+    run, progress = _planned(UnpavedRoads.ALLOWED)
+
+    assert "checking_surfaces" not in progress.states, f"a drive was checked for an Allowed plan: {progress.states}"
+    assert progress.last("drives_total") is None, f"drives were counted for an Allowed plan: {progress.notes}"
+    assert "Colle" in _names(run), f"the gravel pass is left out of an Allowed plan: {_names(run)}"
+
+
+def test_a_check_cut_short_by_stop_stores_no_itinerary() -> None:
+    run, _progress = _planned(UnpavedRoads.AVOIDED, stopped=True)
+
+    assert run.status != "Ready", f"a plan whose drives were not all read was served as ready: {run.status}"
+    assert run.failure_reason == "stopped", f"the run does not say what cut the check short: {run.failure_reason}"
+    assert run.stops == (), f"a cut-short check stored an itinerary: {run.stops}"

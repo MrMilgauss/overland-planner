@@ -96,6 +96,7 @@ from overland_planner.application.export.facade import GpxExportService
 from overland_planner.application.planning.facade import (
     ClosestTownService,
     CornerPlan,
+    DriveCheck,
     FingerprintMemo,
     PlanJobRegistry,
     PlanRequestJob,
@@ -105,6 +106,7 @@ from overland_planner.application.planning.facade import (
     RunGeometryService,
     RunRoadShapes,
     RunStintsService,
+    TableCheck,
 )
 from overland_planner.application.platform.facade import (
     DataDirPersistence,
@@ -340,6 +342,12 @@ class _Wiring:
             memo=FingerprintMemo(self._tour_solver.identity),
             corners=CornerPlan(self._shape_store, RoadSurface(self.unread_surfaces)),
             surfaces=RouteSurfaces(self._shape_store, RoadSurface(self.unread_surfaces)),
+            surface_check=TableCheck(
+                self._shape_store,
+                DriveCheck(RoadSurface(self.unread_surfaces)),
+                self._settings.road_limits(),
+                at_once=self._settings.valhalla_concurrency,
+            ),
             limits=SolveLimits(self._settings.feasibility_limit_s, self._settings.optimisation_limit_s),
         )
 

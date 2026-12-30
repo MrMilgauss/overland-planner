@@ -32,6 +32,7 @@
   import StatusBadge from './StatusBadge.svelte';
   import StintsDialog from './StintsDialog.svelte';
   import {
+    checkingSurfacesLine,
     failureLines,
     lookingUpLine,
     namesTooFar,
@@ -40,6 +41,7 @@
     storedFailureOf,
     storedFailureSentences,
     type LookUpCounts,
+    type SurfaceCheckCounts,
   } from './planState';
   import { tripPhase, type TripPhase } from './tripPhase';
   import { durationText } from './duration';
@@ -156,6 +158,7 @@
   let endedWithoutRun = $state(''); // a job stopped before the solve: what it did, not a problem
   let jobStopped = $state(false); // the last job ended with no run: failed, timed out or stopped (D359)
   let lookUp = $state<LookUpCounts>({}); // the running job's roads, from its poll (D353)
+  let surfaceCheck = $state<SurfaceCheckCounts>({}); // the drives read for their surface, from its poll (D593)
   let runs = $state<PlanRun[]>([]); // the run list as last read: the plan history
   let viewedRun = $state<PlanRunDetail | undefined>(); // an earlier plan on show, read-only (D503)
   let historyOpen = $state(false);
@@ -362,6 +365,7 @@
     incumbent = job.incumbent ?? undefined;
     if (job.notices && job.notices.length > 0) notices = job.notices;
     lookUp = { legs_total: job.legs_total, legs_new: job.legs_new, legs_cached: job.legs_cached };
+    surfaceCheck = { drives_total: job.drives_total, drives_checked: job.drives_checked };
     if (job.state === 'failed' || job.state === 'timed_out') {
       stopWatching();
       jobFailed = true;
@@ -406,6 +410,7 @@
     jobFailed = false;
     jobStopped = false;
     lookUp = {};
+    surfaceCheck = {};
     problem = '';
     endedWithoutRun = '';
     notices = [];
@@ -577,6 +582,8 @@
 
     {#if watchedJobId && jobState === 'computing_legs'}
       <p role="status">{lookingUpLine(lookUp)}</p>
+    {:else if watchedJobId && jobState === 'checking_surfaces'}
+      <p role="status">{checkingSurfacesLine(surfaceCheck)}</p>
     {:else if watchedJobId && STATE_TEXTS[jobState]}
       <p role="status">{STATE_TEXTS[jobState]}</p>
     {/if}

@@ -358,6 +358,7 @@ export interface RunStints {
 export type PlanJobState =
   | 'queued'
   | 'computing_legs'
+  | 'checking_surfaces'
   | 'waiting_for_optimizer'
   | 'solving'
   | 'drawing_roads'
@@ -391,6 +392,9 @@ export interface PlanJob {
   legs_total?: number | null;
   legs_new?: number | null;
   legs_cached?: number | null;
+  /** The drives an Avoided plan reads the surface of (D593); both absent for a plan that allows unpaved roads. */
+  drives_total?: number | null;
+  drives_checked?: number | null;
 }
 
 export interface PlanJobAccepted {

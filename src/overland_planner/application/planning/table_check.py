@@ -26,6 +26,7 @@ from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.routing.checked_drive import CheckedDrive, DriveRefusal
 from overland_planner.domain.routing.compromise import Access, RoadLimits
 from overland_planner.domain.routing.road_leg import LegTable, RoadPair
+from overland_planner.domain.routing.road_style import RoadStyle
 
 CHECKED_AT_ONCE = 4  # how many drives are asked for at a time; the road map's own semaphore bounds the engine
 
@@ -59,8 +60,14 @@ class TableCheck:
     """The one check of every drive of a leg table."""
 
     def __init__(
-        self, drive_check: DriveCheck, limits: RoadLimits | None = None, *, at_once: int = CHECKED_AT_ONCE
+        self,
+        stores: Callable[[RoadStyle], ShapeStore],
+        drive_check: DriveCheck,
+        limits: RoadLimits | None = None,
+        *,
+        at_once: int = CHECKED_AT_ONCE,
     ) -> None:
+        self._stores = stores
         self._drive_check = drive_check
         self._limits = limits if limits is not None else RoadLimits()
         self._at_once = max(1, at_once)
@@ -68,14 +75,16 @@ class TableCheck:
     def of(
         self,
         legs: LegTable,
-        store: ShapeStore,
+        style: RoadStyle,
         classifier: PointClassifier,
         *,
         heard: Callable[[int, int], None] = lambda checked, total: None,
         stopped: Callable[[], bool] = lambda: False,
         within_time: Callable[[], bool] = lambda: True,
     ) -> CheckedTable:
-        """The table to plan on and what each drive found; `heard` is told how many drives of how many are done."""
+        """The table to plan on and what each drive found, read through the store of the style the legs were found
+        under; `heard` is told how many drives of how many are done."""
+        store = self._stores(style)
         pairs = legs.connected_pairs
         drives: dict[RoadPair, CheckedDrive] = {}
         with ThreadPoolExecutor(max_workers=self._at_once) as pool:

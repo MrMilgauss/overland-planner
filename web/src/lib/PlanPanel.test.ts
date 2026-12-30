@@ -272,6 +272,7 @@ describe('Plan panel: calculating', () => {
   it.each([
     ['queued', 'Queued'],
     ['computing_legs', 'Looking up roads'],
+    ['checking_surfaces', 'Checking the surface of the roads'],
     ['waiting_for_optimizer', 'Waiting for the optimizer'],
     ['solving', 'Solving'],
     ['drawing_roads', 'Drawing the roads'],

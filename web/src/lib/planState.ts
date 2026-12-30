@@ -149,6 +149,21 @@ export function lookingUpLine(job: LookUpCounts): string {
   return `${LOOKING_UP}: ${newPart}, ${countText(known)} already known`;
 }
 
+/** The counts of the surface check of the poll (D593): `drives_checked` of `drives_total` drives read so far. */
+export interface SurfaceCheckCounts {
+  drives_total?: number | null;
+  drives_checked?: number | null;
+}
+
+const CHECKING_SURFACES = 'Checking the surface of the roads';
+
+/** The planning line while the surface of every drive is checked (D593): how many drives of how many are read. */
+export function checkingSurfacesLine(job: SurfaceCheckCounts): string {
+  const { drives_total: total, drives_checked: done } = job;
+  if (total == null) return CHECKING_SURFACES;
+  return `${CHECKING_SURFACES}: ${countText(done ?? 0)} of ${countText(total)} drives`;
+}
+
 function joined(names: string[]): string {
   return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }

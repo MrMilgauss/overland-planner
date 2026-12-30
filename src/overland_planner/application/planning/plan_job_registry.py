@@ -77,6 +77,7 @@ from overland_planner.domain.planning.run_messages import (
 PlanJobState = Literal[
     "queued",
     "computing_legs",
+    "checking_surfaces",
     "waiting_for_optimizer",
     "solving",
     "drawing_roads",
@@ -94,8 +95,10 @@ WAIT_TIMED_OUT_MESSAGE = "No valid route found within the time limit - nothing w
 STOPPED_REASON = "stopped"
 _SLOT_WAIT_STEP_S = 0.25  # the longest wait for the solver slot before Stop and the feasibility limit are checked
 _WATCH_STEP_S = 0.25  # the longest wait of the job's thread before it looks at the feasibility limit again
-_BEFORE_SOLVING = frozenset({"queued", "computing_legs", "waiting_for_optimizer"})
-_ENDED_BY_THE_WATCH = frozenset({"queued", "computing_legs"})  # the solver slot's wait gives up by itself
+_BEFORE_SOLVING = frozenset({"queued", "computing_legs", "checking_surfaces", "waiting_for_optimizer"})
+_ENDED_BY_THE_WATCH = frozenset(
+    {"queued", "computing_legs", "checking_surfaces"}
+)  # the solver slot's wait gives up by itself
 _NOT_STOPPABLE = frozenset({"finalising", "done", "failed", "cancelled", "timed_out"})
 _MILLISECONDS_PER_SECOND = 1000
 _NULL_UNTIL_NOTED = (
@@ -103,6 +106,10 @@ _NULL_UNTIL_NOTED = (
     "legs_total",
     "legs_new",
     "legs_cached",
+    "drives_total",
+    "drives_checked",
+    "drives_asked",
+    "drives_refused",
     "points_located",
     "points_new",
     "second_pass_pairs",
@@ -143,6 +150,8 @@ class PlanJobView:
     legs_total: int | None = None
     legs_new: int | None = None
     legs_cached: int | None = None
+    drives_total: int | None = None  # the drives an Avoided plan checks the surface of (D593)
+    drives_checked: int | None = None
     items_included: int | None = None
     second_pass_pairs: int | None = None
     retried: bool | None = None
@@ -405,6 +414,8 @@ class _Job:
             legs_total=_fact(facts, "legs_total", int),
             legs_new=_fact(facts, "legs_new", int),
             legs_cached=_fact(facts, "legs_cached", int),
+            drives_total=_fact(facts, "drives_total", int),
+            drives_checked=_fact(facts, "drives_checked", int),
             items_included=_fact(facts, "items_included", int),
             second_pass_pairs=_fact(facts, "second_pass_pairs", int),
             retried=_fact(facts, "retried", bool),

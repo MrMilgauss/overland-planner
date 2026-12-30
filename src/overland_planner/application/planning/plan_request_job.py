@@ -98,6 +98,7 @@ from overland_planner.application.planning.plan_job_registry import PlanJobProgr
 from overland_planner.application.planning.plan_run_queries import existing_snapshot
 from overland_planner.application.planning.route_surfaces import RouteSurfaces
 from overland_planner.application.planning.run_road_shapes import road_legs
+from overland_planner.application.planning.table_check import CheckedTable, TableCheck
 from overland_planner.application.ports.clock import Clock
 from overland_planner.application.ports.event_log import EventLog
 from overland_planner.application.ports.file_store import CanonicalPointsMissing, FileStore
@@ -113,6 +114,8 @@ from overland_planner.application.ports.tour_solver import (
     TourOptimizerFailed,
     TourOutcome,
     TourSolver,
+    TourStopped,
+    TourTimedOut,
 )
 from overland_planner.application.routing.facade import LegResolver, LegsFound, PointClassifier, RoadMapKey
 from overland_planner.domain.catalog.coordinate import Coordinate
@@ -219,6 +222,7 @@ class PlanRequestJob:
     limits: SolveLimits = field(default_factory=SolveLimits)
     corners: CornerPlan | None = None  # the roads of a Most corners plan, drawn after the order is solved (D21)
     surfaces: RouteSurfaces | None = None  # the surface of the road into each stop of the route (D586)
+    surface_check: TableCheck | None = None  # every drive read and banned before the order is solved (D589)
 
     def run(self, project_id: str, progress: PlanJobProgress, *, ignore_memo: bool = False) -> StoredRun:
         """With a memo, a ready run of the project with the inputs' fingerprint gives the order and the solver is not
@@ -238,6 +242,11 @@ class PlanRequestJob:
             legs, second_pass_pairs, found, located = self._resolve_legs(project, progress, asked)
             legs = legs.at_speed(project.snapshot.offroad_speed)  # straight parts at the trip's own speed (D456)
             project = replace(project, legs_found=found)
+        checked = self._check_surfaces(project, legs, progress, stages, located)
+        if isinstance(checked, StoredRun):  # Stop or the feasibility limit cut the check short
+            return _ended(progress, checked)
+        if checked is not None:
+            legs = checked.legs  # the order is solved on accepted roads only (D589)
         with stages.timing("reach_model"):
             model = SolverModelBuilder(project.snapshot, project.goal).build(legs)
             progress.note(items_included=len(set(model.node_item_ids)))
@@ -279,6 +288,47 @@ class PlanRequestJob:
             return RoadStyle.stored(curvature, profile)
 
         return _with_the_surface(stops, self.surfaces.of(stops, style_of_row))
+
+    def _check_surfaces(
+        self,
+        project: _PlannedProject,
+        legs: LegTable,
+        progress: PlanJobProgress,
+        stages: _Stages,
+        located: PointClassifier,
+    ) -> CheckedTable | StoredRun | None:
+        """Every drive of the table read, and where it holds too much unpaved road banned and asked again, before the
+        order is solved (D589, D593): its own job state and counts, this job's located places, the job's own stop
+        signal and the feasibility limit. Nothing at all unless the trip avoids unpaved roads.
+
+        A check that Stop or the limit cut short ends the plan as a cut-short solve does: a run whose drives were not
+        all checked may never be served as ready, because the unchecked drives may need unpaved roads (D589)."""
+        if self.surface_check is None or not project.snapshot.unpaved_roads.reads_the_road:
+            return None
+        progress.enter("checking_surfaces")
+        stop = progress.stop_signal()
+        give_up_at_s = project.work_started_s + self.limits.feasibility_s
+        with stages.timing("checking_surfaces"):
+            checked = self.surface_check.of(
+                legs,
+                RoadStyle.of_goal(project.goal, project.snapshot.unpaved_roads),
+                located,
+                heard=lambda done, total: progress.note(drives_checked=done, drives_total=total),
+                stopped=lambda: stop is not None and stop.is_set(),
+                within_time=lambda: self.clock.monotonic() < give_up_at_s,
+            )
+        progress.note(
+            drives_checked=len(checked.drives),
+            drives_total=len(legs.connected_pairs),
+            drives_asked=checked.asked,
+            drives_refused=len(checked.refused_pairs),
+        )
+        if not checked.cut_short:
+            return checked
+        progress.enter("finalising")  # a Stop before the solve ends the job here as the cancelled run it is
+        cut_by_stop = stop is not None and stop.is_set()
+        reason = TourStopped.reason if cut_by_stop else TourTimedOut.reason
+        return self._store(project, _Finding(failure_reason=reason, reproducible=False))
 
     def _draw_roads(
         self,

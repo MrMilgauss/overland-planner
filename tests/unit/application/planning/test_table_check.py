@@ -22,6 +22,7 @@ from overland_planner.domain.routing.compromise import Access, Compromise, Neare
 from overland_planner.domain.routing.road_bans import NOTHING_BANNED
 from overland_planner.domain.routing.road_leg import LegTable, NoRoadError, RoadLeg, RoadPair
 from overland_planner.domain.routing.road_shape import RoadShape
+from overland_planner.domain.routing.road_style import DEFAULT_ROAD_STYLE
 from overland_planner.domain.routing.surface_metres import SurfaceMetres
 
 HOME = Coordinate(45.0, 7.0)
@@ -74,9 +75,9 @@ def _table(legs: Sequence[RoadLeg], no_road: Sequence[RoadPair] = ()) -> LegTabl
 
 
 def _checked(table: LegTable, checks: _Checks, **options: object) -> object:
-    return TableCheck(checks, _Classifier().limits).of(  # type: ignore[arg-type]
+    return TableCheck(lambda style: ShapeStore(None), checks, _Classifier().limits).of(  # type: ignore[arg-type]
         table,
-        ShapeStore(None),  # type: ignore[arg-type]
+        DEFAULT_ROAD_STYLE,
         _Classifier(),  # type: ignore[arg-type]
         **options,  # type: ignore[arg-type]
     )

@@ -7,6 +7,7 @@ import {
   cornersText,
   estimateMarker,
   failureLines,
+  checkingSurfacesLine,
   lookingUpLine,
   planState,
   storedFailureSentences,
@@ -134,6 +135,26 @@ describe('lookingUpLine (D353)', () => {
     [counts(null, null, null), 'Looking up roads'],
   ])('reads %j as %s', (job, line) => {
     expect(lookingUpLine(job)).toBe(line);
+  });
+});
+
+describe('checkingSurfacesLine (D593)', () => {
+  it.each([
+    [
+      { drives_total: 3540, drives_checked: 120 },
+      'Checking the surface of the roads: 120 of 3,540 drives',
+    ],
+    [
+      { drives_total: 12, drives_checked: 12 },
+      'Checking the surface of the roads: 12 of 12 drives',
+    ],
+    [
+      { drives_total: 12, drives_checked: null },
+      'Checking the surface of the roads: 0 of 12 drives',
+    ],
+    [{}, 'Checking the surface of the roads'],
+  ])('reads %j as %s', (job, line) => {
+    expect(checkingSurfacesLine(job)).toBe(line);
   });
 });
 
