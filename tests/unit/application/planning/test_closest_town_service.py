@@ -670,6 +670,33 @@ def test_a_stint_whose_last_stop_holds_no_point_can_take_no_town() -> None:
     assert database.towns[_run_id()] == [], "a stop the route is left at no point from takes no town"
 
 
+def test_picking_another_town_takes_the_place_of_the_first_one_out_of_the_trip() -> None:
+    mine = PoiItem.named("i2", PROJECT, "Lago del Moncenisio", MONCENISIO)
+    database = _Database(towns=[_town_at(CUT_AFTER_MONCENISIO)], places=[mine, _town_place()])
+    database.split(*THE_SPLIT)
+    shown = (Stint(0, None), Stint(4, "Night at the lake"))  # the trail, one row lower under Susa
+
+    _picking(database).pick(_run_id(), 4, 1, shown, AROUND[3])
+
+    after = _reading(database)
+    assert [(cut_at, name) for cut_at, name, _ in after["towns"]] == [(CUT_AFTER_MONCENISIO, "Bardonecchia")]
+    assert after["places"] == [("Bardonecchia", True, True), ("Lago del Moncenisio", True, False)], (
+        "the town Marco swapped out leaves his trip with the night, and his own place stays"
+    )
+
+
+def test_a_pick_takes_the_night_of_a_cut_joined_back_in_the_same_dialog_out_of_the_trip() -> None:
+    late = _town_at(CUT_AFTER_THE_TRAIL, "Oulx", "town-2")
+    database = _Database(towns=[late], places=[_town_place("town-2", "Oulx")])
+    database.split(Stint(0, None), Stint(CUT_AFTER_THE_TRAIL, None))
+
+    _picking(database).pick(_run_id(), CUT_AFTER_MONCENISIO, 1, THE_SPLIT, PICKED)
+
+    after = _reading(database)
+    assert [(cut_at, name) for cut_at, name, _ in after["towns"]] == [(CUT_AFTER_MONCENISIO, "Susa")]
+    assert after["places"] == [("Susa", True, True)], "the night of the cut that is gone leaves the trip with it"
+
+
 def test_deleting_the_town_leaves_the_stint_ending_at_marcos_own_stop_again() -> None:
     database = _Database(towns=[_town_at(CUT_AFTER_MONCENISIO)], places=[_town_place()])
     database.split(*THE_SPLIT)

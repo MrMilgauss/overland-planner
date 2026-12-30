@@ -156,6 +156,13 @@ class PlannedTowns:
         lost = tuple(town for town in self.items if town.cut_at not in saved)
         return PlannedTowns(kept), PlannedTowns(lost).places()
 
+    def lost_to(self, cut_at: int, cuts: Iterable[int]) -> tuple[str, ...]:
+        """The places that leave the trip when a town is picked at `cut_at` of a split saved at `cuts`: that of the
+        town the cut held before, and those of the towns whose cut the split no longer holds."""
+        kept, lost = self.kept_by(cuts)
+        replaced = kept.at(cut_at)
+        return lost if replaced is None else (*lost, replaced.item_id)
+
     def with_town(self, town: PlannedTown) -> PlannedTowns:
         """These towns with `town` at its cut, in place of the town that cut held before."""
         return PlannedTowns(tuple(sorted((*self.without(town.cut_at).items, town), key=_at_cut)))

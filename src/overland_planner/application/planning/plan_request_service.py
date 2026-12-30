@@ -30,6 +30,7 @@ from overland_planner.application.ports.event_log import EventLog
 from overland_planner.application.ports.plan_refusal_log import PlanRefusalLog
 from overland_planner.application.ports.plan_run_repository import PlanningUnitOfWork
 from overland_planner.application.ports.stint_town_unit_of_work import StintTownUnitOfWork
+from overland_planner.domain.catalog.poi import PoiItem
 from overland_planner.domain.planning.project_snapshot import Anchor, ProjectSnapshot
 from overland_planner.domain.planning.run_messages import (
     ENGINE_NOT_READY_MESSAGE,
@@ -128,10 +129,11 @@ class PlanRequestService:
         raise refusal
 
     def _clear_the_nights_it_added(self, project_id: str) -> None:
-        """Every town the planner added to any run of the trip, and the place each became, gone before the request is
-        answered (law L6): its own transaction, so a request the pre-checks refuse clears them just the same, and no
-        transaction of this request is ever nested inside another. A planner built without the stint-town unit of
-        work clears nothing, as it did before this slice."""
+        """Every town the planner added to any run of the trip, and every place it added, gone before the request is
+        answered (law L6). A place no run holds a town for goes too (a copied trip has such places): left there, it
+        would be planned as a stop the owner entered. Its own transaction, so a request the pre-checks refuse clears
+        them just the same, and no transaction of this request is ever nested inside another. A planner built without
+        the stint-town unit of work clears nothing, as it did before this slice."""
         if self._stint_towns is None:
             return
         with self._stint_towns() as uow:
@@ -139,6 +141,9 @@ class PlanRequestService:
                 for item_id in uow.plan_runs.towns_of(run.id).places():
                     uow.plan_runs.delete_town(run.id, item_id)
                     uow.items.remove(item_id)
+            for item in uow.items.list(project_id):
+                if isinstance(item, PoiItem) and item.added_by_planner:
+                    uow.items.remove(item.id)
             uow.commit()
 
     def _store(self, project_id: str, refusal: PlanRefusedError) -> None:

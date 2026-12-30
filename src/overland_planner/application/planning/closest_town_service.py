@@ -107,7 +107,8 @@ class ClosestTownService:
     ) -> PlanRunDetail:
         """The town Marco picked at the cut `cut_at` of the stints he holds, saved with them in one transaction: the
         run as it now reads, the town the last stop of that stint and a place of his trip (D13). The rows and the cut
-        arrive as rows of the woven itinerary, which is the list he reads (D8).
+        arrive as rows of the woven itinerary, which is the list he reads (D8). The town that cut held before, and
+        the town of a cut those stints no longer hold, leave the run and the trip in the same transaction.
 
         Refused, with nothing written at all: 404 for an unknown run; `run_has_no_route`, `stints_not_latest`,
         `stints_changed` or a rule's `validation_error` as the stints save itself answers them (D37); the cut not a
@@ -132,6 +133,9 @@ class ClosestTownService:
             saved = checked_save(uow.plan_runs, run, expected_version, run.towns.stints_stored(held))
             self._cut_row_of(run, saved, cut_at)
             uow.plan_runs.save_stints(plan_run_id, saved.stints, saved.version)
+            for item_id in run.towns.lost_to(town.cut_at, saved.stints.cuts()):
+                uow.plan_runs.delete_town(plan_run_id, item_id)
+                uow.items.remove(item_id)
             uow.items.add(PoiItem.planner_added(town.item_id, run.project_id, town.name, town.location))
             uow.plan_runs.add_town(plan_run_id, town)
             uow.commit()

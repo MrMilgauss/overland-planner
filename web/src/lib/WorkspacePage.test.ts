@@ -1466,6 +1466,91 @@ describe('Workspace page: the places of a trip the planner added a town to', () 
     ]);
   });
 
+  async function removePotes(): Promise<HTMLElement> {
+    render(WorkspacePage, { props: { projectId: 'p1' } });
+    const waiting = await screen.findByRole('button', { name: /Build the trip|Plan the route/ });
+    if (waiting.textContent?.includes('Build the trip')) await fireEvent.click(waiting);
+    const list = await screen.findByRole('list', { name: 'Your trip' });
+    await fireEvent.click(await within(list).findByRole('button', { name: 'Remove Potes' }));
+    await fireEvent.click(within(list).getByRole('button', { name: 'Remove Potes: yes' }));
+    return list;
+  }
+  const BRIANCON = place('i1', 'Briancon', 'start_end');
+
+  it('removes a town of the route from the list of Build the trip, where no route is on show', async () => {
+    const calls = stubPlanner([[BRIANCON, potes], [BRIANCON]], {
+      'GET /api/projects/p1/plan-runs': RUNS,
+      'GET /api/plan-runs/r1': [route(WITH_POTES, CUT_WITH_POTES), route(STOPS, CUT)],
+      'DELETE /api/plan-runs/r1/towns/t1': {
+        status: 200,
+        body: { stints: CUT, run: route(STOPS, CUT).body },
+      },
+    });
+
+    const list = await removePotes();
+
+    await vi.waitFor(() => expect(within(list).queryByText('Potes')).toBeNull());
+    expect(screen.queryByText(/cannot remove this town/)).toBeNull();
+    expect(writes(calls).map((c) => `${c.method} ${c.url}`)).toEqual([
+      'DELETE /api/plan-runs/r1/towns/t1',
+    ]);
+  });
+
+  it('removes a town the route holds no more as any other place of the trip', async () => {
+    const calls = stubPlanner([[BRIANCON, potes], [BRIANCON]], {
+      'GET /api/projects/p1/plan-runs': RUNS,
+      'GET /api/plan-runs/r1': route(STOPS, CUT),
+      'DELETE /api/plan-runs/r1/towns/t1': {
+        status: 404,
+        body: { code: 'not_found', message: 'not found' },
+      },
+      'DELETE /api/projects/p1/items/t1': { status: 204, body: undefined },
+    });
+
+    const list = await removePotes();
+
+    await vi.waitFor(() => expect(within(list).queryByText('Potes')).toBeNull());
+    expect(writes(calls).map((c) => `${c.method} ${c.url}`)).toEqual([
+      'DELETE /api/plan-runs/r1/towns/t1',
+      'DELETE /api/projects/p1/items/t1',
+    ]);
+  });
+
+  it('removes a town of a trip that has no route, as a copied trip has none', async () => {
+    const calls = stubPlanner([[BRIANCON, potes], [BRIANCON]], {
+      'DELETE /api/projects/p1/items/t1': { status: 204, body: undefined },
+    });
+
+    const list = await removePotes();
+
+    await vi.waitFor(() => expect(within(list).queryByText('Potes')).toBeNull());
+    expect(writes(calls).map((c) => `${c.method} ${c.url}`)).toEqual([
+      'DELETE /api/projects/p1/items/t1',
+    ]);
+  });
+
+  it('keeps the town and says why when the planner cannot take it out of the route now', async () => {
+    const calls = stubPlanner([[BRIANCON, potes]], {
+      'GET /api/projects/p1/plan-runs': RUNS,
+      'GET /api/plan-runs/r1': route(WITH_POTES, CUT_WITH_POTES),
+      'DELETE /api/plan-runs/r1/towns/t1': {
+        status: 503,
+        body: {
+          code: 'road_unavailable',
+          message: 'The road to the town cannot be worked out now.',
+        },
+      },
+    });
+
+    const list = await removePotes();
+
+    expect(
+      await screen.findByText(/The road to the town cannot be worked out now\./),
+    ).toBeInTheDocument();
+    expect(within(list).getByText('Potes')).toBeInTheDocument();
+    expect(writes(calls)).toHaveLength(1);
+  });
+
   // Planning again flushes the towns the planner added (D6, promise P4): the list the owner reads on the page loses
   // them with the new route, and the places he entered himself stay.
   it('takes the town the planner added out of the list when the owner plans the route again', async () => {
