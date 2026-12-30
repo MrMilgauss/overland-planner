@@ -13,6 +13,7 @@ from collections.abc import Callable, Sequence
 from overland_planner.application.ports.clock import Clock
 from overland_planner.application.ports.event_log import EventLog
 from overland_planner.application.ports.repositories import CatalogUnitOfWork
+from overland_planner.application.ports.unread_surfaces import SAYS_EVERY_SURFACE, UnreadSurfaces
 from overland_planner.domain.catalog.corner_limit import CornerLimit
 from overland_planner.domain.catalog.inclusion import InclusionChange
 from overland_planner.domain.catalog.item import CatalogItem, ItemType
@@ -54,11 +55,33 @@ def existing_project(uow: CatalogUnitOfWork, project_id: str) -> Project:
     return project
 
 
+class UnpavedRoadsCannotBeAvoidedError(Exception):
+    """Unpaved roads cannot be avoided yet: the map that serves does not say which roads it leaves unread."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "WHAT: this planner cannot avoid unpaved roads yet.\n"
+            "WHY: the map loaded on it does not say which roads it leaves unread, and a road nobody can check is "
+            "never taken for a paved one.\n"
+            "HOW: update the map on the Road map screen, then choose Avoided again. Until then every plan allows "
+            "unpaved roads."
+        )
+
+
 class ProjectService:
-    def __init__(self, unit_of_work: Callable[[], CatalogUnitOfWork], clock: Clock, event_log: EventLog) -> None:
+    def __init__(
+        self,
+        unit_of_work: Callable[[], CatalogUnitOfWork],
+        clock: Clock,
+        event_log: EventLog,
+        # A road map that says every surface is what the offline road map gives, so a caller that plans on it
+        # needs no wiring of its own; the composition root passes the map of the Pi where there is one (D586).
+        unread_surfaces: UnreadSurfaces = SAYS_EVERY_SURFACE,
+    ) -> None:
         self._unit_of_work = unit_of_work
         self._clock = clock
         self._event_log = event_log
+        self._unread_surfaces = unread_surfaces
 
     def create(self, name: str) -> Project:
         """Raises `ProjectNameRequiredError` (nothing is stored) when the name is blank."""
@@ -116,6 +139,13 @@ class ProjectService:
             uow.commit()
         return project
 
+    def _refuse_avoiding_what_cannot_be_read(self, answer: UnpavedRoads | None) -> None:
+        """Avoiding unpaved roads needs the list of the ways the map leaves unread: without it every road would be
+        read as one nobody can check, so the answer is refused with what the planner is missing (D586, D587)."""
+        if answer is not UnpavedRoads.AVOIDED or self._unread_surfaces.ready():
+            return
+        raise UnpavedRoadsCannotBeAvoidedError()
+
     def update_settings(
         self,
         project_id: str,
@@ -130,16 +160,19 @@ class ProjectService:
         """Raises `ProjectNotFoundError`, `NothingToChangeError` for no setting, `ObjectiveUnknownError`,
         `OffroadSpeedNotDrivableError`, `ImportRuleOutOfRangeError`, `CornerLimitOutOfRangeError` or
         `UnpavedRoadsUnknownError`; nothing changes then, so a screen that sends an answer the planner cannot plan
-        for changes neither that answer nor the goal beside it. One more revision when the objective, the speed, the
-        extra-time limit or the answer about unpaved roads differs, none otherwise: the import rules never raise it
-        (D391). A
-        change of the import rules logs `project.import_rules.changed`."""
+        for changes neither that answer nor the goal beside it. `UnpavedRoadsCannotBeAvoidedError` when unpaved
+        roads are to be avoided and the map that serves cannot say which roads it leaves unread (D586): a plan that
+        avoids them would read every road as unknown, so the answer is refused before it is kept. One more revision
+        when the objective, the speed, the extra-time limit or the answer about unpaved roads differs, none
+        otherwise: the import rules never raise it (D391). A change of the import rules logs
+        `project.import_rules.changed`."""
         settings = (objective, offroad_speed_kmh, loop_distance_m, jump_threshold_km, corner_extra_pct, unpaved_roads)
         if all(value is None for value in settings):
             raise NothingToChangeError()
         chosen = None if objective is None else Objective.parse(objective)
         limit = None if corner_extra_pct is None else CornerLimit.of(corner_extra_pct)
         answer = None if unpaved_roads is None else UnpavedRoads.parse(unpaved_roads)
+        self._refuse_avoiding_what_cannot_be_read(answer)
         speed = None if offroad_speed_kmh is None else OffroadSpeed(offroad_speed_kmh)
         loop = None if loop_distance_m is None else LoopDistance(loop_distance_m)
         jump = None if jump_threshold_km is None else JumpThreshold(jump_threshold_km)

@@ -21,6 +21,9 @@
   // what a trip that never chose shows, and each answer says what the planner does, never what it can promise
   // about a road.
   const UNPAVED_QUESTION = 'Unpaved roads';
+  const NEEDS_A_MAP_UPDATE =
+    'This planner cannot avoid unpaved roads yet: the map loaded on it does not say which roads it leaves unread. ' +
+    'Update the map on the Road map screen.';
   const UNPAVED_ANSWERS: ReadonlyArray<[UnpavedRoads, string, string]> = [
     ['allowed', 'Allowed', 'Gravel and dirt roads may be used.'],
     [
@@ -34,6 +37,7 @@
     objective,
     cornerExtraPct = DEFAULT_EXTRA_PCT,
     unpavedRoads = 'allowed',
+    canAvoidUnpaved = true,
     hasEnd = true,
     onstart,
     onclose,
@@ -44,6 +48,9 @@
     cornerExtraPct?: number;
     /** The trip's own answer about unpaved roads: the one already chosen when the dialog opens. */
     unpavedRoads?: UnpavedRoads;
+    /** Whether the map loaded on this planner can avoid unpaved roads at all (D586). When it cannot, Avoided
+     * cannot be chosen here and the dialog says why, instead of letting the planner refuse the plan later. */
+    canAvoidUnpaved?: boolean;
     /** Whether the trip has an End. Without one no plan can be made, so the dialog says so and starts nothing. */
     hasEnd?: boolean;
     /** Keeps the chosen goal, the answer about unpaved roads and, with Most corners, its extra time, then starts
@@ -134,10 +141,20 @@
     <p id={`${uid}-unpaved`} class="question">{UNPAVED_QUESTION}</p>
     {#each UNPAVED_ANSWERS as [value, label, says] (value)}
       <label class="surface">
-        <input type="radio" name="plan-unpaved" {value} aria-label={label} bind:group={unpaved} />
+        <input
+          type="radio"
+          name="plan-unpaved"
+          {value}
+          aria-label={label}
+          disabled={value === 'avoided' && !canAvoidUnpaved}
+          bind:group={unpaved}
+        />
         <span>{label}<small>{says}</small></span>
       </label>
     {/each}
+    {#if !canAvoidUnpaved}
+      <p class="blocked">{NEEDS_A_MAP_UPDATE}</p>
+    {/if}
   </div>
   {#if !hasEnd}
     <p id={`${uid}-blocked`} class="blocked">{NEEDS_AN_END}</p>

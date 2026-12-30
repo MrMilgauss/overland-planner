@@ -9,10 +9,11 @@
 # `smoothness` alone records no surface. Public kinds are motorway to residential with their links, `living_street`
 # and `road`; minor kinds are `track`, `service` and any other kind its own tags open to motor vehicles.
 #
-# Format (one record per way, ascending, no header): 8 bytes, big-endian, `way_id * 2 + kind`, kind 1 for a minor
-# road and 0 for a public one. Big-endian keeps the records sorted by id as bytes, so a reader bisects a memory map
-# of the file without reading it, and the id of a record is its first 63 bits. 8 bytes per way bounds the file: the
-# 188 thousand unread ways of Piemonte take 1.5 MB, and a whole-Alps map of 3 million would take 24 MB.
+# Format: the 8 bytes `UNREAD01`, then one record per way, ascending: 8 bytes, big-endian, `way_id * 2 + kind`,
+# kind 1 for a minor road and 0 for a public one. Big-endian keeps the records sorted by id as bytes, so a reader
+# bisects a memory map of the file without reading it, and the id of a record is its first 63 bits. The first eight
+# bytes say that the file is this list and not something else that happens to lie in its place. 8 bytes per way
+# bounds the file: the 188 thousand unread ways of Piemonte take 1.5 MB, a whole-Alps map of 3 million 24 MB.
 #
 # Only osmium-tool and what debian:bookworm-slim holds are used: `perl` is perl-base, and `pack("Q>")` needs the
 # 64-bit integers every Debian build of perl has.
@@ -58,6 +59,7 @@ while (<STDIN>) {
   }
   push @records, pack(q{Q>}, $id * 2 + $minor);
 }
+print q{UNREAD01};
 print for sort @records;
 PERL
   perl /tmp/unknown-surfaces.pl </tmp/unknown-unread.opl >"$2.partial"

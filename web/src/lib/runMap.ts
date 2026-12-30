@@ -21,6 +21,9 @@ export interface MapConfig {
   base_attribution: string;
   /** Whether the Add menu offers "Search for a place" (the PLACE_SEARCH setting). */
   place_search: boolean;
+  /** Whether this planner can avoid unpaved roads at all: whether the map loaded on it says which roads it leaves
+   * unread (D586). A map update makes it; an answer that does not hold it counts as cannot. */
+  unpaved_roads_can_be_avoided?: boolean;
 }
 
 type LngLat = [number, number];

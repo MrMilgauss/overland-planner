@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+HEADER = b"UNREAD01"  # what every list of unread surfaces begins with (D586)
 SCRIPT = Path(__file__).resolve().parents[2] / "deploy" / "scripts" / "unknown-surfaces.sh"
 MINOR, PUBLIC = 1, 0
 
@@ -67,8 +68,10 @@ def _map_file(folder: Path) -> Path:
 def _records(path: Path) -> list[tuple[int, int]]:
     """The way and the kind of every record of the list, in the order the file holds them."""
     raw = path.read_bytes()
-    assert len(raw) % 8 == 0, f"the list holds {len(raw)} bytes, not whole 8-byte records"
-    return [divmod(value, 2) for (value,) in struct.iter_unpack(">Q", raw)]
+    assert raw[:8] == HEADER, f"the list begins with {raw[:8]!r}, not with {HEADER!r}"
+    records = raw[len(HEADER) :]
+    assert len(records) % 8 == 0, f"the list holds {len(records)} bytes of records, not whole 8-byte records"
+    return [divmod(value, 2) for (value,) in struct.iter_unpack(">Q", records)]
 
 
 @pytest.mark.skipif(shutil.which("osmium") is None, reason="needs a real osmium-tool")

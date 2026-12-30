@@ -1,5 +1,6 @@
 """Platform HTTP routes (brief §5): `GET /healthz` (own body, not the error envelope), `GET /api/health`,
-`GET /api/config/map` (the map tiles, ADR-004) and the town lookup switch the owner sets in the app (D21),
+`GET /api/config/map` (the map tiles of ADR-004 and whether unpaved roads can be avoided, D586) and the town lookup
+switch the owner sets in the app (D21),
 `GET /api/config/town-lookup` and `PUT /api/config/town-lookup`, which are app-wide settings like the map, not
 settings of one trip."""
 
@@ -12,9 +13,15 @@ from fastapi.responses import JSONResponse
 
 from overland_planner.adapters.http.schemas import MapConfig, TownLookupBody
 from overland_planner.application.platform.facade import HealthService, TownLookupService
+from overland_planner.application.ports.unread_surfaces import UnreadSurfaces
 
 
-def platform_routes(health: HealthService, map_config: MapConfig, town_lookup: TownLookupService) -> APIRouter:
+def platform_routes(
+    health: HealthService,
+    map_config: MapConfig,
+    town_lookup: TownLookupService,
+    unread_surfaces: UnreadSurfaces,
+) -> APIRouter:
     router = APIRouter()
 
     @router.get("/healthz")
@@ -37,7 +44,9 @@ def platform_routes(health: HealthService, map_config: MapConfig, town_lookup: T
 
     @router.get("/api/config/map")
     def api_config_map() -> MapConfig:
-        return map_config
+        """Read on every call for the one fact that changes with a map update: whether this planner can avoid
+        unpaved roads, which is whether the map that serves says which roads it leaves unread (D586)."""
+        return map_config.model_copy(update={"unpaved_roads_can_be_avoided": unread_surfaces.ready()})
 
     @router.get("/api/config/town-lookup")
     def api_config_town_lookup() -> TownLookupBody:

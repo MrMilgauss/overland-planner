@@ -51,7 +51,7 @@ TOWNS_OF_THE_MERGED_MAP = (
 )
 # What the same container leaves as the ways whose surface the merged map does not say (D586): way 101 as a minor
 # road and way 240 as a public one, in the format the planner bisects (8 bytes, big-endian, id * 2 + kind).
-UNREAD_SURFACES_OF_THE_MERGED_MAP = b"".join(
+UNREAD_SURFACES_OF_THE_MERGED_MAP = b"UNREAD01" + b"".join(
     (way * 2 + minor).to_bytes(8, "big") for way, minor in ((101, 1), (240, 0))
 )
 HELPER_MOUNTS = ("/seed", "/vol", "/target")

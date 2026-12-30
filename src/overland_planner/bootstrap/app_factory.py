@@ -69,6 +69,7 @@ from overland_planner.adapters.roadmap.change_queue import ChangeQueueDir
 from overland_planner.adapters.roadmap.geofabrik_catalogue import DEFAULT_MIN_FEATURES, GeofabrikCatalogue
 from overland_planner.adapters.roadmap.tileset_dir_reader import TilesetDirReader
 from overland_planner.adapters.roadmap.tileset_nearby_towns import TilesetNearbyTowns
+from overland_planner.adapters.roadmap.tileset_unread_surfaces import TilesetUnreadSurfaces
 from overland_planner.adapters.routing.mock_routing_provider import (
     InvalidRoadMapError,
     MockRoutingProvider,
@@ -116,6 +117,7 @@ from overland_planner.application.ports.host import MountTable
 from overland_planner.application.ports.routing_provider import Restyleable, RoutingProvider, RoutingProviderError
 from overland_planner.application.ports.served_map import ServedMap
 from overland_planner.application.ports.tour_solver import SolveLimits, TourSolver
+from overland_planner.application.ports.unread_surfaces import SAYS_EVERY_SURFACE, UnreadSurfaces
 from overland_planner.application.roadmap.facade import CoverageService, PlaceSearchService, RoadMapService
 from overland_planner.application.routing.facade import KnownRoadsService, LegResolver, PointClassifier, ShapeStore
 from overland_planner.bootstrap.registry import ProbeRegistry
@@ -205,6 +207,13 @@ class _Wiring:
             ),
             self._app_settings,
         )
+        # What the map that serves leaves unread (D586): the file of that one map on the volume, or, where no map
+        # file is served at all, the scripted road map's own answer that it says every surface.
+        self.unread_surfaces: UnreadSurfaces = (
+            TilesetUnreadSurfaces(settings.road_map_dir, lambda: self._road_map.served().name)
+            if settings.routing_provider == "valhalla"
+            else SAYS_EVERY_SURFACE
+        )
         self._tour_solver = ports.tour_solver or OrToolsTourSolver()
         self._upload_limits = UploadLimits(
             file_mb=settings.max_upload_file_mb,
@@ -247,6 +256,7 @@ class _Wiring:
             registry.register("region_catalogue", self._catalogue)  # degraded, never fatal: no region search then
         registry.register("place_search", self._place_search)  # degraded, never fatal: no place search then
         registry.register("nearby_towns", self._nearby_towns)  # degraded, never fatal: no town is offered then
+        registry.register("unread_surfaces", self.unread_surfaces)  # degraded: only Avoided is refused then
         if self._change_queue is not None:
             registry.register("road_map_changes", self._change_queue)  # degraded, never fatal: no change is offered
         registry.register("tour_solver", self._tour_solver)
@@ -269,7 +279,7 @@ class _Wiring:
 
     def catalog_router(self) -> APIRouter:
         use_cases = CatalogUseCases(
-            projects=ProjectService(self._catalog_unit_of_work, self._clock, self._event_log),
+            projects=ProjectService(self._catalog_unit_of_work, self._clock, self._event_log, self.unread_surfaces),
             imports=TrackImportService(
                 self._catalog_unit_of_work,
                 self._gpx_parser,
@@ -366,7 +376,7 @@ class _Wiring:
         return PointClassifier(self._routing_provider, self._settings.road_limits())
 
     def road_map_router(self) -> APIRouter:
-        projects = ProjectService(self._catalog_unit_of_work, self._clock, self._event_log)
+        projects = ProjectService(self._catalog_unit_of_work, self._clock, self._event_log, self.unread_surfaces)
         known_roads = KnownRoadsService(
             self._leg_store,
             self._plan_jobs(),
@@ -390,7 +400,7 @@ class _Wiring:
 
     def export_router(self) -> APIRouter:
         runs = PlanRunQueries(self._planning_unit_of_work)
-        projects = ProjectService(self._catalog_unit_of_work, self._clock, self._event_log)
+        projects = ProjectService(self._catalog_unit_of_work, self._clock, self._event_log, self.unread_surfaces)
         provider = self._routing_provider
         road_shapes = RunRoadShapes(self._shape_store, lambda: (provider.provider_id, provider.profile))
         return export_routes(
@@ -488,7 +498,7 @@ def create_app(
         base_attribution=settings.map_base_attribution,
         place_search=settings.place_search == "on",
     )
-    app.include_router(platform_routes(health, map_config, wiring.town_lookup))
+    app.include_router(platform_routes(health, map_config, wiring.town_lookup, wiring.unread_surfaces))
 
     app.include_router(wiring.catalog_router())
     app.include_router(wiring.planning_router(health))

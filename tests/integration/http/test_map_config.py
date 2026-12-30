@@ -40,6 +40,8 @@ def test_the_map_settings_answer_the_chosen_tiles_with_the_default_for_what_is_l
         "max_zoom": 12,
         **POSITRON,
         "place_search": True,
+        # The scripted road map of an offline planner says every surface, so unpaved roads can be avoided (D586).
+        "unpaved_roads_can_be_avoided": True,
     }
 
 

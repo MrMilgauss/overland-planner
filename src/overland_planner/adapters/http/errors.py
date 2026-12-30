@@ -22,6 +22,8 @@ rule's sentence. A forget of the known roads while a plan job is active answers 
 so does a trip delete while a plan of that trip is being made, with the owner's sentence naming the trip (D526, D539).
 A refused GPX file answers 503 `road_shapes_unavailable` when the routing engine cannot give its road shapes, or 409
 `road_map_changed` when the plan must be made again (D533, D543).
+Avoiding unpaved roads on a planner whose map does not say which roads it leaves unread answers 503
+`unread_surfaces_not_ready` with the sentence that names the map update (D586).
 Paths outside /api (/healthz, the web page) keep their bodies.
 """
 
@@ -43,6 +45,7 @@ from overland_planner.application.catalog.facade import (
     TripBeingPlannedError,
     WarningNotFoundError,
 )
+from overland_planner.application.catalog.project_service import UnpavedRoadsCannotBeAvoidedError
 from overland_planner.application.export.facade import (
     FailedRunExportError,
     RoadMapChangedError,
@@ -116,6 +119,7 @@ _REFUSED_WITH_CODE: dict[type[Exception], tuple[int, str]] = {
     TripBeingPlannedError: (_CONFLICT, "plan_job_active"),
     RoadMapChangedError: (_CONFLICT, "road_map_changed"),
     RoadShapesUnavailableError: (_UNAVAILABLE, "road_shapes_unavailable"),
+    UnpavedRoadsCannotBeAvoidedError: (_UNAVAILABLE, "unread_surfaces_not_ready"),
 }
 # Unknown ids: a fixed message that never echoes the id.
 _NOT_FOUND_MESSAGES: dict[type[Exception], str] = {

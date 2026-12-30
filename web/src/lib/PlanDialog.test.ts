@@ -23,12 +23,15 @@ function open(
   objective: Objective = 'distance',
   cornerExtraPct = 50,
   unpavedRoads: UnpavedRoads = 'allowed',
+  canAvoidUnpaved = true,
 ) {
   const onstart = vi
     .fn<(goal: Objective, pct: number, unpaved: UnpavedRoads) => Promise<void>>()
     .mockResolvedValue();
   const onclose = vi.fn();
-  render(PlanDialog, { props: { objective, cornerExtraPct, unpavedRoads, onstart, onclose } });
+  render(PlanDialog, {
+    props: { objective, cornerExtraPct, unpavedRoads, canAvoidUnpaved, onstart, onclose },
+  });
   return { dialog: screen.getByRole('dialog', { name: 'Plan the route' }), onstart, onclose };
 }
 
@@ -114,6 +117,17 @@ describe('the plan dialog', () => {
     expect(
       within(dialog).queryByRole('radio', { name: 'Unpaved allowed' }),
     ).not.toBeInTheDocument();
+  });
+
+  it('lets no one avoid unpaved roads where the map cannot, and says what to do', () => {
+    const { dialog } = open('distance', 50, 'allowed', false);
+
+    expect(within(dialog).getByRole('radio', { name: 'Avoided' })).toBeDisabled();
+    expect(within(dialog).getByRole('radio', { name: 'Allowed' })).toBeEnabled();
+    expect(dialog).toHaveTextContent(
+      'This planner cannot avoid unpaved roads yet: the map loaded on it does not say which roads it leaves ' +
+        'unread. Update the map on the Road map screen.',
+    );
   });
 
   it('hands the answer about unpaved roads the rider chose to the page', async () => {

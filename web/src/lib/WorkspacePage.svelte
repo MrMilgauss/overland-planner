@@ -65,6 +65,8 @@
   let servedNames = $state<string[]>([]); // the loaded regions in the road map's own order (the coverage lists them by name)
   let coverageRead = $state(false);
   let placeSearch = $state(false); // the map settings offer "Search for a place"; unreadable counts as not offered
+  // Whether the map loaded on this planner lets a plan avoid unpaved roads (D586); unreadable counts as cannot.
+  let canAvoidUnpaved = $state(false);
   // The owner's town lookup switch, read with the settings the page already reads and handed to the cut (D21): a
   // switch that cannot be read leaves the question at a cut, which the planner then refuses itself.
   let townLookup = $state(true);
@@ -311,7 +313,10 @@
 
   /** A place added on the map changes the project: the item list and the panel's runs (now Stale) are read again. */
   readMapConfig()
-    .then((config) => (placeSearch = config.place_search === true))
+    .then((config) => {
+      placeSearch = config.place_search === true;
+      canAvoidUnpaved = config.unpaved_roads_can_be_avoided === true;
+    })
     .catch(() => {});
 
   readTownLookup()
@@ -386,6 +391,7 @@
     {objective}
     cornerExtraPct={cornerExtra}
     {unpavedRoads}
+    {canAvoidUnpaved}
     {hasEnd}
     onstart={startPlanning}
     onclose={() => (planAsked = false)}

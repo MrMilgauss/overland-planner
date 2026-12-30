@@ -14,6 +14,7 @@ another project (plan runs live outside the catalog and are covered by the accep
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
@@ -28,6 +29,9 @@ from overland_planner.application.catalog.facade import (
     ProjectNotFoundError,
     ProjectService,
 )
+from overland_planner.application.catalog.project_service import UnpavedRoadsCannotBeAvoidedError
+from overland_planner.application.ports.probe import ProbeResult
+from overland_planner.application.ports.unread_surfaces import UnreadSurfacesNotReadyError
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.inclusion import AnchorAlwaysIncludedError
 from overland_planner.domain.catalog.item import TrackItem
@@ -37,6 +41,8 @@ from overland_planner.domain.catalog.project import (
     OffroadSpeedNotDrivableError,
     ProjectNameRequiredError,
 )
+from overland_planner.domain.catalog.unpaved_roads import UnpavedRoads
+from overland_planner.domain.routing.way_surface import WaySurface
 from tests.common.catalog_fakes import InMemoryCatalog, RecordingEventLog
 from tests.common.fakes import FakeClock
 from tests.common.predicates import gained
@@ -45,6 +51,19 @@ from tests.common.state_delta import assert_state_delta, set_to
 UNIVERSE = {"projects.names", "project.items"}
 BLANK = st.text(alphabet=st.sampled_from([" ", "\t", "\n", chr(0xA0)]), max_size=8)
 NAME = st.text(min_size=1, max_size=40).filter(lambda s: s.strip() != "")
+
+
+class _NoListAtAll:
+    """The road map of a planner whose map was never updated: it says of no way whether it leaves it unread."""
+
+    def surfaces_of(self, ways: Iterable[int]) -> Mapping[int, WaySurface]:
+        raise UnreadSurfacesNotReadyError("the map that serves holds no list of unread surfaces")
+
+    def ready(self) -> bool:
+        return False
+
+    def probe(self) -> ProbeResult:
+        return ProbeResult(outcome="ok")
 
 
 def _service(existing: list[str] = []) -> ProjectService:  # noqa: B006 - read only
@@ -383,3 +402,22 @@ def test_an_unknown_or_foreign_item_is_not_found_before_an_anchor_is_refused_and
             service.set_included(target, chosen, included)
 
     assert_state_delta(before, _inclusion_view(service, project_id, other_id), INCLUSION_UNIVERSE, {}, strict=True)
+
+
+def test_unpaved_roads_cannot_be_avoided_while_the_map_does_not_say_which_roads_it_leaves_unread() -> None:
+    """D586, D587: the answer is refused before it is kept, with what the owner must do, and the trip keeps the goal
+    and the answer it had. Allowed is kept on the same planner, so only the one answer that needs the list waits."""
+    catalog = InMemoryCatalog()
+    service = ProjectService(
+        catalog.unit_of_work, FakeClock(datetime(2027, 6, 1, tzinfo=UTC)), RecordingEventLog(), _NoListAtAll()
+    )
+    trip = service.create("Alpi")
+
+    with pytest.raises(UnpavedRoadsCannotBeAvoidedError) as refused:
+        service.update_settings(trip.id, "corners", None, unpaved_roads="avoided")
+
+    assert "Road map screen" in str(refused.value) and "never taken for a paved one" in str(refused.value)
+    kept = service.open(trip.id)
+    assert (kept.unpaved_roads, kept.objective, kept.revision) == (UnpavedRoads.ALLOWED, trip.objective, trip.revision)
+    allowed = service.update_settings(trip.id, "corners", None, unpaved_roads="allowed")
+    assert allowed.unpaved_roads is UnpavedRoads.ALLOWED

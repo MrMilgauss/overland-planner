@@ -61,7 +61,8 @@ class ErrorEnvelope(BaseModel):
 
 class MapConfig(BaseModel):
     """What the web needs to draw its maps (ADR-004): the Terrain raster tile address, its credit and the deepest zoom,
-    the light base map's style address and credit (Amendment 1), and whether place search is offered."""
+    the light base map's style address and credit (Amendment 1), whether place search is offered, and whether this
+    planner can avoid unpaved roads at all, which the map loaded on it decides (D586)."""
 
     tile_url: str
     attribution: str
@@ -69,6 +70,7 @@ class MapConfig(BaseModel):
     base_style_url: str
     base_attribution: str
     place_search: bool
+    unpaved_roads_can_be_avoided: bool = False
 
 
 class TownLookupBody(BaseModel):

@@ -1892,7 +1892,7 @@
         "type": "object"
       },
       "MapConfig": {
-        "description": "What the web needs to draw its maps (ADR-004): the Terrain raster tile address, its credit and the deepest zoom,\nthe light base map's style address and credit (Amendment 1), and whether place search is offered.",
+        "description": "What the web needs to draw its maps (ADR-004): the Terrain raster tile address, its credit and the deepest zoom,\nthe light base map's style address and credit (Amendment 1), whether place search is offered, and whether this\nplanner can avoid unpaved roads at all, which the map loaded on it decides (D586).",
         "properties": {
           "attribution": {
             "title": "Attribution",
@@ -1917,6 +1917,11 @@
           "tile_url": {
             "title": "Tile Url",
             "type": "string"
+          },
+          "unpaved_roads_can_be_avoided": {
+            "default": false,
+            "title": "Unpaved Roads Can Be Avoided",
+            "type": "boolean"
           }
         },
         "required": [
@@ -4215,6 +4220,7 @@
   "paths": {
     "/api/config/map": {
       "get": {
+        "description": "Read on every call for the one fact that changes with a map update: whether this planner can avoid\nunpaved roads, which is whether the map that serves says which roads it leaves unread (D586).",
         "operationId": "api_config_map_api_config_map_get",
         "responses": {
           "200": {
