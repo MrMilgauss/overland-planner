@@ -34,6 +34,9 @@
 # The towns of the new map (D5, D6, D7; REGIONS_FILE only): the merge container keeps the place nodes of the merged file
 # as build/towns.geojsonseq (one GeoJSON feature per line), the promote moves it into the new tileset under its
 # SHA256SUMS, and a merge step that left no such file stops the rebuild with the code towns, the old map still serving.
+# The ways whose surface the map does not say (D586) travel the same way, as build/unknown-surfaces.bin: the commands
+# that make them are scripts/unknown-surfaces.sh, appended to the same container's commands, and a merge step that
+# left no such file stops the rebuild with the code surfaces.
 # Under the helper (ROAD_MAP_PROGRESS=on, D562, D565, D570, D573) the progress note gets each step's start and, while the
 # fetch runs, the list's total and what has arrived in build/src (measured read-only at most every 15 s); the owner's stop
 # (stop.txt of the changes folder naming ROAD_MAP_REQUESTED_AT, the request the helper runs) is looked for before each step, by that download sampler and by a watcher beside the
@@ -764,7 +767,7 @@ watch_beside valhalla-fetch "$STOP_POLL"
 # /work when the build runs. Measured on the Pi (osmium-tool 1.15.0, 2026-12-23): the export takes the name and the
 # kind of settlement alone, because a France line with every tag of a town is 4493 bytes and the planner refuses a line
 # past 4096 (K4); with these two tags the longest line of France or Italy is 192 bytes.
-planner_compose --profile valhalla-build run --rm -T valhalla-fetch sh -c 'set -e
+merge_steps='set -e
   apt-get update -qq && apt-get install -y -qq --no-install-recommends osmium-tool
   cd /work && osmium merge src/*.osm.pbf -o alps.osm.pbf --overwrite
   if [ "$1" = towns ]; then
@@ -773,7 +776,16 @@ planner_compose --profile valhalla-build run --rm -T valhalla-fetch sh -c 'set -
     osmium export --overwrite -o towns.geojsonseq.partial -f geojsonseq -x print_record_separator=false \
       -c /tmp/towns-export.json /tmp/places.osm.pbf
     mv towns.geojsonseq.partial towns.geojsonseq
-  fi' merge "${REGIONS_FILE:+towns}" >&2
+  fi'
+# The ways the map leaves unread are made by the same container, from the commands of their own file, so that a test
+# can run exactly those commands with a real osmium (D586).
+if [ -n "${REGIONS_FILE:-}" ]; then
+  merge_steps="$merge_steps
+$(cat scripts/unknown-surfaces.sh)
+cd /work && unknown_surfaces alps.osm.pbf unknown-surfaces.bin"
+fi
+planner_compose --profile valhalla-build run --rm -T valhalla-fetch sh -c "$merge_steps" merge \
+  "${REGIONS_FILE:+towns}" >&2
 merge_status=$?
 end_watch
 if [ "$merge_status" -ne 0 ]; then
@@ -785,6 +797,11 @@ if [ -n "${REGIONS_FILE:-}" ]; then
   # shellcheck disable=SC2016 # the script is expanded by the container's sh
   volume_sh ro '[ -s /vol/build/towns.geojsonseq ]' towns-made >&2 ||
     fail_stage merge "the towns of the new map could not be made (no town list beside the merged map)" towns
+  # D586: a new map without the ways it leaves unread never serves either. The file is there or it is not: the
+  # commands write it under another name and move it, and a map whose every way says its surface holds no record.
+  # shellcheck disable=SC2016 # the script is expanded by the container's sh
+  volume_sh ro '[ -f /vol/build/unknown-surfaces.bin ]' surfaces-made >&2 ||
+    fail_stage merge "the unread surfaces of the new map could not be listed (no list beside the merged map)" surfaces
 fi
 # The scripted image may build from every *.pbf it finds: only the merged file stays. The new downloads wait in
 # extracts/.new (with their borders) to be kept once the new map serves; the kept ones' links go.
@@ -827,9 +844,10 @@ planner_compose --profile valhalla-build run --rm -T -v "$PWD/valhalla/valhalla.
 progress switching
 cancel_if_asked
 PROMOTING=yes
-# the town list of the new map is one more file of the same move and of the same SHA256SUMS (D5, D6; law L5)
+# the town list and the unread surfaces of the new map are two more files of the same move and of the same SHA256SUMS
+# (D5, D6, D586; law L5)
 town_list=()
-[ -z "${REGIONS_FILE:-}" ] || town_list=(towns.geojsonseq)
+[ -z "${REGIONS_FILE:-}" ] || town_list=(towns.geojsonseq unknown-surfaces.bin)
 # shellcheck disable=SC2016 # the script is expanded by the container's sh
 volume_sh rw 'set -e; name=$1; shift; part="/vol/tilesets/.$name.partial"
     [ ! -e "/vol/tilesets/$name" ] || exit 1

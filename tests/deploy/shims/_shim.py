@@ -49,6 +49,11 @@ TOWNS_OF_THE_MERGED_MAP = (
     '{"type":"Feature","properties":{"name":"Estremoz","place":"town"},'
     '"geometry":{"type":"Point","coordinates":[-7.5861,38.8428]}}\n'
 )
+# What the same container leaves as the ways whose surface the merged map does not say (D586): way 101 as a minor
+# road and way 240 as a public one, in the format the planner bisects (8 bytes, big-endian, id * 2 + kind).
+UNREAD_SURFACES_OF_THE_MERGED_MAP = b"".join(
+    (way * 2 + minor).to_bytes(8, "big") for way, minor in ((101, 1), (240, 0))
+)
 HELPER_MOUNTS = ("/seed", "/vol", "/target")
 MATCHED: dict[str, Any] | None = (
     None  # the scripted rule of this call (a `passthrough` rule can still shape the default)
@@ -332,6 +337,8 @@ def _compose_run(argv: list[str]) -> None:
         (build / "alps.osm.pbf").write_text("merged\n")
         # the same container keeps the place nodes of the merged map: one GeoJSON feature per line, in the build folder
         (build / "towns.geojsonseq").write_text(TOWNS_OF_THE_MERGED_MAP)
+        if "unknown_surfaces" in joined:  # and the ways it leaves unread, when the run asks for them (D586)
+            (build / "unknown-surfaces.bin").write_bytes(UNREAD_SURFACES_OF_THE_MERGED_MAP)
     elif "valhalla-build" in argv and "--entrypoint" not in argv:
         others = [p for p in build.rglob("*.pbf") if p != build / "alps.osm.pbf"]
         if not (build / "alps.osm.pbf").is_file() or others:

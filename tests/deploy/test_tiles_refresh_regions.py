@@ -21,6 +21,7 @@ from tests.deploy.test_tiles_refresh_script import KEPT, OLDER, SERVED, serving 
 GB = 1_000_000_000
 HOST = "https://download.example.invalid"
 TOWN_LIST = "towns.geojsonseq"  # the town list of a map, inside its tileset folder (D5, D6, D7; law L5)
+UNREAD_LIST = "unknown-surfaces.bin"  # the ways a map leaves unread, inside its tileset folder (D586; law L5)
 # Only the download run carries the speeds file: a rule named for it never answers the runs that ask the service
 # which day it serves (D580).
 DOWNLOAD_RUN = "/work/default_speeds.json"
@@ -201,6 +202,7 @@ def test_the_record_matches_the_list_line_for_line_and_travels_with_its_borders_
             "road-map.json",
             "data-date.txt",
             TOWN_LIST,  # the towns of the map are covered by its integrity check too (law L5)
+            UNREAD_LIST,  # and so are the ways it leaves unread (D586)
             "outlines/italy.poly",
             "outlines/us-utah.poly",
         ]
@@ -676,6 +678,83 @@ def test_a_rebuild_that_cannot_make_the_towns_stops_and_names_the_towns(serving:
         f"WHAT: the rebuild reported {facts_of_failure(serving)} when the towns of the new map could not be made. "
         "WHY: the owner reads what stopped his rebuild, and a missing town list is not the same as a merge that "
         "failed. HOW: stop at the merge step with the code towns when no town list was made."
+    )
+    assert sorted(p.name for p in (serving.volume / "tilesets").iterdir()) == serving_before, (
+        "the map that serves must keep serving: nothing of the new map is left half applied"
+    )
+
+
+# --------------------------------- the ways the map leaves unread travel with it (D586; law L5)
+def unread_lists_in(pi: FakePi) -> list[str]:
+    """The maps of the volume whose folder holds a list of unread surfaces, a map still being made among them."""
+    return sorted(p.parent.name for p in (pi.volume / "tilesets").glob(f"*/{UNREAD_LIST}"))
+
+
+def test_the_unread_surfaces_of_the_new_map_travel_into_it_under_the_integrity_check(serving: FakePi) -> None:  # noqa: F811
+    """D586: the rebuild lists the ways the merged map leaves unread and the promote moves that list in with the
+    other files of the map, covered by the same checksums."""
+    env = regions_file(serving, [("portugal", GB)])
+
+    result = serving.tiles_refresh(env=env)
+
+    assert result.returncode == 0, result.stderr[-400:]
+    folder = new_map(serving)
+    listed = folder / UNREAD_LIST
+    written = listed.read_bytes() if listed.is_file() else b""
+    assert written and len(written) % 8 == 0, (
+        f"WHAT: the new map's list of unread surfaces is {len(written)} bytes. WHY: the planner bisects this file "
+        "of the map that serves, so it holds whole 8-byte records and nothing else. HOW: write one record per way "
+        "the merged map leaves unread into the build folder."
+    )
+    sums = sum_lines(folder)
+    assert UNREAD_LIST in sums, (
+        f"WHAT: the integrity file of the new map covers {sorted(sums)}, not its list of unread surfaces. WHY: "
+        "every file of a map is covered by its checksums, so a damaged list is found before a plan trusts it. "
+        "HOW: hash the list in the promote with the other files of the tileset."
+    )
+    assert hashlib.sha256(listed.read_bytes()).hexdigest() == sums[UNREAD_LIST]
+    assert not (serving.volume / "build").exists() or not list((serving.volume / "build").glob(UNREAD_LIST)), (
+        "the list was copied instead of moved: a build folder still holds one"
+    )
+
+
+def test_the_unread_surfaces_of_a_map_go_when_that_map_goes(serving: FakePi) -> None:  # noqa: F811
+    """Law L5: the prune deletes a map's list of unread surfaces with the map it belongs to, and never another's."""
+    for name in (KEPT, OLDER):
+        (serving.volume / "tilesets" / name / UNREAD_LIST).write_bytes((7 * 2 + 1).to_bytes(8, "big"))
+    env = regions_file(serving, [("portugal", GB)])
+
+    result = serving.tiles_refresh(env=env)
+
+    assert result.returncode == 0, result.stderr[-400:]
+    maps_left = sorted(p.name for p in (serving.volume / "tilesets").iterdir())
+    assert REFRESH_DATE in unread_lists_in(serving) and set(unread_lists_in(serving)) <= set(maps_left), (
+        f"WHAT: the maps holding a list of unread surfaces are {unread_lists_in(serving)} while the maps kept are "
+        f"{maps_left}. WHY: that list arrives and leaves with its own map, because it names the ways of that map "
+        "alone. HOW: keep the list inside the tileset folder of its own map."
+    )
+
+
+def test_a_rebuild_that_cannot_list_the_unread_surfaces_stops_and_names_them(serving: FakePi) -> None:  # noqa: F811
+    """D586: no list of unread surfaces, no new map: the rebuild stops at the merge with the code surfaces and the
+    map that serves keeps serving. The towns were made, so the run cannot stop for them instead."""
+    serving.rule(
+        "docker",
+        "valhalla-fetch",
+        "merge",
+        write={"build/alps.osm.pbf": "merged\n", "build/towns.geojsonseq": '{"type":"Feature"}\n'},
+        times=1,
+    )
+    env = regions_file(serving, [("portugal", GB)]) | {"ROAD_MAP_PROGRESS": "on"}
+    serving_before = sorted(p.name for p in (serving.volume / "tilesets").iterdir())
+
+    result = serving.tiles_refresh(env=env)
+
+    assert result.returncode == 1, result.stderr[-300:]
+    assert facts_of_failure(serving)["code"] == "surfaces", (
+        f"WHAT: the rebuild reported {facts_of_failure(serving)} when the unread surfaces could not be listed. "
+        "WHY: the owner reads what stopped his rebuild, and a missing list is not the same as a merge that failed "
+        "or a missing town list. HOW: stop at the merge step with the code surfaces when no list was made."
     )
     assert sorted(p.name for p in (serving.volume / "tilesets").iterdir()) == serving_before, (
         "the map that serves must keep serving: nothing of the new map is left half applied"
