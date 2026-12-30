@@ -503,3 +503,25 @@ def test_a_run_reads_back_the_bans_of_each_drive_and_one_stored_before_reads_non
         2: RoadBans(lines=((Coordinate(45.1, 7.1), Coordinate(45.2, 7.2)),), points=(Coordinate(45.15, 7.15),))
     }, f"a row that banned nothing is left out: {banned.leg_bans}"
     assert before.leg_bans == {}, "a run stored before the bans reads none"
+
+
+def test_a_run_stored_before_the_figures_is_marked_so_and_keeps_the_words_of_its_stops(
+    database: SqliteDatabase,
+) -> None:
+    """Old plans stay readable (ADR-034): a run stored before every plan answered for unpaved roads holds no answer
+    about them, so its stops still say what their surface was stored as, where a run of today says the metres."""
+    old = replace(_run(_stops()), inputs={"included_item_ids": ["t1"]})
+    new = replace(_run(_stops()), id="r0", number=2, inputs={"included_item_ids": ["t1"], "unpaved_roads": "avoided"})
+
+    with SqlAlchemyUnitOfWork(database) as work:
+        repository = SqlAlchemyPlanRunRepository(work.connection)
+        repository.add(old)
+        repository.add(new)
+        work.commit()
+
+    with SqlAlchemyUnitOfWork(database) as work:
+        repository = SqlAlchemyPlanRunRepository(work.connection)
+        stored_before, stored_today = repository.get("r1"), repository.get("r0")
+
+    assert stored_before is not None and stored_today is not None
+    assert (stored_before.before_the_figures, stored_today.before_the_figures) == (True, False)

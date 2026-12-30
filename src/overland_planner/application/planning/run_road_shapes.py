@@ -85,9 +85,10 @@ def arrival(stop: PlanStop) -> Coordinate:
     return _placed(stop.location if stop.kind == "poi" else stop.entry, stop)
 
 
-def road_legs(stops: Sequence[PlanStop]) -> list[RoadLeg]:
-    """The road legs: into each stop but the first and a retrace, between places that differ (D544 8)."""
-    titles = checks_of(stops)
+def road_legs(stops: Sequence[PlanStop], *, stored_before_the_figures: bool = False) -> list[RoadLeg]:
+    """The road legs: into each stop but the first and a retrace, between places that differ (D544 8). A leg of a run
+    stored before the figures of every plan carries the surface words that run was stored with (ADR-034)."""
+    titles = checks_of(stops, stored_before_the_figures=stored_before_the_figures)
     legs = [
         RoadLeg(number, stop, departure(before), arrival(stop), _sentence(titles[number - 1]))
         for number, (before, stop) in enumerate(pairwise(stops), start=2)

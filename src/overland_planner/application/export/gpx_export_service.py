@@ -256,7 +256,11 @@ class GpxExportService:
         failure first. A plan of the offline road map is never refused for its road map (ADR-007 Decision 3, D268):
         it takes the roads that map draws for it, and the straight line of any leg it misses."""
         try:
-            legs = [leg for leg in road_legs(run.stops) if leg.row - 1 in rows]
+            legs = [
+                leg
+                for leg in road_legs(run.stops, stored_before_the_figures=run.before_the_figures)
+                if leg.row - 1 in rows
+            ]
         except ValueError as error:
             raise self._refusal(run.id, str(error)) from error
         shapes = self._road_shapes.of(run, legs)

@@ -58,9 +58,11 @@ class PlanRunDetail:
     the planner added at its cuts (D6): a run that holds none reads none, and a stored row that does not read as a town
     of one of its cuts is left out (B7). `created_at` is when
     the run was stored, an aware UTC instant (D498). `before_06b` marks a run whose stops were stored without the
-    compromise keys of slice 06b, so its roads to check are not compared (D513 3). `changes` is what changed since the
-    trip's ready run before, which the run queries fill (D496): null for a failed run, the trip's first ready run, or
-    when either run has no totals (stored before 0006)."""
+    compromise keys of slice 06b, so its roads to check are not compared (D513 3). `before_the_figures` marks a run
+    stored before every plan answered for unpaved roads, which holds no answer about them at all: its stops keep the
+    surface words they were stored with, where a run of today says the metres of each drive instead (ADR-034).
+    `changes` is what changed since the trip's ready run before, which the run queries fill (D496): null for a
+    failed run, the trip's first ready run, or when either run has no totals (stored before 0006)."""
 
     id: str
     project_id: str
@@ -94,6 +96,7 @@ class PlanRunDetail:
     towns: PlannedTowns = field(default_factory=PlannedTowns.none)
     created_at: datetime | None = None
     before_06b: bool = False
+    before_the_figures: bool = False
     changes: RunChanges | None = None
 
 

@@ -326,6 +326,7 @@ def _read(row: RowMapping) -> PlanRunDetail:
         legs_cached=row.get("legs_cached"),
         created_at=read_utc(row["created_at"]),
         before_06b=_before_06b(row["itinerary"]),
+        before_the_figures="unpaved_roads" not in (row["inputs"] or {}),
     )
 
 

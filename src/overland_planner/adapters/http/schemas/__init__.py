@@ -1076,7 +1076,11 @@ class PlanRunDetailResource(BaseModel):
             failure_reason=run.failure_reason,
             stops=[
                 PlanStopResource.of(stop, check, added_by_planner=run.towns.holds(stop.item_id))
-                for stop, check in zip(run.stops, checks_of(run.stops), strict=True)
+                for stop, check in zip(
+                    run.stops,
+                    checks_of(run.stops, stored_before_the_figures=run.before_the_figures),
+                    strict=True,
+                )
             ],
             totals=None if run.totals is None else TotalsResource.of(run.totals),
             report=None if run.report is None else PlanReportResource.of(run.report),

@@ -67,11 +67,10 @@ def test_a_stop_answers_its_check_and_its_straight_parts(planned: tuple[TestClie
 
     rows = [(stop["name"], stop["check"], stop["leg_link_from_m"], stop["leg_link_to_m"]) for stop in detail["stops"]]
 
-    # This road map says nothing about the surface of the roads it draws, so every drive of the plan is not checked
-    # and the sentence of that state follows the straight parts' own sentence (D63, D587).
-    not_checked = "The surface of this road was not checked. It may be unpaved."
-    lake_to = f"Lago is 1.2 km from the nearest road. The last part is a straight line. {not_checked}"
-    lake_from = f"Lago is 1.2 km from the nearest road. The first part is a straight line. {not_checked}"
+    # This road map says nothing about the surface of the roads it draws, so every drive of the plan is not checked.
+    # The check of a stop says nothing about that: the figures of the drive do (ADR-034).
+    lake_to = "Lago is 1.2 km from the nearest road. The last part is a straight line."
+    lake_from = "Lago is 1.2 km from the nearest road. The first part is a straight line."
     assert rows == [
         ("Casa", None, None, None),
         ("Lago", {"tag": "1.2 km off road", "sentence": lake_to}, None, 1200),

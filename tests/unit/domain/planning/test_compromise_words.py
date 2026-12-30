@@ -136,51 +136,43 @@ def test_a_retrace_reads_driven_back_an_older_unconfirmed_stop_its_stored_text_a
     assert checks_of([HOME, row]) == (None, check)
 
 
+def _surface_into(row: PlanStop, found: LegSurface | None, unpaved_m: int | None = None) -> PlanStop:
+    return replace(row, leg_surface=found, leg_unpaved_m=unpaved_m)
+
+
+@pytest.mark.parametrize("found", [None, LegSurface.PAVED, LegSurface.NOT_CHECKED, LegSurface.UNPAVED])
+def test_the_surface_of_a_road_of_a_plan_of_today_says_nothing_here(found: LegSurface | None) -> None:
+    """ADR-034: the figures of a drive say what its surface holds; no stop of a new plan carries a tag about it. The
+    tag belonged to "Paved only" as a preference, which a plan that avoids unpaved roads replaced: such a plan holds
+    no unpaved and no unread road at all, and a plan that allows them reads its kilometres, not a warning."""
+    assert checks_of([HOME, _surface_into(TRAIL, found, 4_000)]) == (None, None)
+    assert checks_of([HOME, _surface_into(_leg_into("Lago Nero", closed=False, to_m=1200), found, 4_000)]) == (
+        None,
+        Check("1.2 km off road", "Lago Nero is 1.2 km from the nearest road. The last part is a straight line."),
+    )
+
+
 UNPAVED_WORDS = (
     "Uses an unpaved road: 4.0 km of it. The planner found no paved road into this stop within your extra driving time."
 )
 NOT_CHECKED_WORDS = "The surface of this road was not checked. It may be unpaved."
 
 
-def _surface_into(row: PlanStop, found: LegSurface | None, unpaved_m: int | None = None) -> PlanStop:
-    return replace(row, leg_surface=found, leg_unpaved_m=unpaved_m)
-
-
 @pytest.mark.parametrize(
-    ("row", "check"),
+    ("found", "check"),
     [
-        (_surface_into(TRAIL, None), None),
-        (_surface_into(TRAIL, LegSurface.PAVED), None),
-        (_surface_into(TRAIL, LegSurface.NOT_CHECKED), Check("surface not checked", NOT_CHECKED_WORDS)),
-        (_surface_into(TRAIL, LegSurface.UNPAVED, 3_960), Check("unpaved road", UNPAVED_WORDS)),
-        (
-            _surface_into(
-                PlanStop(
-                    item_id="p",
-                    name="Sauze d'Oulx",
-                    kind="poi",
-                    leg_km=12.0,
-                    leg_confidence="unconfirmed",
-                    leg_reason="A winter closure may still be in place.",
-                ),
-                LegSurface.NOT_CHECKED,
-            ),
-            Check("unconfirmed", f"A winter closure may still be in place. {NOT_CHECKED_WORDS}"),
-        ),
-        (
-            _surface_into(_leg_into("Lago Nero", closed=False, to_m=1200), LegSurface.UNPAVED, 4_000),
-            Check(
-                "1.2 km off road",
-                f"Lago Nero is 1.2 km from the nearest road. The last part is a straight line. {UNPAVED_WORDS}",
-            ),
-        ),
-        (
-            _surface_into(RETRACE, LegSurface.UNPAVED, 4_040),
-            Check(DRIVEN_BACK.tag, f"{DRIVEN_BACK.sentence} {UNPAVED_WORDS}"),
-        ),
+        (LegSurface.PAVED, None),
+        (LegSurface.NOT_CHECKED, Check("surface not checked", NOT_CHECKED_WORDS)),
+        (LegSurface.UNPAVED, Check("unpaved road", UNPAVED_WORDS)),
     ],
 )
-def test_the_surface_of_the_road_into_a_stop_brings_its_words_or_follows_the_check_the_stop_has(
-    row: PlanStop, check: Check | None
+def test_a_stop_of_a_plan_stored_before_the_figures_keeps_the_words_it_was_stored_with(
+    found: LegSurface, check: Check | None
 ) -> None:
-    assert checks_of([HOME, row])[1] == check
+    """Old plans stay readable (owner, 2026-12-30): a Most corners run stored with "Paved only" recorded the state of
+    the road into each stop and no unknown metres at all, and its page and its exported file still read as they did."""
+    assert checks_of([HOME, _surface_into(TRAIL, found, 4_000)], stored_before_the_figures=True) == (None, check)
+    assert checks_of([HOME, _surface_into(RETRACE, found, 4_040)], stored_before_the_figures=True) == (
+        None,
+        DRIVEN_BACK if check is None else Check(DRIVEN_BACK.tag, f"{DRIVEN_BACK.sentence} {check.sentence}"),
+    )
