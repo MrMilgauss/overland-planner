@@ -10,6 +10,8 @@ One slice at a time. This page says what each slice gives and where it stands. T
 - A plan that would break a switch **fails** and names every place or trail it cannot reach. It never succeeds silently.
 - An imported GPX trail is never judged. The roads to and from it are: if they break a switch, the plan fails.
 - Up to 200 m of unpaved road per drive is accepted, but always shown.
+- A surface the map does not record goes by the kind of road (owner, 2026-12-30). An unknown track or service road counts
+  as unpaved and can make the plan fail. An unknown public road counts as paved, and the plan shows its unknown km.
 
 ## Slices, in order
 
@@ -17,7 +19,7 @@ One slice at a time. This page says what each slice gives and where it stands. T
 | --- | --- | --- | --- |
 | 1 | **Map update that does not break at midnight.** All regions come from the same day; an update that cannot do that stops and says why. | S | Done 2026-12-29 ([record](../evolution/2026-12-29-same-day-map-update.md)); on the Pi since 2026-12-29 |
 | 2 | **Engine trials.** No visible change; four questions answered (below). | S | Done 2026-12-29 ([findings](engine-trials.md)) |
-| 3 | **Avoid unpaved, on every goal.** The plan fails as the rules say. Every plan shows its unpaved km. | M | Not started |
+| 3 | **Avoid unpaved, on every goal.** The plan fails as the rules say. Every plan shows its unpaved km and its unknown km. | M | In progress since 2026-12-30 |
 | 4 | **Motorcycle-only paths on or off, on every goal.** Same failure rule. Known limit: a narrow mule track mapped as a normal track can still pass. | M | Not started |
 | 5 | **Most unpaved.** The fourth goal, with an extra-time limit like Most corners. The unpaved switch is hidden here. | M-L | Not started |
 | 6 | **Stints survive a new plan.** Cuts that still fit stay; the page lists the ones to redo. | M | Not started |
@@ -35,7 +37,7 @@ One slice at a time. This page says what each slice gives and where it stands. T
 
 The numbers and examples are in the [findings](engine-trials.md).
 
-Open: the owner decides whether an unknown surface fails the plan, before slice 3 starts.
+Decided on 2026-12-30: what an unknown surface means for the plan (see the rules above).
 
 ## Not in Release 2
 

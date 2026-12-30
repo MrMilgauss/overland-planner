@@ -67,9 +67,9 @@ What is behind "unknown"? Where the map does record the surface, this share of t
 If unknown roads are like recorded ones, a "paved only" plan hides 30 to 60 m of unpaved road per 100 km on the fastest
 roads and 100 to 190 m on the curviest. **This is an estimate**, and an average: one bad road can hold it all.
 
-**Open decision for the owner:** does an unknown surface make the plan fail? Failing on every unknown would refuse
-nearly every drive in Hautes-Alpes. The recommendation is to go by the kind of road: an unknown track or service road
-counts as unpaved; an unknown public road counts as paved, and the plan always shows its unknown km.
+**Decision of the owner, 2026-12-30:** an unknown surface goes by the kind of road. An unknown track or service road
+counts as unpaved and can make the plan fail. An unknown public road counts as paved, and the plan shows its unknown km.
+The reason: failing on every unknown would refuse nearly every drive in Hautes-Alpes.
 
 ## 2. Motorcycle-only paths
 
