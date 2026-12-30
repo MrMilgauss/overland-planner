@@ -15,6 +15,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+import pytest
+
 from overland_planner.adapters.routing.scripted_unread_surfaces import ScriptedUnreadSurfaces
 from overland_planner.application.planning.drive_check import DriveCheck
 from overland_planner.application.ports.probe import ProbeResult
@@ -171,10 +173,10 @@ def test_a_road_whose_surface_cannot_be_read_is_never_taken_for_a_paved_one() ->
     assert _checked(_RoadMap(["unreadable"])).refusal is DriveRefusal.NOT_CHECKED
 
 
-def test_a_road_map_that_fails_refuses_the_drive_and_never_fails_the_plan() -> None:
-    drive = _checked(_RoadMap([_road(5_000, at=1), _road(0)], fails_after=1))
-
-    assert drive.refusal is DriveRefusal.NOT_CHECKED, "an engine failure leaves the road not checked (D587, Y4)"
+def test_an_engine_that_fails_during_the_check_fails_the_plan_in_the_engines_words() -> None:
+    """The plan may never read an engine failure as a place with no paved road: the failure leaves the check."""
+    with pytest.raises(RoutingProviderError):
+        _checked(_RoadMap([_road(5_000, at=1), _road(0)], fails_after=1))
 
 
 def test_the_bound_of_rounds_counts_as_no_road_found() -> None:

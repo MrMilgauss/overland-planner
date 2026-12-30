@@ -4,10 +4,11 @@ One row per project item, in list order. A ready run: an anchor is `included` wh
 round trip's one place at 1 and the last); an Included item at its 1-based itinerary row (retrace rows count as rows
 and are never a position of their track); any other item `excluded`. A failed run: the unreachable items `failed`
 with reason `unreachable` and, when its arrival point lies too far from any road, how far (`off_road_m`, D459; the
-Start too when it is the one too far, D473), the other Included items and the anchors `included` with no positions;
-its report keeps the link limit the run bridged (`bridge_m`) and how far it looked for a road (`search_m`; an
-`off_road_m` of 0 means no road within it, D480, D482). `unconfirmed_legs`
-counts the road legs into a stop that are Unconfirmed; a retrace is not a road leg and is not counted.
+Start too when it is the one too far, D473), or, where a plan that avoids unpaved roads reaches an item over no paved
+road, with reason `no_paved_road` and the facts of that road (`surface`, D594); the other Included items and the
+anchors `included` with no positions; its report keeps the link limit the run bridged (`bridge_m`) and how far it
+looked for a road (`search_m`; an `off_road_m` of 0 means no road within it, D480, D482). `unconfirmed_legs` counts
+the road legs into a stop that are Unconfirmed; a retrace is not a road leg and is not counted.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from typing import Literal
 from overland_planner.domain.catalog.item import CatalogItem, ItemType
 from overland_planner.domain.planning.plan_run import PlanReport, PlanStop
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
+from overland_planner.domain.planning.surface_refusal import NO_PAVED_ROAD_REASON, SurfaceRefusal
 
 ConsideredStatus = Literal["included", "excluded", "failed"]
 UNREACHABLE_REASON = "unreachable"
@@ -33,6 +35,7 @@ class ConsideredItem:
     positions: tuple[int, ...] = ()
     reason: str | None = None
     off_road_m: int | None = None
+    surface: SurfaceRefusal | None = None  # D594: what the road of a place with no paved road held
 
 
 class Consideration:
@@ -55,15 +58,25 @@ class Consideration:
         off_road_m: Mapping[str, int] | None = None,
         bridge_m: int | None = None,
         search_m: int | None = None,
+        surfaces: Mapping[str, SurfaceRefusal] | None = None,
     ) -> PlanReport:
         """`report`, the failed run's words, with what it considered: each unreachable item too far from any road with
-        its distance (`off_road_m`, by item id) and the limit the run bridged."""
+        its distance (`off_road_m`, by item id) and the limit the run bridged. An item a plan that avoids unpaved
+        roads could reach over no paved road carries its own reason and the facts of that road (`surfaces`, D594);
+        every other item cut off keeps the words it has today, in the same report."""
         rows = self._rows({}, frozenset(unreachable_ids))
         far = off_road_m or {}
-        considered = tuple(
-            replace(row, off_road_m=far.get(row.item_id)) if row.status == "failed" else row for row in rows
-        )
+        refused = surfaces or {}
+        considered = tuple(self._failed(row, far, refused) if row.status == "failed" else row for row in rows)
         return replace(report, considered=considered, unconfirmed_legs=None, bridge_m=bridge_m, search_m=search_m)
+
+    def _failed(
+        self, row: ConsideredItem, far: Mapping[str, int], refused: Mapping[str, SurfaceRefusal]
+    ) -> ConsideredItem:
+        surface = refused.get(row.item_id)
+        if surface is not None:
+            return replace(row, reason=NO_PAVED_ROAD_REASON, surface=surface)
+        return replace(row, off_road_m=far.get(row.item_id))
 
     def _rows(
         self, positions: Mapping[str, tuple[int, ...]], unreachable: frozenset[str]

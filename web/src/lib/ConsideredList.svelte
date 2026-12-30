@@ -33,6 +33,10 @@
     failed: 'No road reaches it',
     included: 'In, not planned',
   };
+  /** What one row says of itself: a place a plan that avoids unpaved roads reaches over no paved road says so
+   * (D594); every other row keeps the words of its status. */
+  const stateOf = (item: ConsideredItem): string =>
+    item.reason === 'no_paved_road' ? 'No paved road reaches it' : STATES[item.status];
   const ofStatus = (items: ConsideredItem[], status: Status): ConsideredItem[] =>
     items.filter((i) => i.status === status);
   const counted = $derived.by((): string => {
@@ -53,7 +57,7 @@
       .filter(({ items }) => items.length > 0)
       .map(({ name, items }) => ({
         name,
-        rows: items.map((item) => ({ item, state: STATES[item.status] })),
+        rows: items.map((item) => ({ item, state: stateOf(item) })),
       }));
   });
 </script>

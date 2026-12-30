@@ -2,6 +2,7 @@
 // Planning…, Couldn't plan, Out of date, plan again, Route ready, then No plan yet, or no status at all when the runs are
 // unreadable. Pure, so that the rules are tested without a DOM.
 import type { Corners, PlanRunDetail, RunFailure } from './api';
+import { noPavedRoadSentences, type SurfaceRefusal } from './noPavedRoad';
 
 export type PlanStateName =
   'loading' | 'planning' | 'failed' | 'stale' | 'success' | 'empty' | 'unknown';
@@ -283,6 +284,9 @@ export function storedFailureOf(run: PlanRunDetail): StoredFailure {
         item_id: item.item_id,
         name: item.name,
         off_road_m: item.off_road_m ?? null,
+        type: item.type,
+        reason: item.reason,
+        surface: item.surface ?? null,
       })),
     bridge_m: report?.bridge_m ?? null,
     search_m: report?.search_m ?? null,
@@ -313,6 +317,20 @@ function plannerLineOf(failure: StoredFailure, name: string): string {
  * failure its planner line. The history row and an earlier failed plan show these. */
 export function storedFailureSentences(failure: StoredFailure | null | undefined): string[] {
   if (!failure) return [];
+  const noPaved = failure.failed.filter((item) => item.surface);
+  if (noPaved.length > 0) {
+    const others = failure.failed
+      .filter((item) => !item.surface)
+      .map((item) => plannerLineOf(failure, item.name));
+    return noPavedRoadSentences(
+      noPaved.map((item) => ({
+        name: item.name,
+        type: item.type,
+        surface: item.surface as SurfaceRefusal,
+      })),
+      others,
+    );
+  }
   const failed = failure.failed.map((item) => ({ ...item, id: item.item_id }));
   const tooFar = (item: FailedItem): boolean => namesTooFar([item], NO_COVERAGE, failure);
   const far = failed.filter(tooFar);

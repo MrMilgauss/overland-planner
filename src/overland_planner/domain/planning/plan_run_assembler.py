@@ -30,6 +30,7 @@ _PRODUCT_WORDS = {
     "no_valid_route_found": "no valid route found",
     "optimizer_failed": "optimizer failed",
     "timeout": "timeout",
+    "no_paved_road": "no paved road",
     "unreachable": "unreachable",
 }
 

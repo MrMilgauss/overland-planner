@@ -59,7 +59,9 @@ class DrawnEdges:
         states = [(edge, said.get(edge.way, WaySurface.SAID)) for edge in self._edges]
         unpaved = sum(edge.metres for edge, state in states if edge.counts_as_unpaved(state))
         not_checked = sum(edge.metres for edge, state in states if state is WaySurface.UNREAD_PUBLIC)
-        by_kind = sum(
-            edge.metres for edge, state in states if state.counts_as_unpaved and not edge.unpaved_by_the_engine
-        )
-        return SurfaceMetres(unpaved, not_checked, by_kind)
+        counted = [
+            (edge, state) for edge, state in states if state.counts_as_unpaved and not edge.unpaved_by_the_engine
+        ]
+        by_kind = sum(edge.metres for edge, _ in counted)
+        kinds = tuple(dict.fromkeys(state for edge, state in counted if edge.metres > 0))
+        return SurfaceMetres(unpaved, not_checked, by_kind, kinds)

@@ -140,7 +140,13 @@ from overland_planner.domain.planning.run_messages import (
     project_notices,
 )
 from overland_planner.domain.planning.solver_model_builder import SolverModelBuilder
+from overland_planner.domain.planning.surface_refusal import (
+    NO_PAVED_ROAD_REASON,
+    RoadDirection,
+    SurfaceRefusal,
+)
 from overland_planner.domain.planning.tour_model import TourModel
+from overland_planner.domain.routing.checked_drive import CheckedDrive, DriveRefusal
 from overland_planner.domain.routing.leg_key import e5
 from overland_planner.domain.routing.leg_surface import LegSurface
 from overland_planner.domain.routing.road_leg import LegTable, RoadPair
@@ -202,6 +208,7 @@ class _Finding:
     report_items: tuple[str, ...] = ()
     unreachable_ids: tuple[str, ...] = ()
     off_road_m: dict[str, int] = field(default_factory=dict)
+    surfaces: dict[str, SurfaceRefusal] = field(default_factory=dict)  # D594: the road of each place with none paved
     bridge_m: int | None = None
     search_m: int | None = None
     corners: CornerFigures | None = None
@@ -259,7 +266,7 @@ class PlanRequestJob:
                 project, reused = self._recall(project, model)
         progress.note(second_pass_pairs=second_pass_pairs if second_pass_pairs or not cut_off else None)
         if cut_off:
-            return self._end_unreachable(project, legs, cut_off, progress, stages, located)
+            return self._end_unreachable(project, legs, cut_off, progress, stages, located, checked)
         if reused is not None:
             progress.note(memo_hit=True)
             outcome: TourOutcome = reused
@@ -370,25 +377,29 @@ class PlanRequestJob:
         progress: PlanJobProgress,
         stages: _Stages,
         located: PointClassifier,
+        checked: CheckedTable | None = None,
     ) -> StoredRun:
         """The run fails before the memo and the solver slot, naming each item the arcs cut off in words, once the
         guard has re-derived the claim from the leg table (ADR-009 Amendment 1); `located`, the job's places located,
-        names how far an item's legal road lies when the ladder found none (D487)."""
+        names how far an item's legal road lies when the ladder found none (D487). A place a plan that avoids unpaved
+        roads reaches over no paved road fails for a reason of its own, with the facts of that road (D594)."""
         progress.enter("finalising")
         names = tuple(project.snapshot.item(item_id).name for item_id in cut_off)
         limits = located.limits
+        surfaces = _no_paved_road(project.snapshot, cut_off, checked)
         with stages.timing("guard_persist"):
             wrong_claim = InvariantGuard(project.snapshot, legs).check_unreachable(cut_off)
             if wrong_claim is not None:
                 stored = self._store_violation(project, wrong_claim, reproducible=True)
             else:
                 finding = _Finding(
-                    failure_reason=UNREACHABLE,
+                    failure_reason=NO_PAVED_ROAD_REASON if surfaces else UNREACHABLE,
                     report_items=names,
                     unreachable_ids=cut_off,
                     off_road_m=self._off_road_m(project, legs, cut_off, located),
                     bridge_m=limits.link_max_m,
                     search_m=limits.search_m,
+                    surfaces=surfaces,
                 )
                 stored = self._store(project, finding)
         return _ended(progress, stored)
@@ -651,6 +662,7 @@ class PlanRequestJob:
             "end_item_id": snapshot.end_item_id,
             "included_item_ids": [item.id for item in snapshot.visited_items()],
             "solver_budget": self.budget,
+            "unpaved_roads": snapshot.unpaved_roads.value,  # D595: the answer the plan was made with
         }
         if finding.corners is not None:
             inputs["corners"] = finding.corners.stored()
@@ -721,7 +733,59 @@ def _considered(snapshot: ProjectSnapshot, finding: _Finding) -> PlanReport:
     words = PlanRunAssembler.report(finding.failure_reason, finding.report_items)
     if words is None:
         return considering.ready(finding.stops)
-    return considering.failed(words, finding.unreachable_ids, finding.off_road_m, finding.bridge_m, finding.search_m)
+    return considering.failed(
+        words,
+        finding.unreachable_ids,
+        finding.off_road_m,
+        finding.bridge_m,
+        finding.search_m,
+        surfaces=finding.surfaces,
+    )
+
+
+def _no_paved_road(
+    snapshot: ProjectSnapshot, cut_off: Sequence[str], checked: CheckedTable | None
+) -> dict[str, SurfaceRefusal]:
+    """What the road of each place with no paved road held (D594): the road the engine first proposed for the refused
+    drive from the nearest other stop, named as the road to that place, or, where every road to it was accepted and
+    none away from its end was, as the road away from its end. A place no road reaches at all is not named here: it
+    keeps the words it has today."""
+    if checked is None:
+        return {}
+    refused = {pair: drive for pair, drive in checked.drives.items() if drive.refusal is not DriveRefusal.NO_ROAD}
+    arrive = _arrival_points(snapshot, cut_off)
+    refusals: dict[str, SurfaceRefusal] = {}
+    for item_id in cut_off:
+        into = _nearest_refused(refused, arrive[item_id], towards=True)
+        if into is not None:
+            refusals[item_id] = _refusal_of(into, "to_it")
+            continue
+        away = _nearest_refused(refused, left_at(snapshot.item(item_id)), towards=False)
+        if away is not None:
+            refusals[item_id] = _refusal_of(away, "away_from_its_end")
+    return refusals
+
+
+def _nearest_refused(
+    refused: Mapping[RoadPair, CheckedDrive], place: Coordinate, *, towards: bool
+) -> CheckedDrive | None:
+    """The refused drive into that place, or away from it, that comes from or goes to the nearest other stop."""
+    drives = [
+        (pair[0] if towards else pair[1], drive)
+        for pair, drive in refused.items()
+        if (pair[1] if towards else pair[0]) == place
+    ]
+    nearest = min(drives, key=lambda found: place.great_circle_distance_m(found[0]), default=None)
+    return None if nearest is None else nearest[1]
+
+
+def _refusal_of(drive: CheckedDrive, direction: RoadDirection) -> SurfaceRefusal:
+    """The facts of one refused drive: the metres of the road first proposed, or none at all for a road nobody could
+    read, which is never taken for a paved one (D587)."""
+    held = drive.first_metres
+    if drive.refusal is DriveRefusal.NOT_CHECKED or held is None:
+        return SurfaceRefusal.not_checked(direction)
+    return SurfaceRefusal(direction, held.unpaved_m, held.by_kind_m, held.kinds)
 
 
 def _arrival_points(snapshot: ProjectSnapshot, cut_off: Sequence[str]) -> dict[str, Coordinate]:

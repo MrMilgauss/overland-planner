@@ -48,6 +48,7 @@ from overland_planner.domain.planning.plan_run import PlanReport, PlanRunStatus,
 from overland_planner.domain.planning.run_comparison import Change
 from overland_planner.domain.planning.run_messages import NotFullyOptimised
 from overland_planner.domain.planning.stints import Stint
+from overland_planner.domain.planning.surface_refusal import SurfaceRefusal
 from overland_planner.domain.planning.town_suggestion import TownSuggestion
 from overland_planner.domain.routing.road_leg import RoadLevel
 
@@ -618,11 +619,16 @@ def utc_text(instant: datetime | None) -> str | None:
 
 
 class FailedItemResource(BaseModel):
-    """An item a Failed run could not reach (D459): its `off_road_m` from the nearest road, null when not known."""
+    """An item a Failed run could not reach (D459): its `off_road_m` from the nearest road, null when not known, its
+    `reason`, and, for a place a plan that avoids unpaved roads reaches over no paved road, the facts of that road
+    (`surface`, D594). `type` says whether the item is a trail, which its sentence names."""
 
     item_id: str
     name: str
     off_road_m: int | None
+    type: ItemType | None = None
+    reason: str | None = None
+    surface: SurfaceRefusalResource | None = None
 
 
 class RunFailureResource(BaseModel):
@@ -645,7 +651,17 @@ class RunFailureResource(BaseModel):
             reason=run.failure_reason,
             messages=list(run.messages),
             report_reason=report.reason,
-            failed=[FailedItemResource(item_id=r.item_id, name=r.name, off_road_m=r.off_road_m) for r in failed],
+            failed=[
+                FailedItemResource(
+                    item_id=row.item_id,
+                    name=row.name,
+                    off_road_m=row.off_road_m,
+                    type=row.type,
+                    reason=row.reason,
+                    surface=None if row.surface is None else SurfaceRefusalResource.of(row.surface),
+                )
+                for row in failed
+            ],
             bridge_m=report.bridge_m,
             search_m=report.search_m,
         )
@@ -774,11 +790,34 @@ class TotalsResource(BaseModel):
         return cls.model_validate(totals, from_attributes=True)
 
 
+class SurfaceRefusalResource(BaseModel):
+    """What the road of a place with no paved road held (D594): which road it is (`to_it`, or `away_from_its_end` for
+    a place that can be reached and not left), its unpaved metres (null when nobody could read that road at all,
+    D587), how many of those the map leaves unread as a minor road, and the kinds of road those metres run over
+    (`unread_track`, `unread_service`, `unread_other_minor`)."""
+
+    direction: str
+    unpaved_m: int | None
+    by_kind_m: int
+    kinds: list[str]
+
+    @classmethod
+    def of(cls, refusal: SurfaceRefusal) -> SurfaceRefusalResource:
+        return cls(
+            direction=refusal.direction,
+            unpaved_m=refusal.unpaved_m,
+            by_kind_m=refusal.by_kind_m,
+            kinds=[kind.value for kind in refusal.kinds],
+        )
+
+
 class ConsideredItemResource(BaseModel):
     """What a run did with one project item (D331): `included` at its 1-based itinerary rows (`positions`; a retrace
     row is never its track's, an Included item of a failed run has none), `excluded`, or `failed` with its `reason`
-    (`unreachable`) and, when it lies too far from any road, `off_road_m` (D459; 0: no road within the report's
-    `search_m`, D480, D482), null otherwise and on a run stored before slice 06b."""
+    (`unreachable`, or `no_paved_road` for a plan that avoids unpaved roads, D594) and, when it lies too far from any
+    road, `off_road_m` (D459; 0: no road within the report's `search_m`, D480, D482), null otherwise and on a run
+    stored before slice 06b. `surface` holds the facts of the road of a place with no paved road, null for every
+    other row and on a run stored before unpaved roads could be avoided."""
 
     item_id: str
     name: str
@@ -787,6 +826,7 @@ class ConsideredItemResource(BaseModel):
     positions: list[int]
     reason: str | None
     off_road_m: int | None
+    surface: SurfaceRefusalResource | None = None
 
     @classmethod
     def of(cls, row: ConsideredItem) -> ConsideredItemResource:
@@ -798,6 +838,7 @@ class ConsideredItemResource(BaseModel):
             positions=list(row.positions),
             reason=row.reason,
             off_road_m=row.off_road_m,
+            surface=None if row.surface is None else SurfaceRefusalResource.of(row.surface),
         )
 
 

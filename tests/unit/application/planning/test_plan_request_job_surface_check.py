@@ -7,10 +7,13 @@ Driven ports: `RoutingProvider` (`_Engine`, one sibling per style), `PlanningUni
 Observable: the states the job entered, the drive counts it noted, and the stored run.
 - With Avoided the job enters `checking_surfaces`, says how many drives of how many it has read, and the order is
   solved on accepted roads only: a place that only unpaved roads reach is not in the itinerary.
+- The failed run names each place with no paved road for a reason of its own, with the facts of the road the engine
+  first proposed for it (D594).
 - With Allowed no drive is checked at all: the job never enters that state and notes no counts.
 - A check that Stop or the feasibility limit cut short stores no itinerary: the run fails, because the drives that
   were not read may need unpaved roads.
-Test Budget: 3 behaviors (the checked plan, the unchecked plan, the cut-short check) x 2 = 6; 4 tests used.
+Test Budget: 4 behaviors (the checked plan, the words of the failure, the unchecked plan, the check ended
+early) x 2 = 8; 6 tests used.
 """
 
 from __future__ import annotations
@@ -18,11 +21,13 @@ from __future__ import annotations
 from collections.abc import Sequence
 from itertools import pairwise, permutations
 
+import pytest
+
 from overland_planner.application.planning.facade import DriveCheck, PlanRequestJob, TableCheck
 from overland_planner.application.ports.plan_run_repository import NewPlanRun
 from overland_planner.application.ports.probe import ProbeResult
 from overland_planner.application.ports.project_snapshot_reader import ProjectStamp
-from overland_planner.application.ports.routing_provider import RoutingObserver
+from overland_planner.application.ports.routing_provider import ProviderUnreachable, RoutingObserver
 from overland_planner.application.ports.tour_solver import (
     IncumbentObserver,
     SolveDeadlines,
@@ -72,16 +77,19 @@ class _Engine:
 
     provider_id = "road-map-double"
 
-    def __init__(self, style: RoadStyle, drawn: list[tuple[Coordinate, Coordinate]]) -> None:
+    def __init__(
+        self, style: RoadStyle, drawn: list[tuple[Coordinate, Coordinate]], dies_after: int | None = None
+    ) -> None:
         self._style = style
         self.drawn = drawn
+        self._dies_after = dies_after
 
     @property
     def profile(self) -> str:
         return self._style.profile
 
     def for_style(self, style: RoadStyle) -> _Engine:
-        return _Engine(style, self.drawn)
+        return _Engine(style, self.drawn, self._dies_after)
 
     def probe(self) -> ProbeResult:
         return ProbeResult(outcome="ok")
@@ -108,6 +116,8 @@ class _Engine:
         bans: RoadBans = NOTHING_BANNED,
     ) -> RoadShape:
         self.drawn.append((origin, destination))
+        if self._dies_after is not None and len(self.drawn) > self._dies_after:
+            raise ProviderUnreachable("the routing engine cannot be reached")
         return RoadShape((origin, destination), available=True, metres=PAIR_M, seconds=PAIR_S)
 
     def drawn_edges(self, shape: Sequence[Coordinate], *, metres: int) -> DrawnEdges | None:
@@ -183,9 +193,9 @@ class _Stop:
 class _RoadMap:
     """One road map and the store of each style, as the composition root builds them."""
 
-    def __init__(self) -> None:
+    def __init__(self, dies_after: int | None = None) -> None:
         self.drawn: list[tuple[Coordinate, Coordinate]] = []
-        self.engine = _Engine(DEFAULT_ROAD_STYLE, self.drawn)
+        self.engine = _Engine(DEFAULT_ROAD_STYLE, self.drawn, dies_after)
         styles = [RoadStyle.of_goal(goal, answer) for goal in Objective for answer in UnpavedRoads]
         self._stores = {style: ShapeStore(self.engine.for_style(style)) for style in styles}
 
@@ -194,7 +204,7 @@ class _RoadMap:
 
 
 def _planned(
-    unpaved_roads: UnpavedRoads, *, stopped: bool = False, within_s: int = 600
+    unpaved_roads: UnpavedRoads, *, stopped: bool = False, within_s: int = 600, dies_after: int | None = None
 ) -> tuple[NewPlanRun, _Progress]:
     items = (
         PoiItem(id="home", project_id=PROJECT, name="Casa", location=HOME),
@@ -205,7 +215,7 @@ def _planned(
     planning = InMemoryPlanning()
     planning.add_project(PROJECT, ProjectSnapshot("home", "away", items, unpaved_roads=unpaved_roads))
     planning.stamps[PROJECT] = ProjectStamp(revision=3, objective="distance")
-    road_map = _RoadMap()
+    road_map = _RoadMap(dies_after)
     progress = _Progress(stopped)
     job = PlanRequestJob(
         planning.unit_of_work,
@@ -220,6 +230,33 @@ def _planned(
     )
     job.run(PROJECT, progress)
     return planning.runs[-1], progress
+
+
+def _attempted(dies_after: int) -> InMemoryPlanning:
+    """A plan whose engine dies while the drives are checked: what the planning side holds afterwards."""
+    items = (
+        PoiItem(id="home", project_id=PROJECT, name="Casa", location=HOME),
+        PoiItem(id="lake", project_id=PROJECT, name="Lago", location=LAKE),
+        PoiItem(id="pass", project_id=PROJECT, name="Colle", location=PASS),
+        PoiItem(id="away", project_id=PROJECT, name="Rifugio", location=AWAY),
+    )
+    planning = InMemoryPlanning()
+    planning.add_project(PROJECT, ProjectSnapshot("home", "away", items, unpaved_roads=UnpavedRoads.AVOIDED))
+    planning.stamps[PROJECT] = ProjectStamp(revision=3, objective="distance")
+    road_map = _RoadMap(dies_after)
+    job = PlanRequestJob(
+        planning.unit_of_work,
+        LegResolver(road_map.engine),
+        _CheapestTourSolver(),
+        500,
+        FakeClock(),
+        RecordingEventLog(),
+        InMemoryFileStore(),
+        surface_check=TableCheck(road_map.store, DriveCheck(RoadSurface(SAYS_EVERY_SURFACE)), at_once=2),
+    )
+    with pytest.raises(ProviderUnreachable):
+        job.run(PROJECT, _Progress())
+    return planning
 
 
 def _names(run: NewPlanRun) -> list[str]:
@@ -244,12 +281,31 @@ def test_an_avoided_plan_fails_on_the_place_no_paved_road_reaches() -> None:
     assert failed == ["pass"], f"the plan does not name the place no paved road reaches: {failed}"
 
 
+def test_the_failed_run_names_the_road_of_the_place_with_no_paved_road() -> None:
+    """D594: a reason of its own, with the metres of the road first proposed from the nearest other stop."""
+    run, _ = _planned(UnpavedRoads.AVOIDED)
+
+    failed = [item for item in (run.report.considered if run.report else ()) if item.status == "failed"]
+    assert [item.reason for item in failed] == ["no_paved_road"], f"the reason is not its own: {failed}"
+    surface = failed[0].surface
+    assert surface is not None, f"the run kept no facts about the road: {failed[0]}"
+    assert (surface.direction, surface.unpaved_m) == ("to_it", GRAVEL_M), f"the wrong road is named: {surface}"
+    assert run.failure_reason == "no_paved_road", f"the run's own reason: {run.failure_reason}"
+
+
 def test_a_plan_that_allows_unpaved_roads_checks_no_drive_at_all() -> None:
     run, progress = _planned(UnpavedRoads.ALLOWED)
 
     assert "checking_surfaces" not in progress.states, f"a drive was checked for an Allowed plan: {progress.states}"
     assert progress.last("drives_total") is None, f"drives were counted for an Allowed plan: {progress.notes}"
     assert "Colle" in _names(run), f"the gravel pass is left out of an Allowed plan: {_names(run)}"
+
+
+def test_an_engine_that_dies_while_the_drives_are_checked_ends_the_plan_in_its_own_words() -> None:
+    """An engine failure is no answer about a surface: nothing is stored as a place with no paved road."""
+    planning = _attempted(dies_after=2)
+
+    assert planning.runs == [], f"the plan stored a run although the engine died: {planning.runs}"
 
 
 def test_a_check_cut_short_by_stop_stores_no_itinerary() -> None:

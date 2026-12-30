@@ -45,8 +45,10 @@ from overland_planner.domain.planning.corner_choice import CornerFigures
 from overland_planner.domain.planning.plan_run import PlanReport, PlanRun, PlanStop, RunWarning, Totals
 from overland_planner.domain.planning.planned_town import PlannedTown, PlannedTowns, PlannedTownsRefusal
 from overland_planner.domain.planning.stints import Stint, Stints
+from overland_planner.domain.planning.surface_refusal import SurfaceRefusal
 from overland_planner.domain.routing.leg_surface import LegSurface
 from overland_planner.domain.routing.road_leg import RoadLeg
+from overland_planner.domain.routing.way_surface import WaySurface
 
 _STOP_FIELDS = tuple(field.name for field in fields(PlanStop))
 _POINT_FIELDS = frozenset({"location", "entry", "exit"})
@@ -371,6 +373,20 @@ def _considered(stored: dict[str, Any]) -> ConsideredItem:
         positions=tuple(stored["positions"]),
         reason=stored["reason"],
         off_road_m=stored.get("off_road_m"),
+        surface=_surface(stored.get("surface")),
+    )
+
+
+def _surface(stored: dict[str, Any] | None) -> SurfaceRefusal | None:
+    """What the road of a place with no paved road held (D594); nothing at all for every other failed item and for a
+    run stored before this slice."""
+    if stored is None:
+        return None
+    return SurfaceRefusal(
+        direction=stored["direction"],
+        unpaved_m=stored["unpaved_m"],
+        by_kind_m=stored.get("by_kind_m", 0),
+        kinds=tuple(WaySurface(kind) for kind in stored.get("kinds", ())),
     )
 
 

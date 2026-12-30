@@ -11,15 +11,15 @@ Read, ban, ask again, in the order the trials settled:
 5. a bound of rounds, and a round that can add nothing new, both count as no road found.
 
 The metres of the road first proposed are kept, because the words of a failure may name those and nothing stronger
-(D594). The surface of a road never fails a plan on its own: an engine failure refuses that drive, and the plan goes
-on without it.
+(D594). A road the engine answers and nobody can read refuses that one drive. An engine that fails or dies is not an
+answer about a surface at all: that failure travels out of the check, and the plan ends in the engine's own words,
+never as a place with no paved road.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-from overland_planner.application.ports.routing_provider import RoutingProviderError
 from overland_planner.application.routing.facade import RoadSurface, ShapeStore
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.routing.checked_drive import CheckedDrive, DriveRefusal
@@ -153,14 +153,12 @@ class DriveCheck:
         links_m: int = 0,
     ) -> _Drawn | _Unreadable | None:
         """The road the road map draws under those bans and what its surface holds; nothing at all when it draws no
-        road, and a road that cannot be read where the answer cannot be read (D587)."""
-        try:
-            road = store.shape(origin, destination, road_map=store.road_map, access=access, bans=bans)
-            if not road.available or road.metres <= 0:
-                return None
-            edges = store.drawn_edges(origin, destination, road, road_map=store.road_map, access=access, bans=bans)
-        except RoutingProviderError:  # an engine failure refuses this drive and never fails the plan
-            return _UNREADABLE
+        road, and a road that cannot be read where the answer itself cannot be read (D587). An engine failure is
+        raised on: it says nothing about a surface, so the plan ends in the engine's words, not in a stop's."""
+        road = store.shape(origin, destination, road_map=store.road_map, access=access, bans=bans)
+        if not road.available or road.metres <= 0:
+            return None
+        edges = store.drawn_edges(origin, destination, road, road_map=store.road_map, access=access, bans=bans)
         metres = self._road_surface.metres_of(edges)
         if edges is None or metres is None:
             return _UNREADABLE

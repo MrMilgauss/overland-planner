@@ -205,6 +205,8 @@ export interface PlanTotals {
 }
 
 /** One item of the trip as a plan run considered it (D331): `positions` are its 1-based itinerary rows. */
+import type { SurfaceRefusal } from './noPavedRoad';
+
 export interface ConsideredItem {
   item_id: string;
   name: string;
@@ -214,6 +216,8 @@ export interface ConsideredItem {
   reason: string | null;
   /** A failed item's distance from the nearest road in metres, 0 beyond the search (D459, D482); absent before 06b. */
   off_road_m?: number | null;
+  /** The road of a place a plan that avoids unpaved roads reaches over none paved (D594); absent for every other. */
+  surface?: SurfaceRefusal | null;
 }
 
 /** What a run considered (D331, D336): `reason` is why a Failed run has no plan, in product words (D206), null on a
@@ -261,7 +265,14 @@ export interface RunFailure {
   reason: string | null;
   messages: string[];
   report_reason: string | null;
-  failed: { item_id: string; name: string; off_road_m: number | null }[];
+  failed: {
+    item_id: string;
+    name: string;
+    off_road_m: number | null;
+    type?: 'track' | 'poi' | null;
+    reason?: string | null;
+    surface?: SurfaceRefusal | null;
+  }[];
   bridge_m: number | null;
   search_m: number | null;
 }

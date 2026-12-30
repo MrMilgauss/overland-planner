@@ -58,6 +58,7 @@ def test_a_ready_run_answers_its_report_with_no_reason_and_every_item_considered
             "positions": [1, 3],
             "reason": None,
             "off_road_m": None,
+            "surface": None,
         },
         {
             "item_id": visited,
@@ -67,6 +68,7 @@ def test_a_ready_run_answers_its_report_with_no_reason_and_every_item_considered
             "positions": [2],
             "reason": None,
             "off_road_m": None,
+            "surface": None,
         },
         {
             "item_id": left_out,
@@ -76,5 +78,6 @@ def test_a_ready_run_answers_its_report_with_no_reason_and_every_item_considered
             "positions": [],
             "reason": None,
             "off_road_m": None,
+            "surface": None,
         },
     ]

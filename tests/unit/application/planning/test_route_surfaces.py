@@ -32,6 +32,7 @@ from overland_planner.domain.routing.road_bans import NOTHING_BANNED, RoadBans
 from overland_planner.domain.routing.road_shape import RoadShape
 from overland_planner.domain.routing.road_style import DEFAULT_ROAD_STYLE, RoadStyle
 from overland_planner.domain.routing.surface_metres import SurfaceMetres
+from overland_planner.domain.routing.way_surface import WaySurface
 
 HOME = Coordinate(45.0, 7.0)
 LAKE = Coordinate(45.1, 7.1)
@@ -125,7 +126,7 @@ def test_an_unread_way_counts_by_its_kind_and_the_rest_by_what_the_engine_said()
     )
     stops = [_place("home", HOME, None), _place("lake", LAKE, 10.0)]
 
-    assert _read(road_map, stops) == {2: SurfaceMetres(2_000, 1_000, by_kind_m=2_000)}
+    assert _read(road_map, stops) == {2: SurfaceMetres(2_000, 1_000, by_kind_m=2_000, kinds=(WaySurface.UNREAD_TRACK,))}
 
 
 def test_the_straight_parts_of_a_drive_count_as_unpaved_metres_of_it() -> None:

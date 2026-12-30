@@ -154,7 +154,16 @@ def test_a_failed_run_of_the_list_says_why_with_what_it_could_not_reach_and_no_f
         "reason": "unreachable",
         "messages": ["It failed."],
         "report_reason": "No road reaches it",
-        "failed": [{"item_id": "isola", "name": "Isola del Giglio", "off_road_m": 0}],
+        "failed": [
+            {
+                "item_id": "isola",
+                "name": "Isola del Giglio",
+                "off_road_m": 0,
+                "type": "poi",
+                "reason": "unreachable",
+                "surface": None,
+            }
+        ],
         "bridge_m": 300,
         "search_m": 1500,
     }

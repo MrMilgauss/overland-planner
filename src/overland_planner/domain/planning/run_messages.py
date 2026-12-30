@@ -23,6 +23,7 @@ from collections.abc import Sequence
 from typing import Literal
 
 from overland_planner.domain.planning.corner_choice import CornerFigures
+from overland_planner.domain.planning.surface_refusal import NO_PAVED_ROAD_REASON
 
 NotFullyOptimised = Literal["optimizer_failed", "time_limit", "stopped"]
 
@@ -46,6 +47,7 @@ ENGINE_NOT_READY_REASON = "routing_engine_not_ready"
 ENGINE_NOT_READY_MESSAGE = "Routing engine not ready - nothing was changed. Try again shortly."
 UNREACHABLE = "unreachable"
 _UNREACHABLE = "'{item}' cannot be connected to any other stop."
+_NO_PAVED_ROAD = "'{item}' has no paved road."
 _MS_PER_TENTH = 100
 _MS_PER_SECOND = 1000
 _TENTHS_SHOWN_BELOW = 100  # 10 s
@@ -143,6 +145,8 @@ def job_message(failure_reason: str | None, items: Sequence[str] = ()) -> str | 
 def _failure_lines(failure_reason: str | None, items: Sequence[str]) -> tuple[str, ...]:
     if failure_reason == UNREACHABLE:
         return tuple(_UNREACHABLE.format(item=item) for item in items)
+    if failure_reason == NO_PAVED_ROAD_REASON:
+        return tuple(_NO_PAVED_ROAD.format(item=item) for item in items)
     if failure_reason not in _FAILED:
         return ()
     return (_FAILED[failure_reason],)

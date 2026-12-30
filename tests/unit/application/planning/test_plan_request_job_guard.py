@@ -170,7 +170,7 @@ def test_a_passing_plan_is_stored_ready_and_logged_with_invariants_ok(trip: Trip
 FAILED_OUTCOMES = st.sampled_from(
     [TourNoRoute(), TourTimedOut(), TourOptimizerFailed(exit_code=1, signal=None), TourOptimizerFailed(None, 9)]
 )
-STORED_INPUTS = {"start_item_id", "end_item_id", "included_item_ids", "solver_budget"}
+STORED_INPUTS = {"start_item_id", "end_item_id", "included_item_ids", "solver_budget", "unpaved_roads"}
 
 
 @pytest.mark.heavy_property  # >= 3 s at profile ci (D221 pattern, 2026-11-10): slow-properties job
