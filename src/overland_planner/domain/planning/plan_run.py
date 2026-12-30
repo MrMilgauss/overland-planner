@@ -70,9 +70,11 @@ class PlanStop:
     file is (ADR-009 Amendment 2). A compromise road leg (slice 06b, D457) stores its data, not words:
     `leg_closed_road` and its straight links `leg_link_from_m`/`leg_link_to_m` in metres, null on Confirmed legs and
     on runs stored before, with `leg_reason` its short code; `compromise_words.checks_of` forms the words.
-    `leg_surface` is what a Most corners plan with Paved only found about the road into the stop (D58): paved,
-    unpaved with its `leg_unpaved_m`, or not checked; null on every stop of a run stored before this slice, of a plan
-    with Unpaved allowed or for another goal, and on a stop no road with metres leads to.
+    `leg_surface` is what the plan found about the road into the stop (D58, D586, owner 2026-12-30): paved, unpaved
+    or not checked, with `leg_unpaved_m` the metres it counts as unpaved, the straight parts of the drive included,
+    and `leg_unknown_m` the metres of it nobody could check. Every plan reads every road it drives, so the three are
+    there for every goal and either answer about unpaved roads, 0 as 0; they are null together on a stop no road with
+    metres leads to, on a road nobody could read, and on every stop of a run stored before they were kept.
     """
 
     item_id: str
@@ -100,7 +102,8 @@ class PlanStop:
     leg_link_from_m: int | None = None
     leg_link_to_m: int | None = None
     leg_surface: LegSurface | None = None  # D58: the state of the road into this stop, null where none was read
-    leg_unpaved_m: int | None = None  # D58: its unpaved metres, there only when that state is unpaved
+    leg_unpaved_m: int | None = None  # D58, D586: its unpaved metres, 0 included, null where none was read
+    leg_unknown_m: int | None = None  # D587: the metres of it nobody could check, 0 included, null as above
 
     @property
     def left_at(self) -> Coordinate | None:
@@ -199,7 +202,11 @@ class PlanStop:
 @dataclass(frozen=True)
 class Totals:
     """The totals of a plan (FR-6.2): road, off-road and their sum, in km and in seconds, and the time spent at the
-    places (`stop_s`, D392), which the total time includes. A run stored before reads `stop_s` 0. Compared by value."""
+    places (`stop_s`, D392), which the total time includes. A run stored before reads `stop_s` 0.
+
+    `unpaved_km` and `unknown_km` count the roads of every drive the plan read (D586, D587, owner 2026-12-30): both
+    are null, and the page says so, for a run whose drives hold no surface at all, which is every run stored before
+    they were kept. Compared by value."""
 
     road_km: float = 0.0
     road_s: int = 0
@@ -208,6 +215,8 @@ class Totals:
     total_km: float = 0.0
     total_s: float = 0.0
     stop_s: float = 0.0
+    unpaved_km: float | None = None  # D586: the unpaved km of the whole plan, null for a run that read no road
+    unknown_km: float | None = None  # D587: the km of it nobody could check, null for a run that read no road
 
     @classmethod
     def of(cls, stops: Sequence[PlanStop]) -> Totals:
@@ -219,6 +228,8 @@ class Totals:
             total_km=_driven_km(stops),
             total_s=_elapsed_s(stops),
             stop_s=math.fsum(stop.visit_s or 0 for stop in stops),
+            unpaved_km=_surface_km(stop.leg_unpaved_m for stop in stops),
+            unknown_km=_surface_km(stop.leg_unknown_m for stop in stops),
         )
 
 
@@ -276,6 +287,12 @@ def visit_of(item: CatalogItem, anchor_ids: Collection[str | None]) -> int | Non
     if isinstance(item, TrackItem):
         return None
     return 0 if item.id in anchor_ids else item.visit_s
+
+
+def _surface_km(metres: Iterable[int | None]) -> float | None:
+    """The km of the drives that were read; nothing at all when no drive of the plan was read (owner 2026-12-30)."""
+    read = [one for one in metres if one is not None]
+    return None if not read else sum(read) / 1000
 
 
 def _driven_km(stops: Iterable[PlanStop]) -> float:

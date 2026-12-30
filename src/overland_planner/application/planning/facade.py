@@ -27,6 +27,7 @@ from overland_planner.application.planning.plan_run_queries import (
     PlanRunNotFoundError,
     PlanRunQueries,
 )
+from overland_planner.application.planning.route_surfaces import RouteSurfaces
 from overland_planner.application.planning.run_geometry import (
     LineFeature,
     PointFeature,
@@ -61,6 +62,7 @@ __all__ = [
     "PlannerTownNotFoundError",
     "PointFeature",
     "RoadLeg",
+    "RouteSurfaces",
     "RunGeometry",
     "RunGeometryService",
     "RunHasNoRouteError",

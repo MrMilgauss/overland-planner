@@ -96,6 +96,7 @@ from overland_planner.application.planning.corner_plan import CornerPlan, Corner
 from overland_planner.application.planning.fingerprint_memo import FingerprintMemo, MemoSource
 from overland_planner.application.planning.plan_job_registry import PlanJobProgress, StoredRun
 from overland_planner.application.planning.plan_run_queries import existing_snapshot
+from overland_planner.application.planning.route_surfaces import RouteSurfaces
 from overland_planner.application.planning.run_road_shapes import road_legs
 from overland_planner.application.ports.clock import Clock
 from overland_planner.application.ports.event_log import EventLog
@@ -139,9 +140,9 @@ from overland_planner.domain.planning.solver_model_builder import SolverModelBui
 from overland_planner.domain.planning.tour_model import TourModel
 from overland_planner.domain.routing.leg_key import e5
 from overland_planner.domain.routing.leg_surface import LegSurface
-from overland_planner.domain.routing.leg_variant import LegVariant
 from overland_planner.domain.routing.road_leg import LegTable, RoadPair
 from overland_planner.domain.routing.road_style import RoadStyle
+from overland_planner.domain.routing.surface_metres import SurfaceMetres
 
 _MILLISECONDS_PER_SECOND = 1000
 
@@ -217,6 +218,7 @@ class PlanRequestJob:
     memo: FingerprintMemo | None = None
     limits: SolveLimits = field(default_factory=SolveLimits)
     corners: CornerPlan | None = None  # the roads of a Most corners plan, drawn after the order is solved (D21)
+    surfaces: RouteSurfaces | None = None  # the surface of the road into each stop of the route (D586)
 
     def run(self, project_id: str, progress: PlanJobProgress, *, ignore_memo: bool = False) -> StoredRun:
         """With a memo, a ready run of the project with the inputs' fingerprint gives the order and the solver is not
@@ -260,6 +262,23 @@ class PlanRequestJob:
         with stages.timing("guard_persist"):
             stored = self._finish(project, drawn.legs if drawn else legs, outcome, model, progress, drawn)
         return _ended(progress, stored)
+
+    def _surfaced(
+        self, project: _PlannedProject, stops: Sequence[PlanStop], drawn: CornerPlanOutcome | None
+    ) -> tuple[PlanStop, ...]:
+        """The stops with the surface of the road into each of them, read through the store of the style that drive
+        was planned on (D586, owner 2026-12-30): every plan reads the roads it drives, whatever its goal and its
+        answer about unpaved roads. A planner built without the reader leaves every stop as it is."""
+        if self.surfaces is None:
+            return tuple(stops)
+        styles = () if drawn is None else _styles_by_stop(stops, drawn.styles)
+        profile = RoadStyle.of_goal(project.goal, project.snapshot.unpaved_roads).profile
+
+        def style_of_row(row: int) -> RoadStyle:
+            curvature = styles[row - 1] if 0 < row <= len(styles) else None
+            return RoadStyle.stored(curvature, profile)
+
+        return _with_the_surface(stops, self.surfaces.of(stops, style_of_row))
 
     def _draw_roads(
         self,
@@ -378,8 +397,7 @@ class PlanRequestJob:
         broken_plan = guard.check_plan(stops, files)
         if broken_plan is not None:
             return self._store_violation(project, broken_plan, tour.reproducible)
-        if drawn is not None and project.snapshot.unpaved_roads.reads_the_road:
-            stops = _with_the_surface(stops, drawn.roads)  # D58: what was found about the road into each stop
+        stops = self._surfaced(project, stops, drawn)  # D586: what was found about the road into each stop
         counts = model.counts_of_order(tour.order)  # the stored plan's, read from the model's real tables
         if counts is not None:
             progress.note(unconfirmed_legs=counts.unconfirmed_legs, retraces=counts.retraces)
@@ -712,20 +730,26 @@ def _retrace_hashes(files: dict[str, CanonicalFileEvidence], retraced: set[str])
     return {track_id: sha256 for track_id, sha256 in found.items() if sha256 is not None}
 
 
-def _with_the_surface(stops: Sequence[PlanStop], roads: Mapping[RoadPair, LegVariant]) -> tuple[PlanStop, ...]:
-    """The stops with what the plan found about the road into each of them (D58): the state of the road really
-    driven, and its unpaved metres when it is unpaved. A stop no road with metres leads to keeps none, so the Start,
-    a drive between places at the same point and a drive with no road metres read exactly as they read today."""
-    by_row = {leg.row: roads.get((leg.origin, leg.destination)) for leg in road_legs(stops)}
+def _with_the_surface(stops: Sequence[PlanStop], read: Mapping[int, SurfaceMetres | None]) -> tuple[PlanStop, ...]:
+    """The stops with what the plan found about the road into each of them (D58, D586, D587): the state of that road,
+    its unpaved metres and the metres of it nobody could check, 0 as 0. A road nobody could read is not checked and
+    keeps no metres. A stop no road with metres leads to keeps nothing at all, so the Start, a drive between places
+    at the same point and a drive with no road metres read exactly as they read before this slice."""
     written = []
     for row, stop in enumerate(stops, start=1):
-        road = by_row.get(row)
-        if road is None or not stop.leg_km:
+        if row not in read or not stop.leg_km:
             written.append(stop)
             continue
-        surface = road.surface
-        unpaved_m = road.unpaved_m if surface is LegSurface.UNPAVED else None
-        written.append(replace(stop, leg_surface=surface, leg_unpaved_m=unpaved_m))
+        metres = read[row]
+        surface = LegSurface.of(None if metres is None else metres.unpaved_m)
+        written.append(
+            replace(
+                stop,
+                leg_surface=surface,
+                leg_unpaved_m=None if metres is None else metres.unpaved_m,
+                leg_unknown_m=None if metres is None else metres.not_checked_m,
+            )
+        )
     return tuple(written)
 
 

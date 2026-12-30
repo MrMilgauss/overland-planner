@@ -101,6 +101,7 @@ from overland_planner.application.planning.facade import (
     PlanRequestJob,
     PlanRequestService,
     PlanRunQueries,
+    RouteSurfaces,
     RunGeometryService,
     RunRoadShapes,
     RunStintsService,
@@ -338,6 +339,7 @@ class _Wiring:
             files=self._file_store,
             memo=FingerprintMemo(self._tour_solver.identity),
             corners=CornerPlan(self._shape_store, RoadSurface(self.unread_surfaces)),
+            surfaces=RouteSurfaces(self._shape_store, RoadSurface(self.unread_surfaces)),
             limits=SolveLimits(self._settings.feasibility_limit_s, self._settings.optimisation_limit_s),
         )
 

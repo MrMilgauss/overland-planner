@@ -27,7 +27,7 @@ from itertools import pairwise
 from overland_planner.application.planning.leg_shape import LegShape, Missing, RoadLeg
 from overland_planner.application.ports.plan_run_repository import PlanRunDetail
 from overland_planner.application.ports.routing_provider import RoutingProviderError
-from overland_planner.application.routing.facade import RoadMapKey, ShapeStore
+from overland_planner.application.routing.facade import PointClassifier, RoadMapKey, ShapeStore
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.planning.compromise_words import Check, checks_of
 from overland_planner.domain.planning.plan_run import PlanStop
@@ -46,7 +46,7 @@ class _Served:
 
 
 @dataclass(frozen=True)
-class _Route:
+class Route:
     """What to ask the road map for a leg: its road part's ends and access, and the place joined by a straight part
     before and after it, if any."""
 
@@ -111,12 +111,12 @@ class RunRoadShapes:
         with ThreadPoolExecutor(max_workers=_FETCHED_AT_ONCE) as pool:
             futures = [
                 pool.submit(store.shape, route.origin, route.destination, road_map=road_map, access=route.access)
-                if isinstance(route, _Route)
+                if isinstance(route, Route)
                 else None
                 for route, (store, road_map) in zip(routes, drawings, strict=True)
             ]
             for leg, route, future in zip(legs, routes, futures, strict=True):
-                if not isinstance(route, _Route) or future is None:
+                if not isinstance(route, Route) or future is None:
                     answers.append(_straight(leg, route if isinstance(route, str) else "not_found"))
                 elif failed and future.cancel():
                     answers.append(_straight(leg, "engine_failed"))
@@ -139,23 +139,8 @@ class RunRoadShapes:
             held[style] = (self._stores(style), (served, style.profile))
         return [held[style] for style in styles]
 
-    def _routes(self, legs: Sequence[RoadLeg]) -> list[_Route | Missing]:
-        """Per leg, what to ask: a Confirmed leg between its places; a compromise leg between its road points, its
-        places located once for the call; why not when they cannot be located."""
-        compromises = [leg for leg in legs if leg.into.has_compromise]
-        if not compromises:
-            return [_Route(leg.origin, leg.destination) for leg in legs]
-        classifier = self._stores(DEFAULT_ROAD_STYLE).point_classifier()
-        try:
-            classifier.locate(end for leg in compromises for end in (leg.origin, leg.destination))
-        except RoutingProviderError:
-            return ["engine_failed" if leg.into.has_compromise else _Route(leg.origin, leg.destination) for leg in legs]
-        return [
-            _compromise_route(leg, classifier.nearest, classifier.limits)
-            if leg.into.has_compromise
-            else _Route(leg.origin, leg.destination)
-            for leg in legs
-        ]
+    def _routes(self, legs: Sequence[RoadLeg]) -> list[Route | Missing]:
+        return routes_of(legs, lambda: self._stores(DEFAULT_ROAD_STYLE).point_classifier())
 
     def _served_road_map(self, run: PlanRunDetail) -> _Served | Missing:
         """The road map served now, its identity read once, when it is the one the run was planned on; why not
@@ -168,13 +153,33 @@ class RunRoadShapes:
         return _Served(provider_id) if provider_id == run.provider_id else "road_map_changed"
 
 
+def routes_of(legs: Sequence[RoadLeg], classifier_of: Callable[[], PointClassifier]) -> list[Route | Missing]:
+    """Per leg, what to ask the road map: a Confirmed leg between its places; a compromise leg between its road
+    points, its places located once for the call; why not when they cannot be located. The one sending rule of a
+    run's legs, which the map, the export and the surface read of a plan all ask through (D456, D462, D588)."""
+    compromises = [leg for leg in legs if leg.into.has_compromise]
+    if not compromises:
+        return [Route(leg.origin, leg.destination) for leg in legs]
+    classifier = classifier_of()
+    try:
+        classifier.locate(end for leg in compromises for end in (leg.origin, leg.destination))
+    except RoutingProviderError:
+        return ["engine_failed" if leg.into.has_compromise else Route(leg.origin, leg.destination) for leg in legs]
+    return [
+        compromise_route(leg, classifier.nearest, classifier.limits)
+        if leg.into.has_compromise
+        else Route(leg.origin, leg.destination)
+        for leg in legs
+    ]
+
+
 def _stored_style(run: PlanRunDetail, leg: RoadLeg) -> float | None:
     """The curvature strength the run kept for the road into this stop; nothing for a run of any other goal."""
     kept = run.corner_styles
     return kept[leg.row - 1] if 0 < leg.row <= len(kept) else None
 
 
-def _drawn(leg: RoadLeg, route: _Route, road: RoadShape) -> LegShape:
+def _drawn(leg: RoadLeg, route: Route, road: RoadShape) -> LegShape:
     """The leg's road with its straight parts, or the straight line when the road map found no road."""
     shape = route.drawn(road)
     return LegShape(leg.row, shape.points, None) if shape.available else _straight(leg, "not_found")
@@ -188,9 +193,7 @@ def _sentence(check: Check | None) -> str | None:
     return None if check is None else check.sentence
 
 
-def _compromise_route(
-    leg: RoadLeg, nearest: Callable[[Coordinate], NearestRoad], limits: RoadLimits
-) -> _Route | Missing:
+def compromise_route(leg: RoadLeg, nearest: Callable[[Coordinate], NearestRoad], limits: RoadLimits) -> Route | Missing:
     """The road part between the points the leg was found with (the sending rule, D456): any road for a road closed
     to traffic, else legal snapped points only; a straight part at each end sent more than `CONFIRMED_SNAP_M` away."""
     access: Access = "permissive" if leg.into.leg_closed_road else "legal"
@@ -201,6 +204,6 @@ def _compromise_route(
     def linked(snap: Snap, place: Coordinate) -> Coordinate | None:
         return place if limits.link_m(snap) else None
 
-    return _Route(
+    return Route(
         origin.point, destination.point, access, linked(origin, leg.origin), linked(destination, leg.destination)
     )

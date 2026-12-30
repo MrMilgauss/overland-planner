@@ -68,6 +68,7 @@ _DRIVING_FIELDS = frozenset(
         "leg_link_to_m",
         "leg_surface",
         "leg_unpaved_m",
+        "leg_unknown_m",
     }
 )
 _COMPROMISE_KEYS = ("leg_closed_road", "leg_link_from_m", "leg_link_to_m")  # what slice 06b added to a stored stop

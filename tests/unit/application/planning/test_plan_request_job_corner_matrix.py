@@ -20,7 +20,9 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from itertools import pairwise, permutations
 
-from overland_planner.application.planning.facade import CornerPlan, PlanRequestJob
+import pytest
+
+from overland_planner.application.planning.facade import CornerPlan, PlanRequestJob, RouteSurfaces
 from overland_planner.application.ports.plan_run_repository import NewPlanRun
 from overland_planner.application.ports.probe import ProbeResult
 from overland_planner.application.ports.project_snapshot_reader import ProjectStamp
@@ -40,6 +42,7 @@ from overland_planner.application.ports.tour_solver import (
 from overland_planner.application.ports.unread_surfaces import SAYS_EVERY_SURFACE
 from overland_planner.application.routing.facade import LegResolver, RoadSurface, ShapeStore
 from overland_planner.domain.catalog.coordinate import Coordinate
+from overland_planner.domain.catalog.objective import Objective
 from overland_planner.domain.catalog.poi import PoiItem
 from overland_planner.domain.catalog.unpaved_roads import DEFAULT_UNPAVED_ROADS, UnpavedRoads
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
@@ -149,9 +152,9 @@ class _Engine:
         )
 
     def drawn_edges(self, shape: Sequence[Coordinate], *, metres: int) -> DrawnEdges | None:
-        """The edges of the road just drawn, read from its ends: its unpaved metres on one way and the rest on
-        another; nothing at all for a road nobody can read."""
-        unpaved = UNPAVED_M.get((shape[0], shape[-1]))
+        """The edges of the road just drawn, read from its ends, either way round: its unpaved metres on one way and
+        the rest on another; nothing at all for a road nobody can read."""
+        unpaved = UNPAVED_M.get((shape[0], shape[-1]), UNPAVED_M.get((shape[-1], shape[0])))
         if unpaved is None:
             return None
         return DrawnEdges(
@@ -198,16 +201,15 @@ def _cost(model: TourModel, tour: Sequence[int]) -> int:
 
 
 class _RoadMap:
-    """One road map and the stores of its four strengths, as the composition root builds them (D2, D27)."""
+    """One road map and the stores of its styles, as the composition root builds them (D2, D27): the four strengths
+    of Most corners and the one style of each other goal, which a plan reads the surface of its roads through."""
 
     def __init__(self) -> None:
         self.asked: list[tuple[str, tuple[Coordinate, Coordinate]]] = []
         self.engine = _Engine(DEFAULT_ROAD_STYLE, self.asked)
-        self._stores = {
-            style: ShapeStore(self.engine.for_style(style))
-            for answer in UnpavedRoads
-            for style in corner_styles(answer)
-        }
+        styles = [style for answer in UnpavedRoads for style in corner_styles(answer)]
+        styles += [RoadStyle.of_goal(goal, answer) for goal in Objective for answer in UnpavedRoads]
+        self._stores = {style: ShapeStore(self.engine.for_style(style)) for style in styles}
 
     def store(self, style: RoadStyle) -> ShapeStore:
         return self._stores[style]
@@ -241,6 +243,7 @@ def _planned(objective: str, unpaved_roads: UnpavedRoads = DEFAULT_UNPAVED_ROADS
         RecordingEventLog(),
         InMemoryFileStore(),
         corners=CornerPlan(road_map.store, RoadSurface(SAYS_EVERY_SURFACE)),
+        surfaces=RouteSurfaces(road_map.store, RoadSurface(SAYS_EVERY_SURFACE)),
     )
     job.run(PROJECT, _Progress())
     return planning.runs[-1], road_map
@@ -269,18 +272,35 @@ def test_a_corners_plan_measures_its_baseline_in_motorcycle_seconds() -> None:
     assert figures["baseline_s"] == MOTO_S[HOME, PASS] + MOTO_S[LAKE, PASS] + MOTO_S[UNDRAWABLE]
 
 
-def test_each_stop_of_a_corners_plan_keeps_what_the_plan_found_about_the_road_into_it() -> None:
-    """D58: the state of the road really driven is kept with the stop it leads to, and its unpaved metres only when
-    it is unpaved. The Start has no road into it; the drive the map could not draw was never read. Only a plan
-    that avoids unpaved roads reads the surface at all (D49, D585)."""
-    run, _ = _planned("corners", UnpavedRoads.AVOIDED)
+@pytest.mark.parametrize("answer", [UnpavedRoads.AVOIDED, UnpavedRoads.ALLOWED])
+def test_each_stop_of_a_corners_plan_keeps_what_the_plan_found_about_the_road_into_it(answer: UnpavedRoads) -> None:
+    """D58, D586, owner 2026-12-30: the state of the road really driven is kept with the stop it leads to, with its
+    unpaved metres and the metres of it nobody could check, 0 as 0 and whatever the answer about unpaved roads. The
+    Start has no road into it; the drive the map could not draw is not checked and keeps no metres."""
+    run, _ = _planned("corners", answer)
 
-    assert [(stop.item_id, stop.leg_surface, stop.leg_unpaved_m) for stop in run.stops] == [
-        ("home", None, None),
-        ("pass", LegSurface.PAVED, None),
-        ("lake", LegSurface.UNPAVED, 5_000),
-        ("away", LegSurface.NOT_CHECKED, None),
+    assert [(stop.item_id, stop.leg_surface, stop.leg_unpaved_m, stop.leg_unknown_m) for stop in run.stops] == [
+        ("home", None, None, None),
+        ("pass", LegSurface.PAVED, 0, 0),
+        ("lake", LegSurface.UNPAVED, 5_000, 0),
+        ("away", LegSurface.NOT_CHECKED, None, None),
     ]
+
+
+@pytest.mark.parametrize("answer", [UnpavedRoads.AVOIDED, UnpavedRoads.ALLOWED])
+def test_each_stop_of_a_plan_of_another_goal_keeps_what_it_found_about_the_road_into_it(answer: UnpavedRoads) -> None:
+    """D586, owner 2026-12-30: a plan of any goal reads the road into each of its stops and keeps the same figures,
+    through the one style that goal plans on. The totals of the plan count the drives that were read."""
+    run, _ = _planned("time", answer)
+
+    assert [(stop.item_id, stop.leg_surface, stop.leg_unpaved_m, stop.leg_unknown_m) for stop in run.stops] == [
+        ("home", None, None, None),
+        ("lake", LegSurface.NOT_CHECKED, None, None),  # the matrix holds this drive, no road was drawn for it
+        ("pass", LegSurface.UNPAVED, 5_000, 0),
+        ("away", LegSurface.NOT_CHECKED, None, None),
+    ]
+    assert run.totals is not None
+    assert (run.totals.unpaved_km, run.totals.unknown_km) == (5.0, 0.0)
 
 
 def test_a_time_plan_of_the_same_trip_stays_on_the_4x4_matrix() -> None:
