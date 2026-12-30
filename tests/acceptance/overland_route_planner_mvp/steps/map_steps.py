@@ -28,6 +28,7 @@ from tests.acceptance.overland_route_planner_mvp.steps.browser import (
     PoiAddJourney,
     PoiAddView,
 )
+from tests.acceptance.overland_route_planner_mvp.steps.device_gpx_steps import in_process
 from tests.acceptance.overland_route_planner_mvp.steps.direction_steps import plan_run_detail, runs_by_number
 from tests.acceptance.overland_route_planner_mvp.steps.places import ENTRY_EXIT_TOLERANCE_M, PLACES, distance_m
 from tests.acceptance.overland_route_planner_mvp.steps.plan_steps import (
@@ -123,6 +124,9 @@ def given_the_place_is_start_and_end_of_plan_run_4(world: PlannerWorld, place: s
 
 @given("the road shapes of its legs cannot be fetched from the routing engine")
 def given_the_road_shapes_cannot_be_fetched(world: PlannerWorld) -> None:
+    """The planner is started again first: a plan reads the surface of every road it drives and keeps those roads in
+    memory (D34, D586), so only a planner that has forgotten them asks the engine for them again."""
+    in_process(world).restart()
     world.scratch["engine"].mode = "down"
     world.scratch["map_run_id"] = str(plan_run_detail(world, RUN_4)["id"])
 

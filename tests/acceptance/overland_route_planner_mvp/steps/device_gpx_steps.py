@@ -585,6 +585,9 @@ def given_marco_has_since_added(world: PlannerWorld, name: str) -> None:
 
 @given("the routing engine cannot be reached")
 def given_the_routing_engine_cannot_be_reached(world: PlannerWorld) -> None:
+    """The planner is started again first: a plan reads the surface of every road it drives and keeps those roads in
+    memory (D34, D586), so only a planner that has forgotten them has to ask the engine for them again."""
+    in_process(world).restart()
     engine_of(world).mode = "down"
 
 
@@ -1149,7 +1152,9 @@ def then_the_description_of_that_file_starts(world: PlannerWorld, line: str) -> 
 
 @given("the routing engine no longer finds a road between the places of that plan")
 def given_the_engine_no_longer_finds_a_road(world: PlannerWorld) -> None:
-    """D544 (9): the engine answers "No path could be found" for every road of the plan; nothing else changes."""
+    """D544 (9): the engine answers "No path could be found" for every road of the plan; nothing else changes. The
+    planner is started again first, as above: the roads a plan drew stay in its memory until then (D34, D586)."""
+    in_process(world).restart()
     engine_of(world).no_road = True
 
 
