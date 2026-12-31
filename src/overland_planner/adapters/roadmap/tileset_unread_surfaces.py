@@ -12,7 +12,7 @@ Every failure is one named outcome of the port:
 - no map has been matched yet, and a map whose directory holds no list: `UnreadSurfacesNotReadyError`, which a map
   update makes;
 - a list that cannot be read at all, because what stands in its place is no plain file, because it is past
-  `MAX_LIST_BYTES`, because it cannot be opened or mapped, or because its records are not whole or not sorted:
+  `MAX_LIST_BYTES`, because it cannot be opened or mapped, or because its records are not whole or not in order:
   `UnreadSurfacesUnavailableError`;
 - a readable list: what the map says about each way asked.
 
@@ -27,6 +27,7 @@ import mmap
 import stat
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
+from threading import Lock
 
 from overland_planner.adapters.roadmap.unread_way_records import UnreadListUnreadableError, UnreadWayRecords
 from overland_planner.application.ports.probe import ProbeResult
@@ -46,17 +47,23 @@ class TilesetUnreadSurfaces:
         self._directory = directory
         self._serving = serving
         self._kept: tuple[tuple[str, int, int], mmap.mmap, UnreadWayRecords] | None = None
+        # The planner asks about the roads of a plan from several threads at a time, while a map update can put
+        # another map in place between two of those questions. The reading of a way happens where the file lies, so
+        # the map that served is let go of only while nobody reads it: one reader at a time holds this gate.
+        self._gate = Lock()
 
     def surfaces_of(self, ways: Iterable[int]) -> Mapping[int, WaySurface]:
         """What the map that serves says about each way asked; nothing is asked outside the house."""
-        records = self._records_of_the_serving_map()
-        return {way: records.surface_of(way) for way in ways}
+        with self._gate:
+            records = self._records_of_the_serving_map()
+            return {way: records.surface_of(way) for way in ways}
 
     def ready(self) -> bool:
         """Whether the list of the map that serves can be read, which is what a plan that avoids unpaved roads
         needs before it asks about any road."""
         try:
-            self._records_of_the_serving_map()
+            with self._gate:
+                self._records_of_the_serving_map()
         except UnreadSurfacesUnavailableError:
             return False
         return True
@@ -64,15 +71,17 @@ class TilesetUnreadSurfaces:
     def identity(self) -> str:
         """What tells this list from another: the map that serves, and when the list was written and how large it
         is, so a list made by another map update is never taken for this one (D590, D595)."""
-        self._records_of_the_serving_map()  # refuses as the readings do when no list can be read
-        name, written_ns, size = self._marks(self._list_of_the_serving_map())
+        with self._gate:
+            self._records_of_the_serving_map()  # refuses as the readings do when no list can be read
+            name, written_ns, size = self._marks(self._list_of_the_serving_map())
         return f"{name}:{written_ns}:{size}"
 
     def probe(self) -> ProbeResult:
         """No way is read: a list the planner cannot read at all is the one fault to report, and a map that holds no
         list yet is well, because the next map update makes it and only Avoided is refused until then (K7)."""
         try:
-            self._records_of_the_serving_map()
+            with self._gate:
+                self._records_of_the_serving_map()
         except UnreadSurfacesNotReadyError:
             return ProbeResult(outcome="ok")
         except UnreadSurfacesUnavailableError:

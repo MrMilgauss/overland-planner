@@ -105,6 +105,10 @@ def test_a_map_without_the_list_is_not_ready_and_refuses_no_plan_but_avoided(
         ("foreign", b"not a list of ways at all, but of the right length"[:24]),
         ("empty", b""),
         ("the records run backwards", records(tuple(reversed(UNREAD)))),
+        (
+            "one way in the middle comes before the way ahead of it",
+            records((UNREAD[0], UNREAD[2], UNREAD[1], UNREAD[3])),
+        ),
     ],
 )
 def test_a_list_nobody_can_read_is_a_named_outcome_and_a_degraded_probe(
