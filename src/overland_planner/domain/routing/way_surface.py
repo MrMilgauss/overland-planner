@@ -7,7 +7,8 @@ fail; an unread public road counts as paved, and the plan shows its kilometres a
 
 The kind is kept, and not only whether the road is a minor one, because a plan that fails names it to the rider: "it
 is a track, so it counts as unpaved" (D594). A minor road of any other kind open to motor vehicles is named as a
-minor road, which is all the map says about it.
+minor road, which is all the map says about it. The words of each kind belong to the page that writes that sentence
+(`ROAD_WORDS` in web/src/lib/noPavedRoad.ts), and are not kept a second time here.
 """
 
 from __future__ import annotations
@@ -32,11 +33,6 @@ class WaySurface(StrEnum):
         return _BY_KIND.get(kind, cls.UNREAD_OTHER_MINOR)
 
     @property
-    def kind(self) -> int:
-        """The number the list records this kind by; a way the map says the surface of is in no list."""
-        return next(kind for kind, surface in _BY_KIND.items() if surface is self)
-
-    @property
     def counts_as_unpaved(self) -> bool:
         """Whether a plan counts the metres of this way as unpaved: an unread minor road is never taken for paved."""
         return self in _MINOR
@@ -47,11 +43,6 @@ class WaySurface(StrEnum):
         road, and the rider still reads how many of its kilometres nobody could check."""
         return self is WaySurface.UNREAD_PUBLIC
 
-    @property
-    def road_words(self) -> str:
-        """How a plan that fails names this kind of road to the rider (D594)."""
-        return _WORDS[self]
-
 
 _BY_KIND = {
     0: WaySurface.UNREAD_PUBLIC,
@@ -60,10 +51,3 @@ _BY_KIND = {
     3: WaySurface.UNREAD_OTHER_MINOR,
 }
 _MINOR = frozenset({WaySurface.UNREAD_TRACK, WaySurface.UNREAD_SERVICE, WaySurface.UNREAD_OTHER_MINOR})
-_WORDS = {
-    WaySurface.SAID: "a road whose surface the map says",
-    WaySurface.UNREAD_TRACK: "a track",
-    WaySurface.UNREAD_SERVICE: "a service road",
-    WaySurface.UNREAD_OTHER_MINOR: "a minor road",
-    WaySurface.UNREAD_PUBLIC: "a public road",
-}

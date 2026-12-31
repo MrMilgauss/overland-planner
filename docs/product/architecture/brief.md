@@ -477,7 +477,7 @@ The loaded regions are no longer configuration. The refresh writes `road-map.jso
 
 ### 18. Most corners (added 2026-12-27; ADR-027, ADR-028, ADR-029, ADR-033)
 
-- **Goal.** The project resource takes a third `objective`, `corners`, with `corner_extra_pct` (0 to 200) and `corner_surface` (`paved_only` or `unpaved_allowed`).
+- **Goal.** The project resource takes a third `objective`, `corners`, with `corner_extra_pct` (0 to 200). Since the slice that avoids unpaved roads (2026-12-30, ADR-034) the surface question belongs to no single goal: the resource takes `unpaved_roads` (`allowed` or `avoided`) for every goal, and `corner_surface` is gone.
 - **Road style.** `RoadStyle` (costing, strength, surface) is the profile that a provider publishes, for example `moto.c85.paved.v1`. The default stays `4x4.v1`, so plans for distance and time keep their fingerprints.
 - **Choice.** The order is solved once at the baseline style. Each leg is drawn at 0.5, 0.7, 0.85 and 1.0, its bends are counted on the shape, and an exact choice over whole seconds takes one variant per leg within the limit for the whole trip.
 - **Surface.** The planner reads the surface of a drawn road with `/trace_attributes`. More than 200 m unpaved makes the road unpaved. A road that could not be read is stored as not checked, and the page says so.
