@@ -55,16 +55,21 @@ def existing_project(uow: CatalogUnitOfWork, project_id: str) -> Project:
     return project
 
 
+# What the rider reads where unpaved roads cannot be avoided yet, as the owner approved it on 2026-12-30; the
+# dialog shows the same words beside the answer it disables (web/src/lib/PlanDialog.svelte).
+NEEDS_A_MAP_UPDATE = "Update the road map first: this map does not say which surfaces are unknown."
+
+
 class UnpavedRoadsCannotBeAvoidedError(Exception):
     """Unpaved roads cannot be avoided yet: the map that serves does not say which roads it leaves unread."""
 
     def __init__(self) -> None:
         super().__init__(
-            "WHAT: this planner cannot avoid unpaved roads yet.\n"
-            "WHY: the map loaded on it does not say which roads it leaves unread, and a road nobody can check is "
-            "never taken for a paved one.\n"
-            "HOW: update the map on the Road map screen, then choose Avoided again. Until then every plan allows "
-            "unpaved roads."
+            f"WHAT: {NEEDS_A_MAP_UPDATE}\n"
+            "WHY: a road nobody can check is never taken for a paved one, so unpaved roads cannot be avoided "
+            "until the map says which surfaces it leaves unknown.\n"
+            "HOW: update the map on the Road map screen, then choose Avoided again. Until then every plan "
+            "allows unpaved roads."
         )
 
 

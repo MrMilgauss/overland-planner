@@ -125,8 +125,7 @@ describe('the plan dialog', () => {
     expect(within(dialog).getByRole('radio', { name: 'Avoided' })).toBeDisabled();
     expect(within(dialog).getByRole('radio', { name: 'Allowed' })).toBeEnabled();
     expect(dialog).toHaveTextContent(
-      'This planner cannot avoid unpaved roads yet: the map loaded on it does not say which roads it leaves ' +
-        'unread. Update the map on the Road map screen.',
+      'Update the road map first: this map does not say which surfaces are unknown.',
     );
   });
 

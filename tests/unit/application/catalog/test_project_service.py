@@ -416,7 +416,9 @@ def test_unpaved_roads_cannot_be_avoided_while_the_map_does_not_say_which_roads_
     with pytest.raises(UnpavedRoadsCannotBeAvoidedError) as refused:
         service.update_settings(trip.id, "corners", None, unpaved_roads="avoided")
 
-    assert "Road map screen" in str(refused.value) and "never taken for a paved one" in str(refused.value)
+    refusal = str(refused.value)
+    assert "Update the road map first: this map does not say which surfaces are unknown." in refusal
+    assert "Road map screen" in refusal and "never taken for a paved one" in refusal
     kept = service.open(trip.id)
     assert (kept.unpaved_roads, kept.objective, kept.revision) == (UnpavedRoads.ALLOWED, trip.objective, trip.revision)
     allowed = service.update_settings(trip.id, "corners", None, unpaved_roads="allowed")
