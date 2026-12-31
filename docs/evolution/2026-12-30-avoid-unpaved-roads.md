@@ -62,6 +62,24 @@ is [ADR-034](../product/architecture/ADR-034.md), with Amendment 6 of
 [ADR-020](../product/architecture/adr-020-road-map-regions-chosen-in-the-app.md) and Amendment 1 of
 [ADR-022](../product/architecture/ADR-022.md).
 
+## What the independent review changed (2026-12-31)
+
+The review of the whole change refused the first candidate and named sixteen findings. Four of them changed the
+product:
+
+- A list of unknown surfaces whose records ran out of order in the middle was accepted and then searched by halving,
+  which read two unread tracks as ways whose surface the map says. Every record is now read when the list is opened.
+- The map that served could be let go of while another thread was still reading it, which stopped a plan with a
+  reader error. One gate now holds the swap and the readings apart.
+- The dialog and the API wrote words of their own where the owner approved "Update the road map first: this map does
+  not say which surfaces are unknown." They now carry the approved sentence.
+- The words of each kind of road were kept twice, once in the page that writes them and once in a domain table
+  nobody read. The dead table is gone.
+
+The review also found the tests of two acceptances missing: the browser case of the one question about unpaved
+roads, and the laws over generated trips. Both were written, and the browser case that measures the controls of the
+dialog, which still counted the controls of the old question, was corrected.
+
 ## What was decided while it was built (2026-12-30)
 
 - An anchor with no paved road is named itself, as an addition to D594: the run ends as `no paved road` and names the
