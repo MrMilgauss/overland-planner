@@ -132,4 +132,14 @@ test("Marco ends his first stint in the town he picked for the night", async ({
     town!.added_by_planner,
     "and it carries the mark that tells it from Marco's own places",
   ).toBe(true);
+
+  // And the bin beside it in that list takes it out of his trip and out of his route again
+  await tripList.getByRole("button", { name: `Remove ${TOWN.name}` }).click();
+  await tripList
+    .getByRole("button", { name: `Remove ${TOWN.name}: yes` })
+    .click();
+  await expect(tripList.getByText(TOWN.name)).toHaveCount(0);
+  await expect(tripList.locator("li")).toHaveCount(PLACES.length);
+  await page.reload();
+  await expect(steps(page)).toHaveCount(PLACES.length + 1);
 });

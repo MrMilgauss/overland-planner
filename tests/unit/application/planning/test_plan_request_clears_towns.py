@@ -337,3 +337,16 @@ def test_a_plan_leaves_no_town_and_no_planner_place_whatever_the_trip_holds(shap
         assert refused.reason == "missing_anchor", "the only refusal this shape can raise is the missing Start"
 
     _everything_the_planner_added_is_gone(before, reading(trip))
+
+
+def test_a_plan_clears_a_planner_place_no_route_holds_any_more() -> None:
+    """A town swapped out before the planner cleaned up after a swap, or copied with a trip, has a place and no route:
+    left in the trip, the next plan would drive to it as a stop Marco entered."""
+    trip = a_trip_with((1, a_town(3, "town-held", "Potes")))
+    trip.places["town-left"] = PoiItem.planner_added("town-left", TRIP, "Tama", WHERE_THE_TOWN_STANDS)
+    planner = a_planner_that_plans(trip)
+    before = reading(trip)
+
+    planner.request(TRIP)
+
+    _everything_the_planner_added_is_gone(before, reading(trip))

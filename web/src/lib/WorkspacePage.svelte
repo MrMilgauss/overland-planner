@@ -82,7 +82,13 @@
   let stage = $state<HTMLElement | undefined>();
   let unreachedIds = $state<string[]>([]); // what the latest failed run could not reach, for the trip list
   let panel = $state<
-    { reload: () => Promise<void>; edit: () => void; plan: () => Promise<void> } | undefined
+    | {
+        reload: () => Promise<void>;
+        edit: () => void;
+        plan: () => Promise<void>;
+        routeId: () => string | undefined;
+      }
+    | undefined
   >();
 
   const objective = $derived<Objective>(project?.objective ?? 'distance');
@@ -255,21 +261,26 @@
     attempt(() => setAnchors(projectId, startId, endId));
 
   /** The row's refusal is shown beside the row by the list, so this one rejects; the list and the panel's runs follow.
-   * The list holds no run id and hands the item up as it is, so the call is chosen here from the mark on it (D41): a
-   * town the planner added leaves the run by the planning delete, every other place by the catalog delete. */
+   * The call is chosen here from the mark on the item (D41): a town the planner added leaves the trip's route by the
+   * planning delete, every other place leaves by the catalog delete. */
   async function removeFromTrip(item: Item): Promise<void> {
-    if (item.added_by_planner) await deleteTownOfRun(runOfTheTown(), item.id);
-    else await removeItem(projectId, item.id);
+    if (!(item.added_by_planner && (await leftTheRoute(item))))
+      await removeItem(projectId, item.id);
     await changed();
   }
 
-  /** The run the planner put the town in: the one shown. A planner town exists only while a route is shown, so no
-   * shown run is a fault of this page, told as one rather than sent to the planner as an empty id. */
-  function runOfTheTown(): string {
-    if (shownRunId) return shownRunId;
-    throw new PlannerError(
-      'The planner cannot remove this town: no route is shown. Open the route again and remove the town from it.',
-    );
+  /** Whether the planner took the town out of the trip's route, which Build the trip does not show but still has.
+   * False when there is no route, or the route holds no such town (404): then it is a place like any other. */
+  async function leftTheRoute(town: Item): Promise<boolean> {
+    const routeId = panel?.routeId();
+    if (!routeId) return false;
+    try {
+      await deleteTownOfRun(routeId, town.id);
+      return true;
+    } catch (error) {
+      if (error instanceof PlannerError && error.status === 404) return false;
+      throw error;
+    }
   }
 
   /** In the plan or out (D330): the list shows a refusal beside the row or in its bar, so these reject; the list and the

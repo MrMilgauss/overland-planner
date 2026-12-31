@@ -328,6 +328,11 @@
     toBuild();
   }
 
+  /** The latest ready route of the trip, on show or behind Build the trip: the one that holds the planner's towns. */
+  export function routeId(): string | undefined {
+    return readyRun?.id;
+  }
+
   /** The page asks for the runs again, e.g. after a POI added on the map, so that the latest shows Stale at once. */
   export async function reload(): Promise<void> {
     await showLatestRuns();
