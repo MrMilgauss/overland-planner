@@ -26,6 +26,12 @@ import { AT_LAPTOP, openTrip, seedTrip, type Seeded } from "./slices0708";
 const CASA = "Casa Marco, Torino"; // a synthetic place, as the other browser tests seed it
 const PLACES: [string, number, number][] = [[CASA, 45.0703, 7.6869]];
 const QUESTION = "What should the planner plan for?";
+const UNPAVED_QUESTION = "Unpaved roads"; // asked of every goal since 2026-12-30 (D585, approved screens)
+const GOALS = ["Shortest distance", "Shortest time", "Most corners"] as const;
+const ALLOWED_SAYS = "Gravel and dirt roads may be used.";
+const AVOIDED_SAYS =
+  "The plan fails if a drive needs more than 200 m of unpaved road. Your imported trails are always driven.";
+const GONE = ["Paved only", "Unpaved allowed"]; // the question Most corners alone used to ask
 const NEEDS_AN_END = "Set an End: press E on a place.";
 const BESIDE_THE_DIALOG_PX = 12; // how far beside the dialog the tap lands, when there is room for it
 
@@ -140,6 +146,55 @@ test.describe("The Plan dialog", () => {
       await tripAndPlans(page, trip),
       "nothing was planned and nothing was kept",
     ).toEqual(before);
+  });
+
+  test("asks the one question about unpaved roads for every goal, at the trip's own answer", async ({
+    page,
+  }, testInfo) => {
+    laptopOnly(testInfo);
+    const trip = await aTripWithNoEnd(page, testInfo);
+    const stored = await page.request.patch(`/api/projects/${trip.id}`, {
+      data: { unpaved_roads: "avoided" },
+    });
+    expect(stored.ok(), "the trip keeps Avoided as its answer").toBe(true);
+    await page.reload();
+
+    const dialog = await theOpenDialog(page);
+
+    const allowed = dialog.getByRole("radio", { name: "Allowed" });
+    const avoided = dialog.getByRole("radio", { name: "Avoided" });
+    await expect(
+      avoided,
+      "the dialog opens at the answer the trip kept, never at Allowed again",
+    ).toBeChecked();
+    for (const goal of GOALS) {
+      await dialog.getByRole("radio", { name: goal }).check();
+      await expect(
+        dialog.getByText(UNPAVED_QUESTION, { exact: true }),
+        `${goal} is asked about unpaved roads too`,
+      ).toBeVisible();
+      await expect(allowed, `${goal} may allow unpaved roads`).toBeEnabled();
+      await expect(
+        avoided,
+        `${goal} may avoid unpaved roads on this map`,
+      ).toBeEnabled();
+      await expect(
+        avoided,
+        `the answer stands while the goal changes to ${goal}`,
+      ).toBeChecked();
+      for (const words of [ALLOWED_SAYS, AVOIDED_SAYS]) {
+        await expect(
+          dialog.getByText(words, { exact: true }),
+          `${goal} reads what the answer does: "${words}"`,
+        ).toBeVisible();
+      }
+      for (const old of GONE) {
+        await expect(
+          dialog.getByRole("radio", { name: old }),
+          `${goal} no longer offers "${old}"`,
+        ).toHaveCount(0);
+      }
+    }
   });
 
   test("closes on Escape after a tap beside it", async ({ page }, testInfo) => {

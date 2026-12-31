@@ -440,20 +440,21 @@ test("The dialog that asks what to plan for is answered by keyboard and fits a p
   await expect(time).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await expect(distance).toBeChecked();
-  // Every control of the dialog is a touch target on a phone (D264): the three goals, Start planning, Cancel and ✕.
+  // Every control of the dialog is a touch target on a phone (D264): the three goals, the two answers about unpaved
+  // roads, which every goal is asked (D585), Start planning, Cancel and ✕.
   const controls = [
     ...(await dialog.locator("label").all()),
     ...(await dialog.getByRole("button").all()),
   ];
   expect(
     controls.length,
-    "the goals and the buttons of the dialog: three goals, Start planning, Cancel and ✕",
-  ).toBe(6);
+    "the dialog's controls: three goals, Allowed and Avoided, Start planning, Cancel and ✕",
+  ).toBe(8);
   await everyControlIsATouchTarget(page, controls);
 
-  // Most corners asks two more questions, and its controls are touch targets too: the three goals, the field for the
-  // rider's own limit, the two road surfaces and the same three buttons. The dialog offers no ready-made limit to
-  // press, so there is none to measure.
+  // Most corners asks one more question, and its controls are touch targets too: the three goals, the two answers
+  // about unpaved roads, the field for the rider's own limit and the same three buttons. The dialog offers no
+  // ready-made limit to press, so there is none to measure.
   await dialog.getByRole("radio", { name: "Most corners" }).check();
   const withTheLimit = [
     ...(await dialog.locator("label:has(input)").all()),
@@ -462,7 +463,7 @@ test("The dialog that asks what to plan for is answered by keyboard and fits a p
   ];
   expect(
     withTheLimit.length,
-    "the controls of a Most corners plan: three goals, the extra-time field, two road surfaces, and three buttons",
+    "the controls of a Most corners plan: three goals, Allowed and Avoided, the extra-time field and three buttons",
   ).toBe(9);
   await everyControlIsATouchTarget(page, withTheLimit);
 
