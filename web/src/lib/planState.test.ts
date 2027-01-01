@@ -2,6 +2,7 @@
 // Stale, Plan run #N, No plan yet. Table-driven; the pure function has no DOM.
 // bypass: no Hypothesis in the web stack (EXEMPT FROM PARADIGM); the order is pinned over every combination of facts.
 import { describe, expect, it } from 'vitest';
+import type { RunFailure } from './api';
 import {
   cornerNotes,
   cornersText,
@@ -10,6 +11,7 @@ import {
   checkingSurfacesLine,
   lookingUpLine,
   planState,
+  failureSentences,
   storedFailureSentences,
   unreachableLine,
   type PlanFacts,
@@ -392,5 +394,109 @@ describe('cornerNotes (most corners D68)', () => {
     expect(cornerNotes(figures)).toEqual([]);
     expect(cornerNotes(null)).toEqual([]);
     expect(cornerNotes(undefined)).toEqual([]);
+  });
+});
+
+// Every failure that holds no place with an unpaved road must read exactly as it read before this feature: the lines
+// below were taken from the code of 04258c62 and confirmed by running them against it. The live card of the page
+// passes the road map it serves today; a history row and an earlier plan pass none.
+describe('a failure with no unpaved place reads as it read before the feature', () => {
+  type Place = { item_id: string; name: string; off_road_m?: number | null };
+  const failure = (
+    failed: Place[],
+    messages: string[],
+    limits: { bridge_m?: number; search_m?: number } = {},
+  ): RunFailure => ({
+    reason: 'unreachable',
+    messages,
+    report_reason: 'no road reaches it',
+    failed: failed.map((item) => ({
+      item_id: item.item_id,
+      name: item.name,
+      off_road_m: item.off_road_m ?? null,
+      type: 'poi' as const,
+      reason: 'unreachable',
+      surface: null,
+    })),
+    bridge_m: limits.bridge_m ?? null,
+    search_m: limits.search_m ?? null,
+  });
+  const LIMITS = { bridge_m: 1500, search_m: 10_000 };
+  const LAGO = { item_id: 'lago', name: 'Lago Nero', off_road_m: 1501 };
+  const RIFUGIO = { item_id: 'rifugio', name: 'Rifugio Barbara', off_road_m: 0 };
+  const COLLE = { item_id: 'colle', name: 'Colle' };
+  const FIRENZE = { item_id: 'firenze', name: 'Firenze' };
+  const UNCONNECTED = (name: string) => `'${name}' cannot be connected to any other stop.`;
+  const KNOWN = { outsideIds: [], known: true, regions: ['Piemonte'] };
+  const UNKNOWN = { outsideIds: [], known: false, regions: [] };
+  const OUTSIDE = { outsideIds: ['firenze'], known: true, regions: ['Piemonte'] };
+  const FAR_AND_NOT = failure(
+    [LAGO, COLLE],
+    [UNCONNECTED('Lago Nero'), UNCONNECTED('Colle')],
+    LIMITS,
+  );
+  const OUTSIDE_ALONE = failure([FIRENZE], [UNCONNECTED('Firenze')]);
+  const FAR_ALONE = failure([LAGO], [UNCONNECTED('Lago Nero')], LIMITS);
+  const TWO_FAR = failure([LAGO, RIFUGIO], [], LIMITS);
+  const BEFORE_ITS_LINES = failure([COLLE], []);
+  const LAGO_LINE =
+    'Lago Nero is 1.6 km from the nearest road. The planner can bridge up to 1.5 km. Move it closer to a road, or exclude it.';
+  const INSIDE =
+    'No road reaches these from your other stops, though they are inside the road map. Exclude them, or check where they start and end.';
+  const NO_ROAD = 'No road reaches these from your other stops.';
+
+  it.each<[string, string[], string[]]>([
+    [
+      'a far place beside one that is not, the road map known',
+      failureSentences(FAR_AND_NOT, KNOWN),
+      [INSIDE, LAGO_LINE],
+    ],
+    [
+      'the same, the road map unknown',
+      failureSentences(FAR_AND_NOT, UNKNOWN),
+      [NO_ROAD, LAGO_LINE],
+    ],
+    ['the same, stored', storedFailureSentences(FAR_AND_NOT), [UNCONNECTED('Colle'), LAGO_LINE]],
+    [
+      'a place outside the road map alone',
+      failureSentences(OUTSIDE_ALONE, OUTSIDE),
+      [
+        UNCONNECTED('Firenze'),
+        'No road reaches these from your other stops. Firenze is outside the road map (Piemonte): add its region on the Road map screen, or exclude it.',
+      ],
+    ],
+    ['the same, stored', storedFailureSentences(OUTSIDE_ALONE), [UNCONNECTED('Firenze')]],
+    ['a far place alone', failureSentences(FAR_ALONE, KNOWN), [LAGO_LINE]],
+    ['the same, stored', storedFailureSentences(FAR_ALONE), [LAGO_LINE]],
+    [
+      'two far places, the limit once after them',
+      failureSentences(TWO_FAR, KNOWN),
+      [
+        'Lago Nero is 1.6 km from the nearest road.',
+        'Rifugio Barbara is more than 10 km from the nearest road.',
+        'The planner can bridge up to 1.5 km. Move them closer to a road, or exclude them.',
+      ],
+    ],
+    [
+      'the same, stored',
+      storedFailureSentences(TWO_FAR),
+      [
+        'Lago Nero is 1.6 km from the nearest road.',
+        'Rifugio Barbara is more than 10 km from the nearest road.',
+        'The planner can bridge up to 1.5 km. Move them closer to a road, or exclude them.',
+      ],
+    ],
+    [
+      'a run stored before its lines',
+      failureSentences(BEFORE_ITS_LINES, KNOWN),
+      ['This plan failed (no road reaches it).', INSIDE],
+    ],
+    [
+      'the same, stored',
+      storedFailureSentences(BEFORE_ITS_LINES),
+      ['This plan failed (no road reaches it).'],
+    ],
+  ])('reads %s', (_case, said, lines) => {
+    expect(said).toEqual(lines);
   });
 });

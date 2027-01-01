@@ -346,6 +346,7 @@ export function failureSentences(
     failure,
     failure.failed.filter((item) => !item.surface),
     coverage,
+    noPaved.length > 0,
   );
   if (noPaved.length > 0)
     return noPavedRoadSentences(
@@ -359,23 +360,32 @@ export function failureSentences(
   return others.length > 0 ? others : plannerSentences(failure);
 }
 
-/** The lines of the places this run failed on for a reason other than their surface: each reads the planner's own
- * line naming it (D504 1), except a place too far from a road, whose distance line stands in its stead (D459, D489).
- * Where the page knows the road map of today, the coverage sentence of those places follows, naming the region to
- * add for a place outside it (D360); a stored view, which knows no road map, reads the stored distances only. */
+/** The lines of the places this run failed on for a reason other than their surface, as every failure of this kind
+ * has read since D360, D459, D489 and D504 1. On the live card, which is given the road map served today, the lines
+ * of the places too far from a road stand in for the failure sentence; where none is too far, the run's own lines
+ * are followed by the coverage sentence, which names the region to add for a place outside the road map. A view of
+ * a stored plan is given no road map: it reads the planner's line of each place, and the stored distance of a place
+ * too far from a road in that place's stead. Where a place with no paved road is named too, the other places keep
+ * their own lines under those sentences instead of the run's, whose lines name the unpaved roads as well. */
 function otherSentences(
   failure: StoredFailure,
   others: StoredFailure['failed'],
   coverage: Coverage | undefined,
+  beside: boolean,
 ): string[] {
   const known = coverage ?? NO_COVERAGE;
   const items = others.map((item) => ({ ...item, id: item.item_id }));
   const far = items.filter((item) => offRoadDistance(item, known, failure) !== undefined);
-  const advised = coverage === undefined ? far : items;
-  const lines = items
-    .filter((item) => !far.includes(item))
-    .map((item) => plannerLineOf(failure, item));
-  return advised.length === 0 ? lines : [...lines, ...failureLines(advised, known, failure)];
+  const named = (kept: typeof items): string[] => kept.map((item) => plannerLineOf(failure, item));
+  if (far.length > 0) {
+    const advised = coverage === undefined ? far : items;
+    const kept = coverage === undefined ? named(items.filter((item) => !far.includes(item))) : [];
+    return [...kept, ...failureLines(advised, known, failure)];
+  }
+  const lines = beside ? named(items) : plannerSentences(failure);
+  return coverage === undefined || items.length === 0
+    ? lines
+    : [...lines, ...failureLines(items, known, failure)];
 }
 
 /** A failed run's sentences from what it stored only, never today's road map (D499, D513 2). The history row and an
