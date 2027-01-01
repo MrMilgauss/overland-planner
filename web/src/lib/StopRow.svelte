@@ -18,8 +18,13 @@
   // dialog (read-only), so a stop looks the same everywhere: the disc (S, the number, E) coloured as the trip's type tile
   // (a trail or a retrace green, a place blue), the name on one line cut with "…" (the full name in its title), a small
   // amber tag when the planner asks to check the road on the ground (its short `check.tag`, never wrapped, the whole
-  // sentence in its title; D460), and on the right the figures, "total" in bold over the parts line, on every width
-  // (the name never wraps, so nothing has to). The parts line names what the stop's time is made of instead of adding
+  // sentence in its title; D460), and on the right the figures, "total" in bold over the parts line.
+  // Two layouts, one per kind of row: a stop whose road was never read keeps the row of every plan before the surface
+  // figures, a grid of three tracks on one line with the name cut with "…"; a stop that carries the unpaved and the
+  // unknown km of its road gets the wrapping row (.with-surface), because those figures need the width of the whole
+  // line: they sit beside the name while both fit and take a line of their own when they do not, so the name is never
+  // cut to make room for them. Which layout a row gets follows from the stop, never from how wide its text happens to
+  // be drawn. The parts line names what the stop's time is made of instead of adding
   // it up (owner decision 2026-12-14): "drive D" on every row, then " · trail T" on a trail or a trail driven back,
   // then " · visit V" when Marco stays. No detail line under the name: the km are in the route's totals and the GPX.
   import { durationText, minutesText } from './duration';
@@ -64,9 +69,11 @@
   } = $props();
 
   const kind = $derived(discKind(stop));
+  /** Whether this row carries the surface of its road, which decides the layout of the row (0 km is a figure too). */
+  const withSurface = $derived(surfaceParts(stop).length > 0);
 </script>
 
-<span class="stop-row">
+<span class="stop-row" class:with-surface={withSurface}>
   <span class="disc" data-kind={kind}>{disc}</span>
   <span class="main">
     <span class="name" title={stop.name}>{stop.name}</span>
@@ -92,18 +99,39 @@
 </span>
 
 <style>
-  /* The row keeps the name whole wherever there is room: the figures sit beside it while both fit on the line, and
-   * wrap to a line of their own when they do not (measured by the host on 2027-01-01, with the examination). A grid
-   * of fixed tracks let the figures of a plan that read its roads squeeze the name to nothing ("Berzano di Tortona"
-   * kept 3 px of its 143) and pushed the row past the panel. */
+  /* The row of a plan that read no road: three tracks on one line, as every plan drew it before the surface figures. */
   .stop-row {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: 1.75rem minmax(0, 1fr) auto;
     align-items: center;
-    column-gap: var(--space-3);
+    gap: var(--space-3);
     min-height: 2.75rem;
     white-space: nowrap;
     overflow-wrap: normal;
+  }
+  /* The row of a stop that carries the surface of its road: the figures sit beside the name while both fit and wrap
+   * to a line of their own when they do not, which leaves the name the whole row (the examination of 2027-01-01). */
+  .stop-row.with-surface {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--space-3);
+  }
+  /* The line gives the name its room; the name's own text never asks the page for more, so a long name cuts itself
+   * instead of making the panel wider than the screen (the examination of 2027-01-01, a name of 57 letters). */
+  .with-surface .main {
+    flex: 1 1 6rem;
+    width: 0;
+  }
+  .with-surface .figures {
+    flex: 0 1 auto;
+    margin-left: auto;
+  }
+  /* Only where the figures may wrap: the line breaks between two figures, never inside one. */
+  .with-surface .parts {
+    white-space: normal;
+  }
+  .part {
+    white-space: nowrap;
   }
   /* The trip's type tile colours (TripRow): a trail green, a place blue. */
   .disc {
@@ -124,11 +152,7 @@
     background: var(--color-success-bg);
     color: var(--color-success-fg);
   }
-  /* The name and its marks ask for a line of at least this much: short figures (a stop's times alone) stay beside
-   * them and the name is cut as it always was, while the long figures of a plan that read its roads do not fit
-   * beside that much name and take a line of their own, which leaves the name the whole row. */
   .main {
-    flex: 1 1 6rem;
     display: flex;
     align-items: center;
     gap: var(--space-2);
@@ -158,22 +182,13 @@
     font-size: 0.75rem;
     font-weight: 600;
   }
-  /* On their own line the figures stay on the right, under the name they belong to, and give room back when even
-   * that line is too narrow for them: then their own parts wrap. */
   .figures {
-    flex: 0 1 auto;
-    margin-left: auto;
     display: grid;
     text-align: right;
     line-height: 1.25;
   }
-  /* The parts break between themselves on a narrow screen, never inside one figure. */
   .parts {
-    white-space: normal;
     color: var(--color-text-muted);
     font-size: var(--text-sm);
-  }
-  .part {
-    white-space: nowrap;
   }
 </style>

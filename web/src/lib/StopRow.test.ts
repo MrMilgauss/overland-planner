@@ -135,6 +135,27 @@ describe('the parts of a stop', () => {
     },
   );
 
+  // Which layout the row gets follows from the stop alone, never from how wide its text happens to be drawn: a stop
+  // that carries the surface of its road gets the row whose figures may take a line of their own, every other stop
+  // keeps the row of every plan before those figures. The widths themselves are measured in a real browser
+  // (tests/e2e/stop-figures-layout.spec.ts).
+  it.each<[string, number | null, number | null, boolean]>([
+    ['a plan that read no road', null, null, false],
+    ['a road read as paved from end to end', 0, 0, true],
+    ['an unpaved road', 5000, 1200, true],
+    ['an unpaved road and no unknown metres', 300, null, true],
+  ])('%s: the row carries the surface layout %s', (_case, unpaved, unknown, surfaced) => {
+    const stop = {
+      ...stored('poi', 4800, null, 'none'),
+      leg_unpaved_m: unpaved,
+      leg_unknown_m: unknown,
+    };
+
+    draw(stop);
+
+    expect(document.querySelector('.stop-row')?.classList.contains('with-surface')).toBe(surfaced);
+  });
+
   it('reads a trail of 8h10 as its drive and its trail, under the total in bold', () => {
     const figures = draw(stored('track', 4800, 24600, 'none'));
 
