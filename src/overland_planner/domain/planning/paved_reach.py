@@ -1,4 +1,5 @@
-"""Which stops of a trip a plan cannot reach or leave on the roads it may drive (D594, acceptance 4 of the Request). Pure domain.
+"""Which stops of a trip a plan cannot reach or leave on the roads it may drive (D594, acceptance 4 of the
+Request). Pure domain.
 
 With unpaved roads avoided, the drives over the limit are refused and the leg table keeps the accepted ones alone.
 This type reads that table and answers the one question the failed plan is written from: which stops have no road
