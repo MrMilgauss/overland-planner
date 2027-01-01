@@ -93,7 +93,8 @@ dialog, which still counted the controls of the old question, was corrected.
 
 ## What was decided while it was built (2026-12-30)
 
-- An anchor with no paved road is named itself, as an addition to D594: the run ends as `no paved road` and names the
+- An anchor with no paved road is named itself, which acceptance 4 already asks for (every such stop, and no stop
+  that has one): the run ends as `no paved road` and names the
   Start, the End, or both; the stops it cuts off are not named. Since 2027-01-01 the same one rule also names
   every stop between that no accepted drive reaches or leaves, which this first build left out. Measured on the real engine: a 60-stop trip with
   Berzano di Tortona as the End fails after 71.0 s and names Berzano alone.

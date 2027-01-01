@@ -376,7 +376,9 @@ class PlanRequestJob:
         located: PointClassifier,
     ) -> tuple[LegTable, CheckedTable | None, tuple[str, ...]] | StoredRun:
         """The stops with no paved road, decided on every drive between the stops and not only on the drives an
-        order needs (D594, owner 2027-01-01).
+        order needs (acceptance 4 of the Request; counting every drive in both directions and asking the drives the table
+        lacks are decisions of the host and of this executor, 2027-01-01, derived from the owner's words of
+        2026-12-30: the plan names every place or trail it cannot reach).
 
         The table the order is solved on holds the arcs of the tour model alone, so a stop may look cut off while a
         paved road the order would never use still reaches it: the drive from the End back to it, the drive from it
@@ -387,7 +389,7 @@ class PlanRequestJob:
 
         Stop and the feasibility limit end these rounds as they end the check itself: no stop is ever named as
         having no paved road on a drive nobody asked for, so the run ends in the words of the Stop or of the limit
-        (owner's proposal, 2027-01-01). An engine failure here fails the plan as it does anywhere else.
+        (host and executor, 2027-01-01; the owner has not ruled on it). An engine failure here fails the plan as it does anywhere else.
 
         Answers the table and the checked drives with the extra answers in them, so the guard of ADR-009 derives the
         same stops from the same facts, and the stops to name."""
@@ -883,7 +885,7 @@ def _no_order_of_paved_roads(outcome: TourOutcome, checked: CheckedTable | None)
 
 def _with_the_other_drives(checked: CheckedTable, other: CheckedTable, legs: LegTable) -> CheckedTable:
     """The checked table with the answers of the other roads in it, so the failed run is written, and the guard of
-    ADR-009 judges it, from every drive that was asked (owner 2027-01-01)."""
+    ADR-009 judges it, from every drive that was asked (host and executor, 2027-01-01)."""
     return CheckedTable(
         legs=legs,
         drives={**checked.drives, **other.drives},
@@ -894,7 +896,7 @@ def _with_the_other_drives(checked: CheckedTable, other: CheckedTable, legs: Leg
 
 def _with_no_paved_road(snapshot: ProjectSnapshot, legs: LegTable, checked: CheckedTable | None) -> tuple[str, ...]:
     """Every stop of a plan that avoids unpaved roads which no accepted drive reaches, or which none leaves, by the
-    one rule of `PavedReach` (D594, owner 2027-01-01): the Start by the drives out of it, the End by those into it,
+    one rule of `PavedReach` (D594, acceptance 4 of the Request): the Start by the drives out of it, the End by those into it,
     every stop between by both, counted over the drives between all the stops of the trip. The leg table holds the
     accepted drives alone once the check has run, so it is the table this reads. A plan with unpaved roads allowed
     answers exactly as it did before: the arcs name what they cut off."""

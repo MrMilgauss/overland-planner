@@ -81,11 +81,11 @@ class InvariantGuard:
     def check_unreachable(self, claimed: Sequence[str]) -> GuardViolation | None:
         """A Failed claim about the items a plan could not place: each item it names must have no path from the Start
         or none to the End; the Start, named alone, must have no arc out to any item (D464 (4), D473); a one-way End,
-        named alone, no arc in from any item (D482); both anchors, named together, each its own (owner 2026-12-30)."""
+        named alone, no arc in from any item (D482); both anchors, named together, each its own (acceptance 4)."""
         if self._snapshot.unpaved_roads.reads_the_road:
             # The plan of a trip that avoids unpaved roads names the stops with no accepted drive, and this guard
             # derives that answer again from its own leg table: the claim holds only where the two agree, whether it
-            # names an anchor, a stop between, or both (D594, owner 2027-01-01).
+            # names an anchor, a stop between, or both (D594, acceptance 4 of the Request).
             with_no_road = PavedReach(self._snapshot, self._legs).stops_with_no_road()
             if with_no_road:
                 if tuple(claimed) == with_no_road:
@@ -333,7 +333,7 @@ class _Connections:
     def start_runs_nowhere(self) -> bool:
         """No arc leaves the Start for any item between the anchors, and the leg table says why: it knows the Start
         too far from any road (D473), or, with items between, it holds no road out of the Start at all, which is
-        what a plan that avoids unpaved roads leaves when it refuses every one of them (D594, owner 2026-12-30)."""
+        what a plan that avoids unpaved roads leaves when it refuses every one of them (D594, acceptance 4)."""
         last = len(self._nodes) - 1
         between = range(1, last)
         if any(self._runs(0, destination) for destination in between):

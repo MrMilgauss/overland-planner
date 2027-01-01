@@ -1,4 +1,4 @@
-"""Which stops of a trip a plan cannot reach or leave on the roads it may drive (D594; owner, 2027-01-01). Pure domain.
+"""Which stops of a trip a plan cannot reach or leave on the roads it may drive (D594, acceptance 4 of the Request). Pure domain.
 
 With unpaved roads avoided, the drives over the limit are refused and the leg table keeps the accepted ones alone.
 This type reads that table and answers the one question the failed plan is written from: which stops have no road
@@ -11,12 +11,14 @@ the End included:
 - a trip whose Start is its End needs both, and is named once.
 
 Every stop without its drive is named, and no stop that has them. A Start or an End with no road of its own is
-therefore named itself, while the stops it cuts off keep their own roads and are not named (owner, 2026-12-30); two
+therefore named itself, while the stops it cuts off keep their own roads and are not named (acceptance 4: every such
+stop, and no stop that has one); two
 stops joined by one unpaved road are both named. The plan says that no paved road joins the stops only where this
 type names nobody, because then every stop has its roads and it is the order that cannot be driven.
 
 The drives counted are the drives between all the stops, in both directions, and not only the drives an order needs:
-a paved road the order would never use still proves that the stop has one (owner, 2027-01-01). The table the plan is
+a paved road the order would never use still proves that the stop has one (host and executor, 2027-01-01, from the
+owner's words of 2026-12-30: the plan names every place or trail it cannot reach). The table the plan is
 solved on holds the arcs of the tour model alone, so it knows nothing of the drive from the End back to a stop, of
 the drive from a stop to the Start, or of the drive straight from the Start to the End of a trip with stops between.
 `unasked_drives` names exactly those missing drives of the stops that would be named, so the plan can ask for them
