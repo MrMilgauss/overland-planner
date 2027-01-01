@@ -33,10 +33,12 @@
     failed: 'No road reaches it',
     included: 'In, not planned',
   };
-  /** What one row says of itself: a place a plan that avoids unpaved roads reaches over no paved road says so
-   * (D594); every other row keeps the words of its status. */
+  /** What one row says of itself: a place a plan that avoids unpaved roads could not reach, or could not leave, says
+   * "No paved road" (D594). The row does not say which road it was, because the failure card names it; "reaches it"
+   * would be wrong for a Start and for the end of a trail, whose road away fails. Every other row keeps the words of
+   * its status. */
   const stateOf = (item: ConsideredItem): string =>
-    item.reason === 'no_paved_road' ? 'No paved road reaches it' : STATES[item.status];
+    item.reason === 'no_paved_road' ? 'No paved road' : STATES[item.status];
   const ofStatus = (items: ConsideredItem[], status: Status): ConsideredItem[] =>
     items.filter((i) => i.status === status);
   const counted = $derived.by((): string => {

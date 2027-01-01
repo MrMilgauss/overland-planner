@@ -38,12 +38,14 @@
     return [...said, ...surfaceParts(stop)].join(' · ');
   }
 
-  /** The surface of the road into the stop (D586, D587): each figure only where there are metres to name, so a road
-   * read as paved from end to end adds nothing to the row. The whole plan always names both in its totals. */
+  /** The surface of the road into the stop (D586, D587, acceptance 9): both figures on every stop whose drive was
+   * read, 0 as 0, so the rider sees that the road was read and not that the figure is missing. A stop with no drive
+   * of its own, and every stop of a plan that read no road, keep neither figure; the card's own line says so. */
   function surfaceParts(stop: PlanStop): string[] {
     const said = [];
-    if (stop.leg_unpaved_m) said.push(`${surfaceKmText(stop.leg_unpaved_m / 1000)} unpaved`);
-    if (stop.leg_unknown_m)
+    if (stop.leg_unpaved_m != null)
+      said.push(`${surfaceKmText(stop.leg_unpaved_m / 1000)} unpaved`);
+    if (stop.leg_unknown_m != null)
       said.push(`${surfaceKmText(stop.leg_unknown_m / 1000)} surface unknown`);
     return said;
   }
@@ -82,17 +84,22 @@
 </span>
 
 <style>
+  /* The row keeps the name whole wherever there is room: the figures sit beside it while both fit on the line, and
+   * wrap to a line of their own when they do not (measured by the host on 2027-01-01, with the examination). A grid
+   * of fixed tracks let the figures of a plan that read its roads squeeze the name to nothing ("Berzano di Tortona"
+   * kept 3 px of its 143) and pushed the row past the panel. */
   .stop-row {
-    display: grid;
-    grid-template-columns: 1.75rem minmax(0, 1fr) auto;
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-3);
+    column-gap: var(--space-3);
     min-height: 2.75rem;
     white-space: nowrap;
     overflow-wrap: normal;
   }
   /* The trip's type tile colours (TripRow): a trail green, a place blue. */
   .disc {
+    flex: none;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -109,7 +116,10 @@
     background: var(--color-success-bg);
     color: var(--color-success-fg);
   }
+  /* The name and its marks take the room they need and give it back only when the line is theirs alone: the basis
+   * is the content, so the figures wrap instead of cutting the name. */
   .main {
+    flex: 1 1 auto;
     display: flex;
     align-items: center;
     gap: var(--space-2);
@@ -139,7 +149,10 @@
     font-size: 0.75rem;
     font-weight: 600;
   }
+  /* On their own line the figures stay on the right, under the name they belong to. */
   .figures {
+    flex: none;
+    margin-left: auto;
     display: grid;
     text-align: right;
     line-height: 1.25;

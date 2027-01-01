@@ -72,6 +72,23 @@ describe('ConsideredList', () => {
     expect(headings).toEqual(['Not reached', 'Not planned (the plan failed)', 'Excluded']);
   });
 
+  // A place a plan that avoids unpaved roads could not reach or could not leave (D594): the row says the same of
+  // both, because the row does not say which road it was (the failure card does).
+  it.each<['to_it' | 'away_from_its_end']>([['to_it'], ['away_from_its_end']])(
+    'says "No paved road" of a stop whose road %s is unpaved',
+    (direction) => {
+      const failed = {
+        ...row('Colle delle Finestre', 'failed'),
+        reason: 'no_paved_road',
+        surface: { direction, unpaved_m: 9200 },
+      } as unknown as ConsideredItem;
+
+      render(ConsideredList, { props: { run: run({}, [row(HOME, 'included'), failed]) } });
+
+      expect(texts(group('Not reached'))).toEqual(['Colle delle Finestre No paved road']);
+    },
+  );
+
   it('counts only the parts that are not zero', () => {
     render(ConsideredList, {
       props: { run: run({}, [row('Isola del Giglio', 'failed'), row('Aosta', 'included')]) },

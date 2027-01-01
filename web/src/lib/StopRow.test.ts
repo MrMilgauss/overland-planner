@@ -109,14 +109,17 @@ describe('the parts of a stop', () => {
     },
   );
 
-  // The surface of the road into the stop (D586, D587, owner 2026-12-30): named only where there are metres to name.
+  // The surface of the road into the stop (D586, D587, owner 2026-12-30, acceptance 9): every stop with a drive
+  // names both figures, 0 as 0, so the rider sees that the road was read; a stop with no drive of its own, and a
+  // stop of a plan that read no road, name neither.
   const SURFACE_CASES: [number | null, number | null, string][] = [
     [null, null, 'drive 1h20'],
-    [0, 0, 'drive 1h20'],
-    [300, 0, 'drive 1h20 · 0.3 km unpaved'],
-    [0, 1200, 'drive 1h20 · 1.2 km surface unknown'],
+    [0, 0, 'drive 1h20 · 0.0 km unpaved · 0.0 km surface unknown'],
+    [300, 0, 'drive 1h20 · 0.3 km unpaved · 0.0 km surface unknown'],
+    [0, 1200, 'drive 1h20 · 0.0 km unpaved · 1.2 km surface unknown'],
     [5000, 1200, 'drive 1h20 · 5.0 km unpaved · 1.2 km surface unknown'],
-    [140, 0, 'drive 1h20 · 0.14 km unpaved'], // a small piece is never rounded away (owner 2026-12-30)
+    // a small piece is never rounded away (owner 2026-12-30)
+    [140, 0, 'drive 1h20 · 0.14 km unpaved · 0.0 km surface unknown'],
   ];
 
   it.each(SURFACE_CASES)(

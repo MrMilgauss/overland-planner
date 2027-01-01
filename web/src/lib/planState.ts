@@ -297,7 +297,7 @@ const NO_COVERAGE: Coverage = { outsideIds: [], known: false, regions: [] };
 
 /** The planner's own lines of a failed run (D211, D223 b), or for a run stored before its messages the D211 line that
  * names its reason. */
-export function plannerSentences(failure: StoredFailure): string[] {
+function plannerSentences(failure: StoredFailure): string[] {
   if (failure.messages.length > 0) return failure.messages;
   const reason = failure.report_reason ?? failure.reason;
   return [`This plan failed${reason ? ` (${reason})` : ''}.`];

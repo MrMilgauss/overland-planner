@@ -36,7 +36,6 @@
     failureLines,
     lookingUpLine,
     namesTooFar,
-    plannerSentences,
     planState,
     storedFailureOf,
     storedFailureSentences,
@@ -102,6 +101,7 @@
     outsideIds = [],
     coverageKnown = false,
     townLookup = true,
+    mapListsSurfaces = undefined,
   }: {
     projectId: string;
     /** The trip's items, to tell why Plan the route is not offered yet; left out, the button is always offered. */
@@ -135,6 +135,9 @@
     coverageKnown?: boolean;
     /** The owner's town lookup switch, as the page read it: the cut asks about towns only while it is on (D21). */
     townLookup?: boolean;
+    /** Whether the serving map says which surfaces are unknown, as the page read it; the card of a plan with no
+     * unpaved km reads it to know whether another plan would help (undefined: not read yet). */
+    mapListsSurfaces?: boolean | undefined;
   } = $props();
 
   let pressing = $state(false);
@@ -535,6 +538,7 @@
       stints={stintsOf(run).items}
       history={historyOffered ? historyButton : undefined}
       old={{ back: backLabel, onback: back }}
+      {mapListsSurfaces}
     >
       <Itinerary
         stops={run.stops}
@@ -621,7 +625,7 @@
       </div>
     {:else if failedRun}
       <div role="alert">
-        {#each plannerSentences(storedFailureOf(failedRun)) as line, index (index)}
+        {#each storedFailureSentences(storedFailureOf(failedRun)) as line, index (index)}
           <p>{line}</p>
         {/each}
         {@render outsideTheRoadMap(failedRun)}
@@ -673,6 +677,7 @@
         stints={shownStints}
         stintsControl={readyRun.stops.length > 0 ? stintsControl : undefined}
         history={historyOffered ? historyButton : undefined}
+        {mapListsSurfaces}
       >
         <Itinerary
           stops={readyRun.stops}

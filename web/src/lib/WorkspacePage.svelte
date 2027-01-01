@@ -65,8 +65,10 @@
   let servedNames = $state<string[]>([]); // the loaded regions in the road map's own order (the coverage lists them by name)
   let coverageRead = $state(false);
   let placeSearch = $state(false); // the map settings offer "Search for a place"; unreadable counts as not offered
-  // Whether the map loaded on this planner lets a plan avoid unpaved roads (D586); unreadable counts as cannot.
-  let canAvoidUnpaved = $state(false);
+  // Whether the map loaded on this planner says which surfaces are unknown, so that a plan can avoid unpaved roads
+  // and record its unpaved km (D586); undefined until the settings are read, and an unreadable setting stays
+  // undefined: the dialog then counts it as cannot, and the card of a plan with no figures keeps its own words.
+  let mapListsSurfaces = $state<boolean | undefined>(undefined);
   // The owner's town lookup switch, read with the settings the page already reads and handed to the cut (D21): a
   // switch that cannot be read leaves the question at a cut, which the planner then refuses itself.
   let townLookup = $state(true);
@@ -326,7 +328,7 @@
   readMapConfig()
     .then((config) => {
       placeSearch = config.place_search === true;
-      canAvoidUnpaved = config.unpaved_roads_can_be_avoided === true;
+      mapListsSurfaces = config.unpaved_roads_can_be_avoided === true;
     })
     .catch(() => {});
 
@@ -390,6 +392,7 @@
         {planningPaused}
         {planningBackAt}
         onplanpressed={() => (planAsked = true)}
+        {mapListsSurfaces}
         {build}
         {trip}
       />
@@ -402,7 +405,7 @@
     {objective}
     cornerExtraPct={cornerExtra}
     {unpavedRoads}
-    {canAvoidUnpaved}
+    canAvoidUnpaved={mapListsSurfaces === true}
     {hasEnd}
     onstart={startPlanning}
     onclose={() => (planAsked = false)}

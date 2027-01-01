@@ -269,6 +269,55 @@ describe('RouteCard', () => {
     expect(screen.queryByText(/km unpaved/)).not.toBeInTheDocument();
   });
 
+  // A map whose tileset carries no list of unknown surfaces reads no surface at all, so a plan made on it records no
+  // figures however often it is planned again (the examination, X12): the line names the road map instead of asking
+  // for another plan. An older plan on a map that has the list keeps its own sentence.
+  it('asks for a map update where the serving map does not say which surfaces are unknown', () => {
+    render(RouteCard, {
+      props: {
+        run: run(false, { totals: TOTALS }),
+        look: ready,
+        exportUrl: '/x',
+        mapListsSurfaces: false,
+      },
+    });
+
+    expect(screen.getByText(/^On the roads/)).toHaveTextContent(
+      'On the roads: unpaved km not known. Update the road map first: this map does not say which surfaces are unknown.',
+    );
+    expect(screen.queryByText(/Plan again to see them/)).not.toBeInTheDocument();
+  });
+
+  it.each<[string, boolean | undefined]>([
+    ['the map has the list', true],
+    ['the map was not read yet', undefined],
+  ])('keeps the sentence of an older plan where %s', (_case, mapListsSurfaces) => {
+    render(RouteCard, {
+      props: {
+        run: run(false, { totals: TOTALS }),
+        look: ready,
+        exportUrl: '/x',
+        mapListsSurfaces,
+      },
+    });
+
+    expect(screen.getByText(/^On the roads/)).toHaveTextContent(
+      'On the roads: this plan did not record unpaved km. Plan again to see them.',
+    );
+  });
+
+  it('names the figures of a plan that recorded them, whatever the serving map says now', () => {
+    const totals = { ...TOTALS, unpaved_km: 0.14, unknown_km: 11.6 };
+
+    render(RouteCard, {
+      props: { run: run(false, { totals }), look: ready, exportUrl: '/x', mapListsSurfaces: false },
+    });
+
+    expect(screen.getByText(/^On the roads/)).toHaveTextContent(
+      /^On the roads: 0\.14 km unpaved · 11\.6 km surface unknown$/,
+    );
+  });
+
   it('shows the card without numbers for a run stored before the totals', () => {
     render(RouteCard, {
       props: { run: run(false, { totals: null }), look: ready, exportUrl: '/x' },

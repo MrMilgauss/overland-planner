@@ -1387,6 +1387,119 @@ describe('Plan panel: one plan state at a time', () => {
   });
 });
 
+// The card of a plan that failed because unpaved roads are avoided (D594, the approved screens of the Request, and
+// the examination X5): the rider reads the whole approved text under "Couldn't plan", not only the planner's one
+// line, whether the plan has just failed or the page read it again from the store. The sentences themselves are
+// checked in noPavedRoad.test.ts; this file checks the card shows them.
+describe('Plan panel: a plan that failed over unpaved roads', () => {
+  type Surface = {
+    direction: string;
+    unpaved_m: number | null;
+    by_kind_m?: number;
+    kinds?: string[];
+  };
+  const CLOSING = 'Plan again with unpaved roads allowed, or exclude these stops.';
+
+  /** A Failed run of an avoided plan: each named stop with the road the planner first proposed for it. */
+  function noPavedRoadRun(named: [string, Surface][], others: string[] = []): Reply {
+    const messages = [
+      ...named.map(([name]) => `'${name}' has no paved road.`),
+      ...others.map((name) => `'${name}' cannot be connected to any other stop.`),
+    ];
+    const run = failedRun('r2', 2, 'no_paved_road', null, messages) as {
+      status: number;
+      body: Record<string, unknown>;
+    };
+    run.body.report = {
+      reason: 'no_paved_road',
+      considered: [
+        {
+          item_id: 'casa',
+          name: 'Casa Marco, Torino',
+          type: 'poi',
+          status: 'included',
+          positions: [],
+          reason: null,
+        },
+        ...named.map(([name, surface]) => ({
+          item_id: name,
+          name,
+          type: 'poi',
+          status: 'failed',
+          positions: [],
+          reason: 'no_paved_road',
+          surface,
+        })),
+        ...others.map((name) => ({
+          item_id: name,
+          name,
+          type: 'poi',
+          status: 'failed',
+          positions: [],
+          reason: 'unreachable',
+        })),
+      ],
+    };
+    return run;
+  }
+
+  const THREE: [string, Surface][] = [
+    ['Colle dell\u2019Assietta', { direction: 'to_it', unpaved_m: 9200 }],
+    ['Alpe X', { direction: 'to_it', unpaved_m: 1400, by_kind_m: 1100, kinds: ['unread_track'] }],
+    ['Trail Y', { direction: 'away_from_its_end', unpaved_m: 600 }],
+  ];
+
+  /** The card right after the plan failed, and the card of the same run read again by a new page. */
+  async function cardOf(run: Reply, fresh: boolean): Promise<HTMLElement> {
+    stubPlanner({
+      [`GET ${RUNS}`]: fresh ? [NO_RUNS, listed(['r2', 2, 'failed'])] : listed(['r2', 2, 'failed']),
+      [`POST ${RUNS}`]: ACCEPTED,
+      [`GET ${JOB}`]: job('done', { reason: 'no_paved_road', plan_run_id: 'r2' }),
+      'GET /api/plan-runs/r2': run,
+    });
+    render(PlanPanel, { props: { projectId: 'p1' } });
+    if (fresh) {
+      await pressCalculate();
+      await tick();
+    } else {
+      await settled();
+    }
+    return screen.getByRole('alert');
+  }
+
+  it.each<[string, boolean]>([
+    ['right after planning', true],
+    ['read again from the store', false],
+  ])('names every stop with no paved road and what to do, %s', async (_case, fresh) => {
+    const alert = await cardOf(noPavedRoadRun(THREE), fresh);
+
+    expect(screen.getByText("Couldn't plan")).toBeInTheDocument();
+    expect(alert).toHaveTextContent('Unpaved roads are avoided, and 3 stops have no paved road.');
+    expect(alert).toHaveTextContent('Colle dell\u2019Assietta: the road to it has 9.2 km unpaved.');
+    expect(alert).toHaveTextContent(
+      'Alpe X: the road to it has 1.4 km unpaved. The map does not record the surface of 1.1 km of that; it is a track, so it counts as unpaved.',
+    );
+    expect(alert).toHaveTextContent('Trail Y: the road away from its end has 0.6 km unpaved.');
+    expect(alert).toHaveTextContent(CLOSING);
+  });
+
+  it('counts one stop as one stop', async () => {
+    const alert = await cardOf(noPavedRoadRun([THREE[0]]), true);
+
+    expect(alert).toHaveTextContent('Unpaved roads are avoided, and 1 stop has no paved road.');
+    expect(alert).not.toHaveTextContent('stops have no paved road');
+    expect(alert).toHaveTextContent(CLOSING);
+  });
+
+  it('keeps the planner line of a stop no order joins beside the approved sentences', async () => {
+    const alert = await cardOf(noPavedRoadRun([THREE[0]], ['Ruta']), true);
+
+    expect(alert).toHaveTextContent('Unpaved roads are avoided, and 1 stop has no paved road.');
+    expect(alert).toHaveTextContent("'Ruta' cannot be connected to any other stop.");
+    expect(alert).toHaveTextContent(CLOSING);
+  });
+});
+
 describe('Plan panel: the roads looked up (D353)', () => {
   it('counts the new roads as they are found while the plan is made', async () => {
     const counts = { legs_total: 132, legs_cached: 110 };

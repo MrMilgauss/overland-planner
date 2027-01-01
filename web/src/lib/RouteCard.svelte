@@ -30,6 +30,11 @@
   /** What a plan that kept no surface at all says, so an older plan still reads (owner 2026-12-30). */
   const NO_SURFACE_LINE =
     'On the roads: this plan did not record unpaved km. Plan again to see them.';
+  /** The same plan on a map whose tileset carries no list of unknown surfaces: no plan made on that map can record
+   * the figures, so asking for another plan would send the rider in a circle (host, 2027-01-01, from the
+   * examination). It names the one thing that helps, in the words of the dialog's own refusal. */
+  const NO_LIST_LINE =
+    'On the roads: unpaved km not known. Update the road map first: this map does not say which surfaces are unknown.';
 
   let {
     run,
@@ -43,6 +48,7 @@
     stintsControl,
     history,
     old,
+    mapListsSurfaces = undefined,
     children,
   }: {
     run: PlanRunDetail;
@@ -65,6 +71,9 @@
     history?: Snippet;
     /** An earlier plan, read-only: the Back action's words and what it does. */
     old?: { back: string; onback: () => void };
+    /** Whether the serving map says which surfaces are unknown, as the page read it; undefined while it has not read
+     * it, and then a plan with no figures reads as an older plan. */
+    mapListsSurfaces?: boolean | undefined;
     /** The itinerary, between the summary and the main action. */
     children?: Snippet;
   } = $props();
@@ -90,12 +99,14 @@
 
   // The surface of the roads of the whole plan, under the parts (D586, D587, owner 2026-12-30): the unpaved km and
   // the km nobody could check, 0 as 0 so the rider sees that the plan read its roads. A plan that read no road at
-  // all says so, which every plan stored before this was kept does.
+  // all says so, which every plan stored before this was kept does; on a map with no list of unknown surfaces it
+  // asks for the map update instead, because no new plan on that map would record the figures either.
   const surface = $derived.by((): string => {
     if (!totals) return '';
     const unpaved = totals.unpaved_km ?? null;
     const unknown = totals.unknown_km ?? null;
-    if (unpaved === null || unknown === null) return NO_SURFACE_LINE;
+    if (unpaved === null || unknown === null)
+      return mapListsSurfaces === false ? NO_LIST_LINE : NO_SURFACE_LINE;
     return `On the roads: ${surfaceKmText(unpaved)} unpaved · ${surfaceKmText(unknown)} surface unknown`;
   });
 

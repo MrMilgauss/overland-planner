@@ -1666,3 +1666,64 @@ describe('Workspace page: the town lookup the owner switched off', () => {
     ).not.toHaveLength(0);
   });
 });
+
+// The serving map's list of unknown surfaces reaches the route card through the page (the examination, X12): the page
+// is the one reader of the map settings, so only it can tell the card whether another plan could record the figures.
+describe('Workspace page: a map that does not say which surfaces are unknown', () => {
+  const TOTALS = {
+    road_km: 240.0,
+    road_s: 18_000,
+    offroad_km: 0,
+    offroad_s: 0,
+    total_km: 240.0,
+    total_s: 18_000,
+  };
+  const ROUTE: Reply = {
+    status: 200,
+    body: {
+      id: 'r1',
+      project_id: 'p1',
+      number: 1,
+      status: 'ready',
+      failure_reason: null,
+      stops: [
+        { name: 'Casa Marco, Torino', type: 'poi', leg_km: null, entry: null, exit: null },
+        { name: 'Briancon', type: 'poi', leg_km: 180, entry: null, exit: null },
+      ],
+      totals: TOTALS,
+      report: null,
+      estimate: false,
+    },
+  };
+
+  it.each<[string, boolean, string]>([
+    [
+      'no list',
+      false,
+      'On the roads: unpaved km not known. Update the road map first: this map does not say which surfaces are unknown.',
+    ],
+    [
+      'the list',
+      true,
+      'On the roads: this plan did not record unpaved km. Plan again to see them.',
+    ],
+  ])('tells the card that the map has %s', async (_case, canAvoid, sentence) => {
+    stubPlanner([[place('i1', 'Briancon')]], {
+      'GET /api/config/map': {
+        status: 200,
+        body: { place_search: false, unpaved_roads_can_be_avoided: canAvoid },
+      },
+      'GET /api/projects/p1/plan-runs': {
+        status: 200,
+        body: [{ id: 'r1', number: 1, status: 'ready' }],
+      },
+      'GET /api/plan-runs/r1': ROUTE,
+    });
+    render(WorkspacePage, { props: { projectId: 'p1' } });
+
+    expect(
+      await screen.findByText(sentence),
+      'the page read the map settings and the card says what helps',
+    ).toBeInTheDocument();
+  });
+});
