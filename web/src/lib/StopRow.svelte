@@ -124,10 +124,11 @@
     background: var(--color-success-bg);
     color: var(--color-success-fg);
   }
-  /* The name and its marks take the room they need and give it back only when the line is theirs alone: the basis
-   * is the content, so the figures wrap instead of cutting the name. */
+  /* The name and its marks ask for a line of at least this much: short figures (a stop's times alone) stay beside
+   * them and the name is cut as it always was, while the long figures of a plan that read its roads do not fit
+   * beside that much name and take a line of their own, which leaves the name the whole row. */
   .main {
-    flex: 1 1 auto;
+    flex: 1 1 6rem;
     display: flex;
     align-items: center;
     gap: var(--space-2);
