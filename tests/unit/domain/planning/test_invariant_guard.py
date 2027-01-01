@@ -33,6 +33,7 @@ from hypothesis import strategies as st
 
 from overland_planner.domain.catalog.item import CatalogItem, TrackItem
 from overland_planner.domain.catalog.poi import PoiItem
+from overland_planner.domain.catalog.unpaved_roads import UnpavedRoads
 from overland_planner.domain.planning.invariant_guard import (
     CanonicalFileEvidence,
     GuardViolation,
@@ -913,3 +914,33 @@ def test_a_tampered_visit_or_a_retrace_carrying_the_override_is_refused(
     breaking: Breaking, plan: Plan, data: st.DataObject
 ) -> None:
     _assert_names_its_rule(plan, breaking(plan, data.draw))
+
+
+def test_the_claim_of_a_plan_that_avoids_unpaved_roads_holds_only_by_the_rule_of_every_stop() -> None:
+    """D594 (owner 2027-01-01): the guard derives the stops with no accepted drive from its own leg table, so a claim
+    that names the anchors where the stop between is the one with no road is refused, and the true claim holds."""
+    s, _lay_by, m, _n, e = POINTS
+    between = PoiItem(id="q", project_id=PROJECT, name="q", location=m)
+    snapshot = ProjectSnapshot(
+        "start",
+        "end",
+        (
+            PoiItem(id="start", project_id=PROJECT, name="Start", location=s),
+            between,
+            PoiItem(id="end", project_id=PROJECT, name="End", location=e),
+        ),
+        unpaved_roads=UnpavedRoads.AVOIDED,
+    )
+    roads = [(s, e), (e, s)]  # the anchors drive to each other; every road of the stop between was refused
+    legs = LegTable(
+        (RoadLeg(a, b, 1000, 60) for a, b in roads), [pair for pair in permutations(POINTS, 2) if pair not in roads]
+    )
+    guard = InvariantGuard(snapshot, legs)
+
+    the_stop, the_anchors = guard.check_unreachable(("q",)), guard.check_unreachable(("start", "end"))
+
+    assert the_stop is None, f"the stop whose every road was refused is the claim that holds: {the_stop}"
+    assert the_anchors is not None and the_anchors.check == "reachability", (
+        f"the guard sanctioned a claim that names the anchors a paved road joins: {the_anchors}"
+    )
+    assert "q" in the_anchors.detail, f"the violation does not name the stop with no road: {the_anchors.detail}"
