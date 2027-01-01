@@ -120,6 +120,11 @@ stop that only gravel reaches never ends up in the route in silence. The plan th
 Under those lines, "What this plan considered" holds every stop of the trip, and each stop with no paved road reads
 "No paved road", whether the road to it or the road away from it is the unpaved one.
 
+One trip can hold both kinds of trouble: a stop that only gravel reaches, and a place no road reaches at all. The card
+then reads each place by its own reason. The stops with no paved road read the lines above, and the place no road
+reaches reads what it reads when it is alone: how far it lies from the nearest road, or, when it lies outside the road
+map, the region to add on the Road map screen. In "What this plan considered" it reads "No road reaches it".
+
 The plan names **every** stop with no paved road left, and no stop that keeps one. Each stop is read by its
 own roads: a stop between the Start and the End needs a paved road to it and one away from it, the Start needs
 one away from it, and the End one to it. So a Start or an End with none is named itself, while the stops it
