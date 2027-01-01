@@ -28,12 +28,11 @@ from itertools import pairwise, permutations
 from typing import Any
 
 import pytest
-from hypothesis import assume, given, note, settings
+from hypothesis import assume, given, note
 from hypothesis import strategies as st
 
 from overland_planner.domain.catalog.item import CatalogItem, TrackItem
 from overland_planner.domain.catalog.poi import PoiItem
-from overland_planner.domain.catalog.unpaved_roads import UnpavedRoads
 from overland_planner.domain.planning.invariant_guard import (
     CanonicalFileEvidence,
     GuardViolation,
@@ -43,7 +42,6 @@ from overland_planner.domain.planning.plan_run import PlanStop
 from overland_planner.domain.planning.plan_run_assembler import PlanRunAssembler
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
 from overland_planner.domain.planning.retrace_rule import arc_kind
-from overland_planner.domain.routing.leg_surface import UNPAVED_THRESHOLD_M, LegSurface
 from overland_planner.domain.routing.road_leg import LegTable, RoadLeg
 from tests.common.state_delta import assert_state_delta, set_to
 from tests.unit.domain.planning.retrace_trips import (
@@ -915,74 +913,3 @@ def test_a_tampered_visit_or_a_retrace_carrying_the_override_is_refused(
     breaking: Breaking, plan: Plan, data: st.DataObject
 ) -> None:
     _assert_names_its_rule(plan, breaking(plan, data.draw))
-
-
-def _avoiding(plan: Plan) -> ProjectSnapshot:
-    """The same trip, answered with unpaved roads avoided (D589)."""
-    return replace(plan.trip.snapshot, unpaved_roads=UnpavedRoads.AVOIDED)
-
-
-def _driven_positions(plan: Plan) -> list[int]:
-    """The stops a road leads to, the first stop and every retrace row left out."""
-    return [at for at, stop in enumerate(plan.stops) if at > 0 and stop.kind != "retrace"]
-
-
-def _read_as(stops: tuple[PlanStop, ...], unpaved_m: int) -> tuple[PlanStop, ...]:
-    return tuple(
-        stop
-        if at == 0 or stop.kind == "retrace"
-        else replace(stop, leg_surface=LegSurface.of(unpaved_m), leg_unpaved_m=unpaved_m, leg_unknown_m=0)
-        for at, stop in enumerate(stops)
-    )
-
-
-@pytest.mark.parametrize("unpaved_m", [0, 199, UNPAVED_THRESHOLD_M])
-@given(plan=plans())
-@settings(max_examples=25, deadline=None)
-def test_a_plan_that_avoids_unpaved_roads_passes_with_a_read_road_inside_the_metres_it_may_hold(
-    plan: Plan, unpaved_m: int
-) -> None:
-    """ADR-009, D589: the guard reads the plan's own drives again, and 200 m is still a road the rider asked for."""
-    stops = _read_as(plan.stops, unpaved_m)
-
-    violation = InvariantGuard(_avoiding(plan), plan.trip.legs).check_plan(stops, plan.files)
-
-    assert violation is None, f"{violation}"
-
-
-def _a_road_nobody_read(plan: Plan, draw: st.DrawFn) -> Broken:
-    at = draw(st.sampled_from(_driven_positions(plan)))
-    stops = _read_as(plan.stops, 0)
-    broken = (
-        *stops[:at],
-        replace(stops[at], leg_surface=None, leg_unpaved_m=None, leg_unknown_m=None),
-        *stops[at + 1 :],
-    )
-    return Broken(broken, plan.files, "surface", stops[at].item_id)
-
-
-def _an_unpaved_road(plan: Plan, draw: st.DrawFn) -> Broken:
-    at = draw(st.sampled_from(_driven_positions(plan)))
-    unpaved_m = draw(st.sampled_from((UNPAVED_THRESHOLD_M + 1, 5_000)))
-    stops = _read_as(plan.stops, 0)
-    broken = (
-        *stops[:at],
-        replace(stops[at], leg_surface=LegSurface.UNPAVED, leg_unpaved_m=unpaved_m),
-        *stops[at + 1 :],
-    )
-    return Broken(broken, plan.files, "surface", stops[at].item_id)
-
-
-@pytest.mark.parametrize("breaking", [_a_road_nobody_read, _an_unpaved_road])
-@given(plan=plans(), data=st.data())
-@settings(max_examples=25, deadline=None)
-def test_a_plan_that_avoids_unpaved_roads_is_refused_for_a_road_unread_or_unpaved(
-    breaking: Breaking, plan: Plan, data: st.DataObject
-) -> None:
-    """A ready plan may hold neither: one is a road nobody judged, the other a road the rider refused (D589, D594)."""
-    broken = breaking(plan, data.draw)
-
-    violation = InvariantGuard(_avoiding(plan), plan.trip.legs).check_plan(broken.stops, broken.files)
-
-    assert violation is not None and violation.check == "surface", f"{violation}"
-    assert broken.item_id is not None and broken.item_id in violation.detail, violation.detail

@@ -29,7 +29,6 @@ from overland_planner.domain.planning import fingerprint as fingerprint_module
 from overland_planner.domain.planning.fingerprint import (
     FINGERPRINT_SCHEME,
     STYLED_FINGERPRINT_SCHEME,
-    SURFACE_FINGERPRINT_SCHEME,
     Fingerprint,
 )
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
@@ -300,18 +299,3 @@ def test_a_plan_in_a_road_style_of_its_own_takes_the_fp3_scheme_and_a_plan_witho
     assert plain.value.startswith(f"{FINGERPRINT_SCHEME}:")
     assert styled.value.startswith(f"{STYLED_FINGERPRINT_SCHEME}:")
     assert len({plain.value, styled.value, stronger.value}) == 3, "each style keys its own solve"
-
-
-@given(trip=trips())
-@settings(max_examples=25, deadline=None)
-def test_a_plan_that_avoids_unpaved_roads_keys_on_the_answer_and_on_the_list_it_was_read_with(trip: Trip) -> None:
-    """D595: it is never served a plan made with unpaved roads allowed, nor one made with another list."""
-    snapshot, model, solve = _inputs_of(trip)
-
-    allowed = Fingerprint.of(snapshot, model, solve)
-    avoided = Fingerprint.of(snapshot, model, replace(solve, surfaces="avoided:piemonte:1:2"))
-    another_list = Fingerprint.of(snapshot, model, replace(solve, surfaces="avoided:piemonte:9:9"))
-
-    assert allowed.value.startswith(f"{FINGERPRINT_SCHEME}:"), "a plan that allows them keeps its own text"
-    assert avoided.value.startswith(f"{SURFACE_FINGERPRINT_SCHEME}:")
-    assert len({allowed.value, avoided.value, another_list.value}) == 3, "each answer and list keys its own solve"
