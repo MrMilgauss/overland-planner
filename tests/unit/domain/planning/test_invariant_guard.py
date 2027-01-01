@@ -917,7 +917,7 @@ def test_a_tampered_visit_or_a_retrace_carrying_the_override_is_refused(
 
 
 def test_the_claim_of_a_plan_that_avoids_unpaved_roads_holds_only_by_the_rule_of_every_stop() -> None:
-    """D594 (owner 2027-01-01): the guard derives the stops with no accepted drive from its own leg table, so a claim
+    """D594, acceptance 4 of the Request: the guard derives the stops with no accepted drive from its own leg table, so a claim
     that names the anchors where the stop between is the one with no road is refused, and the true claim holds."""
     s, _lay_by, m, _n, e = POINTS
     between = PoiItem(id="q", project_id=PROJECT, name="q", location=m)

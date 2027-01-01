@@ -483,7 +483,8 @@ def _only_the_end_is_an_end_of_gravel(origin: Coordinate, destination: Coordinat
     return GRAVEL_M if AWAY in (origin, destination) else 0
 
 
-# The drives no order of the stops needs, asked before the plan fails (owner 2027-01-01). Each case is a trip whose
+# The drives no order of the stops needs, asked before the plan fails (host and executor, 2027-01-01, from acceptance
+# 4). Each case is a trip whose
 # named stops differed from the stops with no paved road while only the drives of the order were read.
 
 

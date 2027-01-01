@@ -1,4 +1,4 @@
-"""The stops a plan cannot reach or leave on the roads it may drive (D594; owner, 2027-01-01).
+"""The stops a plan cannot reach or leave on the roads it may drive (D594, acceptance 4 of the Request).
 
 Driving port: `PavedReach.stops_with_no_road()`. Driven ports: none; the trip is a `ProjectSnapshot` and the drives
 are a `LegTable` holding the accepted drives alone, which is what the surface check leaves behind.
