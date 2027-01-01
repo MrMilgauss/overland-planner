@@ -94,10 +94,12 @@ dialog, which still counted the controls of the old question, was corrected.
 ## What was decided while it was built (2026-12-30)
 
 - An anchor with no paved road is named itself, which acceptance 4 already asks for (every such stop, and no stop
-  that has one): the run ends as `no paved road` and names the
-  Start, the End, or both; the stops it cuts off are not named. Since 2027-01-01 the same one rule also names
-  every stop between that no accepted drive reaches or leaves, which this first build left out. Measured on the real engine: a 60-stop trip with
-  Berzano di Tortona as the End fails after 71.0 s and names Berzano alone.
+  that has one): the run ends as `no paved road` and names the Start, the End, or both, while the stops they cut off
+  keep their own roads and are not named. The first build stopped there and named the anchors alone; since
+  2027-01-01 one rule names every stop, of any kind, that no accepted drive reaches or leaves, read over the drives
+  between all the stops in both directions. Measured on the real engine with the 2026-12-30 build: a 60-stop trip
+  with Berzano di Tortona as the End fails after 71.0 s and names Berzano alone; with the rule of 2027-01-01 the
+  same trip asks one more drive and fails in 53.7 s, naming Berzano alone as before.
 - A pin up to 250 m from a road stands at that road and holds no straight link; farther than that, its link counts as
   unpaved metres and is always over the 200 m limit, so the stop fails and is named.
 - A trail whose far end loses every road to the check is cut off and named, although it could be driven back to its

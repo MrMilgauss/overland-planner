@@ -2,23 +2,26 @@
 
 - L-AVOID-1: no ready plan holds a drive of more than 200 m of unpaved road, wherever the unpaved piece of the road
   lies and whatever the engine first proposed.
-- L-AVOID-2: a trip holding a stop every road of which is unpaved never ends ready and never ends without the
-  surface's own reason, and no stop that keeps paved roads is ever named. What the example itself made, not any
-  table of the planner, says which stops may be named.
+- L-AVOID-2: the stops a failed plan names are exactly the stops a plain search of the example's own graph finds
+  with no drive into them, or none out of them, and the trip is planned where it names nobody. The example itself,
+  never a table of the planner, says which stops those are.
 
 Driving port: `PlanRequestJob.run(project_id, progress)` (application.planning.facade), over the real `LegResolver`,
 `TableCheck` and `DriveCheck`, as the composition root builds them. Driven ports: a scripted road map (`_Engine`,
 which answers a road for every pair and holds the unpaved metres the example asked for), an in-memory planning side,
 a solver that reads the model it is given, a recording event log, a fake clock and an in-memory file store.
 
-Generated: trips of 2 to 8 stops (the Start, the End and the stops between), a random set of stops whose every drive
-runs over unpaved road, the unpaved metres (0, 199, 200, 201, 5000) and where the unpaved piece of a road lies (at
-its start, in the middle, at its end, or the whole road).
+Generated: trips of 2 to 8 stops (the Start, the End and the stops between), places and imported trails, a random
+set of stops whose drives run over unpaved road, the unpaved metres (0, 199, 200, 201, 5000) and where the unpaved
+piece of a road lies (at its start, in the middle, at its end, or the whole road). A trail is entered at one end and
+left at the other, so the road to its entry and the road away from its exit are cut one at a time or together, and
+one drawn trail has no road away from its exit at all, which is what makes the second pass ask its retrace.
 
 Tier: these laws are only visible where a whole plan is made, so each example runs the planning job in process. The
 examples are held to 25 for that reason, and the property suite, not the unit suite, is where the file belongs.
-Imported trails are left out of the generated trips: a trail is never judged for its surface (D591), which the
-acceptance case of acceptance 8 observes on a real trail file; what is generated here is the roads.
+A generated trail is never judged for its surface (D591): only the roads to its entry and away from its exit are,
+and its own ground and its length enter no law here. That a plan reads no point of a trail is observed by the
+acceptance case of acceptance 8, on a real trail file.
 """
 
 from __future__ import annotations

@@ -9,7 +9,8 @@ pair with no road at any level has no measure at all (`None` in the port's matri
 cannot snap to a road is answered `OffNetwork`, which names that end or those ends: for the table it is a pair with no
 road. The table keeps that answer apart from a pair nobody asked: the measure of a pair with no road raises
 `NoRoadError`, a pair nobody asked `KeyError`; `connected` says whether any road joins a pair (identical points do:
-0 m, nothing to drive).
+0 m, nothing to drive), `joins` answers the same for a caller that may name a pair nobody asked, and `knows` says
+whether the table holds an answer for the pair at all, which is not the same as a pair with no road.
 
 A compromise leg (slice 06b, D456) also carries its `Compromise`: the table answers its km as road km plus its straight
 links and its time as road time plus the links driven at the trip's own off-road speed (FR-4.6, `at_speed`), at least

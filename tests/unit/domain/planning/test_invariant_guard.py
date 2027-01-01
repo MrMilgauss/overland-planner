@@ -13,7 +13,9 @@ Mutation survivors judged equivalent or unreachable (mutmut, 2026-11-11):
   id HC-3, both before check 6 runs, so check 6 never meets either case.
 - `_Connections.connected_ids` mutants 7, 11 (one more key in a dict no one reads), 40 (the Start in the result: the
   claim of the Start id is refused as not visited anyway).
-Slice avoid-unpaved: a ready plan of a trip that avoids unpaved roads is judged again from its own drives (D589).
+Slice avoid-unpaved: a ready plan of a trip that avoids unpaved roads is judged again from its own drives (D589),
+and the claim of a failed one is judged by the rule of every stop: the guard derives the stops with no accepted drive
+from its own leg table and refuses a claim that names others (acceptance 4).
 Test Budget: 8 behaviors (assembled plans pass, a broken plan names its rule, a broken chosen order names its rule,
 assembled plans with retraces pass, a broken retrace plan names its rule, an unreachable claim holds only for the items
 no order connects, a leg's level and reason and a stop's off-road time are the table's and the speed's, a pair of the

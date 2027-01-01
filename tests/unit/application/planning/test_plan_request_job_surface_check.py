@@ -8,12 +8,17 @@ Observable: the states the job entered, the drive counts it noted, and the store
 - With Avoided the job enters `checking_surfaces`, says how many drives of how many it has read, and the order is
   solved on accepted roads only: a place that only unpaved roads reach is not in the itinerary.
 - The failed run names each place with no paved road for a reason of its own, with the facts of the road the engine
-  first proposed for it (D594).
+  first proposed for it (D594): every stop no accepted drive reaches or leaves and no other, the Start by the drives
+  out of it, the End by those into it, and a stop that keeps a drive each way never named.
+- Before it fails, the job asks for the drives the solved table lacks - the End back to a stop, a stop to the Start,
+  the Start straight to the End - and only for the stops that would be named; a plan that is served asks none.
 - With Allowed no drive is checked at all: the job never enters that state and notes no counts.
 - A check that Stop or the feasibility limit cut short stores no itinerary: the run fails, because the drives that
   were not read may need unpaved roads.
 Test Budget: 4 behaviors (the checked plan, the words of the failure, the unchecked plan, the check ended
-early) x 2 = 8; 6 tests used.
+early) x 2 = 8; 6 tests used. Slice avoid-unpaved, the named stops (acceptance 4): 2 behaviors more (a stop is named
+by its own drives, whatever the order; the drives no order needs are asked before the plan fails) x 2 = 4; 4 used,
+one of them for each trip whose named stops were wrong while the drives of the order alone were read.
 """
 
 from __future__ import annotations
