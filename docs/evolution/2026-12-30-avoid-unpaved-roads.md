@@ -17,8 +17,10 @@ it is a public road. The kilometres of such a public road are shown as "surface 
 judged; the roads to and from them are.
 
 Every plan, with either answer and on every goal, now shows the unpaved kilometres and the unknown kilometres of its
-roads, per stop and in total, also when the unpaved part is under 200 m. A plan made before this slice says that it
-recorded none.
+roads, per stop and in total, also when the unpaved part is under 200 m, and 0 as 0. A plan made before this slice
+says that it recorded none, and a plan made on a map that does not say which surfaces are unknown asks for the map
+update instead, because no new plan on that map would record the figures either. Beside a stop's name the figures take
+a line of their own wherever they do not fit, so the name is never cut to make room for them.
 
 A plan that avoids unpaved roads needs a map that says which surfaces are unknown. Every map update writes that list
 now; until the owner updates a map, "Avoided" cannot be chosen and is refused with a plain sentence.
