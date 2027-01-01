@@ -23,12 +23,14 @@ one of them for each trip whose named stops were wrong while the drives of the o
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from itertools import pairwise, permutations
+from types import MappingProxyType
 
 import pytest
 
 from overland_planner.application.planning.facade import DriveCheck, PlanRequestJob, RouteSurfaces, TableCheck
+from overland_planner.application.planning.plan_job_registry import StoredRun
 from overland_planner.application.ports.plan_run_repository import NewPlanRun
 from overland_planner.application.ports.probe import ProbeResult
 from overland_planner.application.ports.project_snapshot_reader import ProjectStamp
@@ -50,6 +52,7 @@ from overland_planner.domain.catalog.objective import Objective
 from overland_planner.domain.catalog.poi import PoiItem
 from overland_planner.domain.catalog.unpaved_roads import UnpavedRoads
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
+from overland_planner.domain.planning.run_messages import run_messages
 from overland_planner.domain.planning.tour_model import TourModel
 from overland_planner.domain.routing.compromise import Snap
 from overland_planner.domain.routing.drawn_edge import DrawnEdge
@@ -273,6 +276,15 @@ class _RoadMap:
 
 def _planned(
     unpaved_roads: UnpavedRoads,
+    **asked: object,
+) -> tuple[NewPlanRun, _Progress]:
+    """The stored run and what the rider was shown while it ran."""
+    run, progress, _ = _plan(unpaved_roads, **asked)  # type: ignore[arg-type]
+    return run, progress
+
+
+def _plan(
+    unpaved_roads: UnpavedRoads,
     *,
     between: tuple[str, ...] = ("lake", "pass"),
     stopped: bool = False,
@@ -281,12 +293,16 @@ def _planned(
     unpaved_m: Callable[[Coordinate, Coordinate], int] = _unpaved_m,
     no_road_to: Coordinate | None = None,
     a_ban_finds_a_paved_road: bool = False,
-) -> tuple[NewPlanRun, _Progress]:
+    named: Mapping[str, str] = MappingProxyType({}),
+) -> tuple[NewPlanRun, _Progress, StoredRun]:
+    """As `_planned`, and with it the answer the job itself ended on, which the rider reads as the job's message.
+    `named` gives a stop another name, for a trip whose places carry one name."""
+    names = {"home": "Casa", "lake": "Lago", "pass": "Colle", "away": "Rifugio", **named}
     stops = {
-        "home": PoiItem(id="home", project_id=PROJECT, name="Casa", location=HOME),
-        "lake": PoiItem(id="lake", project_id=PROJECT, name="Lago", location=LAKE),
-        "pass": PoiItem(id="pass", project_id=PROJECT, name="Colle", location=PASS),
-        "away": PoiItem(id="away", project_id=PROJECT, name="Rifugio", location=AWAY),
+        "home": PoiItem(id="home", project_id=PROJECT, name=names["home"], location=HOME),
+        "lake": PoiItem(id="lake", project_id=PROJECT, name=names["lake"], location=LAKE),
+        "pass": PoiItem(id="pass", project_id=PROJECT, name=names["pass"], location=PASS),
+        "away": PoiItem(id="away", project_id=PROJECT, name=names["away"], location=AWAY),
     }
     items = tuple(stops[name] for name in ("home", *between, "away"))  # `between`: the stops between the anchors
     planning = InMemoryPlanning()
@@ -306,8 +322,8 @@ def _planned(
         surface_check=TableCheck(road_map.store, DriveCheck(RoadSurface(SAYS_EVERY_SURFACE)), at_once=2),
         limits=SolveLimits(within_s, max(within_s, 600)),
     )
-    job.run(PROJECT, progress)
-    return planning.runs[-1], progress
+    stored = job.run(PROJECT, progress)
+    return planning.runs[-1], progress, stored
 
 
 def _attempted(dies_after: int) -> InMemoryPlanning:
@@ -524,3 +540,46 @@ def test_two_gravel_stops_between_paved_anchors_are_the_only_stops_named() -> No
     run, _ = _planned(UnpavedRoads.AVOIDED, unpaved_m=_gravel_at(LAKE, PASS))
 
     assert _failed_ids(run) == ["lake", "pass"], f"the named stops are not the gravel ones: {_failed_ids(run)}"
+
+
+def test_a_mixed_failure_names_every_place_by_the_reason_of_its_own() -> None:
+    """Acceptance 5, the examination of 2027-01-01: the run fails because one place has no paved road, while another
+    place of the same trip has no road at all. The run keeps one reason; each place reads the line it reads when it
+    fails alone, on the card and in the message of the ended job."""
+    run, _, stored = _plan(UnpavedRoads.AVOIDED, unpaved_m=_gravel_at(LAKE), no_road_to=PASS)
+
+    failed = [item for item in (run.report.considered if run.report else ()) if item.status == "failed"]
+    assert {item.item_id: item.reason for item in failed} == {"lake": NO_PAVED_ROAD_REASON, "pass": "unreachable"}, (
+        f"the places do not hold the reason of their own: {failed}"
+    )
+    assert run.failure_reason == NO_PAVED_ROAD_REASON, f"the run's own reason: {run.failure_reason}"
+    assert run.report is not None
+    lines = run_messages(None, failure_reason=run.failure_reason, items=run.report.failed_items())
+    assert sorted(lines) == sorted(("'Lago' has no paved road.", "'Colle' cannot be connected to any other stop.")), (
+        f"a place reads the line of the run's reason instead of its own: {lines}"
+    )
+    assert stored.message == "; ".join(lines), f"the ended job says something else: {stored.message}"
+
+
+def test_two_places_of_one_name_keep_each_its_own_reason() -> None:
+    """Two places of a trip can carry the same name and fail for reasons of their own: the lines must follow the
+    places themselves, never their names (the examination of 2027-01-01)."""
+    run, _, stored = _plan(
+        UnpavedRoads.AVOIDED,
+        unpaved_m=_gravel_at(LAKE),
+        no_road_to=PASS,
+        named={"lake": "Colle", "pass": "Colle"},
+    )
+
+    failed = [item for item in (run.report.considered if run.report else ()) if item.status == "failed"]
+    assert [(item.item_id, item.reason) for item in failed] == [
+        ("lake", NO_PAVED_ROAD_REASON),
+        ("pass", "unreachable"),
+    ], f"the places of one name do not hold their own reasons: {failed}"
+    assert run.report is not None
+    lines = run_messages(None, failure_reason=run.failure_reason, items=run.report.failed_items())
+    assert lines == (
+        "'Colle' has no paved road.",
+        "'Colle' cannot be connected to any other stop.",
+    ), f"the two places of one name read the same line: {lines}"
+    assert stored.message == "; ".join(lines), f"the ended job says something else: {stored.message}"

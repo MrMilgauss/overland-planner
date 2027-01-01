@@ -307,21 +307,47 @@ function plannerSentences(failure: StoredFailure): string[] {
  * a run stored before its lines; tests/unit/domain/planning/test_run_messages.py checks it is the planner's. */
 const unconnected = (name: string): string => `'${name}' cannot be connected to any other stop.`;
 
-/** The planner's own line naming a place, or for a run stored before its lines the same sentence composed. */
-function plannerLineOf(failure: StoredFailure, name: string): string {
-  return failure.messages.find((line) => line.startsWith(`'${name}'`)) ?? unconnected(name);
+/** The planner's sentence for a place whose every road is unpaved (run_messages.py `_NO_PAVED_ROAD`, D594). */
+const noPavedRoad = (name: string): string => `'${name}' has no paved road.`;
+
+/** The planner's own line for each reason a place can fail for; the planner writes the same sentence. */
+const ITEM_LINES: Record<string, (name: string) => string> = {
+  unreachable: unconnected,
+  no_paved_road: noPavedRoad,
+};
+
+/** The line of one failed place: the sentence of the reason that place itself holds, so two places of one name keep
+ * their own lines; for a place of a run stored before the reasons, the planner's line naming it, and for a run
+ * stored before its lines the same sentence composed. */
+function plannerLineOf(
+  failure: StoredFailure,
+  item: { name: string; reason?: string | null },
+): string {
+  const line = ITEM_LINES[item.reason ?? ''];
+  if (line) return line(item.name);
+  return (
+    failure.messages.find((text) => text.startsWith(`'${item.name}'`)) ?? unconnected(item.name)
+  );
 }
 
-/** A failed run's sentences from what it stored only, never today's road map (D499, D513 2): per place no road reaches,
- * the far-place line with the bridge limit once (D459), else the planner's own line naming it (D504 1); any other
- * failure its planner line. The history row and an earlier failed plan show these. */
-export function storedFailureSentences(failure: StoredFailure | null | undefined): string[] {
+/** A failed run's sentences, each place reading the line of its own failure: the approved sentences of the places
+ * with no paved road, and beside them, for every other place, the line it reads when it fails alone (outside the
+ * road map with its region, how far from a road with the bridge limit, else the planner's own line). The closing
+ * advice stays last, and nothing is said twice. `coverage` is the road map the page serves today: the live card
+ * passes it, known regions or not, and a view of a stored plan passes none, because an earlier plan and a history
+ * row show what that run stored and never today's road map (D499, D513 2). */
+export function failureSentences(
+  failure: StoredFailure | null | undefined,
+  coverage?: Coverage,
+): string[] {
   if (!failure) return [];
   const noPaved = failure.failed.filter((item) => item.surface);
-  if (noPaved.length > 0) {
-    const others = failure.failed
-      .filter((item) => !item.surface)
-      .map((item) => plannerLineOf(failure, item.name));
+  const others = otherSentences(
+    failure,
+    failure.failed.filter((item) => !item.surface),
+    coverage,
+  );
+  if (noPaved.length > 0)
     return noPavedRoadSentences(
       noPaved.map((item) => ({
         name: item.name,
@@ -330,13 +356,30 @@ export function storedFailureSentences(failure: StoredFailure | null | undefined
       })),
       others,
     );
-  }
-  const failed = failure.failed.map((item) => ({ ...item, id: item.item_id }));
-  const tooFar = (item: FailedItem): boolean => namesTooFar([item], NO_COVERAGE, failure);
-  const far = failed.filter(tooFar);
-  if (far.length === 0) return plannerSentences(failure);
-  const rest = failed
-    .filter((item) => !tooFar(item))
-    .map((item) => plannerLineOf(failure, item.name));
-  return [...rest, ...failureLines(far, NO_COVERAGE, failure)];
+  return others.length > 0 ? others : plannerSentences(failure);
+}
+
+/** The lines of the places this run failed on for a reason other than their surface: each reads the planner's own
+ * line naming it (D504 1), except a place too far from a road, whose distance line stands in its stead (D459, D489).
+ * Where the page knows the road map of today, the coverage sentence of those places follows, naming the region to
+ * add for a place outside it (D360); a stored view, which knows no road map, reads the stored distances only. */
+function otherSentences(
+  failure: StoredFailure,
+  others: StoredFailure['failed'],
+  coverage: Coverage | undefined,
+): string[] {
+  const known = coverage ?? NO_COVERAGE;
+  const items = others.map((item) => ({ ...item, id: item.item_id }));
+  const far = items.filter((item) => offRoadDistance(item, known, failure) !== undefined);
+  const advised = coverage === undefined ? far : items;
+  const lines = items
+    .filter((item) => !far.includes(item))
+    .map((item) => plannerLineOf(failure, item));
+  return advised.length === 0 ? lines : [...lines, ...failureLines(advised, known, failure)];
+}
+
+/** A failed run's sentences from what it stored only, never today's road map (D499, D513 2). The history row and an
+ * earlier failed plan show these. */
+export function storedFailureSentences(failure: StoredFailure | null | undefined): string[] {
+  return failureSentences(failure);
 }

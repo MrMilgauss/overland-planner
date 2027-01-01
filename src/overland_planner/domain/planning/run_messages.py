@@ -20,6 +20,7 @@ rider reads under those figures (D68), so the two channels can never disagree ab
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Literal
 
 from overland_planner.domain.planning.corner_choice import CornerFigures
@@ -51,6 +52,7 @@ ENGINE_NOT_READY_MESSAGE = "Routing engine not ready - nothing was changed. Try 
 UNREACHABLE = "unreachable"
 _UNREACHABLE = "'{item}' cannot be connected to any other stop."
 _NO_PAVED_ROAD = "'{item}' has no paved road."
+_ITEM_LINES: dict[str, str] = {UNREACHABLE: _UNREACHABLE, NO_PAVED_ROAD_REASON: _NO_PAVED_ROAD}
 _MS_PER_TENTH = 100
 _MS_PER_SECOND = 1000
 _TENTHS_SHOWN_BELOW = 100  # 10 s
@@ -78,6 +80,19 @@ def project_notices(items: int) -> tuple[str, ...]:
     return (LARGE_PROJECT_NOTICE,) if items > LARGE_PROJECT_ITEMS else ()
 
 
+@dataclass(frozen=True)
+class FailedItem:
+    """One item a failed run names, with the reason it failed for itself. A run has one reason and its items can have
+    another: a trip whose place has no paved road can hold a place no road reaches at all, and each place then reads
+    the line it reads when it fails alone (acceptance 5). An item given by name alone failed for the run's reason."""
+
+    name: str
+    reason: str
+
+
+FailedItems = Sequence[str | FailedItem]
+
+
 def run_messages(
     not_fully_optimised: str | None,
     *,
@@ -85,7 +100,7 @@ def run_messages(
     items_planned: int | None = None,
     run_time_ms: int | None = None,
     reused_from: int | None = None,
-    items: Sequence[str] = (),
+    items: FailedItems = (),
     corners: CornerFigures | None = None,
 ) -> tuple[str, ...]:
     """The lines a run shows, in order: its run time, its label, the run it reused, and its failure in words.
@@ -140,16 +155,21 @@ def _much_curvier_lines(corners: CornerFigures) -> tuple[str, ...]:
     return () if percent is None else (_MUCH_CURVIER_MESSAGE.format(percent=percent),)
 
 
-def job_message(failure_reason: str | None, items: Sequence[str] = ()) -> str | None:
+def job_message(failure_reason: str | None, items: FailedItems = ()) -> str | None:
     """What the ended job of a Failed run says, with no plan number (D500); `None` for a reason with no words yet."""
     return "; ".join(_failure_lines(failure_reason, items)) or None
 
 
-def _failure_lines(failure_reason: str | None, items: Sequence[str]) -> tuple[str, ...]:
-    if failure_reason == UNREACHABLE:
-        return tuple(_UNREACHABLE.format(item=item) for item in items)
-    if failure_reason == NO_PAVED_ROAD_REASON:
-        return tuple(_NO_PAVED_ROAD.format(item=item) for item in items)
+def _failure_lines(failure_reason: str | None, items: FailedItems) -> tuple[str, ...]:
+    if failure_reason in _ITEM_LINES:
+        return tuple(_item_line(item, failure_reason) for item in items)
     if failure_reason not in _FAILED:
         return ()
     return (_FAILED[failure_reason],)
+
+
+def _item_line(item: str | FailedItem, run_reason: str | None) -> str:
+    """The line of one failed item, by the reason of that item: a reason with no line of its own reads as an item no
+    order can connect, which is what cutting an item off means."""
+    name, reason = (item, run_reason) if isinstance(item, str) else (item.name, item.reason)
+    return _ITEM_LINES.get(reason or "", _UNREACHABLE).format(item=name)

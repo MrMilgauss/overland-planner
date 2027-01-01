@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Literal, NamedTuple
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.item import CatalogItem, TrackItem
 from overland_planner.domain.catalog.project import DEFAULT_OFFROAD_SPEED, OffroadSpeed
-from overland_planner.domain.planning.run_messages import NotFullyOptimised
+from overland_planner.domain.planning.run_messages import FailedItem, NotFullyOptimised
 from overland_planner.domain.routing.compromise import Compromise
 from overland_planner.domain.routing.leg_surface import LegSurface
 from overland_planner.domain.routing.road_leg import RoadLevel
@@ -258,6 +258,20 @@ class PlanReport:
     warnings: tuple[RunWarning, ...] | None = None
     bridge_m: int | None = None
     search_m: int | None = None
+
+    def failed_items(self) -> tuple[str | FailedItem, ...]:
+        """The items this run failed on, each carrying the reason of its own: a run that fails because a place has no
+        paved road can name a place no road reaches at all, and each place must read its own line (acceptance 5).
+
+        The rows the report kept of every item are the source, so two places of one name keep their own reasons; a
+        report stored before slice 04 has no rows, and its names then keep the reason of the run."""
+        if self.considered is None:
+            return self.items
+        return tuple(
+            row.name if row.reason is None else FailedItem(row.name, row.reason)
+            for row in self.considered
+            if row.status == "failed"
+        )
 
 
 def stored_length_km(track: TrackItem) -> float:

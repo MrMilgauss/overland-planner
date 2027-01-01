@@ -22,6 +22,7 @@ from hypothesis import strategies as st
 
 from overland_planner.domain.planning.corner_choice import CornerFigures
 from overland_planner.domain.planning.run_messages import (
+    FailedItem,
     corner_notes,
     job_message,
     project_notices,
@@ -152,6 +153,44 @@ def test_a_run_failed_as_unreachable_names_each_item_once_without_a_plan_number_
         strict=True,
     )
     assert all("".join(after["messages"]).count(name) == 1 for name in names), "each item is named once"
+
+
+NO_PAVED_ROAD_TEXT = "'{item}' has no paved road."  # D594, a line of its own
+
+
+@given(
+    failed=st.lists(
+        st.tuples(
+            st.sampled_from(["Valle Stretta", "Colle Sommeiller", "Rifugio Mongioie", "Assietta", "Firenze"]),
+            st.sampled_from(["unreachable", "no_paved_road"]),
+        ),
+        min_size=1,
+        unique_by=lambda pair: pair[0],
+    )
+)
+@example(failed=[("Assietta", "no_paved_road"), ("Firenze", "unreachable")])
+@example(failed=[("Firenze", "unreachable"), ("Assietta", "no_paved_road")])
+@example(failed=[("Firenze", "unreachable"), ("Livorno", "unreachable"), ("Assietta", "no_paved_road")])
+def test_each_item_of_a_mixed_failure_reads_the_line_of_its_own_reason(failed: list[tuple[str, str]]) -> None:
+    """Acceptance 5: a run that fails because a place has no paved road can also hold a place no road reaches at all.
+    The run has one reason, each place has its own, and every place reads as it reads when it fails alone."""
+    texts = {"unreachable": UNREACHABLE_TEXT, "no_paved_road": NO_PAVED_ROAD_TEXT}
+    items = tuple(FailedItem(name, reason) for name, reason in failed)
+    lines = tuple(texts[reason].format(item=name) for name, reason in failed)
+    run_reason = "no_paved_road" if any(reason == "no_paved_road" for _, reason in failed) else "unreachable"
+
+    after = {
+        "messages": run_messages(None, failure_reason=run_reason, items=items),
+        "job.message": job_message(run_reason, items),
+    }
+
+    assert_state_delta(
+        {"messages": (), "job.message": None},
+        after,
+        UNIVERSE,
+        {"messages": set_to(lines), "job.message": set_to("; ".join(lines))},
+        strict=True,
+    )
 
 
 WEB_PLAN_STATE = Path(__file__).parents[4] / "web" / "src" / "lib" / "planState.ts"

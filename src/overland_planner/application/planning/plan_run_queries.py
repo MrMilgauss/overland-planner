@@ -142,7 +142,7 @@ def _shown(detail: PlanRunDetail, *, reused_from: int | None) -> PlanRunDetail:
         items_planned=detail.items_planned,
         run_time_ms=detail.run_time_ms,
         reused_from=reused_from,
-        items=() if detail.report is None else detail.report.items,
+        items=() if detail.report is None else detail.report.failed_items(),
         corners=detail.corners,
     )
     notes = () if detail.corners is None else corner_notes(detail.corners)

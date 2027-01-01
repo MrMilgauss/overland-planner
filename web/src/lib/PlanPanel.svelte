@@ -33,9 +33,8 @@
   import StintsDialog from './StintsDialog.svelte';
   import {
     checkingSurfacesLine,
-    failureLines,
+    failureSentences,
     lookingUpLine,
-    namesTooFar,
     planState,
     storedFailureOf,
     storedFailureSentences,
@@ -190,11 +189,6 @@
   );
   const unreached = $derived(unreachedNames.map((item) => item.id));
   const coverage = $derived({ outsideIds, known: coverageKnown, regions: roadMapRegions });
-  // A run no road reaches whose report names a place too far from a road: those lines stand in for the failure (D489).
-  const tooFar = $derived(
-    failedRun?.failure_reason === UNREACHABLE &&
-      namesTooFar(unreachedNames, coverage, failedRun.report ?? {}),
-  );
   const phase = $derived(
     viewedRun
       ? 'route'
@@ -283,7 +277,18 @@
     );
   }
 
-  /** Only to explain an unreachable item: without the answer the sentence names no region. */
+  /** Whether this failed run names a place no road reaches at all: the reason of the run itself, or the reason of
+   * one of its places, because a run that failed over an unpaved road can hold a place no road reaches (acceptance
+   * 5). Such a place reads the region to add, so the page needs the regions of the road map. */
+  function noRoadReachesAPlace(run: PlanRunDetail | undefined): boolean {
+    if (!run) return false;
+    if (run.failure_reason === UNREACHABLE) return true;
+    return (run.report?.considered ?? []).some(
+      (item) => item.status === 'failed' && item.reason === UNREACHABLE,
+    );
+  }
+
+  /** Only to explain a place no road reaches: without the answer the sentence names no region. */
   async function readRoadMapRegions(): Promise<void> {
     try {
       const { served } = await readRoadMap();
@@ -301,7 +306,7 @@
       const ready = highestNumbered(runs.filter((run) => run.status === 'ready'));
       failedRun = latest && latest !== ready ? await readPlanRun(latest.id) : undefined;
       failedRunStale = failedRun !== undefined && latest?.stale === true;
-      if (failedRun?.failure_reason === UNREACHABLE) await readRoadMapRegions();
+      if (noRoadReachesAPlace(failedRun)) await readRoadMapRegions();
       readyRun = ready ? await readPlanRun(ready.id) : undefined;
       readyRunStale = ready?.stale === true;
       unreadable = false;
@@ -506,14 +511,6 @@
   {/if}
 {/snippet}
 
-{#snippet outsideTheRoadMap(run: PlanRunDetail)}
-  {#if run.failure_reason === UNREACHABLE}
-    {#each failureLines(unreachedNames, coverage, run.report ?? {}) as line, index (index)}
-      <p>{line}</p>
-    {/each}
-  {/if}
-{/snippet}
-
 {#snippet historyButton()}
   <button type="button" aria-haspopup="dialog" onclick={() => (historyOpen = true)}>History</button>
 {/snippet}
@@ -619,16 +616,11 @@
           ? `the plan of ${planWhen(failedRun.created_at)}`
           : 'this plan'} failed. Plan the route again.
       </p>
-    {:else if failedRun && tooFar}
-      <div role="alert">
-        {@render outsideTheRoadMap(failedRun)}
-      </div>
     {:else if failedRun}
       <div role="alert">
-        {#each storedFailureSentences(storedFailureOf(failedRun)) as line, index (index)}
+        {#each failureSentences(storedFailureOf(failedRun), coverage) as line, index (index)}
           <p>{line}</p>
         {/each}
-        {@render outsideTheRoadMap(failedRun)}
       </div>
     {/if}
     {#if failedRun && !viewedRun}

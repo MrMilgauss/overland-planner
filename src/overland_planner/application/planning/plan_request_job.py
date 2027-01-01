@@ -138,6 +138,7 @@ from overland_planner.domain.planning.project_snapshot import ProjectSnapshot, l
 from overland_planner.domain.planning.reachability import unreachable_item_ids
 from overland_planner.domain.planning.run_messages import (
     UNREACHABLE,
+    FailedItem,
     NotFullyOptimised,
     job_message,
     project_notices,
@@ -222,6 +223,16 @@ class _Finding:
     corner_styles: tuple[float | None, ...] = ()  # D33: the strength of the road into each stop, in stop order
     leg_bans: Mapping[int, RoadBans] = field(default_factory=dict)  # D592: by row, what that road may not use
     plan_run_id: str = field(default_factory=lambda: uuid.uuid4().hex)
+
+    def failed_items(self) -> tuple[str | FailedItem, ...]:
+        """The items this run failed on, each with the reason of its own: a place whose every road is unpaved reads
+        as having no paved road, and a place no road reaches at all keeps the words it has today (acceptance 5)."""
+        if len(self.unreachable_ids) != len(self.report_items):
+            return self.report_items
+        return tuple(
+            FailedItem(name, NO_PAVED_ROAD_REASON if item_id in self.surfaces else UNREACHABLE)
+            for name, item_id in zip(self.report_items, self.unreachable_ids, strict=True)
+        )
 
 
 @dataclass(frozen=True)
@@ -757,7 +768,7 @@ class PlanRequestJob:
             legs_new=project.legs_found.new,
             legs_cached=project.legs_found.cached,
         )
-        message = job_message(finding.failure_reason, finding.report_items)
+        message = job_message(finding.failure_reason, finding.failed_items())
         return StoredRun(run.id, finding.failure_reason, finding.reproducible, finding.not_fully_optimised, message)
 
     def _new_run(self, project: _PlannedProject, finding: _Finding, number: int) -> NewPlanRun:

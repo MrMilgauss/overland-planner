@@ -1191,8 +1191,10 @@ describe('Plan panel: one plan state at a time', () => {
         reason: null,
       }));
     const unreachable = (road: Reply | 'network down', failed: string[]) => {
-      const line = "'Ruta' cannot be connected to any other stop.";
-      const run = failedRun('r2', 2, 'unreachable', null, [line]) as {
+      // The run's own lines name the places its report names: the planner writes both from the same run.
+      const lines = failed.map((name) => `'${name}' cannot be connected to any other stop.`);
+      const line = lines[0];
+      const run = failedRun('r2', 2, 'unreachable', null, lines) as {
         status: number;
         body: Record<string, unknown>;
       };
@@ -1399,6 +1401,18 @@ describe('Plan panel: a plan that failed over unpaved roads', () => {
     kinds?: string[];
   };
   const CLOSING = 'Plan again with unpaved roads allowed, or exclude these stops.';
+  /** The road map the page reads to name the region of a place that lies outside it. */
+  const ROAD_MAP_OF_PIEMONTE: Reply = {
+    status: 200,
+    body: {
+      served: {
+        known: true,
+        map_date: null,
+        total_bytes: 0,
+        regions: [{ key: 'r0', name: 'Piemonte', parent_name: null, bytes: 0, item_count: 0 }],
+      },
+    },
+  };
 
   /** A Failed run of an avoided plan: each named stop with the road the planner first proposed for it. */
   function noPavedRoadRun(named: [string, Surface][], others: string[] = []): Reply {
@@ -1449,15 +1463,21 @@ describe('Plan panel: a plan that failed over unpaved roads', () => {
     ['Trail Y', { direction: 'away_from_its_end', unpaved_m: 600 }],
   ];
 
-  /** The card right after the plan failed, and the card of the same run read again by a new page. */
-  async function cardOf(run: Reply, fresh: boolean): Promise<HTMLElement> {
+  /** The card right after the plan failed, and the card of the same run read again by a new page; `props` are the
+   * trip's coverage as the page knows it today (the road map's regions and the places outside it). */
+  async function cardOf(
+    run: Reply,
+    fresh: boolean,
+    props: Record<string, unknown> = {},
+  ): Promise<HTMLElement> {
     stubPlanner({
       [`GET ${RUNS}`]: fresh ? [NO_RUNS, listed(['r2', 2, 'failed'])] : listed(['r2', 2, 'failed']),
       [`POST ${RUNS}`]: ACCEPTED,
       [`GET ${JOB}`]: job('done', { reason: 'no_paved_road', plan_run_id: 'r2' }),
       'GET /api/plan-runs/r2': run,
+      'GET /api/road-map': ROAD_MAP_OF_PIEMONTE,
     });
-    render(PlanPanel, { props: { projectId: 'p1' } });
+    render(PlanPanel, { props: { projectId: 'p1', ...props } });
     if (fresh) {
       await pressCalculate();
       await tick();
@@ -1497,6 +1517,96 @@ describe('Plan panel: a plan that failed over unpaved roads', () => {
     expect(alert).toHaveTextContent('Unpaved roads are avoided, and 1 stop has no paved road.');
     expect(alert).toHaveTextContent("'Ruta' cannot be connected to any other stop.");
     expect(alert).toHaveTextContent(CLOSING);
+  });
+
+  // A mixed failure (acceptance 5, the examination of 2027-01-01): the run failed because stops have no paved road,
+  // and another place of the same trip could not be reached at all. That place must read what it reads when it fails
+  // alone: where it lies outside the road map, the region to add; how far it is from a road, with the bridge limit.
+  it.each<[string, boolean]>([
+    ['right after planning', true],
+    ['read again from the store', false],
+  ])('tells a place outside the road map what to do, %s', async (_case, fresh) => {
+    const alert = await cardOf(noPavedRoadRun([THREE[0]], ['Firenze']), fresh, {
+      outsideIds: ['Firenze'],
+      coverageKnown: true,
+      roadMapRegions: ['Piemonte'],
+    });
+
+    expect(alert).toHaveTextContent('Unpaved roads are avoided, and 1 stop has no paved road.');
+    expect(alert).toHaveTextContent(
+      'Firenze is outside the road map (Piemonte): add its region on the Road map screen, or exclude it.',
+    );
+    expect(alert).toHaveTextContent("'Firenze' cannot be connected to any other stop.");
+    expect(alert).toHaveTextContent(CLOSING);
+    expect(
+      alert.textContent?.match(/No road reaches these from your other stops/g) ?? [],
+      'the sentence of the road map is said once',
+    ).toHaveLength(1);
+  });
+
+  it('tells how far from a road a place of a mixed failure lies, with the bridge limit', async () => {
+    const run = noPavedRoadRun([THREE[0]], ['Rifugio']) as {
+      body: { report: Record<string, unknown> };
+    };
+    const considered = run.body.report.considered as Record<string, unknown>[];
+    run.body.report.bridge_m = 2000;
+    run.body.report.search_m = 5000;
+    for (const item of considered) if (item.name === 'Rifugio') item.off_road_m = 2400;
+
+    const alert = await cardOf(run as unknown as Reply, true, { coverageKnown: true });
+
+    expect(alert).toHaveTextContent('Unpaved roads are avoided, and 1 stop has no paved road.');
+    expect(alert).toHaveTextContent('Rifugio is 2.4 km from the nearest road.');
+    expect(alert).toHaveTextContent('The planner can bridge up to 2 km.');
+    expect(alert).not.toHaveTextContent("'Rifugio' cannot be connected to any other stop.");
+    expect(alert).toHaveTextContent(CLOSING);
+  });
+
+  it('gives two places of one name each the line of its own reason', async () => {
+    // Two places of a trip can carry one name: the card reads the reason each place holds, never the name's.
+    const run = noPavedRoadRun([['Colle', { direction: 'to_it', unpaved_m: 9200 }]], ['Colle']) as {
+      body: { report: { considered: Record<string, unknown>[] } };
+    };
+    const rows = run.body.report.considered;
+    rows[1].item_id = 'colle-unpaved';
+    rows[2].item_id = 'colle-no-road';
+
+    const alert = await cardOf(run as unknown as Reply, true, { coverageKnown: true });
+
+    expect(alert).toHaveTextContent('Colle: the road to it has 9.2 km unpaved.');
+    expect(alert).toHaveTextContent("'Colle' cannot be connected to any other stop.");
+    expect(alert).toHaveTextContent(CLOSING);
+  });
+
+  it('says nothing twice when a run no road reaches names a place outside the road map', async () => {
+    const run = failedRun('r2', 2, 'unreachable', null, [
+      "'Firenze' cannot be connected to any other stop.",
+    ]) as { body: Record<string, unknown> };
+    run.body.report = {
+      reason: 'unreachable',
+      considered: [
+        {
+          item_id: 'Firenze',
+          name: 'Firenze',
+          type: 'poi',
+          status: 'failed',
+          positions: [],
+          reason: 'unreachable',
+        },
+      ],
+    };
+
+    const alert = await cardOf(run as unknown as Reply, true, {
+      outsideIds: ['Firenze'],
+      coverageKnown: true,
+      roadMapRegions: ['Piemonte'],
+    });
+
+    expect(alert).toHaveTextContent('No road reaches these from your other stops.');
+    expect(
+      alert.textContent?.match(/No road reaches these from your other stops/g) ?? [],
+    ).toHaveLength(1);
+    expect(alert).toHaveTextContent('Firenze is outside the road map (Piemonte)');
   });
 });
 
