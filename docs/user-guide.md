@@ -117,6 +117,9 @@ stop that only gravel reaches never ends up in the route in silence. The plan th
 - a stop the planner can reach but not leave: "Trail Y (trail): the road away from its end has 0.6 km unpaved."
 - "Plan again with unpaved roads allowed, or exclude these stops."
 
+Under those lines, "What this plan considered" holds every stop of the trip, and each stop with no paved road reads
+"No paved road", whether the road to it or the road away from it is the unpaved one.
+
 The plan names **every** stop with no paved road left, and no stop that keeps one. Each stop is read by its
 own roads: a stop between the Start and the End needs a paved road to it and one away from it, the Start needs
 one away from it, and the End one to it. So a Start or an End with none is named itself, while the stops it
@@ -171,11 +174,14 @@ ride it.
 ![Step 3: the planned route on the map, with the list of stops](images/your-route.png)
 
 **Your route** shows the distance and the time of the whole trip, divided into road and off-road, and then the stops in
-order. Under the totals it says what the roads hold: "On the roads: 0.14 km unpaved · 11.6 km surface unknown", and
-each stop says the same of the road into it: "Road 38 km · 0.14 km unpaved · 2.1 km surface unknown". Both are shown
-for every goal and for either answer about unpaved roads, also when the unpaved part is under 200 m, and 0 is shown
-as 0. A plan made before this was recorded says so: "On the roads: this plan did not record unpaved km. Plan again to
-see them." The number of a stop is the same in the list and on the map. Press a stop to see it on the map; **Show whole
+order. Under the totals it says what the roads hold: "On the roads: 0.14 km unpaved · 11.6 km surface unknown". Each
+stop says the same of the road into it, after the time of its parts: "drive 0h40 · 0.14 km unpaved · 2.1 km surface
+unknown". Both figures are shown for every goal and for either answer about unpaved roads, also when the unpaved part
+is under 200 m, and 0 is shown as 0. A stop with no drive of its own, the Start, shows neither. A plan made before
+this was recorded says so: "On the roads: this plan did not record unpaved km. Plan again to see them." A plan made on
+a map that does not say which surfaces are unknown says what helps instead: "On the roads: unpaved km not known.
+Update the road map first: this map does not say which surfaces are unknown." Planning again on that map would record
+no figures either; update the map on the [Road map screen](#the-road-map-screen). The number of a stop is the same in the list and on the map. Press a stop to see it on the map; **Show whole
 route** goes back. On the map, roads are blue and trails are green, with arrows in the direction of driving.
 
 On a phone the map comes first and the stops follow under it:

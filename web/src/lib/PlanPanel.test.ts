@@ -2144,6 +2144,51 @@ describe('Plan panel: the plan history and an earlier plan', () => {
     expect(screen.getByRole('heading', { name: `Plan of ${planWhen(MADE[0])}` })).toBeVisible();
   });
 
+  // The card of an earlier failed plan carries the same heading as the fresh one, so the approved sentences of a
+  // plan that avoided unpaved roads are read there too (the examination, X5).
+  it('shows the approved sentences of an earlier plan that failed over unpaved roads', async () => {
+    const paved = failedRun('r2', 2, 'no_paved_road', null, [`'${ISLAND}' has no paved road.`]) as {
+      status: number;
+      body: Record<string, unknown>;
+    };
+    paved.body.created_at = MADE[1];
+    paved.body.report = {
+      reason: 'no_paved_road',
+      considered: considered.map((item) =>
+        item.name === ISLAND
+          ? {
+              ...item,
+              reason: 'no_paved_road',
+              surface: { direction: 'to_it', unpaved_m: 9200 },
+            }
+          : item,
+      ),
+    };
+    stubPlanner({
+      [`GET ${RUNS}`]: {
+        status: 200,
+        body: [
+          row('r2', 2, 'failed', MADE[1]),
+          row('r3', 3, 'ready', MADE[2], { total_km: 236, total_s: 20_880, to_check: 0 }),
+        ],
+      },
+      'GET /api/plan-runs/r2': paved,
+      'GET /api/plan-runs/r3': readyRun('r3', 3, 'Briancon', TOTALS, { created_at: MADE[2] }),
+      'GET /api/road-map': ROAD_MAP,
+    });
+    render(PlanPanel, { props: { projectId: 'p1' } });
+    await settled();
+
+    await openFromHistory(MADE[1]);
+
+    const card = screen.getByText("Couldn't plan").closest('div') as HTMLElement;
+    expect(card).toHaveTextContent('Unpaved roads are avoided, and 1 stop has no paved road.');
+    expect(card).toHaveTextContent(`${ISLAND}: the road to it has 9.2 km unpaved.`);
+    expect(card).toHaveTextContent(
+      'Plan again with unpaved roads allowed, or exclude these stops.',
+    );
+  });
+
   it('closes the earlier plan when Marco goes to Build the trip', async () => {
     twoRoutes();
     const shown = vi.fn();
