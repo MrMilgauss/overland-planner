@@ -30,12 +30,14 @@
   const PLANNER_MARK = 'added by the planner';
   const PLANNER_LINE = 'The planner added this town for the night at the end of the stint';
 
-  /** The second figure line: the parts of the stop's time, in the words the owner chose, joined by " · ". */
-  function partsLine(parts: StopFigures, stop: PlanStop): string {
+  /** The second figure line: the parts of the stop's time and of the surface of its road, in the words the owner
+   * chose. Each part is drawn on its own, so a narrow screen breaks the line between two parts and never inside a
+   * figure; the line the rider reads is the parts joined by " · ". */
+  function partsOf(parts: StopFigures, stop: PlanStop): string[] {
     const said = [`drive ${durationText(parts.drive_s)}`];
     if (parts.trail_s !== null) said.push(`trail ${durationText(parts.trail_s)}`);
     if (parts.visit_s !== null) said.push(`visit ${durationText(parts.visit_s)}`);
-    return [...said, ...surfaceParts(stop)].join(' · ');
+    return [...said, ...surfaceParts(stop)];
   }
 
   /** The surface of the road into the stop (D586, D587, acceptance 9): both figures on every stop whose drive was
@@ -78,7 +80,13 @@
   {#if figures}
     <span class="figures">
       <strong class="total">total {minutesText(figures.total_min)}</strong>
-      <span class="parts">{partsLine(figures, stop)}</span>
+      <span class="parts">
+        {#each partsOf(figures, stop) as part, index (part)}{index > 0 ? ' · ' : ''}<span
+            class="part"
+          >
+            {part}
+          </span>{/each}
+      </span>
     </span>
   {/if}
 </span>
@@ -149,16 +157,22 @@
     font-size: 0.75rem;
     font-weight: 600;
   }
-  /* On their own line the figures stay on the right, under the name they belong to. */
+  /* On their own line the figures stay on the right, under the name they belong to, and give room back when even
+   * that line is too narrow for them: then their own parts wrap. */
   .figures {
-    flex: none;
+    flex: 0 1 auto;
     margin-left: auto;
     display: grid;
     text-align: right;
     line-height: 1.25;
   }
+  /* The parts break between themselves on a narrow screen, never inside one figure. */
   .parts {
+    white-space: normal;
     color: var(--color-text-muted);
     font-size: var(--text-sm);
+  }
+  .part {
+    white-space: nowrap;
   }
 </style>
