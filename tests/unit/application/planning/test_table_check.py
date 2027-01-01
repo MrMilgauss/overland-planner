@@ -14,7 +14,7 @@ Stop and the time limit) x 2 = 8; 6 used.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 
 import pytest
 
@@ -84,11 +84,24 @@ class _Kept:
 
 
 class _Classifier:
-    """A classifier that sends one road point for the one place that lies off the road."""
+    """A classifier that sends one road point for the one place that lies off the road, and that answers only for a
+    place it has located, as the job's own classifier does."""
 
     limits = RoadLimits()
 
+    def __init__(self) -> None:
+        self.located: list[Coordinate] = []
+
+    def locate(self, points: Iterable[Coordinate], observer: object | None = None) -> None:
+        """The places located for this job, each asked about once however often it is named."""
+        self.located.extend(point for point in dict.fromkeys(points) if point not in self.located)
+
     def nearest(self, place: Coordinate) -> NearestRoad:
+        if place not in self.located:
+            raise KeyError(place)  # the real classifier knows nothing of a place it has not located
+        return self._nearest(place)
+
+    def _nearest(self, place: Coordinate) -> NearestRoad:
         if place == FAR:
             snap = Snap(ON_THE_ROAD, 0, "permissive")
             return NearestRoad(legal=None, permissive=snap)
@@ -105,7 +118,13 @@ def _table(legs: Sequence[RoadLeg], no_road: Sequence[RoadPair] = ()) -> LegTabl
     return LegTable(legs, no_road)
 
 
-def _checked(table: LegTable, checks: _Checks, kept: _Kept | None = None, **options: object) -> object:
+def _checked(
+    table: LegTable,
+    checks: _Checks,
+    kept: _Kept | None = None,
+    classifier: _Classifier | None = None,
+    **options: object,
+) -> object:
     return TableCheck(
         lambda style: ShapeStore(_Engine()),  # type: ignore[arg-type]
         checks,  # type: ignore[arg-type]
@@ -114,7 +133,7 @@ def _checked(table: LegTable, checks: _Checks, kept: _Kept | None = None, **opti
     ).of(
         table,
         DEFAULT_ROAD_STYLE,
-        _Classifier(),  # type: ignore[arg-type]
+        classifier or _Classifier(),  # type: ignore[arg-type]
         surfaces="avoided:a-list",
         **options,  # type: ignore[arg-type]
     )
@@ -166,11 +185,16 @@ def test_a_compromise_drive_is_asked_between_its_road_points_at_its_own_access_w
         [RoadLeg(HOME, FAR, 10_000, 600, "unconfirmed", "closed_road+off_road_link", Compromise(True, 0, 120))]
     )
     checks = _Checks({(HOME, ON_THE_ROAD): _accepted(10_000, 600)})
+    classifier = _Classifier()
 
-    checked = _checked(table, checks)
+    checked = _checked(table, checks, classifier=classifier)
 
     assert checks.asked == [(HOME, ON_THE_ROAD, "permissive", 120)]
     assert checked.refused_pairs == ()
+    assert classifier.located == [HOME, FAR], (
+        "the check asks a compromise drive between road points, so it locates its places itself before it asks: a "
+        f"plan that reads its legs from the store locates none of them in its leg look-up ({classifier.located})"
+    )
 
 
 def test_an_engine_that_gives_no_answer_for_the_last_drive_ends_the_whole_check() -> None:

@@ -12,6 +12,10 @@ plan that fails names the stops it cannot reach from what each drive found (D594
 What an earlier plan of the same road map and the same list of unread ways accepted as the engine drew it is not
 read again (D590); everything else is.
 
+Before any drive is asked, the places of every compromise drive among them are located in one batch, because such a
+drive is asked between their road points: a plan that finds its legs in the store looks none of them up, so this
+check cannot rely on the leg look-up having located them.
+
 The check runs a few drives at a time; the one semaphore of the road map still bounds what the engine is asked at
 once. Stop and the feasibility limit end it between batches, and a check ended that way is answered as cut short: a
 plan that has not checked every drive may never be served as ready.
@@ -97,6 +101,7 @@ class TableCheck:
         drives: dict[RoadPair, CheckedDrive] = dict(self._remembered(store, surfaces, pairs))
         heard(len(drives), len(pairs))
         unread = [pair for pair in pairs if pair not in drives]
+        self._locate_the_ends_it_sends(unread, legs, classifier)
         with ThreadPoolExecutor(max_workers=self._at_once) as pool:
             for batch in _batches(unread, self._at_once):
                 if stopped() or not within_time():
@@ -107,6 +112,22 @@ class TableCheck:
                 self._keep(store, surfaces, asked)
                 heard(len(drives), len(pairs))
         return CheckedTable(_planned_on(legs, drives), drives, _asked_of(drives))
+
+    def _locate_the_ends_it_sends(self, pairs: Sequence[RoadPair], legs: LegTable, classifier: PointClassifier) -> None:
+        """Every place of a compromise drive this check is about to ask located, in one batch, before any drive is
+        asked: such a drive is asked between the road points of its places (ADR-016 section 2, the sending rule),
+        which only a located place has. A job locates the places whose legs its leg look-up asks for; a plan that
+        finds the legs of this trip in the store asks for none, and so located nothing, which left this check
+        without the road points of a drive it had to ask and ended the plan with no run at all (the examination of
+        2027-01-01). Locating is idempotent and costs one question per place this job has not located yet, so a
+        plan whose legs are all new asks nothing here. A road-map failure is raised, as the leg look-up raises it,
+        and ends the plan in the engine's own words.
+
+        A pair the table holds no road for is no part of `pairs`: there is no road to judge, and nothing is asked
+        for it (LegTable.connected_pairs)."""
+        sent = [end for pair in pairs if legs.compromise(*pair) is not None for end in pair]
+        if sent:
+            classifier.locate(sent)
 
     def _remembered(
         self, store: ShapeStore, surfaces: str | None, pairs: Sequence[RoadPair]

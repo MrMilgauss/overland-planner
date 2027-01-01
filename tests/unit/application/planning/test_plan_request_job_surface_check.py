@@ -54,7 +54,7 @@ from overland_planner.domain.catalog.unpaved_roads import UnpavedRoads
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
 from overland_planner.domain.planning.run_messages import run_messages
 from overland_planner.domain.planning.tour_model import TourModel
-from overland_planner.domain.routing.compromise import Snap
+from overland_planner.domain.routing.compromise import Access, Snap
 from overland_planner.domain.routing.drawn_edge import DrawnEdge
 from overland_planner.domain.routing.drawn_edges import DrawnEdges
 from overland_planner.domain.routing.leg_surface import LegSurface
@@ -69,6 +69,7 @@ from tests.unit.application.planning.test_plan_request_job import _RecordingProg
 
 PROJECT = "p"
 NO_PAVED_ROAD_REASON = "no_paved_road"
+UNREACHABLE = "unreachable"
 HOME = Coordinate(45.07, 7.68)
 LAKE = Coordinate(45.20, 7.40)
 PASS = Coordinate(45.40, 7.10)
@@ -79,6 +80,11 @@ DETOUR = Coordinate(45.30, 7.00)  # the midpoint of the paved road a ban leaves
 DETOUR_M = 12_000
 DETOUR_S = 780
 GRAVEL_M = 4_000  # far above the 200 m a drive may hold, in every round, so the pass is never reached on a paved road
+
+
+def _road_point_of(place: Coordinate) -> Coordinate:
+    """The road point of a place that does not stand on the road: a little to the north of it."""
+    return Coordinate(round(place.latitude + 0.004, 6), place.longitude)
 
 
 # Every road the pass is an end of is gravel, whatever is banned; every other road of the trip is paved.
@@ -93,10 +99,13 @@ def _one_gravel_road(origin: Coordinate, destination: Coordinate) -> int:
 
 
 def _gravel_at(*places: Coordinate) -> Callable[[Coordinate, Coordinate], int]:
-    """Every road any of these places is an end of is gravel, whatever is banned; every other road is paved."""
+    """Every road any of these places is an end of is gravel, whatever is banned; every other road is paved. A place
+    that does not stand on the road is an end by its road point as well, which is where its drive is asked from."""
 
     def unpaved_m(origin: Coordinate, destination: Coordinate) -> int:
-        return GRAVEL_M if origin in places or destination in places else 0
+        ends = {origin, destination}
+        gravel = any(place in ends or _road_point_of(place) in ends for place in places)
+        return GRAVEL_M if gravel else 0
 
     return unpaved_m
 
@@ -107,7 +116,11 @@ def _between_the_middle_stops(origin: Coordinate, destination: Coordinate) -> in
 
 
 class _Engine:
-    """One road map in one style: a road of 10 km between any two places, and the edges of the road it just drew."""
+    """One road map in one style: a road of 10 km between any two places, and the edges of the road it just drew.
+
+    `off_the_road` names the places that do not stand on the road, each with the metres between it and its road
+    point: no road is measured between such a place and another place, and the leg is found between the road points,
+    which is the compromise drive of ADR-016 (a place between 250 m and 1.5 km from a road)."""
 
     provider_id = "road-map-double"
 
@@ -119,6 +132,8 @@ class _Engine:
         unpaved_m: Callable[[Coordinate, Coordinate], int] = _unpaved_m,
         no_road_to: Coordinate | None = None,
         a_ban_finds_a_paved_road: bool = False,
+        off_the_road: Mapping[Coordinate, int] = MappingProxyType({}),
+        on_a_footpath: Mapping[Coordinate, int] = MappingProxyType({}),
     ) -> None:
         self._style = style
         self.drawn = drawn
@@ -126,6 +141,8 @@ class _Engine:
         self._unpaved_m = unpaved_m
         self._no_road_to = no_road_to
         self._a_ban_finds_a_paved_road = a_ban_finds_a_paved_road
+        self._off_the_road = off_the_road
+        self._on_a_footpath = on_a_footpath
         self.banned: list[RoadBans] = []
 
     @property
@@ -140,13 +157,28 @@ class _Engine:
             self._unpaved_m,
             self._no_road_to,
             self._a_ban_finds_a_paved_road,
+            self._off_the_road,
+            self._on_a_footpath,
         )
 
     def probe(self) -> ProbeResult:
         return ProbeResult(outcome="ok")
 
-    def locate(self, points: Sequence[Coordinate], access: str, observer: RoutingObserver | None = None) -> list[Snap]:
-        return [Snap(point, 0, "permissive" if access == "permissive" else "legal") for point in points]
+    def locate(
+        self, points: Sequence[Coordinate], access: str, observer: RoutingObserver | None = None
+    ) -> list[Snap | None]:
+        reach: Access = "permissive" if access == "permissive" else "legal"
+        return [self._snap_of(point, reach) for point in points]
+
+    def _snap_of(self, point: Coordinate, reach: Access) -> Snap | None:
+        """Where the place is sent from at that access: its own point when it stands on the road, its road point
+        when it lies off the road, and, for a place whose only way nearby is closed to traffic, that way at
+        permissive access and no road at all at legal access (D487)."""
+        if point in self._on_a_footpath:
+            return None if reach == "legal" else Snap(_road_point_of(point), self._on_a_footpath[point], reach)
+        if point in self._off_the_road:
+            return Snap(_road_point_of(point), self._off_the_road[point], reach)
+        return Snap(point, 0, reach)
 
     def matrix(
         self,
@@ -191,6 +223,10 @@ class _Engine:
         )
 
     def _measure(self, source: Coordinate, target: Coordinate) -> RoadMeasure | None:
+        if source in self._on_a_footpath or target in self._on_a_footpath:
+            return None  # no road reaches the place itself; the way beside it is closed to traffic
+        if source in self._off_the_road or target in self._off_the_road:
+            return None  # no road reaches the place itself; its road point has one
         return RoadMeasure(0, 0) if source == target else RoadMeasure(PAIR_M, PAIR_S)
 
 
@@ -262,10 +298,19 @@ class _RoadMap:
         unpaved_m: Callable[[Coordinate, Coordinate], int] = _unpaved_m,
         no_road_to: Coordinate | None = None,
         a_ban_finds_a_paved_road: bool = False,
+        off_the_road: Mapping[Coordinate, int] = MappingProxyType({}),
+        on_a_footpath: Mapping[Coordinate, int] = MappingProxyType({}),
     ) -> None:
         self.drawn: list[tuple[Coordinate, Coordinate]] = []
         self.engine = _Engine(
-            DEFAULT_ROAD_STYLE, self.drawn, dies_after, unpaved_m, no_road_to, a_ban_finds_a_paved_road
+            DEFAULT_ROAD_STYLE,
+            self.drawn,
+            dies_after,
+            unpaved_m,
+            no_road_to,
+            a_ban_finds_a_paved_road,
+            off_the_road,
+            on_a_footpath,
         )
         styles = [RoadStyle.of_goal(goal, answer) for goal in Objective for answer in UnpavedRoads]
         self._stores = {style: ShapeStore(self.engine.for_style(style)) for style in styles}
@@ -294,6 +339,9 @@ def _plan(
     no_road_to: Coordinate | None = None,
     a_ban_finds_a_paved_road: bool = False,
     named: Mapping[str, str] = MappingProxyType({}),
+    off_the_road: Mapping[Coordinate, int] = MappingProxyType({}),
+    on_a_footpath: Mapping[Coordinate, int] = MappingProxyType({}),
+    plans: int = 1,
 ) -> tuple[NewPlanRun, _Progress, StoredRun]:
     """As `_planned`, and with it the answer the job itself ended on, which the rider reads as the job's message.
     `named` gives a stop another name, for a trip whose places carry one name."""
@@ -308,7 +356,7 @@ def _plan(
     planning = InMemoryPlanning()
     planning.add_project(PROJECT, ProjectSnapshot("home", "away", items, unpaved_roads=unpaved_roads))
     planning.stamps[PROJECT] = ProjectStamp(revision=3, objective="distance")
-    road_map = _RoadMap(dies_after, unpaved_m, no_road_to, a_ban_finds_a_paved_road)
+    road_map = _RoadMap(dies_after, unpaved_m, no_road_to, a_ban_finds_a_paved_road, off_the_road, on_a_footpath)
     progress = _Progress(stopped)
     job = PlanRequestJob(
         planning.unit_of_work,
@@ -323,6 +371,9 @@ def _plan(
         limits=SolveLimits(within_s, max(within_s, 600)),
     )
     stored = job.run(PROJECT, progress)
+    for _ in range(plans - 1):  # the next plan of the same trip finds the legs of this one in the store
+        progress = _Progress(stopped)
+        stored = job.run(PROJECT, progress)
     return planning.runs[-1], progress, stored
 
 
@@ -583,3 +634,121 @@ def test_two_places_of_one_name_keep_each_its_own_reason() -> None:
         "'Colle' cannot be connected to any other stop.",
     ), f"the two places of one name read the same line: {lines}"
     assert stored.message == "; ".join(lines), f"the ended job says something else: {stored.message}"
+
+
+# A place that does not stand on the road is reached over a compromise drive, whose road the check asks between the
+# road points of its places (ADR-016 section 2, the sending rule). The points of those places are located while the
+# legs are looked up; a later plan of the same trip finds the legs in the store and looks up none, so the check must
+# see to it itself that the points it is about to send are located. It did not, and the plan of such a trip ended
+# with no run at all, whatever the trip held (the examination of 2027-01-01).
+NEAR_ROAD_M = 600  # between the 250 m of a confirmed snap and the 1500 m a link may bridge: a compromise drive
+FAR_FROM_ROAD_M = 3100  # beyond the 1500 m a link may bridge: no road at all reaches the place (D459)
+
+
+def _no_gravel(origin: Coordinate, destination: Coordinate) -> int:
+    """Every road of the trip is paved, wherever its places stand."""
+    return 0
+
+
+# A place whose only way nearby is closed to traffic is sent at permissive access, which is a compromise drive too
+# (D456, D487); the road of such a drive is asked between road points as well.
+FOOTPATH_M = 120
+
+
+@pytest.mark.parametrize("plans", [1, 2], ids=["legs looked up anew", "legs read from the store"])
+@pytest.mark.parametrize("unpaved_roads", [UnpavedRoads.AVOIDED, UnpavedRoads.ALLOWED])
+@pytest.mark.parametrize(
+    ("case", "off_the_road", "on_a_footpath", "unpaved_m", "expected"),
+    [
+        (
+            "a stop 600 m from the road",
+            {LAKE: NEAR_ROAD_M},
+            {},
+            _no_gravel,
+            {"avoided": (NO_PAVED_ROAD_REASON, ["lake"])},
+        ),
+        (
+            "a Start 600 m from the road",
+            {HOME: NEAR_ROAD_M},
+            {},
+            _no_gravel,
+            {"avoided": (NO_PAVED_ROAD_REASON, ["home"])},
+        ),
+        (
+            "an End 600 m from the road",
+            {AWAY: NEAR_ROAD_M},
+            {},
+            _no_gravel,
+            {"avoided": (NO_PAVED_ROAD_REASON, ["away"])},
+        ),
+        (
+            "two stops 600 m from the road",
+            {LAKE: NEAR_ROAD_M, PASS: NEAR_ROAD_M},
+            {},
+            _no_gravel,
+            {"avoided": (NO_PAVED_ROAD_REASON, ["lake", "pass"])},
+        ),
+        (
+            "a stop 600 m from the road and another on gravel",
+            {LAKE: NEAR_ROAD_M},
+            {},
+            _gravel_at(PASS),
+            {"avoided": (NO_PAVED_ROAD_REASON, ["lake", "pass"])},
+        ),
+        (
+            "a stop 3.1 km from the road",
+            {LAKE: FAR_FROM_ROAD_M},
+            {},
+            _no_gravel,
+            {"avoided": (UNREACHABLE, ["lake"]), "allowed": (UNREACHABLE, ["lake"])},
+        ),
+        (
+            "a stop 3.1 km from the road beside one on gravel",
+            {LAKE: FAR_FROM_ROAD_M},
+            {},
+            _gravel_at(PASS),
+            {"avoided": (NO_PAVED_ROAD_REASON, ["lake", "pass"]), "allowed": (UNREACHABLE, ["lake"])},
+        ),
+        ("a stop reached only over a way closed to traffic", {}, {PASS: FOOTPATH_M}, _no_gravel, {}),
+        (
+            "the same stop, on gravel",
+            {},
+            {PASS: FOOTPATH_M},
+            _gravel_at(PASS),
+            {"avoided": (NO_PAVED_ROAD_REASON, ["pass"])},
+        ),
+    ],
+)
+def test_a_trip_whose_places_lie_off_the_road_always_ends_in_a_run(
+    case: str,
+    off_the_road: Mapping[Coordinate, int],
+    on_a_footpath: Mapping[Coordinate, int],
+    unpaved_m: Callable[[Coordinate, Coordinate], int],
+    expected: Mapping[str, tuple[str, list[str]]],
+    unpaved_roads: UnpavedRoads,
+    plans: int,
+) -> None:
+    """Whatever the trip holds and however often it is planned, the job ends in a stored run: ready, or failed with
+    the reason of the run and the places it names. A place between 250 m and 1.5 km from the road is reached over a
+    straight link that is itself longer than the 200 m a drive may hold, so it has no paved road; a place farther
+    than that has no road at all; a place reached over a way closed to traffic keeps a short link and is planned.
+    With unpaved roads allowed the trip is planned unless no road reaches a place."""
+    answer = expected.get("avoided" if unpaved_roads is UnpavedRoads.AVOIDED else "allowed")
+
+    run, _, stored = _plan(
+        unpaved_roads,
+        unpaved_m=unpaved_m,
+        off_the_road=off_the_road,
+        on_a_footpath=on_a_footpath,
+        plans=plans,
+    )
+
+    assert stored.plan_run_id == run.id, f"the job ended on no run of its own: {stored}"
+    if answer is None:
+        assert run.failure_reason is None, f"{case}: the plan failed: {run.failure_reason} {stored.message}"
+        assert len(run.stops) > 0, f"{case}: the plan holds no itinerary"
+        return
+    reason, named = answer
+    assert run.failure_reason == reason, f"{case}: the run's reason is {run.failure_reason}, not {reason}"
+    assert _failed_ids(run) == named, f"{case}: the plan names {_failed_ids(run)}, not {named}"
+    assert stored.message, f"{case}: the ended job names no place at all"

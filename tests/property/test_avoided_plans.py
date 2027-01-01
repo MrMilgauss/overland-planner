@@ -30,6 +30,7 @@ import hashlib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from itertools import pairwise, permutations
+from types import MappingProxyType
 
 import pytest
 from hypothesis import HealthCheck, given, settings
@@ -60,7 +61,7 @@ from overland_planner.domain.catalog.poi import PoiItem
 from overland_planner.domain.catalog.unpaved_roads import UnpavedRoads
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot
 from overland_planner.domain.planning.tour_model import TourModel
-from overland_planner.domain.routing.compromise import Snap
+from overland_planner.domain.routing.compromise import Access, Snap
 from overland_planner.domain.routing.drawn_edge import DrawnEdge
 from overland_planner.domain.routing.drawn_edges import DrawnEdges
 from overland_planner.domain.routing.leg_surface import UNPAVED_THRESHOLD_M
@@ -88,6 +89,9 @@ EXAMPLES = 25  # each one makes a whole plan, so the law is read over fewer, lar
 TRAIL_SIDES = ("to its entry", "away from its exit", "both")  # which roads of a gravel trail run over unpaved ground
 TRAIL_POINTS = 3  # enough points for a canonical file the guard can read
 TRAIL_M = 4_000.0
+# How far the road of a stop that does not stand on it may lie: on the road, a link a drive may bridge (and which is
+# itself longer than the unpaved road a drive may hold), and beyond the link limit, where no road reaches the stop.
+OFF_ROAD_METRES = (600, 3_100)
 
 
 def _trail_exit(number: int) -> Coordinate:
@@ -101,6 +105,11 @@ def _place(number: int) -> Coordinate:
     return Coordinate(45.0 + number * 0.05, 7.0 + number * 0.05)
 
 
+def _road_point_of(place: Coordinate) -> Coordinate:
+    """The road point of a place that does not stand on the road: a little to the north of it, and of no other."""
+    return Coordinate(round(place.latitude + 0.004, 6), place.longitude)
+
+
 class _Engine:
     """One road map in one style: a road of 10 km between any two stops, whose unpaved metres the example says."""
 
@@ -112,24 +121,32 @@ class _Engine:
         unpaved_m: Callable[[Coordinate, Coordinate], int],
         where: str,
         no_road_from: frozenset[Coordinate] = frozenset(),
+        off_the_road: Mapping[Coordinate, int] = MappingProxyType({}),
     ) -> None:
         self._style = style
         self._unpaved_m = unpaved_m
         self._where = where
         self._no_road_from = no_road_from  # the exits of the trails the engine draws no road away from at all
+        self._off_the_road = off_the_road  # each point that does not stand on the road, and how far its road lies
 
     @property
     def profile(self) -> str:
         return self._style.profile
 
     def for_style(self, style: RoadStyle) -> _Engine:
-        return _Engine(style, self._unpaved_m, self._where, self._no_road_from)
+        return _Engine(style, self._unpaved_m, self._where, self._no_road_from, self._off_the_road)
 
     def probe(self) -> ProbeResult:
         return ProbeResult(outcome="ok")
 
     def locate(self, points: Sequence[Coordinate], access: str, observer: RoutingObserver | None = None) -> list[Snap]:
-        return [Snap(point, 0, "permissive" if access == "permissive" else "legal") for point in points]
+        reach: Access = "permissive" if access == "permissive" else "legal"
+        return [
+            Snap(_road_point_of(point), self._off_the_road[point], reach)
+            if point in self._off_the_road
+            else Snap(point, 0, reach)
+            for point in points
+        ]
 
     def matrix(
         self,
@@ -180,6 +197,8 @@ class _Engine:
     def _measure(self, source: Coordinate, target: Coordinate) -> RoadMeasure | None:
         if source == target:
             return RoadMeasure(0, 0)
+        if source in self._off_the_road or target in self._off_the_road:
+            return None  # no road reaches the place itself; its road point has one
         return None if source in self._no_road_from else RoadMeasure(PAIR_M, PAIR_S)
 
 
@@ -191,8 +210,9 @@ class _RoadMap:
         unpaved_m: Callable[[Coordinate, Coordinate], int],
         where: str,
         no_road_from: frozenset[Coordinate] = frozenset(),
+        off_the_road: Mapping[Coordinate, int] = MappingProxyType({}),
     ) -> None:
-        self.engine = _Engine(DEFAULT_ROAD_STYLE, unpaved_m, where, no_road_from)
+        self.engine = _Engine(DEFAULT_ROAD_STYLE, unpaved_m, where, no_road_from, off_the_road)
         styles = [RoadStyle.of_goal(goal, answer) for goal in Objective for answer in UnpavedRoads]
         self._stores = {style: ShapeStore(self.engine.for_style(style)) for style in styles}
 
@@ -266,6 +286,7 @@ class _Trip:
     no_road_away: frozenset[int]
     metres: int
     where: str
+    off_road: Mapping[int, int] = MappingProxyType({})  # per stop, how far its road lies from it, in metres
 
     def is_a_trail(self, stop: int) -> bool:
         return stop in self.trails
@@ -297,6 +318,16 @@ class _Trip:
     @property
     def no_road_points(self) -> frozenset[Coordinate]:
         return frozenset(self.exit_of(stop) for stop in self.no_road_away)
+
+    @property
+    def off_road_points(self) -> Mapping[Coordinate, int]:
+        """Each point of a stop that does not stand on the road, with the metres between it and its road point: both
+        sides of a trail, the place itself of a place."""
+        points: dict[Coordinate, int] = {}
+        for stop, metres in self.off_road.items():
+            points[self.entry_of(stop)] = metres
+            points[self.exit_of(stop)] = metres
+        return points
 
     @property
     def refused(self) -> bool:
@@ -342,6 +373,16 @@ def trips(draw: st.DrawFn) -> _Trip:
     )
 
 
+@st.composite
+def trips_off_the_road(draw: st.DrawFn) -> _Trip:
+    """A generated trip, one or two of whose stops do not stand on the road: 600 m from it, which a drive bridges
+    with a straight link longer than the unpaved road it may hold, or 3.1 km from it, which no road reaches. The two
+    laws above read the trip's own graph, which says nothing of such stops, so they are generated only here."""
+    trip = draw(trips())
+    stops = draw(st.frozensets(st.integers(min_value=0, max_value=trip.count - 1), min_size=1, max_size=2))
+    return replace(trip, off_road={stop: draw(st.sampled_from(OFF_ROAD_METRES)) for stop in sorted(stops)})
+
+
 def _item_of(trip: _Trip, stop: int) -> CatalogItem:
     """The stop of that number: an imported trail, entered at one end and left at the other, or a place."""
     if not trip.is_a_trail(stop):
@@ -363,8 +404,9 @@ def _item_of(trip: _Trip, stop: int) -> CatalogItem:
     )
 
 
-def _planned(trip: _Trip) -> NewPlanRun:
-    """The plan of that trip with unpaved roads avoided, as the planner makes it."""
+def _planned(trip: _Trip, *, plans: int = 1, unpaved_roads: UnpavedRoads = UnpavedRoads.AVOIDED) -> list[NewPlanRun]:
+    """The plans of that trip, one after the other through one job, as the planner makes them: the second plan of a
+    trip finds the legs of the first in the store and looks up none of them."""
     gravel_points = trip.gravel_points
 
     def unpaved_m(origin: Coordinate, destination: Coordinate) -> int:
@@ -375,11 +417,9 @@ def _planned(trip: _Trip) -> NewPlanRun:
     for item in items:
         if isinstance(item, TrackItem):  # the canonical points the import wrote, which the guard reads (ADR-009)
             files.keep_canonical_points(item.id, item.direction_version, canonical_file_of(item))
-    planning.add_project(
-        PROJECT, ProjectSnapshot("s0", f"s{trip.count - 1}", items, unpaved_roads=UnpavedRoads.AVOIDED)
-    )
+    planning.add_project(PROJECT, ProjectSnapshot("s0", f"s{trip.count - 1}", items, unpaved_roads=unpaved_roads))
     planning.stamps[PROJECT] = ProjectStamp(revision=3, objective="distance")
-    road_map = _RoadMap(unpaved_m, trip.where, trip.no_road_points)
+    road_map = _RoadMap(unpaved_m, trip.where, trip.no_road_points, trip.off_road_points)
     job = PlanRequestJob(
         planning.unit_of_work,
         LegResolver(road_map.engine),
@@ -392,8 +432,9 @@ def _planned(trip: _Trip) -> NewPlanRun:
         surface_check=TableCheck(road_map.store, DriveCheck(RoadSurface(SAYS_EVERY_SURFACE)), at_once=2),
         limits=SolveLimits(600, 600),
     )
-    job.run(PROJECT, _Progress())
-    return planning.runs[-1]
+    for _ in range(plans):
+        job.run(PROJECT, _Progress())
+    return planning.runs[-plans:]
 
 
 def _unpaved_of_a_cut_drive(metres: int, where: str) -> int:
@@ -433,7 +474,7 @@ def _unpaved_of(run: NewPlanRun) -> list[int | None]:
 def test_no_ready_plan_holds_a_drive_over_the_limit_of_unpaved_road(trip: _Trip) -> None:
     """L-AVOID-1. Whatever the engine first proposed, a plan served as ready drives no road whose unpaved metres are
     past the limit: the drives over it were refused and the order was solved without them."""
-    run = _planned(trip)
+    (run,) = _planned(trip)
 
     over_the_limit = [unpaved for unpaved in _unpaved_of(run) if unpaved > UNPAVED_THRESHOLD_M]
     assert run.status != READY or not over_the_limit, (
@@ -451,7 +492,7 @@ def test_the_plan_names_every_stop_with_no_accepted_drive_and_no_other(trip: _Tr
     """L-AVOID-2. The stops the plan names are exactly the stops a plain search of the drives the trip needs finds
     with no accepted drive into them, or none out of them: the Start by the drives out of it, the End by those into
     it, every stop between by both. A trip whose roads are all inside the limit names nobody and is planned."""
-    run = _planned(trip)
+    (run,) = _planned(trip)
     named, reason = _named(run), run.failure_reason
 
     expected = _expected_named(trip)
@@ -483,4 +524,26 @@ def test_the_plan_names_every_stop_with_no_accepted_drive_and_no_other(trip: _Tr
         f"WHAT: the run ended {run.status} where the named stops are {list(expected)}. WHY: a trip whose every "
         "stop keeps its drives and whose roads are all inside the limit is planned; one that names a stop is not. "
         "HOW: serve a plan only where every stop of the trip has the drives it needs."
+    )
+
+
+# L-AVOID-3: however often a trip is planned, and wherever its stops stand, the job ends in a stored run and says the
+# same thing about the same stops. A plan that finds the legs of an earlier plan in the store looks up none of them,
+# so nothing of what a later step needs may rest on the leg look-up having been made (the examination of 2027-01-01,
+# where a stop off the road ended the second plan of its trip with no run at all).
+@settings(max_examples=EXAMPLES, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@given(trips_off_the_road(), st.sampled_from(sorted(UnpavedRoads, key=str)))
+def test_every_plan_of_a_trip_ends_in_a_run_and_the_next_plan_says_the_same(
+    trip: _Trip, unpaved_roads: UnpavedRoads
+) -> None:
+    first, second = _planned(trip, plans=2, unpaved_roads=unpaved_roads)
+
+    for number, run in ((1, first), (2, second)):
+        assert run.status in ("ready", "failed"), f"plan {number} is neither ready nor failed: {run.status}"
+        assert (run.failure_reason is None) == (run.status == "ready"), f"plan {number}: {run.status}"
+    assert second.failure_reason == first.failure_reason, (
+        f"the second plan failed for another reason than the first: {first.failure_reason} then {second.failure_reason}"
+    )
+    assert _named(second) == _named(first), (
+        f"the second plan names other stops than the first: {sorted(_named(first))} then {sorted(_named(second))}"
     )
