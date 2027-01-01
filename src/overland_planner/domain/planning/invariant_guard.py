@@ -23,6 +23,7 @@ from typing import Literal
 
 from overland_planner.domain.catalog.coordinate import Coordinate
 from overland_planner.domain.catalog.item import CatalogItem, TrackItem
+from overland_planner.domain.planning.paved_reach import PavedReach
 from overland_planner.domain.planning.plan_run import (
     RETRACE_REASON,
     PlanStop,
@@ -81,6 +82,19 @@ class InvariantGuard:
         """A Failed claim about the items a plan could not place: each item it names must have no path from the Start
         or none to the End; the Start, named alone, must have no arc out to any item (D464 (4), D473); a one-way End,
         named alone, no arc in from any item (D482); both anchors, named together, each its own (owner 2026-12-30)."""
+        if self._snapshot.unpaved_roads.reads_the_road:
+            # The plan of a trip that avoids unpaved roads names the stops with no accepted drive, and this guard
+            # derives that answer again from its own leg table: the claim holds only where the two agree, whether it
+            # names an anchor, a stop between, or both (D594, owner 2027-01-01).
+            with_no_road = PavedReach(self._snapshot, self._legs).stops_with_no_road()
+            if with_no_road:
+                if tuple(claimed) == with_no_road:
+                    return None
+                return GuardViolation(
+                    "reachability",
+                    f"claimed {list(claimed)} cut off, but the drives of the plan leave {list(with_no_road)} "
+                    "without a road",
+                )
         connections = _Connections(self._snapshot, self._legs)
         if tuple(claimed) == (self._snapshot.start_item_id, self._snapshot.end_item_id):
             if connections.start_runs_nowhere() and connections.end_reached_from_nowhere():

@@ -75,6 +75,17 @@ product:
   not say which surfaces are unknown." They now carry the approved sentence.
 - The words of each kind of road were kept twice, once in the page that writes them and once in a domain table
   nobody read. The dead table is gone.
+- A failed plan named the anchors instead of the stops with no paved road: in 56 of 90 generated trips the
+  named stops differed from the stops whose every road is unpaved, and the guard accepted it. The rule is now
+  one domain owner, `PavedReach`, read by the job and derived again by the guard: every stop with no accepted
+  drive into it, or none out of it, is named, and no stop that keeps both. The law over generated trips reads
+  the named stops against a plain search of every drive of the trip, instead of permitting the anchors.
+- The same rule read only the drives an order needs, which the table holds, so a stop a paved road reached
+  from the End, or one that left for the Start, was named as having none. Those drives are now asked before
+  the plan fails, for the stops that would be named alone, and their answers travel with the checked table.
+  Over every trip of 2 to 6 stops and every cut of 1 to 3 stops, the named stops equal the plain search, and
+  they differ from the gravel-only stops in 9 trips alone, each one a trip whose one paved stop has no paved
+  partner left at all.
 
 The review also found the tests of two acceptances missing: the browser case of the one question about unpaved
 roads, and the laws over generated trips. Both were written, and the browser case that measures the controls of the
@@ -83,7 +94,8 @@ dialog, which still counted the controls of the old question, was corrected.
 ## What was decided while it was built (2026-12-30)
 
 - An anchor with no paved road is named itself, as an addition to D594: the run ends as `no paved road` and names the
-  Start, the End, or both; the stops it cuts off are not named. Measured on the real engine: a 60-stop trip with
+  Start, the End, or both; the stops it cuts off are not named. Since 2027-01-01 the same one rule also names
+  every stop between that no accepted drive reaches or leaves, which this first build left out. Measured on the real engine: a 60-stop trip with
   Berzano di Tortona as the End fails after 71.0 s and names Berzano alone.
 - A pin up to 250 m from a road stands at that road and holds no straight link; farther than that, its link counts as
   unpaved metres and is always over the 200 m limit, so the stop fails and is named.

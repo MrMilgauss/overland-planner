@@ -117,6 +117,15 @@ stop that only gravel reaches never ends up in the route in silence. The plan th
 - a stop the planner can reach but not leave: "Trail Y (trail): the road away from its end has 0.6 km unpaved."
 - "Plan again with unpaved roads allowed, or exclude these stops."
 
+The plan names **every** stop with no paved road left, and no stop that keeps one. Each stop is read by its
+own roads: a stop between the Start and the End needs a paved road to it and one away from it, the Start needs
+one away from it, and the End one to it. So a Start or an End with none is named itself, while the stops it
+cuts off keep their own paved roads and are not named. Two stops with only gravel between them are both named.
+
+A paved road counts even where your route would never drive it. Before the plan fails, the planner asks for the
+few roads it has not read yet for those stops, so it never reports a place that a paved road reaches. A failing
+plan can therefore take a little longer than a plan that works.
+
 A stop can also fail because **its pin lies beside a track or a service road**, not on the street. The planner then
 reads the few metres from the pin to that way as unpaved, and the stop has no paved road even though the village has
 one. Move the pin onto the paved street and plan again.

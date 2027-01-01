@@ -84,6 +84,15 @@ def _one_gravel_road(origin: Coordinate, destination: Coordinate) -> int:
     return GRAVEL_M if {origin, destination} == {HOME, PASS} else 0
 
 
+def _gravel_at(*places: Coordinate) -> Callable[[Coordinate, Coordinate], int]:
+    """Every road any of these places is an end of is gravel, whatever is banned; every other road is paved."""
+
+    def unpaved_m(origin: Coordinate, destination: Coordinate) -> int:
+        return GRAVEL_M if origin in places or destination in places else 0
+
+    return unpaved_m
+
+
 def _between_the_middle_stops(origin: Coordinate, destination: Coordinate) -> int:
     """The one road every order of this trip needs holds gravel: each place still has a paved road in and out."""
     return GRAVEL_M if {origin, destination} == {LAKE, PASS} else 0
@@ -260,6 +269,7 @@ class _RoadMap:
 def _planned(
     unpaved_roads: UnpavedRoads,
     *,
+    between: tuple[str, ...] = ("lake", "pass"),
     stopped: bool = False,
     within_s: int = 600,
     dies_after: int | None = None,
@@ -267,12 +277,13 @@ def _planned(
     no_road_to: Coordinate | None = None,
     a_ban_finds_a_paved_road: bool = False,
 ) -> tuple[NewPlanRun, _Progress]:
-    items = (
-        PoiItem(id="home", project_id=PROJECT, name="Casa", location=HOME),
-        PoiItem(id="lake", project_id=PROJECT, name="Lago", location=LAKE),
-        PoiItem(id="pass", project_id=PROJECT, name="Colle", location=PASS),
-        PoiItem(id="away", project_id=PROJECT, name="Rifugio", location=AWAY),
-    )
+    stops = {
+        "home": PoiItem(id="home", project_id=PROJECT, name="Casa", location=HOME),
+        "lake": PoiItem(id="lake", project_id=PROJECT, name="Lago", location=LAKE),
+        "pass": PoiItem(id="pass", project_id=PROJECT, name="Colle", location=PASS),
+        "away": PoiItem(id="away", project_id=PROJECT, name="Rifugio", location=AWAY),
+    }
+    items = tuple(stops[name] for name in ("home", *between, "away"))  # `between`: the stops between the anchors
     planning = InMemoryPlanning()
     planning.add_project(PROJECT, ProjectSnapshot("home", "away", items, unpaved_roads=unpaved_roads))
     planning.stamps[PROJECT] = ProjectStamp(revision=3, objective="distance")
@@ -296,12 +307,13 @@ def _planned(
 
 def _attempted(dies_after: int) -> InMemoryPlanning:
     """A plan whose engine dies while the drives are checked: what the planning side holds afterwards."""
-    items = (
-        PoiItem(id="home", project_id=PROJECT, name="Casa", location=HOME),
-        PoiItem(id="lake", project_id=PROJECT, name="Lago", location=LAKE),
-        PoiItem(id="pass", project_id=PROJECT, name="Colle", location=PASS),
-        PoiItem(id="away", project_id=PROJECT, name="Rifugio", location=AWAY),
-    )
+    stops = {
+        "home": PoiItem(id="home", project_id=PROJECT, name="Casa", location=HOME),
+        "lake": PoiItem(id="lake", project_id=PROJECT, name="Lago", location=LAKE),
+        "pass": PoiItem(id="pass", project_id=PROJECT, name="Colle", location=PASS),
+        "away": PoiItem(id="away", project_id=PROJECT, name="Rifugio", location=AWAY),
+    }
+    items = tuple(stops[name] for name in ("home", "lake", "pass", "away"))
     planning = InMemoryPlanning()
     planning.add_project(PROJECT, ProjectSnapshot("home", "away", items, unpaved_roads=UnpavedRoads.AVOIDED))
     planning.stamps[PROJECT] = ProjectStamp(revision=3, objective="distance")
@@ -331,7 +343,11 @@ def test_an_avoided_plan_checks_every_drive_and_says_how_many_it_has_read() -> N
     assert "checking_surfaces" in progress.states, f"the drives were checked in no state of their own: {progress}"
     assert progress.last("drives_total") == 6, f"the trip's 6 drives were not counted: {progress.notes}"
     assert progress.last("drives_checked") == 6, f"not every drive was read: {progress.notes}"
-    assert progress.last("drives_refused") == 4, f"the gravel drives were not refused: {progress.notes}"
+    assert progress.last("drives_refused") == 6, f"the gravel drives were not refused: {progress.notes}"
+    assert progress.last("other_roads") == 2, (
+        "the drives no order needs were not asked before the plan failed, or more of them than the two the stop "
+        f"with no paved road lacks were asked: {progress.notes}"
+    )
 
 
 def test_an_avoided_plan_fails_on_the_place_no_paved_road_reaches() -> None:
@@ -465,3 +481,40 @@ def _only_the_end_is_an_end_of_gravel(origin: Coordinate, destination: Coordinat
     """Every road the End is an end of holds gravel: no order reaches the End, so every stop is cut off, and every
     stop but the End still has a paved road in and out."""
     return GRAVEL_M if AWAY in (origin, destination) else 0
+
+
+# The drives no order of the stops needs, asked before the plan fails (owner 2027-01-01). Each case is a trip whose
+# named stops differed from the stops with no paved road while only the drives of the order were read.
+
+
+def _failed_ids(run: NewPlanRun) -> list[str]:
+    return [item.item_id for item in (run.report.considered if run.report else ()) if item.status == "failed"]
+
+
+def test_the_gravel_stop_between_two_anchors_a_paved_road_joins_is_the_only_stop_named() -> None:
+    """The Start and the End are joined by a paved road no order of this trip needs: they have their roads, and only
+    the stop between, whose every road is gravel, is named."""
+    run, progress = _planned(UnpavedRoads.AVOIDED, between=("lake",), unpaved_m=_gravel_at(LAKE))
+
+    assert _failed_ids(run) == ["lake"], f"the named stops are not the stop with no paved road: {_failed_ids(run)}"
+    assert run.failure_reason == NO_PAVED_ROAD_REASON, f"the run's own reason: {run.failure_reason}"
+    assert progress.last("other_roads") == 3, (
+        "the drives no order needs were not asked: this trip lacks the drive of the anchors, the drive from the End "
+        f"back to the stop between and the drive from that stop to the Start: {progress.notes}"
+    )
+
+
+def test_a_start_whose_every_road_is_gravel_is_named_alone_while_the_stop_between_keeps_its_roads() -> None:
+    """The stop between is reached from the End and left towards the End on paved roads, although no order would
+    drive from the End: only the Start, which has no paved road out at all, is named."""
+    run, _ = _planned(UnpavedRoads.AVOIDED, between=("lake",), unpaved_m=_gravel_at(HOME))
+
+    assert _failed_ids(run) == ["home"], f"the Start is not named alone: {_failed_ids(run)}"
+
+
+def test_two_gravel_stops_between_paved_anchors_are_the_only_stops_named() -> None:
+    """Both stops between have only gravel, and the anchors are joined by the paved road no order needs: the two
+    stops are named and no anchor is."""
+    run, _ = _planned(UnpavedRoads.AVOIDED, unpaved_m=_gravel_at(LAKE, PASS))
+
+    assert _failed_ids(run) == ["lake", "pass"], f"the named stops are not the gravel ones: {_failed_ids(run)}"

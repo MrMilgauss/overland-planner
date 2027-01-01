@@ -70,6 +70,7 @@ pytestmark = pytest.mark.property
 
 PROJECT = "p"
 NO_PAVED_ROAD = "no_paved_road"
+READY = "ready"  # the status of a plan the rider is served
 NO_PAVED_ORDER = "no_paved_road_order"  # every stop keeps a paved road, and no order of them joins those roads
 PAIR_M, PAIR_S = 10_000, 600
 MOST_STOPS = 8
@@ -259,13 +260,6 @@ def _planned(count: int, cut: frozenset[int], metres: int, where: str) -> NewPla
     return planning.runs[-1]
 
 
-def _nameable(count: int, cut: frozenset[int]) -> set[str]:
-    """The stops a plan may name, found from what the example made and not from any table of the planner: a stop
-    every road of which runs over unpaved ground, and the Start and the End, which a trip names in the place of the
-    stops they cut off (D594). No other stop keeps anything but paved roads, so no other stop may be named."""
-    return {f"s{number}" for number in cut} | {"s0", f"s{count - 1}"}
-
-
 def _unpaved_of_a_cut_drive(metres: int, where: str) -> int:
     """How many metres of unpaved road a drive at a cut stop holds: the piece the example asked for, or the whole
     road where the example made the whole drive unpaved."""
@@ -275,6 +269,29 @@ def _unpaved_of_a_cut_drive(metres: int, where: str) -> int:
 def _over_the_limit(cut: frozenset[int], metres: int, where: str) -> bool:
     """Whether this example holds a stop whose every road needs more unpaved road than a drive may hold."""
     return bool(cut) and _unpaved_of_a_cut_drive(metres, where) > UNPAVED_THRESHOLD_M
+
+
+def _drives_of_the_trip(count: int) -> set[tuple[int, int]]:
+    """Every drive between two stops of this trip, in both directions, whether an order would use it or not: a paved
+    road the order would never drive still proves that the stop it touches has one (owner 2027-01-01). Which of the
+    two directions a stop needs is its own question: the Start is read by the drives out of it, the End by those into
+    it, every stop between by both."""
+    return {(a, b) for a in range(count) for b in range(count) if a != b}
+
+
+def _expected_named(count: int, cut: frozenset[int], metres: int, where: str) -> tuple[str, ...]:
+    """The stops the plan must name, found by a plain search of the drives of this trip and of what the example made
+    of each: a drive at a cut stop holds unpaved road, and a drive over the limit is no drive a plan may use. A stop
+    between needs one accepted drive into it and one out of it, the Start only one out, the End only one in."""
+    refused = _over_the_limit(cut, metres, where)
+    accepted = {(a, b) for a, b in _drives_of_the_trip(count) if not (refused and {a, b} & cut)}
+    named = []
+    for stop in range(count):
+        out = any(a == stop for a, _ in accepted)
+        into = any(b == stop for _, b in accepted)
+        if (stop < count - 1 and not out) or (stop > 0 and not into):
+            named.append(f"s{stop}")
+    return tuple(named)
 
 
 def _named(run: NewPlanRun) -> set[str]:
@@ -298,7 +315,7 @@ def test_no_ready_plan_holds_a_drive_over_the_limit_of_unpaved_road(
     run = _planned(count, cut, metres, where)
 
     over_the_limit = [unpaved for unpaved in _unpaved_of(run) if unpaved > UNPAVED_THRESHOLD_M]
-    assert run.status != "Ready" or not over_the_limit, (
+    assert run.status != READY or not over_the_limit, (
         f"WHAT: a plan of {count} stops was served as ready with drives of {over_the_limit} m unpaved, where the "
         f"limit is {UNPAVED_THRESHOLD_M} m (the roads hold {metres} m, {where}; the cut stops are {sorted(cut)}). "
         "WHY: with Avoided the rider is promised that no drive of a ready plan needs more unpaved road than that. "
@@ -308,42 +325,35 @@ def test_no_ready_plan_holds_a_drive_over_the_limit_of_unpaved_road(
 
 @settings(max_examples=EXAMPLES, deadline=None, suppress_health_check=[HealthCheck.too_slow])
 @given(trips())
-def test_a_stop_with_no_paved_road_fails_the_plan_and_no_other_stop_is_named(
+def test_the_plan_names_every_stop_with_no_accepted_drive_and_no_other(
     trip: tuple[int, frozenset[int], int, str],
 ) -> None:
-    """L-AVOID-2. A trip holding a stop every road of which is unpaved never ends ready and never ends silently: it
-    fails for the surface, by naming the stops with no paved road or by saying that no paved road joins the stops.
-    A stop that keeps paved roads is never named, and a trip whose roads are all inside the limit is never failed
-    for a surface at all."""
+    """L-AVOID-2. The stops the plan names are exactly the stops a plain search of the drives the trip needs finds
+    with no accepted drive into them, or none out of them: the Start by the drives out of it, the End by those into
+    it, every stop between by both. A trip whose roads are all inside the limit names nobody and is planned."""
     count, cut, metres, where = trip
 
     run = _planned(count, cut, metres, where)
     named, reason = _named(run), run.failure_reason
 
-    if _over_the_limit(cut, metres, where):
-        assert run.status != "Ready" and reason in (NO_PAVED_ROAD, NO_PAVED_ORDER), (
-            f"WHAT: a trip of {count} stops whose stops {sorted(cut)} reach no road but one of "
-            f"{_unpaved_of_a_cut_drive(metres, where)} m of unpaved road "
-            f"ended {run.status}, reason {reason}. WHY: with Avoided such a trip may never be served, and never for "
-            "another reason than the surface: the rider must read that the unpaved roads stopped it. HOW: fail the "
-            "run with the surface's own reason."
-        )
-        assert (reason == NO_PAVED_ROAD) == bool(named), (
-            f"WHAT: the run ended {reason} and named {sorted(named)}. WHY: a run that names the stops with no paved "
-            "road says so as its reason, and a run that names none says that no paved road joins the stops. HOW: "
-            "keep the reason and the named stops together."
-        )
-    else:
-        assert reason != NO_PAVED_ROAD and not named, (
-            f"WHAT: a trip whose roads hold {_unpaved_of_a_cut_drive(metres, where)} m of unpaved road, "
-            f"inside the limit of {UNPAVED_THRESHOLD_M} m, "
-            f"ended {reason} and named {sorted(named)}. WHY: a drive inside the limit is driven, so no stop of this "
-            "trip is without a paved road. HOW: refuse a drive only past the limit."
-        )
-    assert named <= _nameable(count, cut), (
-        f"WHAT: the plan names {sorted(named - _nameable(count, cut))}, whose every road is paved and which is "
-        f"neither the Start nor the End (the roads hold {metres} m unpaved, {where}; cut stops {sorted(cut)}). WHY: "
-        "a stop with a paved road in and out is reached, and naming it sends the rider to change a stop that is "
-        "not the trouble. HOW: name only the stops of the refused drives, the anchors in the place of what they "
-        "cut off."
+    expected = _expected_named(count, cut, metres, where)
+
+    assert named == set(expected), (
+        f"WHAT: the plan of {count} stops names {sorted(named)}, where a plain search of the drives it needs finds "
+        f"{list(expected)} (the roads of the cut stops {sorted(cut)} hold "
+        f"{_unpaved_of_a_cut_drive(metres, where)} m of unpaved road, {where}; the run ended {run.status}, reason "
+        f"{reason}). WHY: the rider is told every place he cannot reach or leave and no place he can, so a stop "
+        "whose every road is unpaved may never be left out, and a stop that keeps a drive in and out may never be "
+        "named. HOW: read the stops from the accepted drives of the checked table, each stop by its own drives."
+    )
+    assert (reason == NO_PAVED_ROAD) == bool(expected), (
+        f"WHAT: the run ended {reason} where {list(expected)} have no road. WHY: a plan that needs a road nobody "
+        "may drive never succeeds silently, and a plan whose stops all keep their drives is never failed for the "
+        "surface; where a stop is named, the reason is the surface's own, not that no order joins the stops. HOW: "
+        "fail the run with that reason exactly where a stop is named."
+    )
+    assert (run.status == READY) == (not expected), (
+        f"WHAT: the run ended {run.status} where the named stops are {list(expected)}. WHY: a trip whose every "
+        "stop keeps its drives and whose roads are all inside the limit is planned; one that names a stop is not. "
+        "HOW: serve a plan only where every stop of the trip has the drives it needs."
     )

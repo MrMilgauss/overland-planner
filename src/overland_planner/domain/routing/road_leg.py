@@ -111,6 +111,11 @@ class LegTable:
     def reason(self, origin: Coordinate, destination: Coordinate) -> str | None:
         return self._measure(origin, destination).reason
 
+    def knows(self, origin: Coordinate, destination: Coordinate) -> bool:
+        """Whether this table holds an answer for the pair at all, a road or none: a pair nobody asked for is not
+        known, which is not the same as a pair with no road (D589)."""
+        return origin == destination or (origin, destination) in self._measures
+
     def connected(self, origin: Coordinate, destination: Coordinate) -> bool:
         """Whether a road at any level joins the pair; `KeyError` for a pair nobody asked."""
         return origin == destination or self._measures[origin, destination] is not None

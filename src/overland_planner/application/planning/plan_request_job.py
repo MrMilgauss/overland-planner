@@ -131,6 +131,7 @@ from overland_planner.domain.planning.invariant_guard import (
     GuardViolation,
     InvariantGuard,
 )
+from overland_planner.domain.planning.paved_reach import PavedReach
 from overland_planner.domain.planning.plan_run import PlanReport, PlanStop, Totals
 from overland_planner.domain.planning.plan_run_assembler import PlanRunAssembler
 from overland_planner.domain.planning.project_snapshot import ProjectSnapshot, left_at, reached_at
@@ -159,6 +160,7 @@ from overland_planner.domain.routing.road_style import RoadStyle
 from overland_planner.domain.routing.surface_metres import SurfaceMetres
 
 _MILLISECONDS_PER_SECOND = 1000
+OTHER_ROADS_AT_ONCE = 4  # how many of the drives no order needs are asked in one round, before the stops are read again
 
 
 @dataclass(frozen=True)
@@ -267,9 +269,11 @@ class PlanRequestJob:
             snapshot = project.snapshot
             start_far = legs.off_road_m(left_at(snapshot.start())) is not None
             end_far = legs.off_road_m(reached_at(snapshot.end())) is not None
-            cut_off = _anchors_with_no_paved_road(snapshot, legs, checked) or unreachable_item_ids(
-                model, start_far=start_far, end_far=end_far
-            )
+            with_no_paved_road = self._asking_the_other_roads(project, legs, checked, progress, stages, located)
+            if isinstance(with_no_paved_road, StoredRun):  # Stop or the limit ended the extra drives
+                return _ended(progress, with_no_paved_road)
+            legs, checked, named = with_no_paved_road
+            cut_off = named or unreachable_item_ids(model, start_far=start_far, end_far=end_far)
             reused = None
             if not cut_off:
                 project, reused = self._recall(project, model)
@@ -358,6 +362,82 @@ class PlanRequestJob:
         if not checked.cut_short:
             return checked
         progress.enter("finalising")  # a Stop before the solve ends the job here as the cancelled run it is
+        cut_by_stop = stop is not None and stop.is_set()
+        reason = TourStopped.reason if cut_by_stop else TourTimedOut.reason
+        return self._store(project, _Finding(failure_reason=reason, reproducible=False))
+
+    def _asking_the_other_roads(
+        self,
+        project: _PlannedProject,
+        legs: LegTable,
+        checked: CheckedTable | None,
+        progress: PlanJobProgress,
+        stages: _Stages,
+        located: PointClassifier,
+    ) -> tuple[LegTable, CheckedTable | None, tuple[str, ...]] | StoredRun:
+        """The stops with no paved road, decided on every drive between the stops and not only on the drives an
+        order needs (D594, owner 2027-01-01).
+
+        The table the order is solved on holds the arcs of the tour model alone, so a stop may look cut off while a
+        paved road the order would never use still reaches it: the drive from the End back to it, the drive from it
+        to the Start, or the drive straight from the Start to the End. Only where a stop would be named are those
+        drives asked, in small rounds, through the same resolver and the same surface check with both ways of
+        banning; a stop is asked about no more as soon as it has an accepted drive each way, and a plan that is
+        served asks none of them at all.
+
+        Stop and the feasibility limit end these rounds as they end the check itself: no stop is ever named as
+        having no paved road on a drive nobody asked for, so the run ends in the words of the Stop or of the limit
+        (owner's proposal, 2027-01-01). An engine failure here fails the plan as it does anywhere else.
+
+        Answers the table and the checked drives with the extra answers in them, so the guard of ADR-009 derives the
+        same stops from the same facts, and the stops to name."""
+        if checked is None or self.surface_check is None or not project.snapshot.unpaved_roads.reads_the_road:
+            return legs, checked, ()
+        if not PavedReach(project.snapshot, legs).stops_with_no_road():
+            return legs, checked, ()  # every stop has its roads: a plan that is served costs no extra question
+        stop = progress.stop_signal()
+        give_up_at_s = project.work_started_s + self.limits.feasibility_s
+        resolver, style = self._legs_for(project), RoadStyle.of_goal(project.goal, project.snapshot.unpaved_roads)
+        other_roads = 0
+        with stages.timing("other_roads"):
+            while asking := PavedReach(project.snapshot, legs).unasked_drives():
+                if (stop is not None and stop.is_set()) or self.clock.monotonic() >= give_up_at_s:
+                    return self._ended_before_the_other_roads(project, progress, stop)
+                found = resolver.resolve(
+                    asking[:OTHER_ROADS_AT_ONCE],
+                    lambda _found: None,  # these drives are no part of the job's leg counts
+                    _Retries(progress),
+                    road_map=project.road_map,
+                    project_id=project.id,
+                    alongside=legs.connected_pairs,  # the one-metre rule against the job's own points (D347)
+                    classifier=located,
+                )
+                round_of = self.surface_check.of(
+                    found,
+                    style,
+                    located,
+                    surfaces=self._surfaces_read_with(project),
+                    stopped=lambda: stop is not None and stop.is_set(),
+                    within_time=lambda: self.clock.monotonic() < give_up_at_s,
+                )
+                if round_of.cut_short:
+                    return self._ended_before_the_other_roads(project, progress, stop)
+                legs = legs.merged_with(round_of.legs)
+                checked = _with_the_other_drives(checked, round_of, legs)
+                other_roads += len(round_of.drives)
+                progress.note(
+                    other_roads=other_roads,  # the drives between stops no order needs, asked before the plan fails
+                    drives_asked=checked.asked,
+                    drives_refused=len(checked.refused_pairs),
+                )
+        return legs, checked, PavedReach(project.snapshot, legs).stops_with_no_road()
+
+    def _ended_before_the_other_roads(
+        self, project: _PlannedProject, progress: PlanJobProgress, stop: StopSignal | None
+    ) -> StoredRun:
+        """Stop or the feasibility limit arrived while the other roads of the stops with none were asked: the run
+        ends in those words, and names no stop, because a stop may never be named on a drive nobody asked for."""
+        progress.enter("finalising")
         cut_by_stop = stop is not None and stop.is_set()
         reason = TourStopped.reason if cut_by_stop else TourTimedOut.reason
         return self._store(project, _Finding(failure_reason=reason, reproducible=False))
@@ -801,28 +881,26 @@ def _no_order_of_paved_roads(outcome: TourOutcome, checked: CheckedTable | None)
     return None
 
 
-def _anchors_with_no_paved_road(
-    snapshot: ProjectSnapshot, legs: LegTable, checked: CheckedTable | None
-) -> tuple[str, ...]:
-    """The Start, the End, or both, when a plan that avoids unpaved roads found no road the Start may leave by or
-    none the End may be reached by (D594, owner 2026-12-30). Such a run names the anchor itself, with the same words
-    and facts as any other stop, and not the stops that anchor cuts off. A plan with unpaved roads allowed, and one
-    whose anchors keep a road, answer exactly as they did before: the arcs name what they cut off."""
+def _with_the_other_drives(checked: CheckedTable, other: CheckedTable, legs: LegTable) -> CheckedTable:
+    """The checked table with the answers of the other roads in it, so the failed run is written, and the guard of
+    ADR-009 judges it, from every drive that was asked (owner 2027-01-01)."""
+    return CheckedTable(
+        legs=legs,
+        drives={**checked.drives, **other.drives},
+        asked=checked.asked + other.asked,
+        cut_short=checked.cut_short or other.cut_short,
+    )
+
+
+def _with_no_paved_road(snapshot: ProjectSnapshot, legs: LegTable, checked: CheckedTable | None) -> tuple[str, ...]:
+    """Every stop of a plan that avoids unpaved roads which no accepted drive reaches, or which none leaves, by the
+    one rule of `PavedReach` (D594, owner 2027-01-01): the Start by the drives out of it, the End by those into it,
+    every stop between by both, counted over the drives between all the stops of the trip. The leg table holds the
+    accepted drives alone once the check has run, so it is the table this reads. A plan with unpaved roads allowed
+    answers exactly as it did before: the arcs name what they cut off."""
     if checked is None or not snapshot.unpaved_roads.reads_the_road:
         return ()
-    others = [
-        item for item in snapshot.visited_items() if item.id not in (snapshot.start_item_id, snapshot.end_item_id)
-    ]
-    if not others:
-        return ()
-    start, end = snapshot.start(), snapshot.end()
-    joined = set(legs.connected_pairs)  # a pair nobody measured joins nothing, and the table is never asked for it
-    away = [item for item in others if (left_at(start), reached_at(item)) in joined]
-    into = [item for item in others if (left_at(item), reached_at(end)) in joined]
-    named: list[str] = [] if away or snapshot.start_item_id is None else [snapshot.start_item_id]
-    if not into and snapshot.end_item_id is not None and snapshot.end_item_id != snapshot.start_item_id:
-        named.append(snapshot.end_item_id)
-    return tuple(named)
+    return PavedReach(snapshot, legs).stops_with_no_road()
 
 
 def _no_paved_road(
