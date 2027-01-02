@@ -1,10 +1,11 @@
 """The choice of one road per drive within one limit for the whole trip (D12, L4, L7, L9, L11, C2).
 
-Test Budget: 7 behaviors (the most corners the limit pays for; the four-term order with the surfaces read; the whole
-trip never above the ceiling; a plan is always made; the sentence matches what happened; the figures a run keeps and
-is read back with; a drive whose curvier road could not be read) x 2 = 14; 14 used. The best
-choice is worked out here by trying every combination of roads, which is only honest for a handful of drives (L11
-bounds its enumeration to 8); the trip-sized cases check the ceiling and the sentences instead.
+Test Budget: 9 behaviors (the most corners the limit pays for; the four-term order with the surfaces read; the whole
+trip never above the ceiling, wherever the ceiling lies; a plan is always made; the sentence matches what happened; the
+figures a run keeps and is read back with; a drive whose curvier road could not be read; the curviest road of every
+drive answered whatever the limit; the dominated states dropped without changing the answer) x 2 = 18. The best choice
+is worked out here by trying every combination of roads, which is only honest for a handful of drives (L11 bounds its
+enumeration to 8); the trip-sized cases check the ceiling and the sentences instead.
 """
 
 from __future__ import annotations

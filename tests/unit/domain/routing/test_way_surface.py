@@ -6,7 +6,7 @@ Observable universe: the answer for the kind a record holds, and what a plan mak
 The kind numbers are the record format itself: a number read as another kind turns a track into a public road, which
 a plan that avoids unpaved roads would then drive.
 
-Test Budget: 2 behaviors (the answer for the kind of a record; what a plan counts each answer as) x 2 = 4; 3 used.
+Test Budget: 2 behaviors (the answer for the kind of a record; what a plan counts each answer as) x 2 = 4.
 """
 
 from __future__ import annotations

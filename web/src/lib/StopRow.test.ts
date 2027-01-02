@@ -3,6 +3,10 @@
 // instead of adding it up: "drive" the road into the stop, "trail" the off-road part of a trail or of a trail driven
 // back, "visit" a visit, joined by " · " (owner decision 2026-12-14: one number held the drive and the trail together,
 // so nobody could tell a trail's own 6h50 from the road that reaches it).
+// Since 2026-12-30 a stop also carries the unpaved km of the road into it and the km nobody could check, and the row
+// has two layouts: which one a stop gets follows from the stop itself, never from the width its text is drawn at. The
+// cases here read the figures and the layout a stop gets; the pixels of both layouts are in
+// tests/e2e/stop-figures-layout.spec.ts, which no jsdom can measure.
 // bypass: no Hypothesis in the web stack (EXEMPT FROM PARADIGM, as Itinerary.test.ts); the kinds of row are a closed
 // list, walked case by case here, and the arithmetic is property-tested in stintLayout.test.ts.
 import '@testing-library/jest-dom/vitest';

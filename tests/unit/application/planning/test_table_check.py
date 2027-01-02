@@ -8,8 +8,8 @@ Expected answers come from the written rules, not from the service's own arithme
 - Stop and the feasibility limit end the check between batches, and the check says it was cut short.
 - An engine that gives no answer at all ends the whole check, and nothing of that drive is kept (D590).
 - A drive an earlier plan of the same road map and list accepted as drawn is remembered, not read again (D590).
-Test Budget: 4 behaviors (which pairs are checked; what the table answers afterwards; a compromise drive's question;
-Stop and the time limit) x 2 = 8; 6 used.
+Test Budget: 5 behaviors (which pairs are checked; what the table answers afterwards; a compromise drive's question;
+the ends of the drives it sends located before any of them is asked; Stop and the time limit) x 2 = 10.
 """
 
 from __future__ import annotations

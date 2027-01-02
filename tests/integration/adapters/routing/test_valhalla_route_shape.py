@@ -5,7 +5,7 @@ Expected figures come from the recordings and the written rules, not from the ad
 Test Budget: 6 behaviors (the recorded /route request is posted and its polyline6 shape decoded; no path and no
 suitable edges answer the straight line, not available; a failure that may pass is retried with the matrix's waits and a
 refusal is a typed rejection; never more than two calls in flight; identical points ask nothing; a drawn road is
-measured from its summary, and an answer without one is drawn but measures nothing) x 2 = 12; 8 used.
+measured from its summary, and an answer without one is drawn but measures nothing) x 2 = 12.
 """
 
 from __future__ import annotations

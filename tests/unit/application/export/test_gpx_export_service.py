@@ -13,7 +13,7 @@ run is not found; a Failed run is refused; the file and document are named from 
 time in the planner's zone, never its number (D514); one `export.gpx` event per file; slice 11: each road leg is the
 road the engine gave; every row of the D533 table refuses with its status, code and sentence, logs
 `export.gpx.refused` and changes nothing; an estimate is never refused for its road map; an out-of-date plan is marked
-and logged so) x 2 = 26; 17 used (a stored run without its time is an internal error, not an unknown run).
+and logged so) x 2 = 26. A stored run without its time is an internal error, not an unknown run.
 """
 
 from __future__ import annotations

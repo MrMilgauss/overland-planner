@@ -1,10 +1,12 @@
-"""The two broad laws of a plan that avoids unpaved roads (D589, D593, D594; acceptances 3 and 4 of card t-1302).
+"""The broad laws of a plan that avoids unpaved roads (D589, D593, D594; acceptances 3 and 4 of card t-1302).
 
 - L-AVOID-1: no ready plan holds a drive of more than 200 m of unpaved road, wherever the unpaved piece of the road
   lies and whatever the engine first proposed.
 - L-AVOID-2: the stops a failed plan names are exactly the stops a plain search of the example's own graph finds
   with no drive into them, or none out of them, and the trip is planned where it names nobody. The example itself,
   never a table of the planner, says which stops those are.
+- L-AVOID-3: however often a trip is planned, and wherever its stops stand, every plan ends in a stored run, ready or
+  failed, and a later plan says the same thing about the same stops as the first (the examination of 2027-01-01).
 
 Driving port: `PlanRequestJob.run(project_id, progress)` (application.planning.facade), over the real `LegResolver`,
 `TableCheck` and `DriveCheck`, as the composition root builds them. Driven ports: a scripted road map (`_Engine`,
@@ -16,6 +18,10 @@ set of stops whose drives run over unpaved road, the unpaved metres (0, 199, 200
 piece of a road lies (at its start, in the middle, at its end, or the whole road). A trail is entered at one end and
 left at the other, so the road to its entry and the road away from its exit are cut one at a time or together, and
 one drawn trail has no road away from its exit at all, which is what makes the second pass ask its retrace.
+L-AVOID-3 draws from `trips_off_the_road()`, the same trips with one or two stops that do not stand on the road (600 m
+from it, which a drive bridges with a straight link, or 3.1 km, which no road reaches at all), and plans each trip
+twice, with unpaved roads allowed and avoided; the first two laws read the trip's own graph, which says nothing of such
+a stop, so they keep the plain trips.
 
 Tier: these laws are only visible where a whole plan is made, so each example runs the planning job in process. The
 examples are held to 25 for that reason, and the property suite, not the unit suite, is where the file belongs.

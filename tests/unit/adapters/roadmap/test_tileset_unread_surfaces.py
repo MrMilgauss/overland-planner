@@ -6,7 +6,7 @@ map serves (a lambda). Observable universe: what the reader answers about a way,
 unpaved roads can be made at all, and the outcome of its probe.
 
 Test Budget: 4 behaviors (what the list answers about a way; a list nobody can read is a named outcome; the list is
-opened once and opened again when the map changes; the probe) x 2 = 8; 6 used.
+opened once and opened again when the map changes; the probe) x 2 = 8.
 """
 
 from __future__ import annotations

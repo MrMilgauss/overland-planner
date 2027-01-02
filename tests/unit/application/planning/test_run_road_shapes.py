@@ -9,7 +9,7 @@ Slice avoid-unpaved: a drive the plan accepted only under bans is drawn under th
 Test Budget: 10 behaviors (every leg answered at most 2 at a time; a held shape asks nothing; a compromise leg's
 straight links; legs between identical places; the first engine failure cancels the rest, nothing unanswered kept;
 identity unreadable; identity different; no road found; a leg planned at a strength drawn through that strength;
-another profile on the same road map is no change) x 2 = 20; 10 used.
+another profile on the same road map is no change) x 2 = 20.
 """
 
 from __future__ import annotations

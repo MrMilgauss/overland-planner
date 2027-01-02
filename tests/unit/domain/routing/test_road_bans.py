@@ -6,7 +6,8 @@ Expected values come from the written rules, not from the code's own arithmetic.
 - A ban of a piece holds each of its edges as a line of its own, in both directions, and never the same line twice.
 - A ban of a point holds one point inside each piece.
 - An edge the engine answered without points can be named to nobody, so it is left out of a ban.
-Test Budget: 4 behaviors (the pieces of a road; the longest; the lines of a ban; the points of a ban) x 2 = 8; 6 used.
+Test Budget: 5 behaviors (the pieces of a road, and what a way the map leaves unread makes of them; the longest; the
+lines of a ban; the points of a ban; the bans of a drive stored with the run and read back) x 2 = 10.
 """
 
 from __future__ import annotations

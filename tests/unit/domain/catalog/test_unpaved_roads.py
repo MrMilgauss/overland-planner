@@ -5,7 +5,7 @@ Driving port: `UnpavedRoads` from the catalog domain. Driven ports: none, the ty
 answer named, the refusal the rider reads, the answer derived for a trip that never chose, and whether the plan
 reads the road.
 Test Budget: 3 behaviors (the two answers the rider can give; an answer nobody can plan for is refused with the text
-sent; the answer of a trip that never answered this question) x 2 = 6; 3 used.
+sent; the answer of a trip that never answered this question) x 2 = 6.
 """
 
 from __future__ import annotations

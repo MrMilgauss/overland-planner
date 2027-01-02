@@ -2,7 +2,7 @@
 
 Test Budget: 2 behaviors (any encoded sequence of coordinates at 6 decimals decodes back to itself; the recorded
 answer of Valhalla for Torino to Susa decodes to as many points as it holds and ends where the question did)
-x 2 = 4; 2 used. The encoder below is the published algorithm, written apart from the codec, as the property's
+x 2 = 4. The encoder below is the published algorithm, written apart from the codec, as the property's
 oracle. What the encoder writes for any sequence is a law of its own and is read in tests/property.
 """
 

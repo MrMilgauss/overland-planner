@@ -1,10 +1,13 @@
-"""The totals of a plan (FR-6.2, ADR-017 section 3): road legs on one side, tracks and retraces off-road on the other.
+"""The totals of a plan (FR-6.2, ADR-017 section 3) and the failed items of its report.
 
-Driving port: `Totals.of(stops)`, pure. A retrace is the track driven back, so its km and time are off-road at the
-track's length; no stop kind adds a key or a penalty. A place's visit (`visit_s`, D392) is stop time: `stop_s`, and
-`total_s` is road + off-road + stop; each stop's `cumulative_s` (`ending`) counts the visits up to it, so the last one
-is the total. Oracles are sums worked out here from the stops' own fields.
-Test Budget: 1 behavior (the totals and cumulative values of any stops, whatever their order) x 2 = 2; 1 used.
+Driving ports: `Totals.of(stops)` and `PlanReport.failed_items()`, pure. A retrace is the track driven back, so its km
+and time are off-road at the track's length; no stop kind adds a key or a penalty. A place's visit (`visit_s`, D392) is
+stop time: `stop_s`, and `total_s` is road + off-road + stop; each stop's `cumulative_s` (`ending`) counts the visits up
+to it, so the last one is the total. Oracles are sums worked out here from the stops' own fields.
+A failed item carries the reason of its own row (acceptance 5); a row kept with no reason of its own keeps the reason of
+the run, which is how a report stored before those reasons reads.
+Test Budget: 2 behaviors (the totals and cumulative values of any stops, whatever their order; a failed item carries the
+reason of its row, or the name alone when its row kept none) x 2 = 4.
 """
 
 from __future__ import annotations
@@ -12,10 +15,11 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 
-from overland_planner.domain.planning.plan_run import PlanStop, Totals
+from overland_planner.domain.planning.consideration import ConsideredItem
+from overland_planner.domain.planning.plan_run import FailedItem, PlanReport, PlanStop, Totals
 from tests.common.state_delta import assert_state_delta, set_to
 
 km = st.floats(min_value=0.0, max_value=500.0, allow_nan=False, allow_infinity=False)
@@ -62,3 +66,36 @@ def test_totals_count_road_legs_as_road_and_tracks_and_retraces_as_offroad_whate
     for stop in shuffled:
         ended.append(stop.ending(ended))
     assert ended[-1].cumulative_s == total_s, "the last stop ends at the total"
+
+
+rows_of_a_failed_report = st.lists(
+    st.tuples(
+        st.sampled_from(["Assietta", "Colle delle Finestre", "Lago Nero", "Firenze"]),
+        st.sampled_from(["included", "excluded", "failed"]),
+        st.sampled_from([None, "unreachable", "no_paved_road"]),
+    ),
+    min_size=1,
+    max_size=6,
+)
+
+
+@given(rows=rows_of_a_failed_report)
+@example(rows=[("Assietta", "failed", None)])  # a row stored before the reasons of its own
+@example(rows=[("Assietta", "failed", None), ("Lago Nero", "failed", "no_paved_road")])
+def test_a_failed_item_carries_the_reason_of_its_row_and_a_row_without_one_carries_its_name(
+    rows: list[tuple[str, str, str | None]],
+) -> None:
+    """Acceptance 5: the report answers the failed items with the reason each row kept, so a place whose row kept none
+    is named alone and reads the reason of the run, as a report stored before those reasons does."""
+    considered = tuple(
+        ConsideredItem(f"i{number}", name, "poi", status, reason=reason)  # type: ignore[arg-type]
+        for number, (name, status, reason) in enumerate(rows)
+    )
+    report = PlanReport(reason="no_paved_road", items=("never read",), considered=considered)
+
+    failed = report.failed_items()
+
+    expected = tuple(
+        name if reason is None else FailedItem(name, reason) for name, status, reason in rows if status == "failed"
+    )
+    assert failed == expected, "every failed row, in order, with the reason of its own row or its name alone"

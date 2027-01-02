@@ -6,8 +6,7 @@ Marco sees through the driving port: `projects.names` (the list) and `project.it
 Test Budget: 10 behaviors (create+list, blank refused, open unknown refused, revision per change, removal clears the
 anchors it held + revision, unknown or foreign item not removed, items listed by type, off-road speed taken or
 refused, included changed with one revision only when a flag differs, an unknown or foreign item not found before an
-anchor with `false` is refused) x 2 = 20; 10 used (the unknown-project test also covers setting the speed of an
-unknown project).
+anchor with `false` is refused) x 2 = 20. The unknown-project test also covers setting the speed of an unknown project.
 Removal universe = `project.items`, `project.anchors`, `project.revision` of the project and the same three of
 another project (plan runs live outside the catalog and are covered by the acceptance scenarios).
 """

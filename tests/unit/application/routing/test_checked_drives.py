@@ -7,8 +7,7 @@ Observable: which drives the store answers afterwards.
   was accepted is the road under those bans, and one refused is read again, because the words of a failure name the
   metres of the road first proposed for it.
 - Nothing kept under one road map, answer or list of unread ways is ever answered for another.
-Test Budget: 3 behaviors (what is kept and what is not; what is answered; the keys that tell answers apart) x 2 = 6;
-4 used.
+Test Budget: 3 behaviors (what is kept and what is not; what is answered; the keys that tell answers apart) x 2 = 6.
 """
 
 from __future__ import annotations

@@ -10,7 +10,7 @@ Observable universe: the roads a drive offers to the choice, and whether any roa
 - A plan that reads no surface holds no surface fact at all, so an Unpaved allowed plan offers exactly the roads it
   offered before this slice.
 Test Budget: 4 behaviors (the paved road survives a faster curvier gravel one; the baseline is never dropped; an
-unread curvier road leaves its drive uncompared; no surface read means no surface fact) x 2 = 8; 5 used.
+unread curvier road leaves its drive uncompared; no surface read means no surface fact) x 2 = 8.
 """
 
 from __future__ import annotations

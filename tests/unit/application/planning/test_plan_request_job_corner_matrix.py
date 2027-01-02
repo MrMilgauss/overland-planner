@@ -12,7 +12,7 @@ costing cannot be compared with one measured under the motorcycle costing (D25),
 matrix in the baseline motorcycle style, keeps that profile with the run, and its baseline seconds are that style's.
 A plan for distance or time keeps the 4x4 style and sends exactly the requests it sends today.
 Test Budget: 3 behaviors (the corners plan's order, profile and baseline on the motorcycle matrix; a time plan of the
-same trip left on the 4x4 matrix; what each stop keeps of the road into it) x 2 = 6; 4 tests used.
+same trip left on the 4x4 matrix; what each stop keeps of the road into it) x 2 = 6.
 """
 
 from __future__ import annotations

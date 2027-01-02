@@ -6,7 +6,7 @@ are a `LegTable` holding the accepted drives alone, which is what the surface ch
 Observable universe: the stops the type names, in the order the trip holds them.
 
 Test Budget: 4 behaviors (a stop between with no drive in or none out; an anchor with none of its own; a stop that
-keeps its drives although its neighbours lost theirs; a trail read by its ends) x 2 = 8; 7 used.
+keeps its drives although its neighbours lost theirs; a trail read by its ends) x 2 = 8.
 """
 
 from __future__ import annotations

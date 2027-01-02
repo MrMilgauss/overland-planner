@@ -7,7 +7,7 @@ and the `plan.run.geometry_served` line.
 Test Budget: 10 behaviors (lines in itinerary order with the direction they are driven; thinning of a long track;
 shapes when the road map's identity changed; shapes when the engine fails part-way; markers; refusals and the served
 line; a compromise road drawn along the road at its level with its straight links (D462); a compromise road falling
-back to the grey line; an all-Confirmed run locating nothing; one locate per run) x 2 = 20; 10 used.
+back to the grey line; an all-Confirmed run locating nothing; one locate per run) x 2 = 20.
 """
 
 from __future__ import annotations

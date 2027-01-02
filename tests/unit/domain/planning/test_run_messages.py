@@ -3,12 +3,13 @@
 Driving ports: `run_messages(not_fully_optimised, failure_reason=..., items_planned=..., run_time_ms=...,
 reused_from=..., items=...)`, `job_message(failure_reason, items)`, `run_time_text(ms)` and
 `project_notices(items)`, pure domain functions (their signatures are the interface).
-Test Budget: 4 behaviors (a run's stored facts give its lines and its job's message; a run time reads in the binding's
+Test Budget: 6 behaviors (a run's stored facts give its lines and its job's message; a run time reads in the binding's
 pattern at its precision; a project above 60 Included items gets the large-project notice; a run failed as unreachable
 names each item once, in a line of its own, with no plan number: D500, D504; most corners S4: a run names the much
 curvier route its limit ruled out with the extra driving time that route needs, and the three sentences of the limit
-come in one order as lines and as notes) x 2 = 12; 7 property tests used, the fifth checking the web's sentence for an
-older run is the planner's.
+come in one order as lines and as notes; a failure names every item by the reason of its own, and a reason this
+binding has no words for reads as an item no order can connect) x 2 = 12.
+One case holds the web's sentence for an older run to the planner's own.
 The texts are written here as the product shows them, not imported.
 """
 
@@ -189,6 +190,30 @@ def test_each_item_of_a_mixed_failure_reads_the_line_of_its_own_reason(failed: l
         after,
         UNIVERSE,
         {"messages": set_to(lines), "job.message": set_to("; ".join(lines))},
+        strict=True,
+    )
+
+
+@given(
+    name=st.sampled_from(["Valle Stretta", "Assietta"]),
+    reason=st.sampled_from(["", "unknown_to_this_version", "off_road", "no_paved_road_2"]),
+)
+def test_an_item_whose_reason_has_no_line_of_its_own_reads_as_an_item_no_order_connects(name: str, reason: str) -> None:
+    """A reason this binding has no words for, which a run stored by a later version could carry, still reads as a
+    sentence about that place: it is cut off from the order, which is what every failure of this kind means."""
+    items = (FailedItem(name, reason),)
+
+    after = {
+        "messages": run_messages(None, failure_reason="no_paved_road", items=items),
+        "job.message": job_message("no_paved_road", items),
+    }
+
+    line = UNREACHABLE_TEXT.format(item=name)
+    assert_state_delta(
+        {"messages": (), "job.message": None},
+        after,
+        UNIVERSE,
+        {"messages": set_to((line,)), "job.message": set_to(line)},
         strict=True,
     )
 

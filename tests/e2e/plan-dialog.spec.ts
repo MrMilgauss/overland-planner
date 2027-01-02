@@ -1,5 +1,6 @@
-// The Plan dialog as the rider reads it and leaves it: it asks its question in words above the goals, it tells him
-// an End is missing before he presses anything, and the Escape key still closes it after a tap beside it.
+// The Plan dialog as the rider reads it and leaves it: it asks its question in words above the goals, it asks the one
+// question about unpaved roads for every goal and opens at the answer the trip itself keeps, it tells him an End is
+// missing before he presses anything, and the Escape key still closes it after a tap beside it.
 //
 // Runs on chromium against the packaged planner on PLANNER_URL, at laptop width, and skips itself on the phone
 // width: these are words on the dialog and the key that closes it, read once at the width the owner checks.

@@ -7,7 +7,7 @@ Expected figures come from the written rules, not from the service's own arithme
   of a compromise drive count as unpaved metres of it (D588).
 - A road the engine cannot draw or cannot read leaves that drive not checked: nothing at all (D587).
 Test Budget: 4 behaviors (which rows are read; what the ways mean; the straight parts counted; a road that cannot be
-drawn or read) x 2 = 8; 5 used.
+drawn or read) x 2 = 8.
 """
 
 from __future__ import annotations

@@ -7,7 +7,7 @@ whether it answers at all while the map it reads is replaced under it.
 
 Integration tier: the behaviour is only visible with real threads, so the budget of the unit tier does not hold.
 
-Test Budget: 1 behavior (a map update during a plan) x 2 = 2; 1 used.
+Test Budget: 1 behavior (a map update during a plan) x 2 = 2.
 """
 
 from __future__ import annotations

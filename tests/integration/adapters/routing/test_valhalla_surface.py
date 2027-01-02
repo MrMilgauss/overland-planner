@@ -13,9 +13,10 @@ Expected figures come from the written rules, not from the adapter's own arithme
   map says the surface of are the summed length of the edges at or worse than compacted.
 - The request body carries the style's own costing options: use_trails 0.5 for Unpaved allowed and 0 for Paved only,
   and never exclude_unpaved, which the motorcycle costing does not read.
-Test Budget: 5 behaviors (the two match modes and when the second is asked; the unpaved metres summed; a short
-coverage and a missing surface leave it not checked; a failure never fails the plan; the request body of each
-surface) x 2 = 10; 7 used.
+Test Budget: 7 behaviors (the two match modes and when the second is asked; the unpaved metres summed; a road too long
+for one question read piece by piece, and a piece nobody can read; a short coverage and a missing surface leave it not
+checked; a failure never fails the plan; the request body of each surface; each edge keeping the points of its own
+place, and a shape nobody can read leaving them without points) x 2 = 14.
 """
 
 from __future__ import annotations

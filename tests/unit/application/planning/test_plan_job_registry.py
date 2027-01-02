@@ -18,7 +18,7 @@ a Stop or the feasibility limit during the road look-up ends the job at once, wi
 an engine failure during the look-up ends the job failed with the engine's reason and words, no run, the legs answered
 kept; a look-up that heard a retry shows `retried` in its poll and row; a job registers only under the writer
 lock, and an active job of any trip is seen, D352; a forget is refused until a stopped job's look-up has ended,
-D352, D364) x 2 = 32; 22 used.
+D352, D364) x 2 = 32.
 """
 
 from __future__ import annotations

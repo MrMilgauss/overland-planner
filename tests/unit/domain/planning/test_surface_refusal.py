@@ -5,7 +5,7 @@ Observable: the value that is built, and the reason a value nobody may build is 
 - A road nobody could read holds no metres at all, and no kind.
 - Metres counted by kind are part of the unpaved metres, never more than them.
 - The kinds and the metres counted by kind stand or fall together: neither is named without the other.
-Test Budget: 3 behaviors (the read road, the unread road, the kinds) x 2 = 6; 5 tests used.
+Test Budget: 3 behaviors (the read road, the unread road, the kinds) x 2 = 6.
 """
 
 from __future__ import annotations

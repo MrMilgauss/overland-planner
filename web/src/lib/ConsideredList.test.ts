@@ -1,6 +1,7 @@
 // The report of a Failed plan run (US-08, D331, D332): what the run considered, grouped, each row with its state, the
 // count line without zero parts, "Find an item", and the line of a run stored before the planner listed what it
-// considered. A ready run shows no report since D442.
+// considered. A ready run shows no report since D442. A place a plan that avoids unpaved roads could not reach or
+// could not leave reads "No paved road" (D594); a place no road reaches at all keeps "No road reaches it".
 // bypass: no Hypothesis in the web stack (EXEMPT FROM PARADIGM); the report's completeness (A-3) is property-tested on
 // the server (domain/planning/consideration.py); one example per rule of the component here.
 import '@testing-library/jest-dom/vitest';

@@ -19,7 +19,7 @@ from its own leg table and refuses a claim that names others (acceptance 4).
 Test Budget: 8 behaviors (assembled plans pass, a broken plan names its rule, a broken chosen order names its rule,
 assembled plans with retraces pass, a broken retrace plan names its rule, an unreachable claim holds only for the items
 no order connects, a leg's level and reason and a stop's off-road time are the table's and the speed's, a pair of the
-order that no road or retrace joins is named) x 2 = 16; 9 used (a leveled table has its own accept property).
+order that no road or retrace joins is named) x 2 = 16. A leveled table has its own accept property.
 """
 
 from __future__ import annotations

@@ -8,8 +8,7 @@ solver's broken order ends the same way, job done; the size of a real track; can
 stores and shows the totals of its stops, a Failed run none; a ready run stores and shows each stop with the
 assembler's columns, a Failed run no stops; a Failed run stores and shows its reason in product words, a ready run no
 report; a retraced plan is stored with the hash of each retraced track's reversed points, and a changed or vanished
-file of a retraced track stores one Failed run; the retrace hash is the reversed list serialised afresh) x 2 = 20;
-11 used.
+file of a retraced track stores one Failed run; the retrace hash is the reversed list serialised afresh) x 2 = 20.
 """
 
 from __future__ import annotations

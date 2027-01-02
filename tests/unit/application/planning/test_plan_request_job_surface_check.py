@@ -15,10 +15,11 @@ Observable: the states the job entered, the drive counts it noted, and the store
 - With Allowed no drive is checked at all: the job never enters that state and notes no counts.
 - A check that Stop or the feasibility limit cut short stores no itinerary: the run fails, because the drives that
   were not read may need unpaved roads.
-Test Budget: 4 behaviors (the checked plan, the words of the failure, the unchecked plan, the check ended
-early) x 2 = 8; 6 tests used. Slice avoid-unpaved, the named stops (acceptance 4): 2 behaviors more (a stop is named
-by its own drives, whatever the order; the drives no order needs are asked before the plan fails) x 2 = 4; 4 used,
-one of them for each trip whose named stops were wrong while the drives of the order alone were read.
+Test Budget: 9 behaviors (the checked plan; the words of the failure and the road it names; the unchecked plan; the
+check ended early or the engine dead; the bans kept with the run; a stop named by its own drives, whatever the order;
+the drives no order needs asked before the plan fails; every place named by the reason of its own, two places of one
+name included; a trip whose places do not stand on the road, planned again on the legs of the first plan) x 2 = 18.
+The named stops have a case for each trip whose stops were wrong while the drives of the order alone were read.
 """
 
 from __future__ import annotations

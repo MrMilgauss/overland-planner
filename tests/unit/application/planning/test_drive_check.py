@@ -8,7 +8,7 @@ Expected answers come from the written rules, not from the service's own arithme
 - A bound of rounds, and a round that can add nothing new, both end the drive with no road.
 - A refused drive keeps what the road first proposed held, and nothing stronger (D594).
 Test Budget: 6 behaviors (accepted as drawn; accepted after a ban; the second way after the first finds nothing;
-refused when neither finds a road; refused when the road cannot be read; the bound of rounds) x 2 = 12; 8 used.
+refused when neither finds a road; refused when the road cannot be read; the bound of rounds) x 2 = 12.
 """
 
 from __future__ import annotations

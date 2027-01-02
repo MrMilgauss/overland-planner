@@ -6,7 +6,7 @@ spy that counts the shapes asked. Observable universe: `road_map.shapes_asked`, 
 Test Budget: 5 behaviors (an available shape is asked of the road map once per road map, profile and pair, whoever
 asks again; a shape that is not available is never kept, so it is asked again; a shape is kept per access, a compromise
 road's shape asked at its own access, D462; the surface of a road read once per road map, access and pair, an answer
-that cannot be read never kept, D47 and D60; the legal access is the one the caller does not name) x 2 = 10; 7 used.
+that cannot be read never kept, D47 and D60; the legal access is the one the caller does not name) x 2 = 10.
 """
 
 from __future__ import annotations

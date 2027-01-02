@@ -4,7 +4,9 @@
 // bypass: no Hypothesis in the web stack (EXEMPT FROM PARADIGM, steps 04-10 and 05-11); the job's states are property-tested on
 // the server (steps 04-04, 04-09), and the journey runs in a real browser (test_slice_01b.py). Slice 03 (06-11): Stop, the
 // labels, messages and notices, and Re-optimise are pinned by examples here; the invariants behind them are the property
-// tests of steps 06-06 to 06-10.
+// tests of steps 06-06 to 06-10. Slice avoid-unpaved: the unpaved and unknown km of a plan and of each stop, the card
+// of a run that found no paved road, and a run that names a place with no paved road beside a place no road reaches at
+// all, each place reading the reason of its own, with the road-map regions named once and nothing said twice.
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

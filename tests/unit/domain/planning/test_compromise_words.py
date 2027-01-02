@@ -6,7 +6,7 @@ rows around it: the to end is this row's trail start or place; the from end the 
 after a trail driven back, that trail's start. Oracles are the owner's approved sentences, copied verbatim.
 Test Budget: 5 behaviors (a compromise leg's tag and sentence from its ends; a retrace reads "driven back"; a pre-06b
 Unconfirmed stop reads its stored text; a Confirmed row has none; the surface of the road into a stop brings its own
-words or follows the check the stop already has) x 2 = 10; 4 used.
+words or follows the check the stop already has) x 2 = 10.
 """
 
 from __future__ import annotations

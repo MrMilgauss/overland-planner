@@ -1,5 +1,8 @@
 // The plan state picked from the panel's facts (D266): exactly one of six, in the order Loading, Planning, Failed,
 // Stale, Plan run #N, No plan yet. Table-driven; the pure function has no DOM.
+// The same file holds the sentences of a failed run, which every screen reads from this one composer (D504, D594): a
+// live card, a history row and a plan stored before those sentences, each place by the reason of its own row, and a
+// failure with no unpaved place reading line for line as it read before the feature "avoid unpaved roads".
 // bypass: no Hypothesis in the web stack (EXEMPT FROM PARADIGM); the order is pinned over every combination of facts.
 import { describe, expect, it } from 'vitest';
 import type { RunFailure } from './api';

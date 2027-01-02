@@ -6,8 +6,7 @@ one store per style as the composition root builds them. Observable universe: th
 the sentences the rider reads, and the roads each store was asked for.
 Test Budget: 9 behaviors (a drive left out by a failed look-up; by Stop; by the deadline; by a changed road map; the
 sentences of a left-out drive against those of a trip with no curvier route; only a Paved only plan reads the surface;
-a road the map cannot draw; a drive the ladder did not answer plainly; the leg table the plan answers) x 2 = 18;
-10 used.
+a road the map cannot draw; a drive the ladder did not answer plainly; the leg table the plan answers) x 2 = 18.
 """
 
 from __future__ import annotations

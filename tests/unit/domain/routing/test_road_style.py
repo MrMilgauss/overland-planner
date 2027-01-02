@@ -10,8 +10,7 @@ style rebuilt from what a run stored.
   same profile text, for each of the four strengths on both surfaces; no strength answers the 4x4 style, and a
   profile that names no surface answers the unpaved surface, the one every run stored before this slice was measured
   on.
-Test Budget: 3 behaviors (the options of each surface; the style of a goal and a surface; the rebuilt style) x 2 = 6;
-6 used.
+Test Budget: 3 behaviors (the options of each surface; the style of a goal and a surface; the rebuilt style) x 2 = 6.
 """
 
 from __future__ import annotations
